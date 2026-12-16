@@ -1,0 +1,353 @@
+import type { Tuning } from '../config/tuning';
+import { orientationAngle, pxPerCm } from '../platform/device';
+
+/** What a touch is doing for its whole life. Decided once, on pointerdown. */
+const enum Role { None, Joystick, Look, Fire, Button, Edit }
+
+interface Slot {
+  id: number;          // pointerId, -1 = free
+  role: Role;
+  button: string;      // HUD id for Button / Fire roles
+  lastX: number;
+  lastY: number;
+  lastT: number;
+}
+
+const MAX_SLOTS = 10;
+
+export interface HudLike {
+  editing: boolean;
+  hitTest(x: number, y: number): string | null;
+  editDown(pointerId: number, x: number, y: number): void;
+  editMove(pointerId: number, x: number, y: number): void;
+  editUp(pointerId: number): void;
+  setPressed(id: string, on: boolean): void;
+  setToggled(id: string, on: boolean): void;
+}
+
+/**
+ * Touch, mouse, keyboard and gyro, turned into the same few numbers the game reads
+ * once per frame. Every touch is tracked by pointerId in a fixed slot table and
+ * keeps the role it was given on pointerdown (joystick, look, fire, a button), so
+ * two thumbs never steal each other's input. Look deltas come from each pointer's
+ * own previous position; nothing is smoothed.
+ */
+export class Controls {
+  // ---- outputs (read by the game loop) ----
+  moveX = 0;
+  moveY = 0;
+  /** degrees accumulated since the last drain; touch/mouse and gyro kept apart so aim assist only scales touch */
+  lookYaw = 0;
+  lookPitch = 0;
+  gyroYaw = 0;
+  gyroPitch = 0;
+  fireHeld = false;
+  jumpHeld = false;
+  ads = false;
+  walk = false;
+  /** timestamp (performance.now) of the newest look event, for the input-age readout */
+  lastLookEventT = 0;
+  /** raw gyro rates (deg/s), for the overlay */
+  gyroRawA = 0; gyroRawB = 0; gyroRawG = 0;
+  gyroActive = false;
+  pointerEvents = 0;
+  /** called on taps of HUD buttons that are actions, not held inputs */
+  onAction: (id: string) => void = () => {};
+
+  private readonly slots: Slot[] = [];
+  private readonly keys = new Set<string>();
+  private joyBaseX = 0; private joyBaseY = 0;
+  private joyX = 0; private joyY = 0;
+  private joyActive = false;
+  private readonly joyBase: HTMLDivElement;
+  private readonly joyKnob: HTMLDivElement;
+  private lastGyroT = 0;
+  private mouseLocked = false;
+  private mouseFire = false;
+
+  constructor(private readonly layer: HTMLElement, private readonly tuning: Tuning, private readonly hud: HudLike) {
+    for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0 });
+
+    this.joyBase = document.createElement('div');
+    this.joyBase.className = 'joy-base';
+    this.joyKnob = document.createElement('div');
+    this.joyKnob.className = 'joy-knob';
+    this.joyBase.appendChild(this.joyKnob);
+    document.body.appendChild(this.joyBase);
+
+    const opts = { passive: false } as const;
+    layer.addEventListener('pointerdown', this.onDown, opts);
+    window.addEventListener('pointermove', this.onMove, opts);
+    window.addEventListener('pointerup', this.onUp, opts);
+    window.addEventListener('pointercancel', this.onUp, opts);
+    // iOS can drop pointercancel when a system edge swipe takes a touch (WebKit 239014).
+    // When the last finger lifts, nothing can still be held.
+    window.addEventListener('touchend', this.onTouchEnd, opts);
+    window.addEventListener('touchcancel', this.onTouchEnd, opts);
+    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKey);
+    document.addEventListener('pointerlockchange', () => {
+      this.mouseLocked = document.pointerLockElement === layer;
+      if (!this.mouseLocked) this.mouseFire = false;
+    });
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseButton);
+    window.addEventListener('mouseup', this.onMouseButton);
+    // release everything whenever the app loses focus
+    const release = () => this.releaseAll();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+    window.addEventListener('pagehide', release);
+    window.addEventListener('blur', release);
+  }
+
+  get activePointers(): number {
+    let n = 0;
+    for (const s of this.slots) if (s.id !== -1) n++;
+    return n;
+  }
+
+  /** Clears every held input. Safe to call any time. */
+  releaseAll(): void {
+    for (const s of this.slots) {
+      if (s.id !== -1 && (s.role === Role.Button || s.role === Role.Fire)) this.hud.setPressed(s.button, false);
+      s.id = -1; s.role = Role.None;
+    }
+    this.joyActive = false; this.joyX = this.joyY = 0;
+    this.joyBase.style.display = 'none';
+    this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false;
+    this.keys.clear();
+    this.recompute();
+  }
+
+  // ---------------------------------------------------------------- touch
+  private slotFor(id: number): Slot | null {
+    for (const s of this.slots) if (s.id === id) return s;
+    return null;
+  }
+  private freeSlot(): Slot | null {
+    for (const s of this.slots) if (s.id === -1) return s;
+    return null;
+  }
+
+  private onDown = (e: PointerEvent): void => {
+    e.preventDefault();
+    this.pointerEvents++;
+    if (e.pointerType === 'mouse') {
+      // desktop: click to lock the pointer, then mouse look like a PC game
+      if (this.hud.hitTest(e.clientX, e.clientY) === null && !this.hud.editing && !this.mouseLocked) {
+        this.layer.requestPointerLock?.();
+        return;
+      }
+    }
+    const s = this.freeSlot();
+    if (!s) return;
+    s.id = e.pointerId;
+    s.lastX = e.clientX; s.lastY = e.clientY; s.lastT = e.timeStamp;
+    if (this.hud.editing) { s.role = Role.Edit; this.hud.editDown(e.pointerId, e.clientX, e.clientY); return; }
+
+    const hit = this.hud.hitTest(e.clientX, e.clientY);
+    if (hit === 'fire' || hit === 'fireLeft') {
+      s.role = Role.Fire; s.button = hit;
+      this.hud.setPressed(hit, true);
+    } else if (hit) {
+      s.role = Role.Button; s.button = hit;
+      this.hud.setPressed(hit, true);
+      if (hit === 'ads') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
+      else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); }
+      else if (hit !== 'jump') this.onAction(hit);
+    } else if (!this.joyActive && e.clientX < window.innerWidth * this.tuning.joystick.zoneWidth) {
+      s.role = Role.Joystick;
+      this.joyActive = true;
+      this.joyBaseX = e.clientX; this.joyBaseY = e.clientY;
+      this.joyX = this.joyY = 0;
+      this.joyBase.style.display = 'block';
+      this.placeJoystick();
+    } else {
+      s.role = Role.Look;
+    }
+    this.recompute();
+  };
+
+  private onMove = (e: PointerEvent): void => {
+    const s = this.slotFor(e.pointerId);
+    if (!s) return;
+    e.preventDefault();
+    this.pointerEvents++;
+    const x = e.clientX, y = e.clientY;
+    const dx = x - s.lastX, dy = y - s.lastY, dt = e.timeStamp - s.lastT;
+    s.lastX = x; s.lastY = y; s.lastT = e.timeStamp;
+    switch (s.role) {
+      case Role.Look: this.addLook(dx, dy, dt, 1); break;
+      case Role.Fire: this.addLook(dx, dy, dt, this.tuning.fire.dragMult); break;
+      case Role.Joystick: this.moveJoystick(x, y); break;
+      case Role.Edit: this.hud.editMove(e.pointerId, x, y); break;
+      default: break;
+    }
+  };
+
+  private onUp = (e: PointerEvent): void => {
+    const s = this.slotFor(e.pointerId);
+    if (!s) return;
+    e.preventDefault();
+    this.pointerEvents++;
+    if (s.role === Role.Joystick) {
+      this.joyActive = false; this.joyX = this.joyY = 0;
+      this.joyBase.style.display = 'none';
+    } else if (s.role === Role.Button || s.role === Role.Fire) {
+      this.hud.setPressed(s.button, false);
+    } else if (s.role === Role.Edit) {
+      this.hud.editUp(e.pointerId);
+    }
+    s.id = -1; s.role = Role.None;
+    this.recompute();
+  };
+
+  private onTouchEnd = (e: TouchEvent): void => {
+    if (e.touches.length === 0 && this.activePointers > 0) {
+      // pointerup/cancel for every touch should already have arrived; if one was lost, drop it now
+      for (const s of this.slots) if (s.id !== -1 && s.role !== Role.None) {
+        if (s.role === Role.Edit) this.hud.editUp(s.id);
+      }
+      const hadMouse = this.mouseLocked;
+      this.releaseAll();
+      this.mouseLocked = hadMouse;
+    }
+  };
+
+  private addLook(dxPx: number, dyPx: number, dtMs: number, mult: number): void {
+    const t = this.tuning.look;
+    const ppc = pxPerCm(this.tuning);
+    const dxCm = dxPx / ppc, dyCm = dyPx / ppc;
+    let gain = 1;
+    if (t.curveExponent !== 1 && dtMs > 0) {
+      const speed = Math.hypot(dxCm, dyCm) / (dtMs / 1000); // cm/s
+      gain = Math.pow(speed / t.curveRefSpeed, t.curveExponent - 1);
+      gain = Math.min(t.curveMaxGain, Math.max(t.curveMinGain, gain));
+    }
+    const k = t.sensitivity * gain * mult * (this.ads ? t.adsMult : 1);
+    this.lookYaw -= dxCm * k;
+    this.lookPitch -= dyCm * k * t.verticalMult * (t.invertY ? -1 : 1);
+    this.lastLookEventT = performance.now();
+  }
+
+  private moveJoystick(x: number, y: number): void {
+    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    let dx = x - this.joyBaseX, dy = y - this.joyBaseY;
+    const d = Math.hypot(dx, dy);
+    if (d > R) {
+      if (this.tuning.joystick.follow) {
+        // drag the base along so reversing direction responds immediately
+        this.joyBaseX = x - (dx / d) * R; this.joyBaseY = y - (dy / d) * R;
+      }
+      dx = (dx / d) * R; dy = (dy / d) * R;
+    }
+    let mx = dx / R, my = -dy / R;
+    const m = Math.hypot(mx, my), dz = this.tuning.joystick.deadzone;
+    if (m < dz) { mx = 0; my = 0; } else { const k = (m - dz) / (1 - dz) / m; mx *= k; my *= k; }
+    this.joyX = mx; this.joyY = my;
+    this.placeJoystick(dx, dy);
+    this.recompute();
+  }
+
+  private placeJoystick(kx = 0, ky = 0): void {
+    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    const b = this.joyBase.style;
+    b.width = b.height = 2 * R + 'px';
+    b.transform = `translate(${this.joyBaseX - R}px, ${this.joyBaseY - R}px)`;
+    this.joyKnob.style.transform = `translate(${R + kx}px, ${R + ky}px) translate(-50%, -50%)`;
+  }
+
+  // ---------------------------------------------------------------- keyboard + mouse
+  private onKey = (e: KeyboardEvent): void => {
+    if ((e.target as HTMLElement)?.closest?.('.lil-gui, textarea, input')) return;
+    const down = e.type === 'keydown';
+    if (down) this.keys.add(e.code); else this.keys.delete(e.code);
+    if (down && !e.repeat) {
+      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
+      if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); }
+      if (e.code === 'Backquote') this.onAction('debug');
+      if (e.code === 'KeyP') this.onAction('settings');
+    }
+    this.recompute();
+  };
+
+  private onMouseMove = (e: MouseEvent): void => {
+    if (!this.mouseLocked) return;
+    const k = this.tuning.look.mouseSens * (this.ads ? this.tuning.look.adsMult : 1);
+    this.lookYaw -= e.movementX * k;
+    this.lookPitch -= e.movementY * k * (this.tuning.look.invertY ? -1 : 1);
+    this.lastLookEventT = performance.now();
+  };
+
+  private onMouseButton = (e: MouseEvent): void => {
+    if (!this.mouseLocked) return;
+    if (e.button === 0) this.mouseFire = e.type === 'mousedown';
+    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
+    this.recompute();
+  };
+
+  private recompute(): void {
+    let fire = this.mouseFire, jump = this.keys.has('Space');
+    for (const s of this.slots) {
+      if (s.id === -1) continue;
+      if (s.role === Role.Fire) fire = true;
+      if (s.role === Role.Button && s.button === 'jump') jump = true;
+    }
+    this.fireHeld = fire;
+    this.jumpHeld = jump;
+    if (this.joyActive) { this.moveX = this.joyX; this.moveY = this.joyY; }
+    else {
+      const k = this.keys;
+      this.moveX = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      this.moveY = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+      if (this.moveX && this.moveY) { this.moveX *= Math.SQRT1_2; this.moveY *= Math.SQRT1_2; }
+    }
+    this.walkKey = this.keys.has('ShiftLeft');
+  }
+  /** shift held on a keyboard */
+  walkKey = false;
+
+  // ---------------------------------------------------------------- gyro
+  /** Must be called from inside a tap handler: iOS only grants motion access during a user gesture. */
+  async requestGyro(): Promise<string> {
+    const DME = (window as any).DeviceMotionEvent;
+    if (!DME) return 'This browser has no motion sensors.';
+    try {
+      if (typeof DME.requestPermission === 'function') {
+        const r = await DME.requestPermission();
+        if (r !== 'granted') return 'Motion access was not allowed. iOS remembers this until the app is reinstalled or Safari website data is cleared.';
+      }
+    } catch (err) {
+      return 'Motion permission failed: ' + String((err as Error)?.message ?? err);
+    }
+    if (!this.gyroActive) {
+      window.addEventListener('devicemotion', this.onMotion);
+      this.gyroActive = true;
+    }
+    return 'ok';
+  }
+
+  private onMotion = (e: DeviceMotionEvent): void => {
+    const r = e.rotationRate;
+    if (!r) return;
+    const t = e.timeStamp;
+    const dt = this.lastGyroT ? Math.min(0.05, (t - this.lastGyroT) / 1000) : (e.interval || 16) / 1000;
+    this.lastGyroT = t;
+    const a = r.alpha ?? 0, b = r.beta ?? 0, g = r.gamma ?? 0;
+    this.gyroRawA = a; this.gyroRawB = b; this.gyroRawG = g;
+    const g0 = this.tuning.gyro;
+    if (g0.mode === 'off' || (g0.mode === 'ads' && !this.ads)) return;
+    // Device axes to screen axes. In landscape with the top of the phone to the left
+    // (angle 90), turning the phone left is +beta and tilting the top edge away is -gamma.
+    const ang = orientationAngle();
+    let yawRate: number, pitchRate: number;
+    if (ang === 90) { yawRate = b; pitchRate = -g; }
+    else if (ang === 270) { yawRate = -b; pitchRate = g; }
+    else { yawRate = g; pitchRate = b; } // portrait, for completeness
+    const dz = g0.deadzone;
+    yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
+    pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
+    this.gyroYaw += yawRate * dt * g0.sensitivity * (g0.invertX ? -1 : 1);
+    this.gyroPitch += pitchRate * dt * g0.sensitivity * g0.verticalMult * (g0.invertY ? -1 : 1);
+  };
+}

@@ -1,0 +1,49 @@
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
+
+function buildId(): string {
+  const sha = process.env.GITHUB_SHA?.slice(0, 7)
+    ?? (() => { try { return execSync('git rev-parse --short HEAD').toString().trim(); } catch { return 'local'; } })();
+  const t = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  return `${sha} ${t}Z`;
+}
+
+// GitHub Pages serves the site under /project-aural/.
+const base = process.env.AURAL_BASE ?? '/project-aural/';
+
+export default defineConfig({
+  base,
+  define: { __BUILD_ID__: JSON.stringify(buildId()) },
+  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
+  plugins: [
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      includeAssets: ['icons/apple-touch-icon.png'],
+      manifest: {
+        name: 'Aural',
+        short_name: 'Aural',
+        description: 'Original tactical shooter prototype for iPhone',
+        display: 'standalone',
+        orientation: 'landscape',
+        background_color: '#0b0e14',
+        theme_color: '#0b0e14',
+        start_url: '.',
+        scope: '.',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+      },
+    }),
+  ],
+  test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },
+} as any);

@@ -1,0 +1,93 @@
+/**
+ * Frame timing kept in preallocated typed arrays. Percentiles are computed a few
+ * times a second by copying into a scratch array and sorting it in place, so
+ * nothing here allocates per frame.
+ */
+export class FrameStats {
+  static readonly N = 600; // 10 s at 60 Hz
+  readonly deltas = new Float32Array(FrameStats.N);
+  readonly cpu = new Float32Array(FrameStats.N);
+  private readonly scratch = new Float32Array(FrameStats.N);
+  head = 0;
+  count = 0;
+  dropped = 0;
+  totalFrames = 0;
+  /** median frame interval, i.e. the refresh rate rAF is actually running at */
+  intervalMs = 1000 / 60;
+  p50 = 0; p95 = 0; p99 = 0; max = 0; fps = 0; cpuP95 = 0;
+
+  push(deltaMs: number, cpuMs: number): void {
+    this.deltas[this.head] = deltaMs;
+    this.cpu[this.head] = cpuMs;
+    this.head = (this.head + 1) % FrameStats.N;
+    if (this.count < FrameStats.N) this.count++;
+    this.totalFrames++;
+    if (deltaMs > this.intervalMs * 1.5 && deltaMs < 1000) this.dropped++;
+  }
+
+  /** Recomputes the summary numbers. Call at a few Hz. */
+  summarize(): void {
+    const n = this.count;
+    if (n === 0) return;
+    const s = this.scratch.subarray(0, n);
+    // refresh interval from the newest 120 frames
+    const m = Math.min(120, n);
+    for (let i = 0; i < m; i++) s[i] = this.deltas[(this.head - 1 - i + FrameStats.N) % FrameStats.N];
+    s.subarray(0, m).sort();
+    this.intervalMs = s[m >> 1];
+    s.set(this.deltas.subarray(0, n));
+    s.sort();
+    this.p50 = s[Math.floor(n * 0.5)];
+    this.p95 = s[Math.min(n - 1, Math.floor(n * 0.95))];
+    this.p99 = s[Math.min(n - 1, Math.floor(n * 0.99))];
+    this.max = s[n - 1];
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += s[i];
+    this.fps = 1000 / (sum / n);
+    s.set(this.cpu.subarray(0, n));
+    s.sort();
+    this.cpuP95 = s[Math.min(n - 1, Math.floor(n * 0.95))];
+  }
+
+  /** Newest-last frame delta i (0 = oldest kept). */
+  at(i: number): number {
+    return this.deltas[(this.head - this.count + i + FrameStats.N) % FrameStats.N];
+  }
+}
+
+/** Collects every frame delta of a run (benchmark) without growing arrays. */
+export class RunRecorder {
+  readonly deltas: Float32Array;
+  readonly scales: Float32Array;
+  n = 0;
+  constructor(capacity = 60 * 130) {
+    this.deltas = new Float32Array(capacity);
+    this.scales = new Float32Array(capacity);
+  }
+  reset(): void { this.n = 0; }
+  push(d: number, scale: number): void {
+    if (this.n < this.deltas.length) { this.deltas[this.n] = d; this.scales[this.n] = scale; this.n++; }
+  }
+  summary(intervalMs: number) {
+    const n = this.n;
+    const s = Float32Array.from(this.deltas.subarray(0, n)).sort();
+    const pct = (p: number) => +s[Math.min(n - 1, Math.floor(n * p))].toFixed(2);
+    let dropped = 0, sum = 0, scaleSum = 0, over33 = 0;
+    for (let i = 0; i < n; i++) {
+      const d = this.deltas[i];
+      sum += d; scaleSum += this.scales[i];
+      if (d > intervalMs * 1.5) dropped++;
+      if (d > 33.4) over33++;
+    }
+    return {
+      frames: n,
+      seconds: +(sum / 1000).toFixed(1),
+      avgFps: +(1000 / (sum / n)).toFixed(1),
+      p50Ms: pct(0.5), p95Ms: pct(0.95), p99Ms: pct(0.99), maxMs: +s[n - 1].toFixed(2),
+      droppedFrames: dropped,
+      droppedPct: +((dropped / n) * 100).toFixed(2),
+      framesOver33ms: over33,
+      avgRenderScale: +(scaleSum / n).toFixed(3),
+    };
+  }
+}

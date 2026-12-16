@@ -1,0 +1,27 @@
+{
+  "name": "project-aural",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57",
+    "@types/three": "^0.187.0",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^1.2.0",
+    "vitest": "^3.2.7"
+  }
+}

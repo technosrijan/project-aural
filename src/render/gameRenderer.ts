@@ -1,0 +1,186 @@
+import {
+  Color, DirectionalLight, Fog, HemisphereLight, LinearFilter, Mesh, MeshBasicMaterial,
+  OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import type { Tuning } from '../config/tuning';
+
+/**
+ * Owns the WebGL2 renderer, the scene and dynamic resolution.
+ *
+ * The canvas backing store is CSS size x min(devicePixelRatio, maxDpr). At render
+ * scale 1 the scene draws straight to the canvas. Below 1 it draws into the
+ * lower-left part of a full-size render target and one textured quad stretches
+ * that part over the canvas. The target is allocated once per resize, so changing
+ * the scale every frame costs nothing.
+ */
+export class GameRenderer {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera: PerspectiveCamera;
+  readonly canvas: HTMLCanvasElement;
+  /** current render scale (fraction of the backing resolution per axis) */
+  scale = 1;
+  /** backing store size */
+  width = 1;
+  height = 1;
+  dpr = 1;
+  drawCalls = 0;
+  triangles = 0;
+  readonly rendererName: string;
+  readonly gpuName: string;
+
+  private rt: WebGLRenderTarget | null = null;
+  private readonly blitScene = new Scene();
+  private readonly blitCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly blitMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
+  private tuning: Tuning;
+  private msaa: boolean;
+
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+    this.canvas = canvas;
+    this.tuning = tuning;
+    this.msaa = tuning.render.msaa;
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: this.msaa,
+      powerPreference: 'high-performance',
+      stencil: false,
+      alpha: false,
+      preserveDrawingBuffer: false,
+    });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.info.autoReset = false;
+    this.renderer.setPixelRatio(1); // we size the backing store ourselves
+
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
+    this.rendererName = 'WebGL2';
+
+    this.camera = new PerspectiveCamera(70, 1, 0.05, 400);
+    this.camera.rotation.order = 'YXZ';
+
+    const sky = new Color(0xa9c4dc);
+    this.scene.background = sky;
+    this.scene.fog = new Fog(sky, 60, 190);
+    const hemi = new HemisphereLight(0xdfeaf5, 0x5b544b, 1.55);
+    this.scene.add(hemi);
+    const sun = new DirectionalLight(0xfff1dc, 1.9);
+    sun.position.set(-0.45, 1, 0.3);
+    this.scene.add(sun);
+
+    const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
+    quad.frustumCulled = false;
+    this.blitScene.add(quad);
+
+    this.resize();
+  }
+
+  /** Call on resize / orientation change. Reallocates the render target. */
+  resize(): void {
+    const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.tuning.render.maxDpr);
+    this.width = Math.max(1, Math.round(cssW * this.dpr));
+    this.height = Math.max(1, Math.round(cssH * this.dpr));
+    this.renderer.setSize(this.width, this.height, false);
+    this.canvas.style.width = cssW + 'px';
+    this.canvas.style.height = cssH + 'px';
+    this.rt?.dispose();
+    this.rt = new WebGLRenderTarget(this.width, this.height, {
+      samples: this.msaa ? 4 : 0,
+      colorSpace: SRGBColorSpace,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      depthBuffer: true,
+      generateMipmaps: false,
+    });
+    this.blitMat.map = this.rt.texture;
+    this.rt.texture.matrixAutoUpdate = true;
+    this.blitMat.needsUpdate = true;
+    this.updateProjection(false);
+  }
+
+  /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
+  updateProjection(ads: boolean): void {
+    const aspect = this.width / this.height;
+    const zoom = ads ? this.tuning.camera.adsZoom : 1;
+    const h = (this.tuning.camera.hfov * Math.PI) / 180;
+    const tanH = Math.tan(h / 2) / zoom;
+    const vfov = (2 * Math.atan(tanH / aspect) * 180) / Math.PI;
+    if (this.camera.fov !== vfov || this.camera.aspect !== aspect) {
+      this.camera.fov = vfov;
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  render(): void {
+    const r = this.renderer;
+    r.info.reset();
+    const s = this.scale;
+    if (s >= 0.999 || !this.rt) {
+      r.setRenderTarget(null);
+      r.render(this.scene, this.camera);
+    } else {
+      const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
+      const rt = this.rt;
+      rt.viewport.set(0, 0, w, h);
+      rt.scissor.set(0, 0, w, h);
+      rt.scissorTest = true;
+      r.setRenderTarget(rt);
+      r.render(this.scene, this.camera);
+      rt.texture.repeat.set(w / this.width, h / this.height);
+      r.setRenderTarget(null);
+      r.render(this.blitScene, this.blitCamera);
+    }
+    this.drawCalls = r.info.render.calls;
+    this.triangles = r.info.render.triangles;
+  }
+}
+
+/**
+ * Picks the render scale from frame drops. Safari exposes no GPU timer, so the
+ * signal is the frame interval itself: a frame that took over 1.5 refresh
+ * intervals is a drop. Drop -> step down fast; a long clean streak -> step up
+ * slowly; a step up that causes a drop doubles the wait before the next try.
+ */
+export class ResolutionController {
+  scale = 1;
+  private cleanMs = 0;
+  private waitMs = 3000;
+  private justRaised = false;
+  private sinceRaiseMs = 0;
+  private sinceDropMs = 1e9;
+
+  reset(scale: number): void { this.scale = scale; this.cleanMs = 0; this.waitMs = 3000; this.justRaised = false; }
+
+  update(frameMs: number, intervalMs: number, minScale: number): number {
+    const dropped = frameMs > intervalMs * 1.5 && frameMs < 250; // ignore stalls from tab switches
+    if (this.justRaised) {
+      this.sinceRaiseMs += frameMs;
+      if (dropped && this.sinceRaiseMs < 1000) {
+        this.waitMs = Math.min(30000, this.waitMs * 2);
+        this.justRaised = false;
+      } else if (this.sinceRaiseMs >= 1000) {
+        this.justRaised = false;
+      }
+    }
+    this.sinceDropMs += frameMs;
+    if (dropped) {
+      // one step per 250 ms, so a single hitch does not crash the resolution
+      if (this.sinceDropMs > 250) this.scale = Math.max(minScale, this.scale - 0.1);
+      this.sinceDropMs = 0;
+      this.cleanMs = 0;
+    } else {
+      this.cleanMs += frameMs;
+      if (this.cleanMs >= this.waitMs && this.scale < 1) {
+        this.scale = Math.min(1, this.scale + 0.05);
+        this.cleanMs = 0;
+        this.justRaised = true;
+        this.sinceRaiseMs = 0;
+      }
+    }
+    return this.scale;
+  }
+}
