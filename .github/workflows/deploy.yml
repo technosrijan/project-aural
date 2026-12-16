@@ -43,7 +43,8 @@ jobs:
   webkit:
     # Smoke tests and a scripted perf run in WebKit. Not an iPhone: software GPU.
     needs: build
-    runs-on: ubuntu-latest
+    # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
