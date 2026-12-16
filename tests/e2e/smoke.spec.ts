@@ -34,6 +34,8 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   expect(info.draws).toBeGreaterThan(0);
   expect(info.draws).toBeLessThanOrEqual(100);
   expect(info.tris).toBeLessThanOrEqual(250_000);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/after-start.png' });
   expect(errors).toEqual([]);
 });
 
@@ -63,6 +65,7 @@ test('two thumbs at once: joystick moves while the other thumb looks', async ({ 
   expect(mid.pointers).toBe(2);
   expect(Math.hypot(mid.x - before.x, mid.z - before.z)).toBeGreaterThan(0.5);
   expect(mid.yaw).toBeLessThan(before.yaw - 0.05); // dragging right turns right
+  await page.screenshot({ path: 'test-results/screens/two-thumbs.png' });
   await pointer(page, 'pointerup', 11, jx, jy - 80);
   await pointer(page, 'pointerup', 12, lx + 60, ly);
   await page.waitForTimeout(300);
