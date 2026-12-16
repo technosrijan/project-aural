@@ -24,7 +24,7 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await expect(page.locator('canvas#game')).toHaveCount(1);
   await page.locator('.start-btn').click();
   await expect(page.locator('.start-screen')).toHaveCount(0);
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5);
   const info = await page.evaluate(() => {
     const a = (window as any).__aural;
     return { ready: a.ready, frames: a.stats.totalFrames, draws: a.gfx.drawCalls, tris: a.gfx.triangles };
@@ -77,7 +77,7 @@ test('lost pointerup is recovered when the last touch ends', async ({ page }) =>
   const vp = page.viewportSize()!;
   await pointer(page, 'pointerdown', 21, vp.width * 0.15, vp.height * 0.7);
   await pointer(page, 'pointermove', 21, vp.width * 0.15, vp.height * 0.5);
-  await page.evaluate(() => window.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true })));
+  await page.evaluate(() => window.dispatchEvent(new Event('touchend', { bubbles: true })));
   const s = await page.evaluate(() => {
     const c = (window as any).__aural.controls;
     return { pointers: c.activePointers, moveY: c.moveY };

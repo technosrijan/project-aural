@@ -203,7 +203,7 @@ export class Controls {
   };
 
   private onTouchEnd = (e: TouchEvent): void => {
-    if (e.touches.length === 0 && this.activePointers > 0) {
+    if ((e.touches ? e.touches.length : 0) === 0 && this.activePointers > 0) {
       // pointerup/cancel for every touch should already have arrived; if one was lost, drop it now
       for (const s of this.slots) if (s.id !== -1 && s.role !== Role.None) {
         if (s.role === Role.Edit) this.hud.editUp(s.id);
