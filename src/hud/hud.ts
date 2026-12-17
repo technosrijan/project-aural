@@ -1,86 +1,161 @@
-import { HUD_DEFAULTS, mergeKnown, saveTuningSoon, type HudItem, type Tuning } from '../config/tuning';
+import {
+  HUD_DEFAULTS, HUD_OPTS_DEFAULTS, sanitizeLayout, saveTuningSoon,
+  type CrosshairStyle, type HudItem, type JoystickMode, type SavedLayout, type Tuning,
+} from '../config/tuning';
 import { pxPerCm, safeRect, type SafeRect } from '../platform/device';
 import type { HudLike } from '../input/controls';
+import { COMING_SOON, CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
 
-const LABELS: Record<string, string> = {
-  fire: 'FIRE', fireLeft: 'FIRE', jump: 'JUMP', ads: 'AIM', walk: 'WALK', settings: '⚙', debug: 'ƒ',
-};
+interface Drag { id: string; mode: 'move' | 'size'; startX: number; startY: number; ocx: number; ocy: number; moved: boolean; }
+interface Hit { id: string; x: number; y: number; r: number; }
 
-interface Drag { id: string; mode: 'move' | 'size'; startX: number; startY: number; ox: number; oy: number; osize: number; }
+const SNAP_CM = 0.25;
+const NUDGE_CM = 0.1;
+const UNDO_MAX = 60;
+const XH_COLORS = ['#6cf2a2', '#ffffff', '#ffd166', '#4cc9f0', '#ff6ad5'];
+const XH_STYLES: [CrosshairStyle, string][] = [['cross', 'Cross'], ['dot', 'Dot'], ['circle', 'Circle'], ['cross-dot', 'Ring + dot']];
 
 /**
- * On-screen buttons, positioned inside the safe area and sized in centimetres.
- * The edit mode lets the player drag any button and resize it by its corner dot;
- * changes save to local storage through the tuning object.
+ * On-screen controls, placed inside the safe area and sized in centimetres, plus
+ * the layout editor: tap a control to select it, drag to move, drag its corner dot
+ * or the slider to resize, per-control opacity and visibility, presets, three
+ * saved layouts and share codes. Nothing here runs per frame: the DOM is only
+ * touched when a layout value changes or a button is pressed.
  */
 export class Hud implements HudLike {
   editing = false;
+  /** set by main: asks iOS for motion access (must run inside a tap) */
+  requestGyro: () => Promise<string> = async () => 'ok';
+
   private readonly root: HTMLDivElement;
+  private readonly grid: HTMLDivElement;
   private readonly els = new Map<string, HTMLDivElement>();
   private readonly rect: SafeRect = { left: 0, top: 0, width: 1, height: 1 };
   private readonly drags = new Map<number, Drag>();
-  private readonly editBar: HTMLDivElement;
-  /** cached centre + radius (CSS px) of every visible button, for hit tests */
-  private readonly hits: { id: string; x: number; y: number; r: number }[] = [];
+  private readonly hits: Hit[] = [];
+  /** joystick home centre and radius in CSS px */
+  private readonly joy: Hit = { id: 'joystick', x: 0, y: 0, r: 0 };
+  private joyActive = false;
+  private selected: string | null = null;
+  private readonly undo: string[] = [];
+  private overlaps = 0;
+
+  // editor UI
+  private readonly bar: HTMLDivElement;
+  private readonly card: HTMLDivElement;
+  private readonly modal: HTMLDivElement;
+  private cardFor = '#';
 
   constructor(private readonly tuning: Tuning) {
     this.root = document.createElement('div');
     this.root.id = 'hud';
     document.body.appendChild(this.root);
-    for (const id of Object.keys(HUD_DEFAULTS)) {
+    this.grid = document.createElement('div');
+    this.grid.className = 'hud-grid';
+    this.root.appendChild(this.grid);
+    for (const id of CONTROL_IDS) {
       const el = document.createElement('div');
       el.className = 'hud-btn hud-' + id;
       el.dataset.id = id;
-      el.textContent = LABELS[id] ?? id;
+      const label = document.createElement('span');
+      label.textContent = CONTROL_LABELS[id] ?? id;
+      el.appendChild(label);
+      if (COMING_SOON.has(id)) {
+        const soon = document.createElement('i');
+        soon.className = 'hud-soon';
+        soon.textContent = 'soon';
+        el.appendChild(soon);
+      }
       const handle = document.createElement('div');
       handle.className = 'hud-handle';
       el.appendChild(handle);
       this.root.appendChild(el);
       this.els.set(id, el);
     }
-    this.editBar = document.createElement('div');
-    this.editBar.className = 'hud-editbar';
-    this.editBar.innerHTML = '<span>Drag a button to move it. Drag its corner dot to resize.</span>' +
-      '<button data-a="reset">Reset layout</button><button data-a="done">Done</button>';
-    this.editBar.addEventListener('click', (e) => {
-      const a = (e.target as HTMLElement).dataset.a;
-      if (a === 'done') this.setEditing(false);
-      if (a === 'reset') {
-        mergeKnown(this.tuning.hud, structuredClone(HUD_DEFAULTS));
-        this.tuning.hud.fireLeft.visible = this.tuning.fire.leftFireButton;
-        saveTuningSoon(this.tuning);
-        this.layout();
-      }
+
+    this.bar = document.createElement('div');
+    this.bar.className = 'hud-editbar';
+    this.bar.addEventListener('click', this.onBarClick);
+    this.bar.addEventListener('change', this.onBarChange);
+    document.body.appendChild(this.bar);
+
+    this.card = document.createElement('div');
+    this.card.className = 'hud-card';
+    this.card.addEventListener('click', this.onCardClick);
+    this.card.addEventListener('input', this.onCardInput);
+    this.card.addEventListener('change', this.onCardInput);
+    // one undo step per slider drag: snapshot when the thumb goes down on it
+    this.card.addEventListener('pointerdown', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.tagName === 'INPUT' && t.type === 'range') this.beginChange();
     });
-    document.body.appendChild(this.editBar);
+    document.body.appendChild(this.card);
+
+    this.modal = document.createElement('div');
+    this.modal.className = 'hud-modal';
+    this.modal.addEventListener('click', this.onModalClick);
+    document.body.appendChild(this.modal);
+
+    if (!this.tuning.hudSlots[this.tuning.hudOpts.activeLayout]) this.storeActive();
     this.layout();
   }
+
+  // ================================================================ play-time API
 
   setEditing(on: boolean): void {
     this.editing = on;
     document.body.classList.toggle('hud-editing', on);
     this.drags.clear();
+    this.selected = null;
+    this.cardFor = '#';
+    if (on) { this.undo.length = 0; this.renderBar(); }
+    else { this.modal.classList.remove('on'); this.storeActive(); saveTuningSoon(this.tuning); }
     this.layout();
   }
 
-  /** Recomputes every button's position. Call after resize, rotation or a tuning change. */
+  /** Recomputes every control's position and look. Call after resize, rotation or a layout change. */
   layout(): void {
     safeRect(this.rect);
     const ppc = pxPerCm(this.tuning);
-    this.tuning.hud.fireLeft.visible = this.tuning.fire.leftFireButton;
+    const o = this.tuning.hudOpts;
+    const editing = this.editing;
     this.hits.length = 0;
     for (const [id, el] of this.els) {
-      const it: HudItem = this.tuning.hud[id] ?? HUD_DEFAULTS[id];
-      const d = it.size * ppc;
+      const it = this.item(id);
+      const d = it.size * o.scale * ppc;
       const cx = this.rect.left + it.x * this.rect.width, cy = this.rect.top + it.y * this.rect.height;
+      const live = it.visible && !COMING_SOON.has(id);
       el.style.width = el.style.height = d + 'px';
-      el.style.fontSize = Math.max(9, d * 0.2) + 'px';
+      el.style.fontSize = Math.max(8, Math.min(d * 0.2, 15)) + 'px';
       el.style.transform = `translate(${cx - d / 2}px, ${cy - d / 2}px)`;
-      const show = it.visible;
-      el.style.display = show ? 'flex' : 'none';
-      // a slightly larger touch target than the drawn circle
-      if (show) this.hits.push({ id, x: cx, y: cy, r: (d / 2) * 1.15 });
+      if (id === 'joystick') {
+        this.joy.x = cx; this.joy.y = cy; this.joy.r = d / 2;
+        el.style.display = editing || (live && !this.joyActive) ? 'flex' : 'none';
+      } else {
+        el.style.display = editing || live ? 'flex' : 'none';
+      }
+      el.style.opacity = String(editing ? (it.visible ? 1 : 0.35) : it.opacity * o.opacity);
+      el.classList.toggle('hidden-ctl', !it.visible);
+      el.classList.toggle('selected', editing && this.selected === id);
+      el.classList.remove('overlap');
+      if (editing) {
+        // in the editor everything is grabbable, and small controls get a usable grab area
+        this.hits.push({ id, x: cx, y: cy, r: Math.max(d / 2, 0.45 * ppc) });
+      } else if (live && id !== 'joystick') {
+        // a little bigger than the drawn circle, so near misses still count
+        this.hits.push({ id, x: cx, y: cy, r: (d / 2) * 1.25 });
+      }
     }
+    if (editing) {
+      this.markOverlaps(ppc);
+      const g = this.grid.style;
+      g.left = this.rect.left + 'px'; g.top = this.rect.top + 'px';
+      g.width = this.rect.width + 'px'; g.height = this.rect.height + 'px';
+      g.backgroundSize = `${ppc * 0.5}px ${ppc * 0.5}px`;
+      this.renderCard();
+      this.renderWarn();
+    }
+    this.applyCrosshair();
   }
 
   hitTest(x: number, y: number): string | null {
@@ -92,41 +167,403 @@ export class Hud implements HudLike {
     return best;
   }
 
+  joystick(): { x: number; y: number; r: number } { return this.joy; }
+  joystickMode(): JoystickMode { return this.tuning.hudOpts.joystickMode; }
+  joystickOpacity(): number { return this.item('joystick').opacity * this.tuning.hudOpts.opacity; }
+
+  setJoystickActive(on: boolean): void {
+    if (this.joyActive === on) return;
+    this.joyActive = on;
+    const el = this.els.get('joystick')!;
+    if (!this.editing) el.style.display = !on && this.item('joystick').visible ? 'flex' : 'none';
+  }
+
   setPressed(id: string, on: boolean): void { this.els.get(id)?.classList.toggle('pressed', on); }
   setToggled(id: string, on: boolean): void { this.els.get(id)?.classList.toggle('on', on); }
 
+  // ================================================================ editing: touches on the play area
+
   editDown(pointerId: number, x: number, y: number): void {
-    // resize handle first: it sits on the lower-right edge of the circle
     const ppc = pxPerCm(this.tuning);
-    for (const h of this.hits) {
-      const hx = h.x + (h.r / 1.15) * 0.7071, hy = h.y + (h.r / 1.15) * 0.7071;
-      if (Math.hypot(x - hx, y - hy) < 0.45 * ppc) {
-        const it = this.tuning.hud[h.id];
-        this.drags.set(pointerId, { id: h.id, mode: 'size', startX: x, startY: y, ox: it.x, oy: it.y, osize: it.size });
-        return;
+    // the selected control's resize dot first: it sits on the lower-right edge
+    if (this.selected) {
+      const h = this.hits.find((q) => q.id === this.selected);
+      if (h) {
+        const r = this.item(h.id).size * this.tuning.hudOpts.scale * ppc / 2;
+        const hx = h.x + r * 0.7071, hy = h.y + r * 0.7071;
+        if (Math.hypot(x - hx, y - hy) < 0.45 * ppc) {
+          this.drags.set(pointerId, { id: h.id, mode: 'size', startX: x, startY: y, ocx: h.x, ocy: h.y, moved: false });
+          return;
+        }
       }
     }
     const id = this.hitTest(x, y);
-    if (!id) return;
-    const it = this.tuning.hud[id];
-    this.drags.set(pointerId, { id, mode: 'move', startX: x, startY: y, ox: it.x, oy: it.y, osize: it.size });
+    if (!id) { this.select(null); return; }
+    const h = this.hits.find((q) => q.id === id)!;
+    if (this.selected !== id) this.select(id);
+    this.drags.set(pointerId, { id, mode: 'move', startX: x, startY: y, ocx: h.x, ocy: h.y, moved: false });
   }
 
   editMove(pointerId: number, x: number, y: number): void {
     const d = this.drags.get(pointerId);
     if (!d) return;
-    const it = this.tuning.hud[d.id];
-    if (d.mode === 'move') {
-      it.x = Math.min(1, Math.max(0, d.ox + (x - d.startX) / this.rect.width));
-      it.y = Math.min(1, Math.max(0, d.oy + (y - d.startY) / this.rect.height));
-    } else {
-      const ppc = pxPerCm(this.tuning);
-      const grow = ((x - d.startX) + (y - d.startY)) / Math.SQRT2 / ppc * 2;
-      it.size = Math.min(3, Math.max(0.5, d.osize + grow));
+    const ppc = pxPerCm(this.tuning);
+    if (!d.moved) {
+      if (Math.hypot(x - d.startX, y - d.startY) < 4) return; // a tap selects, it does not nudge
+      d.moved = true;
+      this.beginChange();
     }
-    this.layout();
-    saveTuningSoon(this.tuning);
+    const it = this.item(d.id);
+    if (d.mode === 'move') {
+      let cx = d.ocx + (x - d.startX), cy = d.ocy + (y - d.startY);
+      if (this.tuning.hudOpts.snap) {
+        const step = SNAP_CM * ppc;
+        cx = this.rect.left + Math.round((cx - this.rect.left) / step) * step;
+        cy = this.rect.top + Math.round((cy - this.rect.top) / step) * step;
+      }
+      it.x = clamp01((cx - this.rect.left) / this.rect.width);
+      it.y = clamp01((cy - this.rect.top) / this.rect.height);
+    } else {
+      // the dot sits on the edge, so the new diameter is twice its distance from the centre
+      const [lo, hi] = sizeRange(d.id);
+      const size = 2 * Math.hypot(x - d.ocx, y - d.ocy) / ppc / this.tuning.hudOpts.scale;
+      it.size = round2(Math.min(hi, Math.max(lo, size)));
+    }
+    this.changed();
   }
 
   editUp(pointerId: number): void { this.drags.delete(pointerId); }
+
+  // ================================================================ layouts, undo, share codes
+
+  private item(id: string): HudItem {
+    let it = this.tuning.hud[id];
+    if (!it) it = this.tuning.hud[id] = structuredClone(HUD_DEFAULTS[id]);
+    return it;
+  }
+
+  private current(): SavedLayout {
+    const o = this.tuning.hudOpts;
+    return { items: structuredClone(this.tuning.hud), scale: o.scale, opacity: o.opacity, joystickMode: o.joystickMode };
+  }
+
+  private apply(l: SavedLayout): void {
+    for (const id of CONTROL_IDS) Object.assign(this.item(id), structuredClone(l.items[id] ?? HUD_DEFAULTS[id]));
+    const o = this.tuning.hudOpts;
+    o.scale = l.scale; o.opacity = l.opacity; o.joystickMode = l.joystickMode;
+  }
+
+  private presetLayout(i: number): SavedLayout {
+    return {
+      items: structuredClone(PRESETS[i].items),
+      scale: HUD_OPTS_DEFAULTS.scale, opacity: HUD_OPTS_DEFAULTS.opacity, joystickMode: HUD_OPTS_DEFAULTS.joystickMode,
+    };
+  }
+
+  /** Writes the live layout into the active slot. */
+  private storeActive(): void {
+    this.tuning.hudSlots[this.tuning.hudOpts.activeLayout] = this.current();
+  }
+
+  private beginChange(): void {
+    this.undo.push(JSON.stringify(this.current()));
+    if (this.undo.length > UNDO_MAX) this.undo.shift();
+    const u = this.bar.querySelector<HTMLButtonElement>('[data-a="undo"]');
+    if (u) u.disabled = false;
+  }
+
+  /** After any edit: redraw, save to the active slot and to storage. */
+  private changed(): void {
+    this.storeActive();
+    saveTuningSoon(this.tuning);
+    this.layout();
+  }
+
+  switchLayout(i: number): void {
+    if (i === this.tuning.hudOpts.activeLayout || i < 0 || i > 2) return;
+    this.storeActive();
+    this.tuning.hudOpts.activeLayout = i;
+    this.apply(this.tuning.hudSlots[i] ?? this.presetLayout(0));
+    this.undo.length = 0;
+    this.selected = null;
+    this.changed();
+    this.renderBar();
+  }
+
+  /** Short text that carries a whole layout, for sharing or backing up. */
+  exportCode(): string {
+    const l = this.current();
+    const items: Record<string, number[]> = {};
+    for (const id of CONTROL_IDS) {
+      const it = l.items[id];
+      items[id] = [r3(it.x), r3(it.y), r3(it.size), it.visible ? 1 : 0, r3(it.opacity)];
+    }
+    const json = JSON.stringify({ v: 1, s: r3(l.scale), o: r3(l.opacity), j: l.joystickMode === 'fixed' ? 1 : 0, i: items });
+    return 'AURAL1:' + btoa(json).replace(/=+$/, '');
+  }
+
+  /** Applies a share code to the current layout. Returns an error message, or '' when it worked. */
+  importCode(code: string): string {
+    const m = /AURAL1:([A-Za-z0-9+/]+)/.exec(code.replace(/\s+/g, ''));
+    if (!m) return 'That is not an Aural layout code. It starts with AURAL1:';
+    let raw: any;
+    try {
+      let b = m[1]; while (b.length % 4) b += '=';
+      raw = JSON.parse(atob(b));
+    } catch { return 'That code is damaged. Copy it again, all of it.'; }
+    const items: Record<string, any> = {};
+    for (const [id, a] of Object.entries<any>(raw?.i ?? {})) {
+      if (Array.isArray(a)) items[id] = { x: a[0], y: a[1], size: a[2], visible: a[3] === 1, opacity: a[4] };
+    }
+    const l = sanitizeLayout({ items, scale: raw.s, opacity: raw.o, joystickMode: raw.j === 1 ? 'fixed' : 'floating' });
+    if (!l || Object.keys(items).length === 0) return 'That code has no controls in it.';
+    this.beginChange();
+    this.apply(l);
+    this.changed();
+    return '';
+  }
+
+  private select(id: string | null): void {
+    this.selected = id;
+    this.layout();
+  }
+
+  private markOverlaps(ppc: number): void {
+    const o = this.tuning.hudOpts;
+    const shown: Hit[] = [];
+    for (const id of CONTROL_IDS) {
+      const it = this.item(id);
+      if (!it.visible) continue;
+      shown.push({ id, x: it.x * this.rect.width, y: it.y * this.rect.height, r: it.size * o.scale * ppc / 2 });
+    }
+    const bad = new Set<string>();
+    for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
+      const a = shown[i], b = shown[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * 0.97) { bad.add(a.id); bad.add(b.id); }
+    }
+    for (const id of bad) this.els.get(id)!.classList.add('overlap');
+    this.overlaps = bad.size;
+  }
+
+  // ================================================================ editor UI
+
+  private renderBar(): void {
+    const o = this.tuning.hudOpts;
+    const slots = [0, 1, 2].map((i) =>
+      `<button data-a="slot" data-i="${i}" class="${i === o.activeLayout ? 'on' : ''}">${i + 1}</button>`).join('');
+    const copyFrom = [0, 1, 2].filter((i) => i !== o.activeLayout && this.tuning.hudSlots[i])
+      .map((i) => `<option value="slot:${i}">Copy layout ${i + 1}</option>`).join('');
+    this.bar.innerHTML =
+      `<button data-a="undo" ${this.undo.length ? '' : 'disabled'}>Undo</button>` +
+      `<span class="lbl">Layout</span><span class="seg">${slots}</span>` +
+      `<select data-a="preset"><option value="">Presets</option>` +
+      PRESETS.map((p, i) => `<option value="preset:${i}">${p.name}</option>`).join('') + copyFrom + `</select>` +
+      `<button data-a="share">Share</button>` +
+      `<button data-a="reset">Reset</button>` +
+      `<span class="warn"></span>` +
+      `<button data-a="done" class="primary">Done</button>`;
+    this.renderWarn();
+  }
+
+  private renderWarn(): void {
+    const w = this.bar.querySelector('.warn');
+    if (w) w.textContent = this.overlaps ? `${this.overlaps} overlapping` : '';
+  }
+
+  private onBarClick = (e: Event): void => {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    switch (b.dataset.a) {
+      case 'done': this.setEditing(false); break;
+      case 'undo': {
+        const s = this.undo.pop();
+        if (s) { this.apply(JSON.parse(s)); this.changed(); }
+        b.disabled = this.undo.length === 0;
+        break;
+      }
+      case 'slot': this.switchLayout(Number(b.dataset.i)); break;
+      case 'reset': this.beginChange(); this.apply(this.presetLayout(0)); this.changed(); break;
+      case 'share': this.openShare(); break;
+    }
+  };
+
+  private onBarChange = (e: Event): void => {
+    const s = e.target as HTMLSelectElement;
+    if (s.dataset.a !== 'preset' || !s.value) return;
+    const [kind, n] = s.value.split(':');
+    const i = Number(n);
+    this.beginChange();
+    if (kind === 'preset') this.apply(this.presetLayout(i));
+    else if (this.tuning.hudSlots[i]) this.apply(structuredClone(this.tuning.hudSlots[i]!));
+    this.changed();
+    s.value = '';
+  };
+
+  /** Rebuilds the inspector card when the selection changes, otherwise only refreshes its values. */
+  private renderCard(): void {
+    const o = this.tuning.hudOpts;
+    const id = this.selected;
+    // sit on the side away from the selected control
+    this.card.classList.toggle('left', id ? this.item(id).x >= 0.5 : false);
+    this.card.classList.toggle('mid', !id);
+    if (this.cardFor !== (id ?? '')) {
+      this.cardFor = id ?? '';
+      if (id) {
+        const [lo, hi] = sizeRange(id);
+        this.card.innerHTML =
+          `<h3>${CONTROL_NAMES[id] ?? id}${COMING_SOON.has(id) ? ' <small>works once weapons arrive</small>' : ''}</h3>` +
+          row('Size', `<input type="range" data-k="size" min="${lo}" max="${hi}" step="0.05">`, 'v-size') +
+          row('Opacity', `<input type="range" data-k="opacity" min="0.1" max="1" step="0.05">`, 'v-opacity') +
+          `<label class="chk"><input type="checkbox" data-k="visible"> Show in game</label>` +
+          (id === 'joystick'
+            ? `<div class="seg2"><button data-a="jmode" data-v="floating">Floating</button><button data-a="jmode" data-v="fixed">Fixed</button></div>`
+            : '') +
+          `<div class="nudge"><button data-a="nudge" data-dx="-1" data-dy="0">◀</button><button data-a="nudge" data-dx="0" data-dy="-1">▲</button>` +
+          `<button data-a="nudge" data-dx="0" data-dy="1">▼</button><button data-a="nudge" data-dx="1" data-dy="0">▶</button></div>` +
+          `<button data-a="deselect" class="wide">All controls</button>`;
+      } else {
+        this.card.innerHTML =
+          `<h3>All controls <small>tap a control to edit it</small></h3>` +
+          row('Size', `<input type="range" data-k="scale" min="0.5" max="1.8" step="0.05">`, 'v-scale') +
+          row('Opacity', `<input type="range" data-k="gopacity" min="0.15" max="1" step="0.05">`, 'v-gopacity') +
+          `<div class="lbl2">Joystick</div><div class="seg2"><button data-a="jmode" data-v="floating">Floating</button><button data-a="jmode" data-v="fixed">Fixed</button></div>` +
+          `<div class="lbl2">Gyro</div><div class="seg2"><button data-a="gyro" data-v="off">Off</button><button data-a="gyro" data-v="always">Always</button><button data-a="gyro" data-v="ads">Aiming</button></div>` +
+          `<div class="gyro-msg"></div>` +
+          `<label class="chk"><input type="checkbox" data-k="snap"> Snap to grid</label>` +
+          `<div class="lbl2">Crosshair</div><div class="seg2 xh">` +
+          XH_STYLES.map(([v, n]) => `<button data-a="xh" data-v="${v}">${n}</button>`).join('') + `</div>` +
+          `<div class="swatches">` + XH_COLORS.map((c) => `<button data-a="xc" data-v="${c}" style="background:${c}"></button>`).join('') + `</div>` +
+          row('Crosshair size', `<input type="range" data-k="xsize" min="0.5" max="2" step="0.05">`, 'v-xsize');
+      }
+    }
+    const set = (k: string, v: number | boolean) => {
+      const inp = this.card.querySelector<HTMLInputElement>(`[data-k="${k}"]`);
+      if (!inp) return;
+      if (inp.type === 'checkbox') inp.checked = v as boolean; else inp.value = String(v);
+    };
+    const txt = (cls: string, s: string) => { const el = this.card.querySelector('.' + cls); if (el) el.textContent = s; };
+    if (id) {
+      const it = this.item(id);
+      set('size', it.size); set('opacity', it.opacity); set('visible', it.visible);
+      txt('v-size', `${(it.size * o.scale).toFixed(2)} cm`);
+      txt('v-opacity', `${Math.round(it.opacity * 100)}%`);
+    } else {
+      set('scale', o.scale); set('gopacity', o.opacity); set('snap', o.snap); set('xsize', o.crosshairSize);
+      txt('v-scale', `${Math.round(o.scale * 100)}%`);
+      txt('v-gopacity', `${Math.round(o.opacity * 100)}%`);
+      txt('v-xsize', `${Math.round(o.crosshairSize * 100)}%`);
+      this.mark('gyro', this.tuning.gyro.mode);
+      this.mark('xh', o.crosshairStyle);
+      this.mark('xc', o.crosshairColor);
+    }
+    this.mark('jmode', o.joystickMode);
+  }
+
+  private mark(action: string, value: string): void {
+    for (const b of this.card.querySelectorAll<HTMLElement>(`[data-a="${action}"]`)) b.classList.toggle('on', b.dataset.v === value);
+  }
+
+  private onCardInput = (e: Event): void => {
+    const inp = e.target as HTMLInputElement;
+    const k = inp.dataset.k;
+    if (!k) return;
+    const o = this.tuning.hudOpts;
+    const isBox = inp.type === 'checkbox';
+    if (isBox && e.type !== 'change') return;
+    if (isBox) this.beginChange();
+    const v = isBox ? inp.checked : Number(inp.value);
+    const it = this.selected ? this.item(this.selected) : null;
+    switch (k) {
+      case 'size': if (it) it.size = v as number; break;
+      case 'opacity': if (it) it.opacity = v as number; break;
+      case 'visible': if (it) it.visible = v as boolean; break;
+      case 'scale': o.scale = v as number; break;
+      case 'gopacity': o.opacity = v as number; break;
+      case 'snap': o.snap = v as boolean; break;
+      case 'xsize': o.crosshairSize = v as number; break;
+    }
+    this.changed();
+  };
+
+  private onCardClick = (e: Event): void => {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    const o = this.tuning.hudOpts;
+    switch (b.dataset.a) {
+      case 'deselect': this.select(null); return;
+      case 'nudge': {
+        if (!this.selected) return;
+        this.beginChange();
+        const ppc = pxPerCm(this.tuning);
+        const it = this.item(this.selected);
+        it.x = clamp01(it.x + Number(b.dataset.dx) * NUDGE_CM * ppc / this.rect.width);
+        it.y = clamp01(it.y + Number(b.dataset.dy) * NUDGE_CM * ppc / this.rect.height);
+        break;
+      }
+      case 'jmode': this.beginChange(); o.joystickMode = b.dataset.v as JoystickMode; break;
+      case 'xh': o.crosshairStyle = b.dataset.v as CrosshairStyle; break;
+      case 'xc': o.crosshairColor = b.dataset.v!; break;
+      case 'gyro': {
+        const mode = b.dataset.v as 'off' | 'always' | 'ads';
+        this.tuning.gyro.mode = mode;
+        if (mode !== 'off') {
+          // this tap is the user gesture iOS needs before it shares motion data
+          void this.requestGyro().then((msg) => {
+            const m = this.card.querySelector('.gyro-msg');
+            if (m) m.textContent = msg === 'ok' ? '' : msg;
+          });
+        }
+        saveTuningSoon(this.tuning);
+        this.layout();
+        return;
+      }
+      default: return;
+    }
+    this.changed();
+  };
+
+  private openShare(): void {
+    this.modal.innerHTML =
+      `<div class="box"><h3>Share this layout</h3>` +
+      `<p>Copy the code to keep a backup or send it to a friend. Paste a code here and tap Use code to load it into layout ${this.tuning.hudOpts.activeLayout + 1}.</p>` +
+      `<textarea spellcheck="false"></textarea><div class="err"></div>` +
+      `<div class="row"><button data-a="copy">Copy</button><button data-a="use">Use code</button><button data-a="close" class="primary">Close</button></div></div>`;
+    this.modal.querySelector('textarea')!.value = this.exportCode();
+    this.modal.classList.add('on');
+  }
+
+  private onModalClick = (e: Event): void => {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b) return;
+    const ta = this.modal.querySelector('textarea')!;
+    const err = this.modal.querySelector('.err')!;
+    if (b.dataset.a === 'close') this.modal.classList.remove('on');
+    if (b.dataset.a === 'copy') {
+      ta.value = this.exportCode();
+      const fallback = () => { ta.select(); document.execCommand('copy'); err.textContent = 'Copied.'; };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(ta.value).then(() => { err.textContent = 'Copied.'; }, fallback);
+      else fallback();
+    }
+    if (b.dataset.a === 'use') {
+      const msg = this.importCode(ta.value);
+      err.textContent = msg || 'Layout loaded.';
+      if (!msg) this.modal.classList.remove('on');
+    }
+  };
+
+  private applyCrosshair(): void {
+    const el = document.getElementById('crosshair');
+    if (!el) return;
+    const o = this.tuning.hudOpts;
+    if (el.dataset.xh !== o.crosshairStyle) el.dataset.xh = o.crosshairStyle;
+    el.style.setProperty('--xh-base', o.crosshairColor);
+    el.style.setProperty('--xs', String(o.crosshairSize));
+  }
 }
+
+function row(label: string, input: string, valueCls: string): string {
+  return `<div class="row"><span class="lbl2">${label}</span>${input}<span class="val ${valueCls}"></span></div>`;
+}
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const round2 = (v: number) => Math.round(v * 100) / 100;

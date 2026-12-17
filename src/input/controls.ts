@@ -24,6 +24,11 @@ export interface HudLike {
   editUp(pointerId: number): void;
   setPressed(id: string, on: boolean): void;
   setToggled(id: string, on: boolean): void;
+  /** joystick home: centre and radius in CSS px */
+  joystick(): { x: number; y: number; r: number };
+  joystickMode(): 'floating' | 'fixed';
+  joystickOpacity(): number;
+  setJoystickActive(on: boolean): void;
 }
 
 /**
@@ -125,6 +130,7 @@ export class Controls {
     }
     this.joyActive = false; this.joyX = this.joyY = 0;
     this.joyBase.style.display = 'none';
+    this.hud.setJoystickActive(false);
     this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false;
     this.sprint = false; this.sprintArmed = false;
     this.keys.clear();
@@ -168,16 +174,22 @@ export class Controls {
       if (hit === 'ads') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
       else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       else if (hit !== 'jump') this.onAction(hit);
-    } else if (!this.joyActive && e.clientX < window.innerWidth * this.tuning.joystick.zoneWidth) {
+    } else if (!this.joyActive && this.joystickStarts(e.clientX, e.clientY)) {
       s.role = Role.Joystick;
       this.joyActive = true;
       // touching the stick again takes over from a hands-free sprint; pushing
       // forward past the edge again re-locks it
       this.cancelSprint();
-      this.joyBaseX = e.clientX; this.joyBaseY = e.clientY;
+      const home = this.hud.joystick();
+      if (this.hud.joystickMode() === 'fixed') { this.joyBaseX = home.x; this.joyBaseY = home.y; }
+      else { this.joyBaseX = e.clientX; this.joyBaseY = e.clientY; }
       this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'block';
+      this.joyBase.style.opacity = String(Math.max(0.35, this.hud.joystickOpacity()));
+      this.hud.setJoystickActive(true);
       this.placeJoystick();
+      // a fixed stick reads the thumb's offset from the home centre straight away
+      if (this.hud.joystickMode() === 'fixed') this.moveJoystick(e.clientX, e.clientY);
     } else {
       s.role = Role.Look;
     }
@@ -209,6 +221,7 @@ export class Controls {
     if (s.role === Role.Joystick) {
       this.joyActive = false; this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'none';
+      this.hud.setJoystickActive(false);
       this.sprintArmed = false;
       this.updateBadge();
     } else if (s.role === Role.Button || s.role === Role.Fire) {
@@ -248,9 +261,19 @@ export class Controls {
     this.lastLookEventT = performance.now();
   }
 
+  /** Where a new left-side touch becomes the movement stick. */
+  private joystickStarts(x: number, y: number): boolean {
+    const home = this.hud.joystick();
+    if (this.hud.joystickMode() === 'fixed') return Math.hypot(x - home.x, y - home.y) <= home.r * 1.5;
+    // floating: anywhere in the left zone, which always reaches past the stick's home
+    return x < Math.max(window.innerWidth * this.tuning.joystick.zoneWidth, home.x + home.r * 1.5);
+  }
+
+  private joyRadius(): number { return this.hud.joystick().r; }
+
   private moveJoystick(x: number, y: number): void {
     const j = this.tuning.joystick;
-    const R = j.radius * pxPerCm(this.tuning);
+    const R = this.joyRadius();
     let dx = x - this.joyBaseX, dy = y - this.joyBaseY;
     const d = Math.hypot(dx, dy);
     // forward = up the screen, within about 35 degrees of straight up
@@ -260,7 +283,7 @@ export class Controls {
         // past the edge going forward: the base stays put so the overshoot can be measured
         if (d > R * (1 + j.sprintPull)) this.sprint = true;
         this.sprintArmed = true;
-      } else if (j.follow) {
+      } else if (j.follow && this.hud.joystickMode() === 'floating') {
         // drag the base along so reversing direction responds immediately
         this.joyBaseX = x - (dx / d) * R; this.joyBaseY = y - (dy / d) * R;
       }
@@ -293,13 +316,13 @@ export class Controls {
     b.classList.toggle('on', show);
     b.classList.toggle('locked', this.sprint);
     if (!show) return;
-    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    const R = this.joyRadius();
     // sits just above where the thumb has to reach
     b.style.transform = `translate(${this.joyBaseX}px, ${this.joyBaseY - R * (1 + this.tuning.joystick.sprintPull) - 18}px) translate(-50%, -50%)`;
   }
 
   private placeJoystick(kx = 0, ky = 0): void {
-    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    const R = this.joyRadius();
     const b = this.joyBase.style;
     b.width = b.height = 2 * R + 'px';
     b.transform = `translate(${this.joyBaseX - R}px, ${this.joyBaseY - R}px)`;

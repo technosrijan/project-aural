@@ -35,7 +35,7 @@ export class TuningPanel {
       respawn: () => { hooks.respawn(); this.hide(); },
     };
     gui.add(actions, 'close').name('Close and play');
-    gui.add(actions, 'editHud').name('Edit button layout');
+    gui.add(actions, 'editHud').name('Edit controls layout');
     gui.add(actions, 'bench').name('Run 60 s benchmark');
     gui.add(actions, 'respawn').name('Back to spawn');
 
@@ -52,11 +52,9 @@ export class TuningPanel {
 
     const fire = gui.addFolder('Fire button');
     fire.add(t.fire, 'dragMult', 0.3, 2, 0.01).name('drag-to-aim multiplier');
-    fire.add(t.fire, 'leftFireButton').name('left fire button').onChange(() => hooks.layoutChanged());
     fire.add(t.fire, 'sprintToFireMs', 0, 500, 5).name('sprint to fire delay (ms)');
 
     const joy = gui.addFolder('Joystick');
-    joy.add(t.joystick, 'radius', 0.6, 3, 0.05).name('radius (cm)');
     joy.add(t.joystick, 'deadzone', 0, 0.4, 0.01);
     joy.add(t.joystick, 'follow').name('base follows thumb');
     joy.add(t.joystick, 'zoneWidth', 0.2, 0.6, 0.01).name('zone width (screen)');

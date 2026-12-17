@@ -73,6 +73,7 @@ document.body.appendChild(hitText);
 
 const hud = new Hud(tuning);
 const controls = new Controls(layer, tuning, hud);
+hud.requestGyro = () => controls.requestGyro();
 const stats = new FrameStats();
 const overlay = new DebugOverlay(stats);
 overlay.setVisible(tuning.debug.overlay);
@@ -307,7 +308,7 @@ function begin(): void {
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
 
-(window as any).__aural = { sim, controls, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning) };
+(window as any).__aural = { sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning) };
 
 requestAnimationFrame(frame);
 if (params.get('bench') === 'auto') {

@@ -1,3 +1,4 @@
+import { PRESETS } from '../hud/presets';
 // Every feel number lives here. The tuning panel edits this object in place,
 // the game reads it every frame, and it round-trips through JSON export/import.
 
@@ -8,6 +9,36 @@ export interface HudItem {
   /** diameter in centimetres on the physical screen */
   size: number;
   visible: boolean;
+  /** 0.1..1, multiplied by the layout's overall opacity */
+  opacity: number;
+}
+
+export type JoystickMode = 'floating' | 'fixed';
+export type CrosshairStyle = 'cross' | 'dot' | 'circle' | 'cross-dot';
+
+/** A whole control layout, as saved in one of the three layout slots. */
+export interface SavedLayout {
+  items: Record<string, HudItem>;
+  scale: number;
+  opacity: number;
+  joystickMode: JoystickMode;
+}
+
+export interface HudOpts {
+  /** multiplies every control's size */
+  scale: number;
+  /** multiplies every control's opacity */
+  opacity: number;
+  /** floating: the stick starts wherever the left thumb lands; fixed: it stays where you put it */
+  joystickMode: JoystickMode;
+  /** snap moved controls to a 2.5 mm grid */
+  snap: boolean;
+  /** which of the three layout slots is being played and edited (0..2) */
+  activeLayout: number;
+  crosshairStyle: CrosshairStyle;
+  crosshairColor: string;
+  /** crosshair arm length scale (1 = 22 px) */
+  crosshairSize: number;
 }
 
 export interface Tuning {
@@ -29,13 +60,10 @@ export interface Tuning {
   fire: {
     /** sensitivity multiplier while dragging on the fire button */
     dragMult: number;
-    leftFireButton: boolean;
     /** ms after a sprint ends before you can fire */
     sprintToFireMs: number;
   };
   joystick: {
-    /** radius in centimetres */
-    radius: number;
     /** fraction of the radius that reads as zero */
     deadzone: number;
     /** the base follows the thumb when it is dragged past the radius */
@@ -118,19 +146,19 @@ export interface Tuning {
     pxPerCmOverride: number;
   };
   hud: Record<string, HudItem>;
+  hudOpts: HudOpts;
+  /** three saved layouts; null = not saved yet (starts from the default preset) */
+  hudSlots: (SavedLayout | null)[];
   debug: {
     overlay: boolean;
   };
 }
 
-export const HUD_DEFAULTS: Record<string, HudItem> = {
-  fire:     { x: 0.86, y: 0.62, size: 1.55, visible: true },
-  fireLeft: { x: 0.10, y: 0.30, size: 1.15, visible: false },
-  jump:     { x: 0.94, y: 0.38, size: 1.05, visible: true },
-  ads:      { x: 0.75, y: 0.84, size: 1.05, visible: true },
-  walk:     { x: 0.22, y: 0.88, size: 0.85, visible: true },
-  settings: { x: 0.97, y: 0.06, size: 0.75, visible: true },
-  debug:    { x: 0.03, y: 0.06, size: 0.75, visible: true },
+export const HUD_DEFAULTS: Record<string, HudItem> = PRESETS[0].items;
+
+export const HUD_OPTS_DEFAULTS: HudOpts = {
+  scale: 1, opacity: 0.85, joystickMode: 'floating', snap: true, activeLayout: 0,
+  crosshairStyle: 'cross', crosshairColor: '#6cf2a2', crosshairSize: 1,
 };
 
 export function defaultTuning(): Tuning {
@@ -146,8 +174,8 @@ export function defaultTuning(): Tuning {
       invertY: false,
       mouseSens: 0.12,
     },
-    fire: { dragMult: 1, leftFireButton: false, sprintToFireMs: 180 },
-    joystick: { radius: 1.5, deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
+    fire: { dragMult: 1, sprintToFireMs: 180 },
+    joystick: { deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
     gyro: { mode: 'off', sensitivity: 1, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
     aimAssist: { enabled: true, strength: 0.45, innerScale: 1.0, outerScale: 2.5, maxDistance: 45 },
     camera: { hfov: 100, adsZoom: 1.25 },
@@ -169,6 +197,8 @@ export function defaultTuning(): Tuning {
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
     device: { pxPerCmOverride: 0 },
     hud: structuredClone(HUD_DEFAULTS),
+    hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
+    hudSlots: [null, null, null],
     debug: { overlay: true },
   };
 }
@@ -195,11 +225,17 @@ export function loadTuning(): Tuning {
   const t = defaultTuning();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) mergeKnown(t, JSON.parse(raw));
+    if (raw) {
+      const o = JSON.parse(raw);
+      // saved before the layout editor existed: keep everything but the old button layout
+      if (!o.hudOpts) delete o.hud;
+      mergeKnown(t, o);
+      t.hudSlots = sanitizeSlots(t.hudSlots);
+    }
     else {
       // carry v1 settings over (look, HUD layout, gyro...), but not movement
       const old = localStorage.getItem('aural.tuning.v1');
-      if (old) { const o = JSON.parse(old); delete o.movement; mergeKnown(t, o); }
+      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; mergeKnown(t, o); }
     }
   } catch { /* corrupt storage: keep defaults */ }
   return t;
@@ -215,4 +251,33 @@ export function saveTuningSoon(t: Tuning): void {
 
 export function resetStoredTuning(): void {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+}
+
+/** Checks a saved or imported layout and fills in anything missing from the defaults. */
+export function sanitizeLayout(src: any): SavedLayout | null {
+  if (!src || typeof src !== 'object' || !src.items || typeof src.items !== 'object') return null;
+  const items = structuredClone(HUD_DEFAULTS);
+  for (const id of Object.keys(items)) {
+    const s = src.items[id];
+    if (!s || typeof s !== 'object') continue;
+    const d = items[id];
+    if (Number.isFinite(s.x)) d.x = Math.min(1, Math.max(0, s.x));
+    if (Number.isFinite(s.y)) d.y = Math.min(1, Math.max(0, s.y));
+    if (Number.isFinite(s.size)) d.size = Math.min(5, Math.max(0.4, s.size));
+    if (typeof s.visible === 'boolean') d.visible = s.visible;
+    if (Number.isFinite(s.opacity)) d.opacity = Math.min(1, Math.max(0.1, s.opacity));
+  }
+  const num = (v: any, lo: number, hi: number, def: number) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
+  return {
+    items,
+    scale: num(src.scale, 0.5, 1.8, 1),
+    opacity: num(src.opacity, 0.15, 1, HUD_OPTS_DEFAULTS.opacity),
+    joystickMode: src.joystickMode === 'fixed' ? 'fixed' : 'floating',
+  };
+}
+
+function sanitizeSlots(v: any): (SavedLayout | null)[] {
+  const out: (SavedLayout | null)[] = [null, null, null];
+  if (Array.isArray(v)) for (let i = 0; i < 3; i++) out[i] = sanitizeLayout(v[i]);
+  return out;
 }

@@ -18,18 +18,81 @@ html, body {
   border-radius: 50%; border: 2px solid var(--ui-dim); background: rgba(15,18,26,0.28);
   color: var(--ui); font-weight: 600; letter-spacing: 0.04em; will-change: transform;
 }
+.hud-btn > span { pointer-events: none; }
 .hud-btn.pressed { background: rgba(255,255,255,0.28); border-color: #fff; }
 .hud-btn.on { border-color: #ffd166; color: #ffd166; }
 .hud-fire, .hud-fireLeft { border-color: rgba(255,110,90,0.75); }
-.hud-handle { display: none; position: absolute; right: 0.4%; bottom: 0.4%; width: 22%; height: 22%; min-width: 14px; min-height: 14px;
+/* the joystick's resting place; hidden while the thumb is on it */
+.hud-joystick { background: rgba(15,18,26,0.14); }
+.hud-joystick > span { opacity: 0; }
+.hud-joystick::after { content: ""; position: absolute; width: 42%; height: 42%; border-radius: 50%; background: rgba(255,255,255,0.28); }
+.hud-soon { display: none; position: absolute; bottom: -1.3em; font: 600 9px/1 -apple-system, system-ui, sans-serif; font-style: normal;
+  color: #ffd166; letter-spacing: 0.06em; text-transform: uppercase; }
+.hud-handle { display: none; position: absolute; right: 0.4%; bottom: 0.4%; width: 22%; height: 22%; min-width: 16px; min-height: 16px;
   border-radius: 50%; background: #ffd166; transform: translate(10%, 10%); }
-body.hud-editing .hud-btn { border-style: dashed; border-color: #ffd166; background: rgba(255,209,102,0.12); }
-body.hud-editing .hud-handle { display: block; }
-.hud-editbar { display: none; position: fixed; z-index: 20; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%);
-  gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: rgba(10,12,18,0.85); pointer-events: auto; }
+
+/* ---- layout editor ---- */
+.hud-grid { display: none; position: absolute; pointer-events: none; outline: 1px dashed rgba(255,209,102,0.55);
+  background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px); }
+body.hud-editing .hud-grid { display: block; }
+body.hud-editing #input-layer { background: rgba(5,7,12,0.45); }
+body.hud-editing .hud-btn { border-style: dashed; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.08); }
+body.hud-editing .hud-joystick > span { opacity: 1; }
+body.hud-editing .hud-soon { display: block; }
+body.hud-editing .hud-btn.hidden-ctl { border-style: dotted; }
+body.hud-editing .hud-btn.overlap { border-color: #ff5a4a; border-style: solid; background: rgba(255,90,74,0.15); }
+body.hud-editing .hud-btn.selected { border: 2px solid #ffd166; background: rgba(255,209,102,0.18); box-shadow: 0 0 0 3px rgba(255,209,102,0.25); }
+body.hud-editing .hud-btn.selected .hud-handle { display: block; }
+.hud-editbar { display: none; position: fixed; z-index: 20; top: calc(env(safe-area-inset-top) + 6px); left: 50%; transform: translateX(-50%);
+  gap: 6px; align-items: center; padding: 5px 8px; border-radius: 10px; background: rgba(10,12,18,0.9); pointer-events: auto; white-space: nowrap; font-size: 12px; }
 body.hud-editing .hud-editbar { display: flex; }
+.hud-editbar .lbl { color: #9aa3b2; margin-left: 4px; }
+.hud-editbar .seg { display: inline-flex; }
+.hud-editbar .seg button { border-radius: 0; padding: 6px 11px; }
+.hud-editbar .seg button:first-child { border-radius: 8px 0 0 8px; }
+.hud-editbar .seg button:last-child { border-radius: 0 8px 8px 0; }
+.hud-editbar .warn { color: #ff8a7a; min-width: 0; }
+.hud-editbar select { font: inherit; color: #fff; background: #2a3242; border: 1px solid #4a5568; border-radius: 8px; padding: 6px 8px; }
+.hud-editbar button, .hud-card button, .hud-modal button { padding: 6px 11px; }
+.hud-editbar button:disabled { opacity: 0.4; }
+button.on { background: #ffd166 !important; color: #111 !important; border-color: #ffd166 !important; }
+button.primary { background: #3a7bd5; border-color: #5b95e6; }
 body.hud-editing #crosshair, body.hud-editing #debug { opacity: 0.3; }
-.hud-editbar button, .bench-modal button, .start-btn {
+.hud-card { display: none; position: fixed; z-index: 21; right: calc(env(safe-area-inset-right) + 10px); top: calc(env(safe-area-inset-top) + 50px);
+  width: 250px; max-height: calc(100% - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
+  padding: 10px 12px; border-radius: 12px; background: rgba(10,12,18,0.92); pointer-events: auto; font-size: 12px; touch-action: pan-y; }
+.hud-card.left { right: auto; left: calc(env(safe-area-inset-left) + 10px); }
+.hud-card.mid { right: auto; left: 50%; transform: translateX(-50%); }
+body.hud-editing .hud-card { display: block; }
+.hud-card h3 { margin: 0 0 8px; font-size: 13px; }
+.hud-card h3 small { display: block; font-weight: 400; color: #9aa3b2; font-size: 11px; }
+.hud-card .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.hud-card .row .lbl2 { width: 58px; flex: none; }
+.hud-card .row input[type=range] { flex: 1; min-width: 0; touch-action: pan-x; accent-color: #ffd166; height: 26px; }
+.hud-card .val { width: 52px; flex: none; text-align: right; color: #ffd166; font-variant-numeric: tabular-nums; }
+.hud-card .lbl2 { color: #9aa3b2; }
+.hud-card > .lbl2 { margin: 8px 0 4px; }
+.hud-card .chk { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.hud-card .chk input { width: 20px; height: 20px; accent-color: #ffd166; touch-action: manipulation; }
+.hud-card .seg2 { display: flex; gap: 4px; flex-wrap: wrap; }
+.hud-card .seg2 button { flex: 1; }
+.hud-card .nudge { display: flex; gap: 4px; margin: 8px 0; }
+.hud-card .nudge button { flex: 1; padding: 8px 0; }
+.hud-card .wide { width: 100%; margin-top: 4px; }
+.hud-card .swatches { display: flex; gap: 8px; margin: 8px 0; }
+.hud-card .swatches button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid #333; }
+.hud-card .swatches button.on { box-shadow: 0 0 0 2px #fff; }
+.hud-card .gyro-msg { color: #ff8a7a; font-size: 11px; margin-top: 4px; }
+.hud-modal { display: none; position: fixed; inset: 0; z-index: 45; align-items: center; justify-content: center; background: rgba(5,7,12,0.8); pointer-events: auto; }
+.hud-modal.on { display: flex; }
+.hud-modal .box { width: min(520px, 86vw); padding: 14px; border-radius: 12px; background: #141822; }
+.hud-modal h3 { margin: 0 0 6px; }
+.hud-modal p { margin: 0 0 8px; color: #b9c0cc; font-size: 12px; }
+.hud-modal textarea { width: 100%; height: 90px; font: 10.5px ui-monospace, Menlo, monospace; background: #0b0e14; color: #ddd; border: 1px solid #333;
+  border-radius: 8px; -webkit-user-select: text; user-select: text; touch-action: auto; }
+.hud-modal .err { min-height: 1.4em; color: #ffd166; font-size: 12px; margin: 4px 0; }
+.hud-modal .row { display: flex; gap: 8px; justify-content: flex-end; }
+.hud-editbar button, .hud-card button, .hud-modal button, .bench-modal button, .start-btn {
   font: inherit; color: #fff; background: #2a3242; border: 1px solid #4a5568; border-radius: 8px; padding: 8px 14px;
 }
 
@@ -37,12 +100,19 @@ body.hud-editing #crosshair, body.hud-editing #debug { opacity: 0.3; }
   border: 2px solid var(--ui-dim); background: rgba(15,18,26,0.18); will-change: transform; }
 .joy-knob { position: absolute; left: 0; top: 0; width: 42%; height: 42%; border-radius: 50%; background: rgba(255,255,255,0.55); will-change: transform; }
 
-#crosshair { position: fixed; z-index: 3; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
-#crosshair::before, #crosshair::after { content: ""; position: absolute; background: #6cf2a2; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
-#crosshair::before { left: 10px; top: 2px; width: 2px; height: 18px; }
-#crosshair::after { left: 2px; top: 10px; width: 18px; height: 2px; }
-#crosshair.moving::before, #crosshair.moving::after { background: #fff; opacity: 0.7; }
-#crosshair.on-target::before, #crosshair.on-target::after { background: #ff5a4a; }
+#crosshair { --xh: var(--xh-base, #6cf2a2); --xs: 1; position: fixed; z-index: 3; left: 50%; top: 50%; width: calc(22px * var(--xs)); height: calc(22px * var(--xs));
+  margin: calc(-11px * var(--xs)) 0 0 calc(-11px * var(--xs)); pointer-events: none; }
+#crosshair::before, #crosshair::after { content: ""; position: absolute; background: var(--xh); box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+#crosshair::before { left: calc(50% - 1px); top: 9%; width: 2px; height: 82%; }
+#crosshair::after { left: 9%; top: calc(50% - 1px); width: 82%; height: 2px; }
+#crosshair[data-xh="dot"]::before { left: calc(50% - 2.5px); top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; }
+#crosshair[data-xh="dot"]::after { display: none; }
+#crosshair[data-xh="circle"]::before, #crosshair[data-xh="cross-dot"]::before { left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%;
+  background: none; border: 2px solid var(--xh); box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(0,0,0,0.35); }
+#crosshair[data-xh="circle"]::after { display: none; }
+#crosshair[data-xh="cross-dot"]::after { left: calc(50% - 2px); top: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; }
+#crosshair.moving { --xh: rgba(255,255,255,0.7); }
+#crosshair.on-target { --xh: #ff5a4a; }
 #crosshair.kick { animation: kick 90ms ease-out; }
 @keyframes kick { from { transform: scale(1.5); } to { transform: scale(1); } }
 #hit-text { position: fixed; z-index: 3; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-weight: 700; font-size: 13px;
