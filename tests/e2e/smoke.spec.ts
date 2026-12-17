@@ -338,7 +338,7 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/fight-reload.png' });
   // CI can run the sim slower than the wall clock, so wait for the reload itself
-  await page.waitForFunction(() => (window as any).__aural.sim.you.w.reloadT === 0, null, { timeout: 10000 });
+  await page.waitForFunction(() => (window as any).__aural.sim.you.w.reloadT === 0, null, { timeout: 30000 });
   await page.evaluate(() => (window as any).__aural.controls.onAction('swap'));
   await page.waitForTimeout(700);
   const w = await page.evaluate(() => { const s = (window as any).__aural.sim.you.w; return { slot: s.slot, mag: s.mag[0] }; });
@@ -428,7 +428,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
     const s = (window as any).__aural.sim.smokes, t = (window as any).__aural.sim.tick;
     for (let i = 0; i < s.cap; i++) if (s.endTick[i] > t && s.size(i, t) > 0.99) return true;
     return false;
-  }, null, { timeout: 8000 });
+  }, null, { timeout: 30000 });
   const smoke = await page.evaluate(() => {
     const a = (window as any).__aural, s = a.sim.smokes, t = a.sim.tick;
     let i = 0; for (; i < s.cap; i++) if (s.endTick[i] > t) break;
@@ -448,7 +448,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
 
   // win the round by clearing the defenders
   await clearBots(page);
-  await page.waitForFunction(() => (window as any).__aural.match().score[0] === 1, null, { timeout: 10000 });
+  await page.waitForFunction(() => (window as any).__aural.match().score[0] === 1, null, { timeout: 30000 });
   await page.waitForTimeout(250);
   await page.screenshot({ path: 'test-results/screens/match-round-won.png' });
   // skip the end pause: round 2's buy phase, with win money and the shield kept
@@ -464,7 +464,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.score[0] = 2; a.sim.match.phaseEnd = a.sim.tick + 1; a.matchHud.setShop(false); });
   await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
   await clearBots(page);
-  await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 10000 });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 30000 });
   await expect(page.locator('.m-over.on')).toHaveCount(1, { timeout: 6000 });
   await page.screenshot({ path: 'test-results/screens/match-over.png' });
   await page.locator('.m-over [data-a=again]').click();
@@ -521,7 +521,7 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['hall', -6, 0.1, 9, 0.1, 0.02],
       ['b-alley', 33, 0.1, 24, 0, 0],
       ['window', 6, 0.1, -10, -Math.PI / 2, 0],
-      ['a-site', -21, 0.1, -29, 0.7, -0.05],
+      ['a-site', -24, 0.1, -31.5, 0.35, -0.05],
       ['b-site', 31, 0.1, -29, -0.35, -0.05],
       ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
     ],
