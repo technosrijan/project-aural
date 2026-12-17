@@ -72,7 +72,7 @@ varying vec3 vMat;`)
 
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
 interface Pose {
-  hipP: Vector3; hipR: Vector3; adsZ: number; sprP: Vector3; sprR: Vector3;
+  hipP: Vector3; hipR: Vector3; adsZ: number; /** drops the gun under the line of sight when aiming */ adsDy?: number; sprP: Vector3; sprR: Vector3;
   kick: number; kickRot: number; flashSize: number;
   /** reload motion: 0 rifle-like tilt, 1 pistol, 2 shell by shell */
   reload: number;
@@ -100,7 +100,7 @@ const POSES: Pose[] = [
     kick: 0.02, kickRot: 0.04, flashSize: 0.8, reload: 0, magDrop: 0.24, shell: 0.85, shellColor: 0xd9a640, ejectAt: 0,
   },
   { // Bulwark shotgun
-    hipP: new Vector3(0.15, -0.16, -0.43), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.50,
+    hipP: new Vector3(0.15, -0.16, -0.43), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.50, adsDy: -0.028,
     sprP: new Vector3(0.13, -0.19, -0.38), sprR: new Vector3(-0.22, 0.6, 0.3),
     kick: 0.055, kickRot: 0.16, flashSize: 1.5, reload: 2, magDrop: 0, shell: 1.7, shellColor: 0xd94a3c, ejectAt: 0.3,
   },
@@ -351,7 +351,7 @@ export class ViewModel {
     const ps = POSES[slot];
 
     // blend hip -> ads -> sprint; ADS puts the sight line on the eye
-    const p = this.p.copy(ps.hipP).lerp(this.v4.set(0, -g.model.sightY, ps.adsZ), a).lerp(ps.sprP, sp);
+    const p = this.p.copy(ps.hipP).lerp(this.v4.set(0, -g.model.sightY + (ps.adsDy ?? 0), ps.adsZ), a).lerp(ps.sprP, sp);
     const r = this.r.copy(ps.hipR).multiplyScalar(1 - a).lerp(ps.sprR, sp);
 
     // reload: tip the gun over and bring it back; swap: raise it from below
