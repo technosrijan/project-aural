@@ -27,6 +27,8 @@ export interface BakeOptions {
   /** radians, half-angle of the sun cone (soft shadow edges) */
   sunCone: number;
   inside: (x: number, z: number) => boolean;
+  /** inside a closed building: wall faces looking in there are never seen */
+  hidden: (x: number, z: number) => boolean;
   /** build geometry only; light is left at 1 (lit) */
   skipLight: boolean;
 }
@@ -40,6 +42,7 @@ export const BAKE_DEFAULTS: BakeOptions = {
   sunRays: 4,
   sunCone: 0.05,
   inside: () => true,
+  hidden: () => false,
   skipLight: false,
 };
 
@@ -213,6 +216,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
       toWorld(loc[0], loc[1], loc[2]);
       const fcx = world[0], fcz = world[2];
       if (!o.inside(fcx, fcz) && (nx * -fcx + nz * (4 - fcz)) < 0 && Math.abs(ny) < 0.5) continue;
+      if (Math.abs(ny) < 0.5 && o.hidden(fcx + nx * 0.3, fcz + nz * 0.3)) continue;
       let buried = true;
       const probes = [[0, 0], [-0.98, -0.98], [0.98, -0.98], [0.98, 0.98], [-0.98, 0.98]];
       for (const [u, v] of probes) {

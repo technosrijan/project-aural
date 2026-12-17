@@ -1,4 +1,5 @@
 import { Mat, type Box } from '../sim/map';
+import { inRects, type Rect } from '../sim/mapTypes';
 import { Frame, Geo, type V3 } from './geo';
 
 /**
@@ -117,7 +118,7 @@ export interface Planter { f: Frame; s0: number; s1: number; y: number }
 
 export interface Props { geo: Geo; planters: Planter[] }
 
-export function buildProps(boxes: readonly Box[]): Props {
+export function buildProps(boxes: readonly Box[], closed: readonly Rect[] = []): Props {
   const g = new Geo();
   const r = rng(77);
   const planters: Planter[] = [];
@@ -133,7 +134,7 @@ export function buildProps(boxes: readonly Box[]): Props {
     for (const sg of [1, -1]) {
       const n: V3 = alongX ? [0, 0, sg] : [sg, 0, 0];
       const ox = b.cx + n[0] * half, oz = b.cz + n[2] * half;
-      if (!inArena(ox + n[0] * 1.5, oz + n[2] * 1.5)) continue;
+      if (!inArena(ox + n[0] * 1.5, oz + n[2] * 1.5) || inRects(closed, ox + n[0] * 1.5, oz + n[2] * 1.5)) continue;
       // t chosen so that s increases to the viewer's left: t = up x n
       const tf: V3 = [n[2], 0, -n[0]];
       const f = new Frame([ox, b.cy - b.sy / 2, oz], tf, n);

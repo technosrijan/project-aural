@@ -137,6 +137,7 @@ export const PIAZZA: MapDef = {
   id: 'piazza',
   name: 'Piazza',
   boxes: build().boxes,
+  closed: [],
   arena: SHELL_ARENA,
   attackerSpawn: { x: 0, y: 0.1, z: 40, yaw: 0 },
   defenderSpawn: { x0: -8, dx: 4, z: -66 },

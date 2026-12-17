@@ -298,8 +298,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   world.name = 'world';
 
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
-  const pr = buildProps(MAP_BOXES), pg = pr.geo;
-  const fol = buildFoliage(MAP_BOXES, pr.planters);
+  const pr = buildProps(MAP_BOXES, MAP.closed), pg = pr.geo;
+  const fol = buildFoliage(MAP_BOXES, pr.planters, MAP.closed);
   addTrunks(pg, fol.trunks);
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));

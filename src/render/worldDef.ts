@@ -1,4 +1,5 @@
-import { MAP_BOXES, Mat, type Box } from '../sim/map';
+import { MAP, MAP_BOXES, Mat, type Box } from '../sim/map';
+import { inRects } from '../sim/mapTypes';
 import { buildDecor, insideArena, type Lamp } from './mapDecor';
 import { bakeWorld, type BakedWorld, type BakeOptions } from './worldBake';
 
@@ -11,5 +12,5 @@ export function worldBoxes(): { boxes: Box[]; lamps: Lamp[] } {
 export const uvMode = (m: number): 'world' | 'box' => (m === Mat.Cover ? 'box' : 'world');
 
 export function bakeMap(opts: Partial<BakeOptions> = {}): BakedWorld {
-  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, ...opts });
+  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, hidden: (x, z) => inRects(MAP.closed, x, z), ...opts });
 }

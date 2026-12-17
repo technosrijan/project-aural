@@ -8,6 +8,7 @@ import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, type MapDef, type NavNodeD
 
 /** A closed building: four walls round the rectangle, nobody gets inside. */
 function building(b: MapBuilder, x0: number, z0: number, x1: number, z1: number, h = 6): void {
+  b.closed.push([x0, z0, x1, z1]);
   b.wallX(z0 + 0.5, x0, x1, h); b.wallX(z1 - 0.5, x0, x1, h);
   b.wallZ(x0 + 0.5, z0 + 1, z1 - 1, h); b.wallZ(x1 - 0.5, z0 + 1, z1 - 1, h);
 }
@@ -175,10 +176,13 @@ const BENCH: readonly number[] = [
   -20.5, -42,  -20, -27,  -24.5, -20,  -24.5, 0,  -26, 6,  -35, 6,  -35, 24,  -35, 36,  0, 38,
 ];
 
+const B = build();
+
 export const BAZAAR: MapDef = {
   id: 'bazaar',
   name: 'Bazaar',
-  boxes: build().boxes,
+  boxes: B.boxes,
+  closed: B.closed,
   arena: SHELL_ARENA,
   attackerSpawn: { x: 0, y: 0.1, z: 40, yaw: 0 },
   defenderSpawn: { x0: -8, dx: 4, z: -66 },

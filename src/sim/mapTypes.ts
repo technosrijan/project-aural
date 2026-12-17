@@ -53,6 +53,9 @@ export interface NavNodeDef {
 }
 
 type RGB = readonly [number, number, number];
+export type Rect = readonly [number, number, number, number];
+/** Is (x, z) inside any of the rectangles? */
+export const inRects = (rs: readonly Rect[], x: number, z: number): boolean => rs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 /** Per-area colours: attacker spawn, defender spawn, A side, B side, mid. */
 export interface AreaColours { attack: RGB; defend: RGB; a: RGB; b: RGB; mid: RGB; }
 
@@ -93,6 +96,8 @@ export interface MapDef {
   benchRoute: readonly number[];
   navNodes: readonly NavNodeDef[];
   navEdges: readonly [string, string][];
+  /** closed buildings [x0, z0, x1, z1]: nobody sees inside, so no windows or vines there */
+  closed: readonly Rect[];
   /** where pushing bots head */
   pushTargets: readonly string[];
   look: MapLook;
@@ -100,6 +105,7 @@ export interface MapDef {
 
 export class MapBuilder {
   readonly boxes: Box[] = [];
+  readonly closed: Rect[] = [];
   box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, mat: Mat, collide = true, rx = 0): void {
     this.boxes.push({ cx, cy, cz, sx, sy, sz, rx, mat, collide });
   }

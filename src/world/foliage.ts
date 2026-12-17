@@ -1,4 +1,5 @@
 import { Mat, type Box } from '../sim/map';
+import { inRects, type Rect } from '../sim/mapTypes';
 import { Frame, type V3 } from './geo';
 import { L } from './tex';
 import type { Planter } from './props';
@@ -82,7 +83,7 @@ function tree(g: FoliageGeo, x: number, z: number, h: number, R: () => number, b
 
 export interface Foliage { geo: FoliageGeo; trunks: number[] }
 
-export function buildFoliage(boxes: readonly Box[], planters: readonly Planter[]): Foliage {
+export function buildFoliage(boxes: readonly Box[], planters: readonly Planter[], closed: readonly Rect[] = []): Foliage {
   const g = new FoliageGeo();
   const R = rng(4242);
   const trunks: number[] = [];
@@ -109,7 +110,7 @@ export function buildFoliage(boxes: readonly Box[], planters: readonly Planter[]
     for (const sg of [1, -1]) {
       const n: V3 = alongX ? [0, 0, sg] : [sg, 0, 0];
       const ox = b.cx + n[0] * half, oz = b.cz + n[2] * half;
-      if (!inArena(ox + n[0] * 1.5, oz + n[2] * 1.5)) continue;
+      if (!inArena(ox + n[0] * 1.5, oz + n[2] * 1.5) || inRects(closed, ox + n[0] * 1.5, oz + n[2] * 1.5)) continue;
       const f = new Frame([ox, 0, oz], [n[2], 0, -n[0]], n);
       // vines hanging from the roof cap, by the pilasters
       const np = len >= 9 ? Math.floor(len / 6) : 0, step = len / (np + 1);
