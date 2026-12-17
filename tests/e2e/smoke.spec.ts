@@ -502,6 +502,7 @@ test('scenery: baked light lands, and views around the map (screenshots for revi
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
   await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
+  await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
   const bake = await page.evaluate(() => (window as any).__aural.bakeMs());
   console.log(`world bake ${bake.toFixed(0)} ms (in a worker)`);
   await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });

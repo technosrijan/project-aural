@@ -1,0 +1,547 @@
+/**
+ * Hand-painted-style surface textures, generated in plain TypeScript so the same
+ * pixels come out in the browser (in a worker), in tests and in the offline bake
+ * and preview tools. Each layer is painted the way a texture artist would: a
+ * height field for the shapes (bricks, planks, stones, tiles), its slope turned
+ * into baked top-left light and dark crevices, then colour variation, brush
+ * streaks and wear on top. Layers tile in both directions.
+ *
+ * Layers that take paint (plaster, siding) are near white so the vertex tint
+ * gives them their colour; their alpha holds the chip pattern the shader uses to
+ * show the brick or bare wood underneath. Foliage layers use alpha as coverage.
+ */
+
+export const TEX = 512;
+
+export const enum L {
+  Plaster = 0,
+  Brick = 1,
+  StoneBase = 2,
+  Siding = 3,
+  Wood = 4,
+  Roof = 5,
+  Flagstone = 6,
+  Dirt = 7,
+  Grass = 8,
+  Metal = 9,
+  Leaves = 10,
+  Vine = 11,
+  Tuft = 12,
+  Window = 13,
+  Awning = 14,
+  Cobble = 15,
+}
+export const LAYER_COUNT = 16;
+
+/** world metres covered by one repeat of each layer */
+export const LAYER_METRES: readonly number[] = [2, 2, 2, 2, 1, 2, 3, 3, 3, 1, 1, 1, 1, 1, 1, 2];
+
+// ---------------------------------------------------------------- noise
+
+function hash(x: number, y: number, s: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const fieldCache = new Map<string, Float32Array>();
+
+/**
+ * Tileable fbm over the whole texture, fx by fy lattice cells at the base octave
+ * (integers, so it wraps), returned per pixel in 0..1. Cached: painters share them.
+ */
+export function field(fx: number, fy: number, oct: number, s: number, gain = 0.5): Float32Array {
+  const key = `${fx}|${fy}|${oct}|${s}|${gain}`;
+  const hit = fieldCache.get(key);
+  if (hit) return hit;
+  const N = TEX, out = new Float32Array(N * N);
+  const sx = new Float32Array(N), ix0 = new Int32Array(N), ix1 = new Int32Array(N);
+  let amp = 1, norm = 0;
+  for (let o = 0; o < oct; o++) {
+    const px = Math.min(N, fx << o), py = Math.min(N, fy << o);
+    const lat = new Float32Array(px * py);
+    for (let j = 0; j < py; j++) for (let i = 0; i < px; i++) lat[j * px + i] = hash(i, j, s + o * 31);
+    for (let x = 0; x < N; x++) {
+      const u = (x + 0.5) / N * px, xi = Math.floor(u), f = u - xi;
+      sx[x] = f * f * (3 - 2 * f); ix0[x] = xi % px; ix1[x] = (xi + 1) % px;
+    }
+    for (let y = 0; y < N; y++) {
+      const v = (y + 0.5) / N * py, yi = Math.floor(v), fv = v - yi, sy = fv * fv * (3 - 2 * fv);
+      const r0 = (yi % py) * px, r1 = ((yi + 1) % py) * px;
+      for (let x = 0, i = y * N; x < N; x++, i++) {
+        const a = lat[r0 + ix0[x]], b = lat[r0 + ix1[x]], c = lat[r1 + ix0[x]], d = lat[r1 + ix1[x]];
+        const t = sx[x];
+        const top = a + (b - a) * t, bot = c + (d - c) * t;
+        out[i] += (top + (bot - top) * sy) * amp;
+      }
+    }
+    norm += amp; amp *= gain;
+  }
+  for (let i = 0; i < N * N; i++) out[i] /= norm;
+  fieldCache.set(key, out);
+  return out;
+}
+
+/** tileable value noise, period f lattice cells over u,v in 0..1 */
+function vnoise(u: number, v: number, f: number, s: number): number {
+  const X = u * f, Y = v * f, xi = Math.floor(X), yi = Math.floor(Y);
+  let fx = X - xi, fy = Y - yi;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const w = (n: number) => ((n % f) + f) % f;
+  const x0 = w(xi), x1 = w(xi + 1), y0 = w(yi), y1 = w(yi + 1);
+  const a = hash(x0, y0, s), b = hash(x1, y0, s), c = hash(x0, y1, s), d = hash(x1, y1, s);
+  const t = a + (b - a) * fx, bt = c + (d - c) * fx;
+  return t + (bt - t) * fy;
+}
+
+/** tileable fbm (u,v in 0..1; f must be an integer so it wraps) in 0..1 */
+export function fbm(u: number, v: number, f: number, oct: number, s: number, gain = 0.5): number {
+  let sum = 0, amp = 1, norm = 0;
+  for (let o = 0; o < oct; o++) { sum += vnoise(u, v, f, s + o * 31) * amp; norm += amp; amp *= gain; f *= 2; }
+  return sum / norm;
+}
+
+/** tileable Worley: w[0] nearest dist, w[1] second, w[2] cell id (in cell units) */
+function worley(u: number, v: number, n: number, s: number, w: Float32Array): void {
+  const X = u * n, Y = v * n, xi = Math.floor(X), yi = Math.floor(Y);
+  let a = 9, b = 9, id = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = xi + i, cy = yi + j, wx = ((cx % n) + n) % n, wy = ((cy % n) + n) % n;
+    const px = cx + 0.15 + 0.7 * hash(wx, wy, s), py = cy + 0.15 + 0.7 * hash(wx, wy, s + 7);
+    const d = Math.hypot(px - X, py - Y);
+    if (d < a) { b = a; a = d; id = hash(wx, wy, s + 13); } else if (d < b) b = d;
+  }
+  w[0] = a; w[1] = b; w[2] = id;
+}
+
+const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+const sstep = (a: number, b: number, x: number): number => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+// ---------------------------------------------------------------- painting helpers
+
+class Layer {
+  readonly h = new Float32Array(TEX * TEX);
+  readonly r = new Float32Array(TEX * TEX);
+  readonly g = new Float32Array(TEX * TEX);
+  readonly b = new Float32Array(TEX * TEX);
+  readonly a = new Float32Array(TEX * TEX).fill(1);
+
+  each(fn: (u: number, v: number, i: number) => void): void {
+    for (let y = 0, i = 0; y < TEX; y++) for (let x = 0; x < TEX; x++, i++) fn((x + 0.5) / TEX, (y + 0.5) / TEX, i);
+  }
+
+  set(i: number, c: readonly number[]): void { this.r[i] = c[0]; this.g[i] = c[1]; this.b[i] = c[2]; }
+
+  /**
+   * Bakes painted light from the height field: lit on the top-left of every bump,
+   * shaded on the bottom-right, dark in crevices. k: strength, cav: crevice depth.
+   */
+  shade(k: number, cav: number, hi = 0.0): void {
+    const h = this.h, N = TEX;
+    for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+      const xl = (x + N - 1) % N, xr = (x + 1) % N, yd = (y + N - 1) % N, yu = (y + 1) % N;
+      const dx = h[y * N + xr] - h[y * N + xl], dy = h[yu * N + x] - h[yd * N + x];
+      // light from up-left: brighter where the surface faces it
+      let s = 1 + k * (-dx + dy) * N / 64;
+      // crevices: below the local average
+      const avg = (h[y * N + xl] + h[y * N + xr] + h[yu * N + x] + h[yd * N + x]) * 0.25;
+      s *= 1 - cav * clamp01((avg - h[i]) * 40) - cav * 0.6 * (1 - clamp01(h[i] * 4));
+      // painted rim highlight on raised edges facing the light
+      s += hi * clamp01((-dx + dy) * N / 64 - 0.15);
+      this.r[i] *= s; this.g[i] *= s; this.b[i] *= s;
+    }
+  }
+
+  /** soft colour variation: multiplies by mix(lo, hi, fbm) per channel offset */
+  mottle(f: number, lo: number, hi: number, s: number, hue = 0.04): void {
+    this.each((u, v, i) => {
+      const n = fbm(u, v, f, 4, s);
+      const m = mix(lo, hi, n);
+      const t = (fbm(u, v, f * 2, 2, s + 99) - 0.5) * hue;
+      this.r[i] *= m * (1 + t); this.g[i] *= m; this.b[i] *= m * (1 - t);
+    });
+  }
+
+  /** directional brush streaks, the hand-painted look: dir 0 horizontal, 1 vertical */
+  strokes(amount: number, s: number, dir = 0): void {
+    this.each((u, v, i) => {
+      const a = dir ? fbm(u * 0.25, v, 64, 2, s) : fbm(u, v * 0.25, 64, 2, s);
+      const b = dir ? fbm(u, v * 0.25 + 0.37, 16, 2, s + 5) : fbm(u * 0.25 + 0.37, v, 16, 2, s + 5);
+      const m = 1 + (a - 0.5) * amount + (b - 0.5) * amount * 0.6;
+      this.r[i] *= m; this.g[i] *= m; this.b[i] *= m;
+    });
+  }
+
+  toBytes(out: Uint8Array, off: number): void {
+    for (let i = 0; i < TEX * TEX; i++) {
+      // stored in sRGB: our colours are authored in sRGB-ish values 0..1
+      out[off + i * 4] = Math.round(clamp01(this.r[i]) * 255);
+      out[off + i * 4 + 1] = Math.round(clamp01(this.g[i]) * 255);
+      out[off + i * 4 + 2] = Math.round(clamp01(this.b[i]) * 255);
+      out[off + i * 4 + 3] = Math.round(clamp01(this.a[i]) * 255);
+    }
+  }
+}
+
+const hex = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
+const lerp3 = (a: readonly number[], b: readonly number[], t: number): [number, number, number] => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+/** paint chip pattern for alpha: low values chip first */
+function chipAlpha(L: Layer, s: number): void {
+  L.each((u, v, i) => {
+    const n = fbm(u, v, 6, 5, s, 0.55);
+    const d = fbm(u, v, 24, 3, s + 3);
+    L.a[i] = clamp01(n * 0.8 + d * 0.2);
+  });
+}
+
+// ---------------------------------------------------------------- layers
+
+/** soft-edged posterize: n in 0..1 into `bands` flat steps with blended edges, the painted-patch look */
+function poster(n: number, bands: number, soft = 0.18): number {
+  const x = n * bands, k = Math.floor(x), f = x - k;
+  return (k + sstep(0.5 - soft, 0.5 + soft, f)) / bands;
+}
+
+/** thin hairline cracks along an fbm iso-line, only where the region mask allows */
+function crack(u: number, v: number, s: number): number {
+  const region = sstep(0.58, 0.7, fbm(u, v, 3, 2, s + 1));
+  if (region <= 0) return 0;
+  const n = fbm(u, v, 5, 4, s, 0.55);
+  return region * sstep(0.012, 0.0, Math.abs(n - 0.5));
+}
+
+function plaster(): Layer {
+  const L = new Layer();
+  const w = new Float32Array(3);
+  L.each((u, v, i) => {
+    // trowel dabs: broad soft cells, each a slightly different value
+    worley(u, v, 9, 16, w);
+    const dab = w[2];
+    const broad = poster(fbm(u, v, 3, 3, 11), 4);
+    const fine = fbm(u, v, 48, 2, 12);
+    const c = crack(u, v, 17);
+    L.h[i] = broad * 0.35 + dab * 0.12 * sstep(0.05, 0.35, w[1] - w[0]) + fine * 0.08 - c * 0.25;
+    const val = 0.86 + broad * 0.1 + (dab - 0.5) * 0.04 + (fine - 0.5) * 0.03;
+    const warm = (fbm(u, v, 2, 2, 18) - 0.5) * 0.05;
+    L.set(i, [val * (1 + warm), val, val * (1 - warm * 1.4) * 0.97]);
+    const k = 1 - c * 0.35;
+    L.r[i] *= k; L.g[i] *= k; L.b[i] *= k;
+  });
+  L.shade(0.25, 0.06, 0.05);
+  L.strokes(0.035, 14, 1);
+  chipAlpha(L, 15);
+  return L;
+}
+
+function brick(): Layer {
+  const L = new Layer();
+  const rows = 32, cols = 8;
+  L.each((u, v, i) => {
+    const row = Math.floor(v * rows);
+    const off = (row % 2) * 0.5;
+    const cx = u * cols + off, col = Math.floor(cx);
+    const fx = cx - col, fy = v * rows - row;
+    const id = hash(((col % cols) + cols) % cols, row, 21);
+    const edge = Math.min(fx * 4, (1 - fx) * 4, fy * 1.1, (1 - fy) * 1.1);
+    const mortar = sstep(0.0, 0.12, edge);
+    const rough = fbm(u, v, 64, 3, 22);
+    L.h[i] = mortar * (0.6 + 0.4 * sstep(0, 0.6, edge)) * (0.85 + 0.15 * rough);
+    const base = lerp3(hex(0xb5573c), hex(0x8f3f2c), id);
+    const burnt = id > 0.85 ? 0.75 : 1;
+    const c = lerp3([0.62, 0.58, 0.52], [base[0] * burnt, base[1] * burnt, base[2] * burnt], mortar);
+    L.set(i, c);
+  });
+  L.shade(0.6, 0.35, 0.12);
+  L.mottle(8, 0.85, 1.08, 23);
+  return L;
+}
+
+function stoneBase(): Layer {
+  const L = new Layer();
+  // irregular coursed stones: rows of varying height, blocks of varying width
+  const rows = 6;
+  L.each((u, v, i) => {
+    const row = Math.floor(v * rows);
+    const fy = v * rows - row;
+    const w = 3 + Math.floor(hash(row, 0, 31) * 3);
+    const off = hash(row, 1, 31);
+    const cx = u * w + off, col = Math.floor(cx), fx = cx - col;
+    const id = hash(((col % w) + w) % w, row, 32);
+    const e = Math.min(fx * w * 0.9, (1 - fx) * w * 0.9, fy * 3, (1 - fy) * 3);
+    const bump = fbm(u, v, 16, 4, 33);
+    const gap = sstep(0.02, 0.22 + 0.1 * bump, e);
+    L.h[i] = gap * (0.55 + 0.25 * sstep(0, 1, e) + 0.2 * bump);
+    const base = lerp3(hex(0xa9a08f), hex(0x8a8070), id);
+    L.set(i, lerp3([0.28, 0.26, 0.24], base, gap));
+  });
+  L.shade(0.9, 0.3, 0.18);
+  L.mottle(6, 0.86, 1.08, 34, 0.05);
+  L.strokes(0.06, 35, 0);
+  return L;
+}
+
+function siding(): Layer {
+  const L = new Layer();
+  const planks = 8;
+  L.each((u, v, i) => {
+    const p = v * planks, row = Math.floor(p), fy = p - row;
+    const id = hash(row, 0, 45);
+    // clapboard: each board is thicker at its bottom edge and throws a shadow line on the next
+    const lip = sstep(0.0, 0.07, fy);
+    const bevel = 0.35 + 0.65 * (1 - fy);
+    const grainA = fbm(u, v * 0.12 + id, 24, 3, 41) ; // long stretched streaks along the board
+    const grainB = fbm(u * 0.5, v * 0.06 + id * 3, 64, 2, 46);
+    L.h[i] = lip * (0.4 + 0.5 * bevel) + (grainA - 0.5) * 0.06;
+    const val = (0.9 + (id - 0.5) * 0.06 + (grainA - 0.5) * 0.07 + (grainB - 0.5) * 0.05) * (0.5 + 0.5 * lip);
+    // painted underside shadow under each lap
+    const under = 1 - 0.18 * sstep(0.25, 0.0, fy) * lip;
+    L.set(i, [val * under * 1.01, val * under, val * under * 0.96]);
+  });
+  L.shade(0.35, 0.1, 0.08);
+  chipAlpha(L, 44);
+  return L;
+}
+
+function wood(): Layer {
+  const L = new Layer();
+  const planks = 5;
+  L.each((u, v, i) => {
+    const p = u * planks, col = Math.floor(p), fx = p - col;
+    const id = hash(col, 0, 51);
+    const grain = fbm(u, v * 0.1 + id, 32, 3, 52) * 0.8 + fbm(u, v * 0.25, 64, 2, 53) * 0.2;
+    const rings = poster(0.5 + 0.5 * Math.sin((grain * 6 + fx * 1.5) * Math.PI), 3, 0.3);
+    const gap = sstep(0.0, 0.06, Math.min(fx, 1 - fx));
+    L.h[i] = gap * (0.7 + 0.15 * rings);
+    const base = lerp3(hex(0xb07b4c), hex(0x8a5a35), id * 0.7 + rings * 0.3);
+    L.set(i, lerp3([0.2, 0.13, 0.08], base, gap));
+  });
+  L.shade(0.6, 0.3, 0.1);
+  L.mottle(4, 0.88, 1.06, 54);
+  return L;
+}
+
+function roof(): Layer {
+  const L = new Layer();
+  const rows = 8, cols = 6;
+  L.each((u, v, i) => {
+    const row = Math.floor(v * rows), fy = v * rows - row;
+    const off = (row % 2) * 0.5;
+    const cx = u * cols + off, col = Math.floor(cx), fx = cx - col;
+    // barrel tiles: a half cylinder across, overlapping the row below
+    const arch = Math.sin(fx * Math.PI);
+    const lap = sstep(0.0, 0.15, fy) * (0.75 + 0.25 * fy);
+    L.h[i] = arch * 0.7 * lap + 0.05;
+    const id = hash(((col % cols) + cols) % cols, row, 61);
+    const base = lerp3(hex(0xc8643c), hex(0x9c4a2e), id);
+    const s = 0.55 + 0.45 * lap;
+    L.set(i, [base[0] * s, base[1] * s, base[2] * s]);
+  });
+  L.shade(0.7, 0.25, 0.15);
+  L.mottle(5, 0.85, 1.07, 62, 0.08);
+  return L;
+}
+
+function flagstone(): Layer {
+  const L = new Layer();
+  const w = new Float32Array(3);
+  L.each((u, v, i) => {
+    worley(u, v, 7, 71, w);
+    const edge = w[1] - w[0];
+    const gap = sstep(0.03, 0.12, edge);
+    const bump = fbm(u, v, 24, 3, 72);
+    L.h[i] = gap * (0.6 + 0.25 * sstep(0.05, 0.4, edge) + 0.15 * bump);
+    const base = lerp3(hex(0xcab79a), hex(0xa99a86), w[2]);
+    // a little moss and grass in the joints
+    const moss = (1 - gap) * fbm(u, v, 12, 3, 73);
+    const joint = lerp3([0.33, 0.3, 0.26], [0.36, 0.45, 0.22], sstep(0.45, 0.6, moss));
+    L.set(i, lerp3(joint, base, gap));
+  });
+  L.shade(0.8, 0.25, 0.14);
+  L.mottle(4, 0.88, 1.06, 74);
+  return L;
+}
+
+function cobble(): Layer {
+  const L = new Layer();
+  const w = new Float32Array(3);
+  L.each((u, v, i) => {
+    worley(u, v, 14, 151, w);
+    const edge = w[1] - w[0];
+    const gap = sstep(0.04, 0.2, edge);
+    L.h[i] = gap * (0.4 + 0.6 * Math.sqrt(sstep(0.0, 0.5, edge)));
+    const base = lerp3(hex(0x9d9488), hex(0x7f776c), w[2]);
+    L.set(i, lerp3([0.25, 0.23, 0.2], base, gap));
+  });
+  L.shade(1.0, 0.3, 0.16);
+  L.mottle(4, 0.88, 1.06, 152);
+  return L;
+}
+
+function dirt(): Layer {
+  const L = new Layer();
+  const w = new Float32Array(3), w2 = new Float32Array(3);
+  L.each((u, v, i) => {
+    // packed earth with flat painted patches, a few chunky stones and fine grit
+    const n = poster(fbm(u, v, 4, 4, 82), 5, 0.25);
+    worley(u, v, 12, 81, w);
+    const stone = w[2] > 0.86 ? sstep(0.26, 0.12, w[0] + (fbm(u, v, 48, 2, 86) - 0.5) * 0.12) : 0;
+    worley(u, v, 60, 84, w2);
+    const grit = w2[2] > 0.6 ? sstep(0.22, 0.1, w2[0]) : 0;
+    L.h[i] = n * 0.4 + stone * 0.35 + grit * 0.06;
+    const base = lerp3(hex(0x7f5d3e), hex(0xab8660), n);
+    let c = lerp3(base, hex(0x9a8a74), stone * 0.8);
+    c = lerp3(c, hex(0x6a4c34), grit * 0.35);
+    L.set(i, c);
+  });
+  L.shade(0.6, 0.15, 0.12);
+  L.mottle(3, 0.92, 1.05, 85, 0.05);
+  return L;
+}
+
+function grass(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const n = fbm(u, v, 5, 5, 91);
+    const blades = fbm(u, v * 0.3, 96, 2, 92);
+    L.h[i] = n * 0.4 + blades * 0.3;
+    const base = lerp3(hex(0x4f8a35), hex(0x8ab048), n);
+    const dry = sstep(0.62, 0.75, fbm(u, v, 3, 3, 93));
+    L.set(i, lerp3(base, hex(0xa8a85a), dry * 0.5));
+  });
+  L.shade(0.4, 0.15, 0.08);
+  L.strokes(0.12, 94, 1);
+  return L;
+}
+
+function metal(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const n = fbm(u, v, 8, 4, 101);
+    const scratch = sstep(0.78, 0.82, fbm(u * 0.1, v, 128, 2, 102));
+    L.h[i] = n * 0.2;
+    L.set(i, lerp3(lerp3(hex(0x5a6068), hex(0x484d55), n), hex(0x9aa0a8), scratch * 0.6));
+  });
+  L.shade(0.3, 0.05);
+  L.strokes(0.05, 103, 0);
+  return L;
+}
+
+/** leaf clusters with soft edges in alpha, painted with light on top */
+function leaves(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    let cov = 0, lit = 0;
+    for (let k = 0; k < 70; k++) {
+      const cx = hash(k, 0, 111), cy = hash(k, 1, 111), r = 0.06 + 0.06 * hash(k, 2, 111);
+      // keep leaves inside the card, away from its border
+      const px = 0.12 + cx * 0.76, py = 0.12 + cy * 0.76;
+      const a = hash(k, 3, 111) * Math.PI;
+      const dx = u - px, dy = v - py;
+      const lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
+      const d = Math.hypot(lx / r, ly / (r * 0.5));
+      if (d < 1) { cov = 1; lit = Math.max(lit, (1 - d) * 0.5 + (ly / r + 1) * 0.25 + py * 0.3); }
+    }
+    const t = clamp01(lit);
+    L.set(i, lerp3(hex(0x2f6a2a), hex(0x8cc455), t));
+    L.a[i] = cov;
+  });
+  return L;
+}
+
+function vine(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    let cov = 0, lit = 0;
+    // a few strands hanging down with leaves along them; v = 1 at the top
+    for (let s = 0; s < 5; s++) {
+      const x0 = 0.1 + 0.8 * hash(s, 0, 121);
+      const len = 0.4 + 0.6 * hash(s, 1, 121);
+      if (v < 1 - len) continue;
+      const sx = x0 + 0.04 * Math.sin(v * 14 + s);
+      const dx = Math.abs(u - sx);
+      if (dx < 0.006) { cov = 1; lit = Math.max(lit, 0.2); }
+      for (let k = 0; k < 14; k++) {
+        const ly = 1 - len * (k + 0.5) / 14;
+        const side = k % 2 ? 1 : -1;
+        const lx = sx + side * 0.03;
+        const d = Math.hypot((u - lx) / 0.035, (v - ly) / 0.024);
+        if (d < 1) { cov = 1; lit = Math.max(lit, 1 - d * 0.6); }
+      }
+    }
+    L.set(i, lerp3(hex(0x2c5e26), hex(0x7db84c), clamp01(lit)));
+    L.a[i] = cov;
+  });
+  return L;
+}
+
+function tuft(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    let cov = 0, lit = 0;
+    for (let k = 0; k < 26; k++) {
+      const x0 = 0.2 + 0.6 * hash(k, 0, 131);
+      const h = 0.45 + 0.5 * hash(k, 1, 131);
+      const lean = (hash(k, 2, 131) - 0.5) * 0.5 + (x0 - 0.5) * 0.6;
+      if (v > h) continue;
+      const t = v / h;
+      const x = x0 + lean * t * t * 0.4;
+      const w = 0.018 * (1 - t);
+      if (Math.abs(u - x) < w) { cov = 1; lit = Math.max(lit, t); }
+    }
+    L.set(i, lerp3(hex(0x3d7a2c), hex(0xb2d466), lit));
+    L.a[i] = cov;
+  });
+  return L;
+}
+
+/** a window: frame, cross mullion, glass with a painted sky reflection */
+function windowTex(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const fr = Math.min(u, 1 - u, v, 1 - v);
+    const mx = Math.abs(u - 0.5), my = Math.abs(v - 0.55);
+    const frame = fr < 0.08 || mx < 0.025 || my < 0.022;
+    L.h[i] = frame ? 0.8 : 0.2;
+    if (frame) L.set(i, [0.92, 0.9, 0.86]);
+    else {
+      const refl = 0.35 + 0.65 * sstep(0.2, 0.95, v) * (0.5 + 0.5 * Math.sin((u + v) * 9));
+      L.set(i, lerp3(hex(0x1c3443), hex(0x6f9fb8), refl * 0.7));
+    }
+  });
+  L.shade(0.5, 0.2, 0.1);
+  return L;
+}
+
+function awning(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const stripe = Math.floor(u * 8) % 2;
+    const n = fbm(u, v, 8, 3, 141);
+    const c = stripe ? [0.95, 0.93, 0.88] : [0.82, 0.8, 0.78];
+    L.set(i, c);
+    L.h[i] = n * 0.2 + 0.4 * Math.sin(u * 8 * Math.PI) ** 2;
+    // the shader tints the darker stripes only: alpha says where the colour goes
+    L.a[i] = stripe ? 0 : 1;
+  });
+  L.shade(0.3, 0.05);
+  L.mottle(3, 0.9, 1.03, 142);
+  return L;
+}
+
+const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, vine, tuft, windowTex, awning, cobble];
+
+/** All layers as RGBA bytes, TEX x TEX x LAYER_COUNT. */
+export function paintAll(): Uint8Array {
+  const out = new Uint8Array(TEX * TEX * 4 * LAYER_COUNT);
+  for (let l = 0; l < LAYER_COUNT; l++) PAINTERS[l]().toBytes(out, l * TEX * TEX * 4);
+  return out;
+}
+
+/** One layer (for tools). */
+export function paintLayer(l: number): Uint8Array {
+  const out = new Uint8Array(TEX * TEX * 4);
+  PAINTERS[l]().toBytes(out, 0);
+  return out;
+}

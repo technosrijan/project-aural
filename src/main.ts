@@ -67,6 +67,8 @@ const world = buildWorldMesh(gfx.renderer.capabilities.getMaxAnisotropy());
 gfx.scene.add(world.mesh);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
+let texturesReady = false;
+void world.textures.then((ok) => { texturesReady = ok; });
 const sim = new Sim(tuning);
 const dummies = new DummyView(sim.dummyCount);
 gfx.scene.add(dummies.mesh);
@@ -603,6 +605,7 @@ function begin(mode: 'match' | 'practice' = 'practice'): void {
 (window as any).__aural = {
   sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs,
+  texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
   startMatch, startPractice, matchHud,
