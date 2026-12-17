@@ -19,6 +19,11 @@ html, body {
   color: var(--ui); font-weight: 600; letter-spacing: 0.04em; will-change: transform;
 }
 .hud-btn > span { pointer-events: none; }
+.hud-btn > .hud-icon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
+.hud-icon svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,0.45)); }
+.hud-fire .hud-icon svg, .hud-fireLeft .hud-icon svg { width: 50%; height: 50%; color: #ff8a75; }
+.hud-btn.pressed .hud-icon svg { color: #fff; }
+.hud-settings .hud-icon svg, .hud-debug .hud-icon svg { width: 58%; height: 58%; }
 .hud-btn.pressed { background: rgba(255,255,255,0.28); border-color: #fff; }
 .hud-btn.on { border-color: #ffd166; color: #ffd166; }
 .hud-fire, .hud-fireLeft { border-color: rgba(255,110,90,0.75); }

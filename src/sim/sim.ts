@@ -7,7 +7,7 @@ import {
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
-import { Slot, WeaponState, spreadFor, type WeaponDef } from './weapons';
+import { Slot, WeaponState, falloff, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
@@ -464,7 +464,7 @@ export class Sim {
     if (h.kind === 2 || h.kind === 3) {
       ev.zone[e] = h.zone;
       const mult = h.zone === Zone.Head ? def.headMult : h.zone === Zone.Legs ? def.legMult : 1;
-      const dmg = Math.round(def.damage * mult);
+      const dmg = Math.round(def.damage * mult * falloff(def, h.dist));
       ev.dmg[e] = dmg;
       if (h.zone === Zone.Head) ev.flags[e] |= EVF_HEAD;
       if (h.kind === 3) ev.target[e] = DUMMY_BASE + h.index;

@@ -10,7 +10,7 @@ const it = (x: number, y: number, size: number, visible = true, opacity = 1): Hu
 
 /** Left thumb moves, right thumb looks, fires, aims and jumps. Simplest to learn. */
 const twoThumb: Items = {
-  joystick: it(0.15, 0.70, 2.8),
+  joystick: it(0.15, 0.70, 2.0),
   fire:     it(0.86, 0.68, 1.6),
   fireLeft: it(0.10, 0.25, 1.3, false),
   ads:      it(0.73, 0.88, 1.1),
@@ -38,7 +38,7 @@ const threeFinger: Items = {
  * top-right, both thumbs keep moving and looking. Right fire stays for drag-to-aim.
  */
 const fourFinger: Items = {
-  joystick: it(0.15, 0.70, 2.8),
+  joystick: it(0.15, 0.70, 2.0),
   fire:     it(0.87, 0.74, 1.5),
   fireLeft: it(0.10, 0.25, 1.35, true),
   ads:      it(0.86, 0.20, 1.15),

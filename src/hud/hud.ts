@@ -5,6 +5,7 @@ import {
 import { pxPerCm, safeRect, type SafeRect } from '../platform/device';
 import type { HudLike } from '../input/controls';
 import { COMING_SOON, CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
+import { CONTROL_ICONS } from './icons';
 
 interface Drag { id: string; mode: 'move' | 'size'; startX: number; startY: number; ocx: number; ocy: number; moved: boolean; }
 interface Hit { id: string; x: number; y: number; r: number; }
@@ -58,7 +59,9 @@ export class Hud implements HudLike {
       el.className = 'hud-btn hud-' + id;
       el.dataset.id = id;
       const label = document.createElement('span');
-      label.textContent = CONTROL_LABELS[id] ?? id;
+      const icon = CONTROL_ICONS[id];
+      if (icon) { label.className = 'hud-icon'; label.innerHTML = icon; el.title = CONTROL_NAMES[id] ?? id; }
+      else label.textContent = CONTROL_LABELS[id] ?? id;
       el.appendChild(label);
       if (COMING_SOON.has(id)) {
         const soon = document.createElement('i');

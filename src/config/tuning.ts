@@ -249,7 +249,7 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 3;
+const TUNING_REV = 4;
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -274,9 +274,16 @@ export function loadTuning(): Tuning {
       const o = JSON.parse(raw);
       // saved before the layout editor existed: keep everything but the old button layout
       if (!o.hudOpts) delete o.hud;
-      if (!(o.rev >= TUNING_REV)) {
+      if (!(o.rev >= 3)) {
         delete o.weapons;
         if (o.movement) delete o.movement.accurateBelow;
+      }
+      if (!(o.rev >= 4)) {
+        // the default joystick shrank from 2.8 to 2.0 cm: move layouts still on the old default
+        const shrink = (items: any) => { if (items?.joystick?.size === 2.8) items.joystick.size = 2.0; };
+        shrink(o.hud);
+        if (Array.isArray(o.hudSlots)) for (const sl of o.hudSlots) shrink(sl?.items);
+        delete o.weapons;
       }
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);

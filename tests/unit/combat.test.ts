@@ -169,3 +169,18 @@ describe('bots', () => {
     }
   });
 });
+
+import { falloff, RIFLE_DEFAULTS, PISTOL_DEFAULTS } from '../../src/sim/weapons';
+import { rangeMul } from '../../src/sim/bots';
+describe('range', () => {
+  it('guns lose damage with distance, down to a floor', () => {
+    expect(falloff(RIFLE_DEFAULTS, 10)).toBe(1);
+    expect(falloff(RIFLE_DEFAULTS, 100)).toBeCloseTo(RIFLE_DEFAULTS.falloffMin);
+    const mid = falloff(PISTOL_DEFAULTS, 22);
+    expect(mid).toBeLessThan(1); expect(mid).toBeGreaterThan(PISTOL_DEFAULTS.falloffMin);
+  });
+  it('bots aim worse the further away you are', () => {
+    expect(rangeMul(8)).toBe(1);
+    expect(rangeMul(40)).toBeGreaterThan(2.5);
+  });
+});

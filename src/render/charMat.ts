@@ -29,22 +29,42 @@ export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMate
 attribute float aGlow;
 varying float vGlow;
 ${opts.animated ? `attribute float aBone;
-attribute vec2 aAnim;` : ''}`)
+attribute vec4 aAnim;
+// aAnim.x: gait phase (radians), y: stride 0..1, z: lower-body yaw relative to
+// the aim (radians), w: torso lean forward (radians)
+vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+vec3 rotXAbout(vec3 p, float a, float h) {
+  p.y -= h; float c = cos(a), s = sin(a);
+  return vec3(p.x, p.y * c - p.z * s + h, p.y * s + p.z * c);
+}` : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+${opts.animated ? `if (aBone < 2.5 || aBone > 3.5) objectNormal = rotY(objectNormal, aAnim.z);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow;
 ${opts.animated ? `
 {
-  // aAnim.x: gait phase (radians), aAnim.y: stride 0..1
-  float s = sin(aAnim.x) * aAnim.y;
-  if (aBone > 0.5 && aBone < 2.5) {
-    // legs swing about the hip
-    float a = (aBone < 1.5 ? 0.55 : -0.55) * s;
-    vec3 p = transformed - vec3(0.0, 0.86, 0.0);
-    transformed = vec3(p.x, p.y * cos(a) - p.z * sin(a), p.y * sin(a) + p.z * cos(a)) + vec3(0.0, 0.86, 0.0);
+  float st = aAnim.y;
+  float s = sin(aAnim.x) * st, c = cos(aAnim.x) * st;
+  bool lower = aBone < 2.5 || aBone > 3.5;
+  if (aBone > 0.5 && aBone < 2.5 || aBone > 3.5) {
+    float side = (aBone < 1.5 || (aBone > 3.5 && aBone < 4.5)) ? 1.0 : -1.0;
+    // knee: bends while the leg swings forward, nearly straight while it pushes
+    if (aBone > 3.5) {
+      float bend = max(0.0, c * side) * 1.05 + 0.12 * st;
+      transformed = rotXAbout(transformed, -bend, 0.47);
+    }
+    // thigh swings about the hip
+    transformed = rotXAbout(transformed, 0.5 * s * side, 0.86);
   }
-  // a little bob and torso counter-sway
-  transformed.y += abs(cos(aAnim.x)) * aAnim.y * 0.035;
-  if (aBone > 2.5) transformed.x += s * 0.02;
+  // pelvis rides up and down twice a stride, and sways
+  float bob = abs(cos(aAnim.x)) * st * 0.045;
+  transformed.y += bob;
+  if (lower) transformed = rotY(transformed, aAnim.z);
+  else {
+    // upper body: counter-sway and lean into the run
+    transformed = rotXAbout(transformed, aAnim.w, 0.9);
+    transformed.x += s * 0.02;
+  }
 }` : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>

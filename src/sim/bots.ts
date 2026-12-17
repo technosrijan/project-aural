@@ -49,23 +49,32 @@ export interface BotSkill {
   flinchDeg: number;
   /** stick push while strafing in a fight: under 0.5 walks, 1 runs */
   strafePush: number;
+  /** metres within which the bot spots you on sight (it still reacts to being shot from further) */
+  spotRange: number;
 }
+
+/**
+ * How much worse a bot aims and reacts at distance d (1 up close). A thumb on glass
+ * can't hold a 1-pixel target, so bots shouldn't either: past ~12 m their wander,
+ * first-sight error and reaction time all grow with range.
+ */
+export function rangeMul(d: number): number { return 1 + Math.max(0, d - 12) / 16; }
 
 export const SKILLS: Record<Difficulty, BotSkill> = {
   easy: {
     reactionMs: 600, turnDegS: 200, aimErrDeg: 9, errTau: 0.8, headChance: 0.05, recoilComp: 0.25,
     burstMin: 2, burstMax: 3, pauseMs: 600, stopToShoot: 0.2, fovDeg: 95, pushChance: 0.2,
-    holdMinS: 8, holdMaxS: 16, hearing: 20, wobbleDeg: 1.8, flinchDeg: 7, strafePush: 0.4,
+    holdMinS: 8, holdMaxS: 16, hearing: 20, wobbleDeg: 1.8, flinchDeg: 7, strafePush: 0.4, spotRange: 30,
   },
   normal: {
     reactionMs: 430, turnDegS: 320, aimErrDeg: 6.5, errTau: 0.6, headChance: 0.12, recoilComp: 0.45,
     burstMin: 2, burstMax: 4, pauseMs: 450, stopToShoot: 0.7, fovDeg: 105, pushChance: 0.3,
-    holdMinS: 6, holdMaxS: 14, hearing: 28, wobbleDeg: 1.1, flinchDeg: 5, strafePush: 0.45,
+    holdMinS: 6, holdMaxS: 14, hearing: 28, wobbleDeg: 1.1, flinchDeg: 5, strafePush: 0.45, spotRange: 40,
   },
   hard: {
     reactionMs: 260, turnDegS: 520, aimErrDeg: 3.5, errTau: 0.35, headChance: 0.35, recoilComp: 0.8,
     burstMin: 3, burstMax: 5, pauseMs: 280, stopToShoot: 0.9, fovDeg: 120, pushChance: 0.5,
-    holdMinS: 4, holdMaxS: 11, hearing: 40, wobbleDeg: 0.5, flinchDeg: 2.5, strafePush: 1,
+    holdMinS: 4, holdMaxS: 11, hearing: 40, wobbleDeg: 0.5, flinchDeg: 2.5, strafePush: 1, spotRange: 55,
   },
 };
 
@@ -158,15 +167,19 @@ export class BotBrain {
 
     if (this.seen && tgt) {
       // ---------------- engage
+      const ex = p.pos.x, ey = p.pos.y + EYE_HEIGHT, ez = p.pos.z;
+      const rm = rangeMul(Math.hypot(tgt.s.pos.x - ex, tgt.s.pos.z - ez));
       if (this.mode !== Mode.Engage) {
         this.mode = Mode.Engage;
-        this.canFireAt = t + Math.round(s.reactionMs / 1000 * TICK_RATE * sim.rng.range(0.8, 1.25));
-        this.errYaw = sim.rng.range(-1, 1) * s.aimErrDeg * DEG;
-        this.errPitch = sim.rng.range(-0.6, 0.6) * s.aimErrDeg * DEG;
-        this.aimHead = sim.rng.next() < s.headChance;
+        // slower to react and further off at range
+        const react = s.reactionMs * (1 + (rm - 1) * 0.5);
+        this.canFireAt = t + Math.round(react / 1000 * TICK_RATE * sim.rng.range(0.8, 1.25));
+        this.errYaw = sim.rng.range(-1, 1) * s.aimErrDeg * rm * DEG;
+        this.errPitch = sim.rng.range(-0.6, 0.6) * s.aimErrDeg * rm * DEG;
+        // headshots get rarer with range
+        this.aimHead = sim.rng.next() < s.headChance / rm;
         this.burstLeft = 0; this.pauseUntil = 0;
       }
-      const ex = p.pos.x, ey = p.pos.y + EYE_HEIGHT, ez = p.pos.z;
       const ty = tgt.s.pos.y + (this.aimHead ? BODY.headY : BODY.chestY);
       const dx = tgt.s.pos.x - ex, dy = ty - ey, dz = tgt.s.pos.z - ez;
       const hd = Math.hypot(dx, dz), dist = Math.hypot(hd, dy);
@@ -179,7 +192,7 @@ export class BotBrain {
         this.errPitch += sim.rng.range(0.3, 1) * s.flinchDeg * DEG;
       }
       // a slow wander that never settles to zero, like a thumb on glass
-      const wob = s.wobbleDeg * DEG;
+      const wob = s.wobbleDeg * rm * DEG;
       const ph = t * 0.045 + a.index * 2.1;
       wantYaw = exactYaw + this.errYaw + wob * Math.sin(ph * 1.7);
       wantPitch = exactPitch + this.errPitch + wob * 0.6 * Math.sin(ph * 2.3 + 1);
@@ -206,7 +219,8 @@ export class BotBrain {
       // movement: stand still to shoot accurately, else strafe
       if (t >= this.strafeUntil) {
         this.strafe = sim.rng.next() < 0.5 ? -1 : 1;
-        this.strafeUntil = t + Math.round(sim.rng.range(0.35, 0.9) * TICK_RATE);
+        this.strafeUntil = t + Math.round(sim.rng.range(0.6, 1.4) * TICK_RATE);
+        if (sim.rng.next() < 0.25) this.strafe = 0; // sometimes just hold still
       }
       if (!(this.burstLeft > 0 && this.standStill)) {
         mx = Math.cos(exactYaw) * this.strafe; mz = -Math.sin(exactYaw) * this.strafe; moveSpeed = s.strafePush;
@@ -247,9 +261,26 @@ export class BotBrain {
             this.checkDist = Infinity;
             if (this.pathI >= this.pathLen) this.arrive(sim, a);
           } else {
-            mx = dx / d; mz = dz / d;
+            // smooth the path: if the node after this one is in plain view at waist
+            // height on both shoulders, head straight for it instead of zig-zagging
+            if ((t + a.index) % 6 === 0 && this.pathI + 1 < this.pathLen) {
+              const n2 = this.path[this.pathI + 1];
+              const x2 = nav.x[n2], y2 = nav.y[n2], z2 = nav.z[n2];
+              if (Math.abs(y2 - p.pos.y) < 0.4 && Math.abs(nav.y[nd] - p.pos.y) < 0.4) {
+                const ox = x2 - p.pos.x, oz = z2 - p.pos.z, ol = Math.hypot(ox, oz) || 1;
+                const sx = -oz / ol * 0.42, sz = ox / ol * 0.42, wy = p.pos.y + 0.9;
+                if (sim.lineClear(p.pos.x + sx, wy, p.pos.z + sz, x2 + sx, y2 + 0.9, z2 + sz) &&
+                    sim.lineClear(p.pos.x - sx, wy, p.pos.z - sz, x2 - sx, y2 + 0.9, z2 - sz)) {
+                  this.pathI++;
+                  this.checkDist = Infinity;
+                }
+              }
+            }
+            const nd2 = this.path[this.pathI];
+            const tx = nav.x[nd2] - p.pos.x, tz = nav.z[nd2] - p.pos.z, td = Math.hypot(tx, tz) || 1;
+            mx = tx / td; mz = tz / td;
             moveSpeed = this.goal === Goal.Peek || this.goal === Goal.Search ? 0.45 : 1;
-            wantYaw = Math.atan2(-dx, -dz);
+            wantYaw = Math.atan2(-tx, -tz);
             if (this.hasLastKnown && this.goal === Goal.Search && t - this.lastSeenTick < 6 * TICK_RATE) {
               const lx = this.lastKnownX - p.pos.x, lz = this.lastKnownZ - p.pos.z;
               wantYaw = Math.atan2(-lx, -lz); // walk in, gun on the last seen spot
@@ -263,6 +294,8 @@ export class BotBrain {
     // turn toward the wanted angles at the skill's turn speed
     const maxTurn = s.turnDegS * DEG * TICK_DT;
     let dyaw = wrap(wantYaw - this.aimYaw);
+    // out of a fight, turns ease in and out like a person's, instead of a turret's constant rate
+    if (this.mode !== Mode.Engage) dyaw *= 1 - Math.exp(-TICK_DT * 9);
     if (dyaw > maxTurn) dyaw = maxTurn; else if (dyaw < -maxTurn) dyaw = -maxTurn;
     this.aimYaw = wrap(this.aimYaw + dyaw);
     let dp = wantPitch - this.aimPitch;
@@ -367,8 +400,8 @@ export class BotBrain {
       if (!e.alive || e.team === a.team) continue;
       const dx = e.s.pos.x - ex, dz = e.s.pos.z - ez;
       const d = Math.hypot(dx, dz);
-      if (d > 90) continue;
       const hitByThem = a.lastHitBy === i && t - a.lastHitTick < 20;
+      if (d > (hitByThem ? 90 : s.spotRange)) continue;
       const ang = Math.abs(wrap(Math.atan2(-dx, -dz) - this.aimYaw));
       if (ang > halfFov && d > 3 && !hitByThem) {
         // out of view: can still hear gunfire

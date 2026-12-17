@@ -45,6 +45,17 @@ export interface WeaponDef {
   recoilRecovery: number;
   /** ms without firing after which the pattern starts again from the first shot */
   patternResetMs: number;
+  /** damage falls off linearly from falloffStart to falloffEnd metres, down to falloffMin x */
+  falloffStart: number;
+  falloffEnd: number;
+  falloffMin: number;
+}
+
+/** Damage multiplier for a hit at d metres. */
+export function falloff(def: WeaponDef, d: number): number {
+  if (d <= def.falloffStart) return 1;
+  if (d >= def.falloffEnd) return def.falloffMin;
+  return 1 - (1 - def.falloffMin) * (d - def.falloffStart) / (def.falloffEnd - def.falloffStart);
 }
 
 export const RIFLE_DEFAULTS: WeaponDef = {
@@ -52,6 +63,7 @@ export const RIFLE_DEFAULTS: WeaponDef = {
   damage: 40, headMult: 4, legMult: 0.85,
   baseSpread: 0.1, moveSpread: 1.7, airSpread: 5, bloomPerShot: 0.12, bloomMax: 1.3, bloomRecovery: 6,
   adsSpreadMult: 0.6, adsRecoilMult: 0.75, recoilScale: 0.8, recoilRecovery: 6, patternResetMs: 380,
+  falloffStart: 20, falloffEnd: 45, falloffMin: 0.78,
 };
 
 export const PISTOL_DEFAULTS: WeaponDef = {
@@ -59,6 +71,7 @@ export const PISTOL_DEFAULTS: WeaponDef = {
   damage: 26, headMult: 3, legMult: 0.85,
   baseSpread: 0.25, moveSpread: 1.2, airSpread: 3.5, bloomPerShot: 0.35, bloomMax: 2, bloomRecovery: 7,
   adsSpreadMult: 0.7, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 9, patternResetMs: 300,
+  falloffStart: 12, falloffEnd: 32, falloffMin: 0.65,
 };
 
 /**

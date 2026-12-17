@@ -32,6 +32,8 @@ export class BotView {
   private readonly flashHead = new Uint8Array(8);
   private readonly phase = new Float32Array(8);
   private readonly stride = new Float32Array(8);
+  private readonly legYaw = new Float32Array(8);
+  private readonly lean = new Float32Array(8);
   private readonly shade = new Float32Array(8).fill(1);
   private lastNow = 0;
   /** interpolated feet positions of visible bots (x, y, z), for aim slowdown */
@@ -43,7 +45,7 @@ export class BotView {
 
   constructor(max = 5, private readonly sunTest: SunTest | null = null) {
     const g = buildSoldier(ENEMY);
-    this.anim = new InstancedBufferAttribute(new Float32Array(max * 2), 2);
+    this.anim = new InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.anim.setUsage(DynamicDrawUsage);
     g.setAttribute('aAnim', this.anim);
     this.mesh = new InstancedMesh(g, characterMaterial({ animated: true, rim: 0.45, rimColor: 0xffd9c4 }), max);
@@ -86,12 +88,28 @@ export class BotView {
         this.xyz[vis * 3] = x; this.xyz[vis * 3 + 1] = y; this.xyz[vis * 3 + 2] = z;
         vis++;
       }
-      // gait: the phase advances with ground speed, the stride eases in and out
-      const speed = a.alive && st.grounded ? Math.hypot(st.vel.x, st.vel.z) : 0;
-      this.phase[n] = (this.phase[n] + speed * dt * 4.2) % (Math.PI * 2);
+      // gait: legs turn toward the way the bot is actually moving (up to 90 degrees off
+      // its aim, walking backwards past that), the phase advances with ground speed,
+      // and the stride eases in and out
+      const vx = st.vel.x, vz = st.vel.z;
+      const speed = a.alive && st.grounded ? Math.hypot(vx, vz) : 0;
+      let rel = 0, dir = 1;
+      if (speed > 0.4) {
+        rel = Math.atan2(-vx, -vz) - yaw;
+        rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+        if (rel > 1.92) { rel -= Math.PI; dir = -1; } else if (rel < -1.92) { rel += Math.PI; dir = -1; }
+        if (rel > 1.57) rel = 1.57; else if (rel < -1.57) rel = -1.57;
+      }
+      const ek = Math.min(1, dt * 9);
+      this.legYaw[n] += (rel - this.legYaw[n]) * ek;
+      this.phase[n] = (this.phase[n] + dir * speed * dt * 3.6 + Math.PI * 2) % (Math.PI * 2);
       const want = Math.min(1, speed / 5);
       this.stride[n] += (want - this.stride[n]) * Math.min(1, dt * 10);
-      an[n * 2] = this.phase[n]; an[n * 2 + 1] = this.stride[n];
+      // lean into forward running, slightly back when backpedalling
+      const fwd = speed * Math.cos(rel) * dir;
+      const wantLean = Math.max(-0.06, Math.min(0.12, fwd * 0.022));
+      this.lean[n] += (wantLean - this.lean[n]) * Math.min(1, dt * 6);
+      an[n * 4] = this.phase[n]; an[n * 4 + 1] = this.stride[n]; an[n * 4 + 2] = this.legYaw[n]; an[n * 4 + 3] = this.lean[n];
       // sun or shade, eased so a bot doesn't pop when crossing a shadow edge
       if (this.sunTest && scale > 0) {
         const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0.58;

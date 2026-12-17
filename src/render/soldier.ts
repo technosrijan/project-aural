@@ -12,7 +12,7 @@ import { BODY } from '../sim/body';
  * Feet at the origin, facing -z. Each vertex carries:
  *   color  - albedo
  *   aGlow  - 1 for visor and armour light strips, 0 elsewhere
- *   aBone  - 0 hips, 1 left leg, 2 right leg, 3 upper body (for the walk cycle)
+ *   aBone  - 0 hips, 1/2 left/right thigh, 4/5 left/right shin, 3 upper body (for the walk cycle)
  */
 export interface SoldierPalette {
   suit: number; plate: number; dark: number; skin: number; glow: number; visor: number; gun: number;
@@ -68,13 +68,13 @@ export function buildSoldier(p: SoldierPalette): BufferGeometry {
   };
 
   // legs
-  for (const [side, bone] of [[-1, 1], [1, 2]] as const) {
+  for (const [side, bone, shin] of [[-1, 1, 4], [1, 2, 5]] as const) {
     const x = side * 0.105;
     cyl(0.088, 0.07, 0.44, x, HIP - 0.2, 0, p.suit, bone, 1.05);
-    box(0.12, 0.11, 0.07, x, 0.45, -0.065, p.plate, bone);
-    cyl(0.066, 0.056, 0.38, x, 0.25, 0.005, p.suit, bone);
-    box(0.13, 0.11, 0.25, x, 0.055, -0.035, p.dark, bone);
-    box(0.135, 0.03, 0.26, x, 0.012, -0.035, 0x111215, bone);
+    box(0.12, 0.11, 0.07, x, 0.45, -0.065, p.plate, shin);
+    cyl(0.066, 0.056, 0.38, x, 0.25, 0.005, p.suit, shin);
+    box(0.13, 0.11, 0.25, x, 0.055, -0.035, p.dark, shin);
+    box(0.135, 0.03, 0.26, x, 0.012, -0.035, 0x111215, shin);
   }
   // hips and belt
   box(0.34, 0.17, 0.22, 0, HIP, 0, p.suit, 0);
