@@ -2,7 +2,9 @@ import './style.css';
 import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
-import { Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_WALK, EYE_HEIGHT } from './sim/sim';
+import { Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, EYE_HEIGHT } from './sim/sim';
+import { CameraFeel } from './game/cameraFeel';
+import { ViewModel } from './render/viewmodel';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
 import { DummyView } from './render/dummies';
@@ -53,6 +55,10 @@ gfx.scene.add(dummies.mesh);
 const impacts = new ImpactView();
 gfx.scene.add(impacts.mesh);
 gfx.renderer.compile(gfx.scene, gfx.camera);
+const feel = new CameraFeel(tuning);
+const vm = new ViewModel(tuning);
+const vmPass = { scene: vm.scene, camera: vm.camera };
+gfx.renderer.compile(vm.scene, vm.camera);
 
 // ---------------------------------------------------------------- input + UI
 const layer = document.createElement('div');
@@ -107,6 +113,10 @@ let started = false;
 let nextShotAt = 0;
 let shots = 0, hits = 0, heads = 0;
 let hitTextUntil = 0;
+let lastLandTick = 0;
+let wasSprinting = false;
+let sprintEndAt = -1e9;
+const camRight = new Vector3();
 const overlayInfo: OverlayInfo = {
   renderScale: 1, dpr: 1, width: 1, height: 1, drawCalls: 0, triangles: 0, renderer: '', gpu: '',
   cpuMs: 0, inputAgeMs: -1, pointers: 0, speed: 0, grounded: false, accurate: false, pos: '', gyro: '',
@@ -157,6 +167,7 @@ function showBenchResult(r: object): void {
 function fire(now: number): void {
   shots++;
   audio.shot();
+  vm.fire(now);
   const r = traceShot(eye, fwd, dummyXZ, sim.dummyCount, sim.world);
   crosshair.classList.remove('kick'); void crosshair.offsetWidth; crosshair.classList.add('kick');
   if (r.dummy >= 0) {
@@ -180,6 +191,7 @@ function frame(now: number): void {
   const cpu0 = performance.now();
 
   // 1. view: input that arrived since the last frame is applied now
+  const yaw0 = yaw, pitch0 = pitch;
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   eye.set(sim.player.pos.x, sim.player.pos.y + EYE_HEIGHT, sim.player.pos.z);
   let moveX = controls.moveX, moveY = controls.moveY;
@@ -202,7 +214,7 @@ function frame(now: number): void {
   acc += Math.min(dtMs, 100) / 1000;
   let ticks = 0;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
-    (controls.ads ? BTN_ADS : 0) | (controls.fireHeld ? BTN_FIRE : 0);
+    (controls.ads ? BTN_ADS : 0) | (controls.fireHeld ? BTN_FIRE : 0) | (controls.sprint ? BTN_SPRINT : 0);
   while (acc >= TICK_DT && ticks < 4) {
     const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons);
     sim.step(cmd);
@@ -219,16 +231,32 @@ function frame(now: number): void {
     p.prevPos.y + (p.pos.y - p.prevPos.y) * alpha + EYE_HEIGHT,
     p.prevPos.z + (p.pos.z - p.prevPos.z) * alpha,
   );
-  gfx.camera.position.copy(eye);
-  gfx.camera.rotation.set(pitch, yaw, 0);
-  gfx.updateProjection(controls.ads);
+  // camera life (bob, landing dip, sprint FOV): the render camera only; shots use `eye`
+  const dtSec = Math.min(dtMs, 100) / 1000;
+  if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
+  if (wasSprinting && !p.sprinting) sprintEndAt = now;
+  wasSprinting = p.sprinting;
+  const speedH = Math.hypot(p.vel.x, p.vel.z);
+  feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads);
+  if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame);
+  camRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  gfx.camera.position.copy(eye).addScaledVector(camRight, feel.offsetX);
+  gfx.camera.position.y += feel.offsetY;
+  gfx.camera.rotation.set(pitch, yaw, feel.roll);
+  gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd);
+  vm.setAspect(gfx.width / gfx.height);
+  let dYaw = yaw - yaw0;
+  if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+  vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
+    feel.stepPhase, feel.bobWeight, feel.landDip);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   for (let i = 0; i < sim.dummyCount * 2; i++) {
     dummyXZ[i] = sim.dummyPrev[i] + (sim.dummyPos[i] - sim.dummyPrev[i]) * alpha;
   }
 
   // 4. shots resolve against exactly what this frame draws, so feedback lands this frame
-  if (controls.fireHeld && !bench.running && !panel.open && now >= nextShotAt) {
+  const ready = !p.sprinting && now - sprintEndAt >= tuning.fire.sprintToFireMs;
+  if (controls.fireHeld && ready && !bench.running && !panel.open && now >= nextShotAt) {
     fire(now);
     nextShotAt = now + 95; // ~10 shots/s at 60 Hz (placeholder until weapons in M2)
   }
@@ -236,15 +264,16 @@ function frame(now: number): void {
   dummies.update(dummyXZ, hover, now);
   if (now > hitTextUntil && hitText.textContent) hitText.textContent = '';
 
-  const speed = Math.hypot(p.vel.x, p.vel.z);
+  const speed = speedH;
   const accurate = p.grounded && speed <= tuning.movement.accurateBelow;
   crosshair.classList.toggle('moving', !accurate);
   crosshair.classList.toggle('on-target', hover >= 0);
+  crosshair.classList.toggle('ads', controls.ads && tuning.feel.viewmodel);
 
   // 5. resolution, then draw
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
-  gfx.render();
+  gfx.render(tuning.feel.viewmodel ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   if (bench.running) {
@@ -278,7 +307,7 @@ function begin(): void {
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
 
-(window as any).__aural = { sim, controls, tuning, stats, gfx, bench: null, ready: true, startBench };
+(window as any).__aural = { sim, controls, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning) };
 
 requestAnimationFrame(frame);
 if (params.get('bench') === 'auto') {

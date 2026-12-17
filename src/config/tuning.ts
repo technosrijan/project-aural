@@ -30,6 +30,8 @@ export interface Tuning {
     /** sensitivity multiplier while dragging on the fire button */
     dragMult: number;
     leftFireButton: boolean;
+    /** ms after a sprint ends before you can fire */
+    sprintToFireMs: number;
   };
   joystick: {
     /** radius in centimetres */
@@ -40,6 +42,8 @@ export interface Tuning {
     follow: boolean;
     /** joystick zone width as a fraction of screen width */
     zoneWidth: number;
+    /** drag forward past the edge by this fraction of the radius to lock sprint (0 = sprint lock off) */
+    sprintPull: number;
   };
   gyro: {
     mode: 'off' | 'always' | 'ads';
@@ -66,18 +70,40 @@ export interface Tuning {
     adsZoom: number;
   };
   movement: {
-    runSpeed: number;
+    /** m/s: light push on the stick (or the walk toggle) */
     walkSpeed: number;
+    /** m/s: full push */
+    runSpeed: number;
+    /** m/s: sprint lock, forward only */
+    sprintSpeed: number;
+    /** stick push (0..1) above which you run instead of walk */
+    walkZone: number;
+    /** m/s^2 toward the stick's target velocity (also used to turn) */
     groundAccel: number;
+    /** m/s^2 when slowing down or stopping: lower = longer glide */
+    groundDecel: number;
+    /** Quake-style air control: lower = more committed jumps */
     airAccel: number;
-    friction: number;
-    stopSpeed: number;
     gravity: number;
     jumpSpeed: number;
     stepHeight: number;
     maxSlopeDeg: number;
     /** speed (m/s) below which a weapon will count as accurate (shown in HUD for now) */
     accurateBelow: number;
+  };
+  feel: {
+    /** head bob amount, 0 = off */
+    headBob: number;
+    /** camera dip on landing, 0 = off */
+    landingDip: number;
+    /** extra horizontal FOV (degrees) at full sprint */
+    sprintFov: number;
+    viewmodel: boolean;
+    /** vertical FOV of the gun model in degrees (fixed, so the gun looks the same at any camera FOV) */
+    viewmodelFov: number;
+    /** gun sway from looking around, 0 = off */
+    viewmodelSway: number;
+    footsteps: boolean;
   };
   render: {
     dynamicResolution: boolean;
@@ -120,24 +146,26 @@ export function defaultTuning(): Tuning {
       invertY: false,
       mouseSens: 0.12,
     },
-    fire: { dragMult: 1, leftFireButton: false },
-    joystick: { radius: 1.5, deadzone: 0.08, follow: true, zoneWidth: 0.4 },
+    fire: { dragMult: 1, leftFireButton: false, sprintToFireMs: 180 },
+    joystick: { radius: 1.5, deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
     gyro: { mode: 'off', sensitivity: 1, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
     aimAssist: { enabled: true, strength: 0.45, innerScale: 1.0, outerScale: 2.5, maxDistance: 45 },
     camera: { hfov: 100, adsZoom: 1.25 },
     movement: {
-      runSpeed: 5.4,
       walkSpeed: 3.0,
-      groundAccel: 12,
+      runSpeed: 6.0,
+      sprintSpeed: 7.0,
+      walkZone: 0.5,
+      groundAccel: 42,
+      groundDecel: 26,
       airAccel: 1.5,
-      friction: 10,
-      stopSpeed: 3,
       gravity: 20,
       jumpSpeed: 6.3,
       stepHeight: 0.35,
       maxSlopeDeg: 46,
       accurateBelow: 1.0,
     },
+    feel: { headBob: 1, landingDip: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
     device: { pxPerCmOverride: 0 },
     hud: structuredClone(HUD_DEFAULTS),
@@ -145,7 +173,8 @@ export function defaultTuning(): Tuning {
   };
 }
 
-const STORAGE_KEY = 'aural.tuning.v1';
+// v2: movement model changed (accel is now m/s^2), so old saved values must not carry over
+const STORAGE_KEY = 'aural.tuning.v2';
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -167,6 +196,11 @@ export function loadTuning(): Tuning {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) mergeKnown(t, JSON.parse(raw));
+    else {
+      // carry v1 settings over (look, HUD layout, gyro...), but not movement
+      const old = localStorage.getItem('aural.tuning.v1');
+      if (old) { const o = JSON.parse(old); delete o.movement; mergeKnown(t, o); }
+    }
   } catch { /* corrupt storage: keep defaults */ }
   return t;
 }

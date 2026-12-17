@@ -4,6 +4,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
+import type { Camera, Object3D } from 'three';
 
 /**
  * Owns the WebGL2 renderer, the scene and dynamic resolution.
@@ -102,10 +103,10 @@ export class GameRenderer {
   }
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
-  updateProjection(ads: boolean): void {
+  updateProjection(ads: boolean, fovAdd = 0): void {
     const aspect = this.width / this.height;
     const zoom = ads ? this.tuning.camera.adsZoom : 1;
-    const h = (this.tuning.camera.hfov * Math.PI) / 180;
+    const h = ((this.tuning.camera.hfov + fovAdd) * Math.PI) / 180;
     const tanH = Math.tan(h / 2) / zoom;
     const vfov = (2 * Math.atan(tanH / aspect) * 180) / Math.PI;
     if (this.camera.fov !== vfov || this.camera.aspect !== aspect) {
@@ -115,7 +116,8 @@ export class GameRenderer {
     }
   }
 
-  render(): void {
+  /** Draws the world, then `overlay` (the gun) at full resolution over it with depth cleared. */
+  render(overlay: { scene: Object3D; camera: Camera } | null = null): void {
     const r = this.renderer;
     r.info.reset();
     const s = this.scale;
@@ -134,17 +136,17 @@ export class GameRenderer {
       r.setRenderTarget(null);
       r.render(this.blitScene, this.blitCamera);
     }
+    if (overlay) {
+      r.autoClear = false;
+      r.clearDepth();
+      r.render(overlay.scene, overlay.camera);
+      r.autoClear = true;
+    }
     this.drawCalls = r.info.render.calls;
     this.triangles = r.info.render.triangles;
   }
 }
 
-/**
- * Picks the render scale from frame drops. Safari exposes no GPU timer, so the
- * signal is the frame interval itself: a frame that took over 1.5 refresh
- * intervals is a drop. Drop -> step down fast; a long clean streak -> step up
- * slowly; a step up that causes a drop doubles the wait before the next try.
- */
 /**
  * Dynamic resolution driven by dropped frames. iOS gives no GPU timer, so a dropped
  * frame is the only load signal. Single hitches and vsync jitter (which happen at any

@@ -45,6 +45,8 @@ jobs:
     needs: build
     # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # only to publish the review screenshots to the ci-shots branch
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,3 +67,16 @@ jobs:
             playwright-report
             test-results
           retention-days: 14
+      # Screenshots go to a separate ci-shots branch (replaced each run) so they can be
+      # looked at without downloading artifacts.
+      - if: always()
+        run: |
+          [ -d test-results/screens ] || exit 0
+          mkdir /tmp/shots && cp test-results/screens/*.png /tmp/shots/ 2>/dev/null || true
+          [ -f test-results/perf.json ] && cp test-results/perf.json /tmp/shots/
+          cd /tmp/shots
+          git init -q -b ci-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "CI screenshots for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-shots

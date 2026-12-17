@@ -121,3 +121,50 @@ test('tuning survives a reload and round-trips as JSON', async ({ page }) => {
   const s = await page.evaluate(() => (window as any).__aural.tuning.look.sensitivity);
   expect(s).toBe(31.5);
 });
+
+test('sprint lock: push past the top of the stick, release, and keep sprinting', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const vp = page.viewportSize()!;
+  const R = await page.evaluate(() => {
+    const a = (window as any).__aural;
+    return a.tuning.joystick.radius * a.pxPerCm();
+  });
+  const pull = await page.evaluate(() => (window as any).__aural.tuning.joystick.sprintPull);
+  const jx = vp.width * 0.15, jy = vp.height * 0.8;
+  await pointer(page, 'pointerdown', 21, jx, jy);
+  const reach = R * (1 + pull) + 6;
+  for (let i = 1; i <= 12; i++) { await pointer(page, 'pointermove', 21, jx, jy - (reach * i) / 12); await page.waitForTimeout(16); }
+  expect(await page.evaluate(() => (window as any).__aural.controls.sprint)).toBe(true);
+  await pointer(page, 'pointerup', 21, jx, jy - reach);
+  await page.waitForTimeout(600);
+  const st = await page.evaluate(() => {
+    const a = (window as any).__aural;
+    return { sprint: a.controls.sprint, sprinting: a.sim.player.sprinting, speed: Math.hypot(a.sim.player.vel.x, a.sim.player.vel.z) };
+  });
+  expect(st.sprint).toBe(true);
+  expect(st.sprinting).toBe(true);
+  expect(st.speed).toBeGreaterThan(6.5);
+  await page.screenshot({ path: 'test-results/screens/gun-sprint.png' });
+  // touching the stick again hands control back
+  await pointer(page, 'pointerdown', 22, jx, jy);
+  expect(await page.evaluate(() => (window as any).__aural.controls.sprint)).toBe(false);
+  await pointer(page, 'pointerup', 22, jx, jy);
+  expect(errors).toEqual([]);
+});
+
+test('gun poses: hip, firing, aiming (screenshots for review)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/screens/gun-hip.png' });
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = true; });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: 'test-results/screens/gun-firing.png' });
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = false; (window as any).__aural.controls.ads = true; });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: 'test-results/screens/gun-ads.png' });
+  const draws = await page.evaluate(() => (window as any).__aural.gfx.drawCalls);
+  expect(draws).toBeLessThanOrEqual(100);
+  expect(errors).toEqual([]);
+});

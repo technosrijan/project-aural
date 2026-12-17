@@ -7,6 +7,8 @@
 export class Audio {
   ctx: AudioContext | null = null;
   private shotBuf: AudioBuffer | null = null;
+  private stepBufs: AudioBuffer[] = [];
+  private stepIdx = 0;
   private master: GainNode | null = null;
   sessionType = 'unset';
 
@@ -24,6 +26,7 @@ export class Audio {
       this.master.gain.value = 0.5;
       this.master.connect(this.ctx.destination);
       this.shotBuf = this.makeShot(this.ctx);
+      for (let i = 0; i < 4; i++) this.stepBufs.push(this.makeStep(this.ctx, 1234 + i * 77));
     }
     // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
     const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
@@ -43,6 +46,38 @@ export class Audio {
     s.buffer = this.shotBuf;
     s.connect(this.master);
     s.start();
+  }
+
+  /** Footstep at loudness 0..1 (walk is quiet, sprint is loud). Four generated variations, rotated. */
+  step(loud: number): void {
+    const c = this.ctx;
+    if (!c || !this.master || this.stepBufs.length === 0 || loud <= 0) return;
+    const s = c.createBufferSource();
+    s.buffer = this.stepBufs[this.stepIdx];
+    this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
+    s.playbackRate.value = 0.92 + ((this.stepIdx * 37) % 17) / 100;
+    const g = c.createGain();
+    g.gain.value = 0.55 * loud;
+    s.connect(g); g.connect(this.master);
+    s.start();
+  }
+
+  /** A soft scuff: low-passed noise with a fast attack and a short thud underneath. */
+  private makeStep(c: AudioContext, seed: number): AudioBuffer {
+    const len = Math.floor(c.sampleRate * 0.11);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let lp = 0, lp2 = 0;
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const n = (seed / 4294967296) * 2 - 1;
+      lp += (n - lp) * 0.22; lp2 += (lp - lp2) * 0.3;
+      const t = i / c.sampleRate;
+      const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.028);
+      const thud = Math.sin(t * 2 * Math.PI * 70) * Math.exp(-t / 0.02);
+      d[i] = (lp2 * 1.6 + thud * 0.5) * env;
+    }
+    return buf;
   }
 
   private makeShot(c: AudioContext): AudioBuffer {

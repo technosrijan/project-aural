@@ -45,6 +45,8 @@ export class Controls {
   jumpHeld = false;
   ads = false;
   walk = false;
+  /** sprint lock is on: run forward at sprint speed, hands free, until cancelled */
+  sprint = false;
   /** timestamp (performance.now) of the newest look event, for the input-age readout */
   lastLookEventT = 0;
   /** raw gyro rates (deg/s), for the overlay */
@@ -61,6 +63,9 @@ export class Controls {
   private joyActive = false;
   private readonly joyBase: HTMLDivElement;
   private readonly joyKnob: HTMLDivElement;
+  private readonly sprintBadge: HTMLDivElement;
+  /** thumb is past the edge in the sprint direction this instant (badge preview) */
+  private sprintArmed = false;
   private lastGyroT = 0;
   private mouseLocked = false;
   private mouseFire = false;
@@ -74,6 +79,10 @@ export class Controls {
     this.joyKnob.className = 'joy-knob';
     this.joyBase.appendChild(this.joyKnob);
     document.body.appendChild(this.joyBase);
+    this.sprintBadge = document.createElement('div');
+    this.sprintBadge.className = 'sprint-badge';
+    this.sprintBadge.textContent = 'SPRINT';
+    document.body.appendChild(this.sprintBadge);
 
     const opts = { passive: false } as const;
     layer.addEventListener('pointerdown', this.onDown, opts);
@@ -115,6 +124,7 @@ export class Controls {
     this.joyActive = false; this.joyX = this.joyY = 0;
     this.joyBase.style.display = 'none';
     this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false;
+    this.sprint = false; this.sprintArmed = false;
     this.keys.clear();
     this.recompute();
   }
@@ -149,15 +159,19 @@ export class Controls {
     if (hit === 'fire' || hit === 'fireLeft') {
       s.role = Role.Fire; s.button = hit;
       this.hud.setPressed(hit, true);
+      this.cancelSprint();
     } else if (hit) {
       s.role = Role.Button; s.button = hit;
       this.hud.setPressed(hit, true);
-      if (hit === 'ads') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
-      else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); }
+      if (hit === 'ads') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       else if (hit !== 'jump') this.onAction(hit);
     } else if (!this.joyActive && e.clientX < window.innerWidth * this.tuning.joystick.zoneWidth) {
       s.role = Role.Joystick;
       this.joyActive = true;
+      // touching the stick again takes over from a hands-free sprint; pushing
+      // forward past the edge again re-locks it
+      this.cancelSprint();
       this.joyBaseX = e.clientX; this.joyBaseY = e.clientY;
       this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'block';
@@ -193,6 +207,8 @@ export class Controls {
     if (s.role === Role.Joystick) {
       this.joyActive = false; this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'none';
+      this.sprintArmed = false;
+      this.updateBadge();
     } else if (s.role === Role.Button || s.role === Role.Fire) {
       this.hud.setPressed(s.button, false);
     } else if (s.role === Role.Edit) {
@@ -231,22 +247,53 @@ export class Controls {
   }
 
   private moveJoystick(x: number, y: number): void {
-    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    const j = this.tuning.joystick;
+    const R = j.radius * pxPerCm(this.tuning);
     let dx = x - this.joyBaseX, dy = y - this.joyBaseY;
     const d = Math.hypot(dx, dy);
+    // forward = up the screen, within about 35 degrees of straight up
+    const forward = dy < 0 && Math.abs(dx) < -dy * 0.7;
     if (d > R) {
-      if (this.tuning.joystick.follow) {
+      if (j.sprintPull > 0 && forward) {
+        // past the edge going forward: the base stays put so the overshoot can be measured
+        if (d > R * (1 + j.sprintPull)) this.sprint = true;
+        this.sprintArmed = true;
+      } else if (j.follow) {
         // drag the base along so reversing direction responds immediately
         this.joyBaseX = x - (dx / d) * R; this.joyBaseY = y - (dy / d) * R;
       }
       dx = (dx / d) * R; dy = (dy / d) * R;
+    } else {
+      this.sprintArmed = false;
     }
     let mx = dx / R, my = -dy / R;
-    const m = Math.hypot(mx, my), dz = this.tuning.joystick.deadzone;
+    const m = Math.hypot(mx, my), dz = j.deadzone;
     if (m < dz) { mx = 0; my = 0; } else { const k = (m - dz) / (1 - dz) / m; mx *= k; my *= k; }
+    // pulling back or well off to the side ends a locked sprint
+    if (this.sprint && !(my > 0.5 && my > Math.abs(mx))) this.sprint = false;
     this.joyX = mx; this.joyY = my;
     this.placeJoystick(dx, dy);
+    this.updateBadge();
     this.recompute();
+  }
+
+  /** Ends a locked sprint (fire, aim, walk, or touching the stick do this). */
+  cancelSprint(): void {
+    if (!this.sprint) return;
+    this.sprint = false;
+    this.updateBadge();
+    this.recompute();
+  }
+
+  private updateBadge(): void {
+    const b = this.sprintBadge;
+    const show = this.sprint || this.sprintArmed;
+    b.classList.toggle('on', show);
+    b.classList.toggle('locked', this.sprint);
+    if (!show) return;
+    const R = this.tuning.joystick.radius * pxPerCm(this.tuning);
+    // sits just above where the thumb has to reach
+    b.style.transform = `translate(${this.joyBaseX}px, ${this.joyBaseY - R * (1 + this.tuning.joystick.sprintPull) - 18}px) translate(-50%, -50%)`;
   }
 
   private placeJoystick(kx = 0, ky = 0): void {
@@ -263,8 +310,9 @@ export class Controls {
     const down = e.type === 'keydown';
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     if (down && !e.repeat) {
-      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
-      if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); }
+      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
+      if (e.code === 'KeyF') { this.sprint = !this.sprint; this.updateBadge(); }
       if (e.code === 'Backquote') this.onAction('debug');
       if (e.code === 'KeyP') this.onAction('settings');
     }
@@ -281,8 +329,8 @@ export class Controls {
 
   private onMouseButton = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
-    if (e.button === 0) this.mouseFire = e.type === 'mousedown';
-    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); }
+    if (e.button === 0) { this.mouseFire = e.type === 'mousedown'; if (this.mouseFire) this.cancelSprint(); }
+    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
     this.recompute();
   };
 
@@ -296,6 +344,7 @@ export class Controls {
     this.fireHeld = fire;
     this.jumpHeld = jump;
     if (this.joyActive) { this.moveX = this.joyX; this.moveY = this.joyY; }
+    else if (this.sprint) { this.moveX = 0; this.moveY = 1; } // hands-free sprint
     else {
       const k = this.keys;
       this.moveX = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);

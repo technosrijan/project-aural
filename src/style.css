@@ -75,3 +75,10 @@ body.hud-editing #crosshair, body.hud-editing #debug { opacity: 0.3; }
 .rotate-overlay .phone { width: 40px; height: 70px; border: 3px solid #fff; border-radius: 8px; animation: rot 1.6s ease-in-out infinite; }
 @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) and (pointer: coarse) { .rotate-overlay { display: flex; } }
+/* sprint lock target above the joystick: shown while the thumb is past the edge going forward, solid once locked */
+.sprint-badge { position: fixed; left: 0; top: 0; z-index: 4; display: none; pointer-events: none;
+  font: 700 11px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0.08em; color: #fff;
+  padding: 6px 9px; border-radius: 999px; border: 1.5px dashed rgba(255,255,255,0.7); background: rgba(20,24,32,0.35); }
+.sprint-badge.on { display: block; }
+.sprint-badge.locked { border-style: solid; border-color: #ffd35a; color: #ffd35a; background: rgba(40,32,8,0.55); }
+#crosshair.ads { opacity: 0; }

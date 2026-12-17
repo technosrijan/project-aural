@@ -53,12 +53,14 @@ export class TuningPanel {
     const fire = gui.addFolder('Fire button');
     fire.add(t.fire, 'dragMult', 0.3, 2, 0.01).name('drag-to-aim multiplier');
     fire.add(t.fire, 'leftFireButton').name('left fire button').onChange(() => hooks.layoutChanged());
+    fire.add(t.fire, 'sprintToFireMs', 0, 500, 5).name('sprint to fire delay (ms)');
 
     const joy = gui.addFolder('Joystick');
     joy.add(t.joystick, 'radius', 0.6, 3, 0.05).name('radius (cm)');
     joy.add(t.joystick, 'deadzone', 0, 0.4, 0.01);
     joy.add(t.joystick, 'follow').name('base follows thumb');
     joy.add(t.joystick, 'zoneWidth', 0.2, 0.6, 0.01).name('zone width (screen)');
+    joy.add(t.joystick, 'sprintPull', 0, 1.5, 0.05).name('sprint lock pull (x radius, 0 = off)');
 
     const gyro = gui.addFolder('Gyro');
     const gyroActions = { allow: async () => { this.status.msg = await hooks.requestGyro(); statusCtl.updateDisplay(); } };
@@ -86,18 +88,28 @@ export class TuningPanel {
     cam.close();
 
     const mv = gui.addFolder('Movement');
-    mv.add(t.movement, 'runSpeed', 2, 9, 0.05);
-    mv.add(t.movement, 'walkSpeed', 1, 6, 0.05);
-    mv.add(t.movement, 'groundAccel', 2, 30, 0.5);
-    mv.add(t.movement, 'airAccel', 0, 10, 0.1);
-    mv.add(t.movement, 'friction', 1, 20, 0.5);
-    mv.add(t.movement, 'stopSpeed', 0, 6, 0.1);
+    mv.add(t.movement, 'walkSpeed', 1, 6, 0.05).name('walk speed (m/s)');
+    mv.add(t.movement, 'runSpeed', 2, 9, 0.05).name('run speed (m/s)');
+    mv.add(t.movement, 'sprintSpeed', 3, 10, 0.05).name('sprint speed (m/s)');
+    mv.add(t.movement, 'walkZone', 0.1, 0.9, 0.01).name('walk below stick push');
+    mv.add(t.movement, 'groundAccel', 5, 120, 1).name('acceleration (m/s²)');
+    mv.add(t.movement, 'groundDecel', 5, 120, 1).name('stopping (m/s², lower = glide)');
+    mv.add(t.movement, 'airAccel', 0, 10, 0.1).name('air control');
     mv.add(t.movement, 'gravity', 5, 40, 0.5);
     mv.add(t.movement, 'jumpSpeed', 2, 10, 0.05);
     mv.add(t.movement, 'stepHeight', 0, 0.5, 0.01);
     mv.add(t.movement, 'maxSlopeDeg', 20, 60, 1).name('max slope (deg)');
     mv.add(t.movement, 'accurateBelow', 0, 3, 0.05).name('accurate below (m/s)');
     mv.close();
+
+    const fl = gui.addFolder('Feel');
+    fl.add(t.feel, 'headBob', 0, 2, 0.05).name('head bob (0 = off)');
+    fl.add(t.feel, 'landingDip', 0, 2, 0.05).name('landing dip (0 = off)');
+    fl.add(t.feel, 'sprintFov', 0, 20, 0.5).name('sprint FOV widening (deg)');
+    fl.add(t.feel, 'viewmodel').name('show gun');
+    fl.add(t.feel, 'viewmodelFov', 35, 80, 1).name('gun FOV (vertical)');
+    fl.add(t.feel, 'viewmodelSway', 0, 2, 0.05).name('gun sway (0 = off)');
+    fl.add(t.feel, 'footsteps');
 
     const rd = gui.addFolder('Render');
     rd.add(t.render, 'dynamicResolution').name('dynamic resolution');

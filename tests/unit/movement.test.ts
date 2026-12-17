@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Sim, BTN_JUMP, TICK_DT } from '../../src/sim/sim';
+import { Sim, BTN_ADS, BTN_JUMP, BTN_SPRINT, TICK_DT } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
 
 function makeSim() {
@@ -140,5 +140,48 @@ describe('capsule movement', () => {
       expect(p.z).toBeLessThan(80.5);
       expect(p.y).toBeGreaterThan(-0.05);
     }
+  });
+
+  it('speed tiers: light push walks, full push runs, sprint lock sprints', () => {
+    const { sim, t } = makeSim();
+    const speed = () => Math.hypot(sim.player.vel.x, sim.player.vel.z);
+    run(sim, 30, 0, 0, 0);
+    run(sim, 40, 0, 0.35, 0);
+    expect(speed()).toBeCloseTo(t.movement.walkSpeed, 1);
+    run(sim, 40, 0, 1, 0);
+    expect(speed()).toBeCloseTo(t.movement.runSpeed, 1);
+    run(sim, 40, 0, 1, 0, BTN_SPRINT);
+    expect(speed()).toBeCloseTo(t.movement.sprintSpeed, 1);
+    expect(sim.player.sprinting).toBe(true);
+    // sideways or aiming: no sprint
+    run(sim, 40, 1, 0, 0, BTN_SPRINT);
+    expect(sim.player.sprinting).toBe(false);
+    expect(speed()).toBeCloseTo(t.movement.runSpeed, 1);
+    run(sim, 40, 0, 1, 0, BTN_SPRINT | BTN_ADS);
+    expect(sim.player.sprinting).toBe(false);
+  });
+
+  it('starts within 0.2 s and glides a short way after letting go', () => {
+    const { sim, t } = makeSim();
+    run(sim, 30, 0, 0, 0);
+    let n = 0;
+    for (; n < 60; n++) { run(sim, 1, 0, 1, 0); if (Math.hypot(sim.player.vel.x, sim.player.vel.z) >= t.movement.runSpeed - 0.01) break; }
+    expect(n * TICK_DT).toBeLessThan(0.2);
+    const z0 = sim.player.pos.z;
+    for (n = 0; n < 60; n++) { run(sim, 1, 0, 0, 0); if (Math.hypot(sim.player.vel.x, sim.player.vel.z) < 0.01) break; }
+    const glide = z0 - sim.player.pos.z;
+    expect(n * TICK_DT).toBeGreaterThan(0.15);
+    expect(n * TICK_DT).toBeLessThan(0.35);
+    expect(glide).toBeGreaterThan(0.4);
+    expect(glide).toBeLessThan(1.0);
+  });
+
+  it('records landing speed', () => {
+    const { sim } = makeSim();
+    run(sim, 60, 0, 0, 0);
+    run(sim, 1, 0, 0, 0, BTN_JUMP);
+    run(sim, 90, 0, 0, 0);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.landSpeed).toBeGreaterThan(4);
   });
 });

@@ -10,6 +10,7 @@ export const BTN_JUMP = 1;
 export const BTN_WALK = 2;
 export const BTN_ADS = 4;
 export const BTN_FIRE = 8;
+export const BTN_SPRINT = 16;
 
 /**
  * One tick of player intent. This is the unit a server would receive later:
@@ -65,6 +66,11 @@ export class PlayerState {
   pitch = 0;
   grounded = false;
   prevButtons = 0;
+  /** sprinting this tick (sprint held, pushing forward, on the ground or still carrying it in the air) */
+  sprinting = false;
+  /** downward speed (m/s) at the last landing, and the tick it happened, for camera dip and sound */
+  landSpeed = 0;
+  landTick = 0;
 }
 
 // scratch
@@ -102,6 +108,7 @@ export class Sim {
     p.yaw = ATTACKER_SPAWN.yaw;
     p.pitch = 0;
     p.grounded = false;
+    p.sprinting = false;
   }
 
   /** Advances the world one fixed tick using the given command. */
@@ -133,21 +140,35 @@ export class Sim {
     wish.set(cmd.moveX * cy - cmd.moveY * sy, 0, -cmd.moveX * sy - cmd.moveY * cy);
     let mag = wish.length();
     if (mag > 1) { wish.multiplyScalar(1 / mag); mag = 1; } else if (mag > 1e-6) wish.multiplyScalar(1 / mag);
-    const maxSpeed = (cmd.buttons & BTN_WALK) ? m.walkSpeed : m.runSpeed;
-    const wishSpeed = mag * maxSpeed;
+
+    // speed tiers: a light push walks, a full push runs, sprint lock sprints (forward only)
+    const walkHeld = (cmd.buttons & BTN_WALK) !== 0, adsHeld = (cmd.buttons & BTN_ADS) !== 0;
+    const forwardish = mag > 0.5 && cmd.moveY / mag > 0.7;
+    const sprintNow = (cmd.buttons & BTN_SPRINT) !== 0 && forwardish && !walkHeld && !adsHeld;
+    let wishSpeed = 0;
+    if (mag > 1e-6) {
+      if (sprintNow) wishSpeed = m.sprintSpeed;
+      else if (walkHeld || mag <= m.walkZone) wishSpeed = m.walkSpeed;
+      else wishSpeed = m.runSpeed;
+    }
+    if (p.grounded) p.sprinting = sprintNow;
+    else if (!sprintNow) p.sprinting = false;
     const jumpPressed = (cmd.buttons & BTN_JUMP) !== 0 && (p.prevButtons & BTN_JUMP) === 0;
     p.prevButtons = cmd.buttons;
 
     const wasGrounded = p.grounded;
     if (p.grounded) {
-      // friction
-      const speed = Math.hypot(p.vel.x, p.vel.z);
-      if (speed > 1e-4) {
-        const control = Math.max(speed, m.stopSpeed);
-        const ns = Math.max(0, speed - control * m.friction * dt);
-        p.vel.x *= ns / speed; p.vel.z *= ns / speed;
+      // move the horizontal velocity straight toward the target: fast to start and turn,
+      // a little slower to stop, so letting go leaves a short glide instead of a dead stop
+      const tx = wish.x * wishSpeed, tz = wish.z * wishSpeed;
+      const dx = tx - p.vel.x, dz = tz - p.vel.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl > 1e-6) {
+        const cur2 = p.vel.x * p.vel.x + p.vel.z * p.vel.z;
+        const rate = (tx * tx + tz * tz >= cur2 - 1e-6) ? m.groundAccel : m.groundDecel;
+        const stepV = Math.min(dl, rate * dt);
+        p.vel.x += (dx / dl) * stepV; p.vel.z += (dz / dl) * stepV;
       }
-      accelerate(p.vel, wish, wishSpeed, m.groundAccel, dt);
       p.vel.y = -STICK_SPEED; // keep a hair of contact so the ground is always detected
       if (jumpPressed) { p.vel.y = m.jumpSpeed; p.grounded = false; }
     } else {
@@ -203,7 +224,9 @@ export class Sim {
       }
     }
     if (ceiling) p.vel.y = Math.min(p.vel.y, 0);
+    const airVelY = p.vel.y;
     p.grounded = ground && p.vel.y <= 0.001;
+    if (p.grounded && !wasGrounded) { p.landSpeed = Math.max(0, -airVelY); p.landTick = this.tick; }
     if (p.grounded) p.vel.y = 0;
     else if (wasGrounded && p.vel.y === -STICK_SPEED) p.vel.y = 0;
 
