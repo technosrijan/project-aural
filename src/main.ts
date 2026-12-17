@@ -63,7 +63,7 @@ document.body.appendChild(vignette);
 const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
-const world = buildWorldMesh(gfx.renderer.capabilities.getMaxAnisotropy());
+const world = buildWorldMesh(gfx.renderer);
 gfx.scene.add(world.mesh);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });

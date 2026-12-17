@@ -34,7 +34,7 @@ export const enum L {
 export const LAYER_COUNT = 16;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 2, 2, 1, 2, 3, 3, 3, 1, 1, 1, 1, 1, 1, 2];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5];
 
 // ---------------------------------------------------------------- noise
 
@@ -190,9 +190,9 @@ const lerp3 = (a: readonly number[], b: readonly number[], t: number): [number, 
 /** paint chip pattern for alpha: low values chip first */
 function chipAlpha(L: Layer, s: number): void {
   L.each((u, v, i) => {
-    const n = fbm(u, v, 6, 5, s, 0.55);
-    const d = fbm(u, v, 24, 3, s + 3);
-    L.a[i] = clamp01(n * 0.8 + d * 0.2);
+    const n = fbm(u, v, 4, 4, s, 0.5);
+    const d = fbm(u, v, 16, 2, s + 3);
+    L.a[i] = clamp01((n * 0.88 + d * 0.12 - 0.5) * 1.5 + 0.5);
   });
 }
 
@@ -273,10 +273,10 @@ function stoneBase(): Layer {
     const bump = fbm(u, v, 16, 4, 33);
     const gap = sstep(0.02, 0.22 + 0.1 * bump, e);
     L.h[i] = gap * (0.55 + 0.25 * sstep(0, 1, e) + 0.2 * bump);
-    const base = lerp3(hex(0xa9a08f), hex(0x8a8070), id);
-    L.set(i, lerp3([0.28, 0.26, 0.24], base, gap));
+    const base = lerp3(hex(0xe2dacb), hex(0xc4b9a5), id);
+    L.set(i, lerp3([0.48, 0.45, 0.41], base, gap));
   });
-  L.shade(0.9, 0.3, 0.18);
+  L.shade(0.6, 0.18, 0.12);
   L.mottle(6, 0.86, 1.08, 34, 0.05);
   L.strokes(0.06, 35, 0);
   return L;
@@ -358,7 +358,7 @@ function flagstone(): Layer {
     const joint = lerp3([0.33, 0.3, 0.26], [0.36, 0.45, 0.22], sstep(0.45, 0.6, moss));
     L.set(i, lerp3(joint, base, gap));
   });
-  L.shade(0.8, 0.25, 0.14);
+  L.shade(0.5, 0.14, 0.08);
   L.mottle(4, 0.88, 1.06, 74);
   return L;
 }
@@ -374,7 +374,7 @@ function cobble(): Layer {
     const base = lerp3(hex(0x9d9488), hex(0x7f776c), w[2]);
     L.set(i, lerp3([0.25, 0.23, 0.2], base, gap));
   });
-  L.shade(1.0, 0.3, 0.16);
+  L.shade(0.6, 0.16, 0.08);
   L.mottle(4, 0.88, 1.06, 152);
   return L;
 }

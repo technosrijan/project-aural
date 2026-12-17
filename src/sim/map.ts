@@ -20,6 +20,14 @@ export const enum Mat {
   Lamp = 11,
   Metal = 12,
   Facade = 13,
+  // hand-placed scenery (src/world/props.ts)
+  Plank = 14,
+  Shutter = 15,
+  Awning = 16,
+  Window = 17,
+  Door = 18,
+  Frame = 19,
+  RoofTile = 20,
 }
 
 export interface Box {

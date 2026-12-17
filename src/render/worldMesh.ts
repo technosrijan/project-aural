@@ -1,10 +1,13 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Mesh, ShaderMaterial, Vector3,
+  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Vector3, type WebGLRenderer,
 } from 'three';
 import { Mat } from '../sim/map';
 import { L, LAYER_METRES } from '../world/tex';
 import { loadWorldTextures } from '../world/worldTextures';
+import { buildProps } from '../world/props';
+import { MAP_BOXES } from '../sim/map';
 import { LOOK } from './look';
+import { SunShadow } from './sunShadow';
 import { bakeMap } from './worldDef';
 
 /**
@@ -17,8 +20,8 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Floor]: { tint: 0xe2d2b4, layer: L.Flagstone, under: L.Dirt },
   [Mat.Wall]: { tint: 0xecdcbc, layer: L.Plaster, under: L.Brick },
   [Mat.Cover]: { tint: 0xd09a62, layer: L.Wood, under: -1 },
-  [Mat.SiteA]: { tint: 0x8fc4bb, layer: L.StoneBase, under: -1 },
-  [Mat.SiteB]: { tint: 0xe6a184, layer: L.StoneBase, under: -1 },
+  [Mat.SiteA]: { tint: 0xb2d8cf, layer: L.StoneBase, under: -1 },
+  [Mat.SiteB]: { tint: 0xf1bea6, layer: L.StoneBase, under: -1 },
   [Mat.Spawn]: { tint: 0xc9a77f, layer: L.Wood, under: -1 },
   [Mat.Range]: { tint: 0xf2c94a, layer: L.Metal, under: -1 },
   [Mat.Trim]: { tint: 0xe3d5bb, layer: L.StoneBase, under: -1 },
@@ -28,12 +31,21 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Lamp]: { tint: 0xffe7b0, layer: L.Metal, under: -1, glow: 2.2 },
   [Mat.Metal]: { tint: 0x4a4f58, layer: L.Metal, under: -1 },
   [Mat.Facade]: { tint: 0xe9d6b6, layer: L.Plaster, under: L.Brick },
+  [Mat.Plank]: { tint: 0xb98a5c, layer: L.Wood, under: -1 },
+  [Mat.Shutter]: { tint: 0x3f7fa8, layer: L.Siding, under: L.Wood },
+  [Mat.Awning]: { tint: 0xd95a3c, layer: L.Awning, under: -1 },
+  [Mat.Window]: { tint: 0xffffff, layer: L.Window, under: -1 },
+  [Mat.Door]: { tint: 0x7a4a2e, layer: L.Wood, under: -1 },
+  [Mat.Frame]: { tint: 0xf4efe6, layer: L.Plaster, under: L.Wood },
+  [Mat.RoofTile]: { tint: 0xf2b296, layer: L.Roof, under: -1 },
 };
-const N_MATS = 16;
+const N_MATS = 24;
 
 const vert = /* glsl */ `
 attribute vec2 aLight;
 attribute float aMat;
+uniform mat4 uShadowM;
+varying vec3 vSh;
 varying vec3 vPos;
 varying vec3 vN;
 varying vec2 vUv;
@@ -45,6 +57,8 @@ void main() {
   vUv = uv;
   vLight = aLight;
   vMat = int(aMat + 0.5);
+  // pushed out along the normal a little so surfaces don't shadow themselves
+  vSh = (uShadowM * vec4(position + normal * 0.07, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`;
 
@@ -52,7 +66,11 @@ const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
 
 const frag = /* glsl */ `
 precision highp sampler2DArray;
+precision highp sampler2DShadow;
 uniform sampler2DArray uTex;
+uniform sampler2DShadow uShadow;
+uniform float uShadowOn, uShTexel, uShBias;
+varying vec3 vSh;
 uniform vec3 uTint[${N_MATS}];
 uniform float uLayer[${N_MATS}];
 uniform float uUnder[${N_MATS}];
@@ -72,6 +90,19 @@ float rect(vec2 p, vec2 a, vec2 b) {
   return max(d.x, d.y);
 }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sunShadow() {
+  vec3 c = vSh;
+  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+  c.z -= uShBias;
+  float o = uShTexel;
+  // hardware 2x2 filtering on each tap: a soft but clean edge, like a painted shadow
+  float s = texture(uShadow, c) * 2.0;
+  s += texture(uShadow, c + vec3(o, o * 0.4, 0.0));
+  s += texture(uShadow, c + vec3(-o * 0.4, o, 0.0));
+  s += texture(uShadow, c + vec3(-o, -o * 0.4, 0.0));
+  s += texture(uShadow, c + vec3(o * 0.4, -o, 0.0));
+  return s / 6.0;
+}
 vec4 tex(vec2 uv, float layer, bool box) {
   return texture(uTex, vec3(box ? uv : uv * LSCALE[int(layer)], layer));
 }
@@ -84,18 +115,28 @@ vec3 zoneTint(vec3 p) {
   if (p.x > 13.0) return vec3(0.62, 0.80, 0.74);       // B side: sage
   return vec3(0.95, 0.89, 0.78);                       // mid: cream
 }
+// shutters, doors and awnings: a colour that pops against the area's walls
+vec3 accentTint(vec3 p) {
+  if (p.z > 30.5) return vec3(0.95, 0.74, 0.25);
+  if (p.z < -58.0) return vec3(0.30, 0.56, 0.36);
+  if (p.x < -13.0) return vec3(0.16, 0.55, 0.56);
+  if (p.x > 13.0) return vec3(0.80, 0.33, 0.22);
+  return vec3(0.25, 0.46, 0.72);
+}
 
 void main() {
   vec3 N = normalize(vN);
   int m = vMat;
   vec3 tint = uTint[m];
   float layer = uLayer[m], under = uUnder[m];
-  bool box = m == ${Mat.Cover};
+  bool box = m == ${Mat.Cover} || m == ${Mat.Window} || m == ${Mat.Shutter} || m == ${Mat.Awning};
   bool vertical = abs(N.y) < 0.5;
   vec2 uv = vUv;
   float wearBias = 0.0;
 
   if (m == ${Mat.Wall}) tint = zoneTint(vPos + N * 0.6);
+  if (m == ${Mat.Shutter} || m == ${Mat.Awning}) tint = accentTint(vPos);
+  if (m == ${Mat.Door}) tint = accentTint(vPos) * 0.75;
   if (m == ${Mat.Facade}) {
     // skyline: each building its own colour, with windows on a grid
     vec2 cell = floor(vPos.xz / 9.0);
@@ -154,8 +195,8 @@ void main() {
   if (vertical) albedo *= mix(0.84, 1.03, smoothstep(0.0, 3.2, vPos.y));
 
   float ao = mix(1.0, vLight.x, uBaked);
-  float sunVis = mix(1.0, vLight.y, uBaked);
   float ndl = max(dot(N, uSunDir), 0.0);
+  float sunVis = uShadowOn > 0.5 ? (ndl > 0.0 ? sunShadow() : 0.0) : mix(1.0, vLight.y, uBaked);
   vec3 skyL = mix(uGround, uSky, N.y * 0.5 + 0.5) * (ao * (0.45 + 0.55 * ao));
   vec3 light = uSun * (ndl * sunVis) + skyL + uBounce * (1.0 - abs(N.y)) * ao;
   vec3 col = albedo * light + tint * uGlow[m];
@@ -168,7 +209,7 @@ void main() {
 }`;
 
 export interface WorldMesh {
-  mesh: Mesh;
+  mesh: Group;
   /** resolves with the bake time in ms when the baked light is in */
   baked: Promise<number>;
   /** resolves when the painted textures are in (false if they failed to load) */
@@ -181,7 +222,8 @@ export interface WorldMesh {
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
  */
-export function buildWorldMesh(maxAnisotropy: number): WorldMesh {
+export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
+  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
   const w = bakeMap({ skipLight: true });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(w.position, 3));
@@ -219,13 +261,46 @@ export function buildWorldMesh(maxAnisotropy: number): WorldMesh {
       uFogNear: { value: LOOK.fogNear },
       uFogFar: { value: LOOK.fogFar },
       uBaked: { value: 0 },
+      uShadow: { value: null },
+      uShadowM: { value: null },
+      uShadowOn: { value: 0 },
+      uShTexel: { value: 0 },
+      uShBias: { value: 0 },
     },
   });
   const textures = loadWorldTextures(maxAnisotropy).then((t) => { mat.uniforms.uTex.value = t; blank.dispose(); return true; })
     .catch((e) => { console.error('world textures', e); return false; });
-  const mesh = new Mesh(g, mat);
+  const world = new Mesh(g, mat);
+  world.matrixAutoUpdate = false;
+  world.name = 'world';
+
+  // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
+  const pg = buildProps(MAP_BOXES).geo;
+  const gp = new BufferGeometry();
+  gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
+  gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
+  gp.setAttribute('uv', new BufferAttribute(Float32Array.from(pg.uv), 2));
+  gp.setAttribute('aLight', new BufferAttribute(Float32Array.from(pg.light), 2));
+  gp.setAttribute('aMat', new BufferAttribute(Float32Array.from(pg.mat), 1));
+  gp.setIndex(new BufferAttribute(Uint32Array.from(pg.idx), 1));
+  gp.computeBoundingSphere();
+  const props = new Mesh(gp, mat);
+  props.matrixAutoUpdate = false;
+  props.name = 'props';
+  const mesh = new Group();
+  mesh.add(world, props);
   mesh.matrixAutoUpdate = false;
-  mesh.name = 'world';
+
+  // the sun's view of the arena (the skyline outside it is always lit)
+  const shadow = new SunShadow(2048, LOOK.sunDir, { min: new Vector3(-48, -1, -80), max: new Vector3(48, 16, 88) });
+  shadow.render(renderer, [world, props]);
+  const cam = shadow.camera;
+  const u = mat.uniforms;
+  u.uShadow.value = shadow.target.depthTexture;
+  u.uShadowM.value = shadow.matrix;
+  u.uShTexel.value = 1 / shadow.size;
+  u.uShBias.value = 0.04 / (cam.far - cam.near);
+  u.uShadowOn.value = 1;
 
   const apply = (light: Float32Array) => {
     if (light.length !== w.light.length) return false;
@@ -251,5 +326,5 @@ export function buildWorldMesh(maxAnisotropy: number): WorldMesh {
       onMain();
     }
   });
-  return { mesh, baked, textures, triangles: w.triangleCount };
+  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles };
 }

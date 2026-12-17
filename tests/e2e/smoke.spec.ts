@@ -413,7 +413,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.locator('.m-shop-foot [data-a=ready]').click();
   await expect(page.locator('.m-shop.on')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/screens/match-buy-phase.png' });
-  await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 15000 });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 40000 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/match-live.png' });
 

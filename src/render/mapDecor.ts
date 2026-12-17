@@ -37,8 +37,7 @@ export function buildDecor(boxes: readonly Box[]): { decor: Box[]; lamps: Lamp[]
     const top = b.cy + b.sy / 2, bottom = b.cy - b.sy / 2;
     const alongX = b.sx >= b.sz;
     const len = alongX ? b.sx : b.sz;
-    // cap and a thin band under it
-    decor.push(mk(b.cx, top + 0.14, b.cz, b.sx + 0.32, 0.28, b.sz + 0.32, Mat.Stone));
+    // a thin band under the tiled roof cap (src/world/props.ts)
     decor.push(mk(b.cx, top - 0.55, b.cz, b.sx + (alongX ? 0 : 0.12), 0.16, b.sz + (alongX ? 0.12 : 0), Mat.Accent));
     // skirting
     decor.push(mk(b.cx, bottom + 0.2, b.cz, b.sx + (alongX ? 0 : 0.1), 0.4, b.sz + (alongX ? 0.1 : 0), Mat.Stone));

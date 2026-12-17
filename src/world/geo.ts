@@ -1,0 +1,99 @@
+/**
+ * A tiny triangle builder for hand-placed scenery: quads and boxes in a local frame,
+ * with uvs in the world shader's convention (0.5 per metre) and a per-vertex
+ * light pair (ambient occlusion, sun). Pure TypeScript; no three.js.
+ */
+export type V3 = [number, number, number];
+
+export class Geo {
+  readonly pos: number[] = [];
+  readonly nor: number[] = [];
+  readonly uv: number[] = [];
+  readonly mat: number[] = [];
+  readonly light: number[] = [];
+  readonly idx: number[] = [];
+
+  get triangles(): number { return this.idx.length / 3; }
+
+  /** quad a b c d (in order around its edge); flips winding so it faces n */
+  quad(a: V3, b: V3, c: V3, d: V3, n: V3, mat: number, uv: [number, number][], ao: number | number[] = 1): void {
+    const base = this.pos.length / 3;
+    const pts = [a, b, c, d];
+    for (let i = 0; i < 4; i++) {
+      this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
+      this.nor.push(n[0], n[1], n[2]);
+      this.uv.push(uv[i][0], uv[i][1]);
+      this.mat.push(mat);
+      this.light.push(typeof ao === 'number' ? ao : ao[i], 1);
+    }
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+    if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+
+  tri(a: V3, b: V3, c: V3, n: V3, mat: number, uv: [number, number][], ao = 1): void {
+    const base = this.pos.length / 3;
+    for (const [i, p] of [a, b, c].entries()) {
+      this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.uv.push(uv[i][0], uv[i][1]);
+      this.mat.push(mat); this.light.push(ao, 1);
+    }
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+    if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) this.idx.push(base, base + 1, base + 2); else this.idx.push(base, base + 2, base + 1);
+  }
+}
+
+/**
+ * A wall face (or any surface) as a frame: s runs along t, y up, d out along n.
+ * Facing the surface, +s is to the viewer's left when n points at the viewer.
+ */
+export class Frame {
+  constructor(readonly o: V3, readonly t: V3, readonly n: V3) {}
+
+  p(s: number, y: number, d: number): V3 {
+    const { o, t, n } = this;
+    return [o[0] + t[0] * s + n[0] * d, o[1] + y, o[2] + t[2] * s + n[2] * d];
+  }
+
+  /** world direction of a local (s, y, d) vector */
+  dir(s: number, y: number, d: number): V3 {
+    const { t, n } = this;
+    const v: V3 = [t[0] * s + n[0] * d, y, t[2] * s + n[2] * d];
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  }
+
+  /**
+   * Box s0..s1, y0..y1, d0..d1. Faces get planar uvs (0.5 per metre, or 'fit' for 0..1
+   * per face). skip: bitmask of faces to leave out (1 back, 2 front, 4 bottom, 8 top, 16 -s, 32 +s).
+   */
+  box(g: Geo, s0: number, s1: number, y0: number, y1: number, d0: number, d1: number, mat: number,
+    opt: { fit?: boolean; skip?: number; ao?: number; aoLow?: number } = {}): void {
+    const k = opt.fit ? null : 0.5, skip = opt.skip ?? 0, ao = opt.ao ?? 1, lo = opt.aoLow ?? ao;
+    const P = (s: number, y: number, d: number) => this.p(s, y, d);
+    const U = (a: number, b: number, a0: number, a1: number, b0: number, b1: number): [number, number] =>
+      k ? [a * k, b * k] : [(a - a0) / (a1 - a0 || 1), (b - b0) / (b1 - b0 || 1)];
+    const aoY = (y: number) => (y <= y0 + 1e-6 ? lo : ao);
+    // front (+d) and back (-d)
+    for (const [d, bit, sg] of [[d1, 2, 1], [d0, 1, -1]] as const) {
+      if (skip & bit) continue;
+      this.qd(g, P(s0, y0, d), P(s1, y0, d), P(s1, y1, d), P(s0, y1, d), this.dir(0, 0, sg), mat,
+        [U(s0, y0, s0, s1, y0, y1), U(s1, y0, s0, s1, y0, y1), U(s1, y1, s0, s1, y0, y1), U(s0, y1, s0, s1, y0, y1)], [aoY(y0), aoY(y0), aoY(y1), aoY(y1)]);
+    }
+    // sides
+    for (const [s, bit, sg] of [[s0, 16, -1], [s1, 32, 1]] as const) {
+      if (skip & bit) continue;
+      this.qd(g, P(s, y0, d0), P(s, y0, d1), P(s, y1, d1), P(s, y1, d0), this.dir(sg, 0, 0), mat,
+        [U(d0, y0, d0, d1, y0, y1), U(d1, y0, d0, d1, y0, y1), U(d1, y1, d0, d1, y0, y1), U(d0, y1, d0, d1, y0, y1)], [aoY(y0), aoY(y0), aoY(y1), aoY(y1)]);
+    }
+    if (!(skip & 8)) this.qd(g, P(s0, y1, d0), P(s1, y1, d0), P(s1, y1, d1), P(s0, y1, d1), [0, 1, 0], mat,
+      [U(s0, d0, s0, s1, d0, d1), U(s1, d0, s0, s1, d0, d1), U(s1, d1, s0, s1, d0, d1), U(s0, d1, s0, s1, d0, d1)], ao);
+    if (!(skip & 4)) this.qd(g, P(s0, y0, d0), P(s1, y0, d0), P(s1, y0, d1), P(s0, y0, d1), [0, -1, 0], mat,
+      [U(s0, d0, s0, s1, d0, d1), U(s1, d0, s0, s1, d0, d1), U(s1, d1, s0, s1, d0, d1), U(s0, d1, s0, s1, d0, d1)], lo * 0.8);
+  }
+
+  private qd(g: Geo, a: V3, b: V3, c: V3, d: V3, n: V3, mat: number, uv: [number, number][], ao: number | number[]): void {
+    g.quad(a, b, c, d, n, mat, uv, ao);
+  }
+}
