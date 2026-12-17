@@ -126,6 +126,8 @@ export interface Tuning {
     headBob: number;
     /** camera dip on landing, 0 = off */
     landingDip: number;
+    /** camera shake when you shoot or get hit, 0 = off */
+    shake: number;
     /** extra horizontal FOV (degrees) at full sprint */
     sprintFov: number;
     viewmodel: boolean;
@@ -225,9 +227,9 @@ export function defaultTuning(): Tuning {
       jumpSpeed: 6.3,
       stepHeight: 0.35,
       maxSlopeDeg: 46,
-      accurateBelow: 1.0,
+      accurateBelow: 1.6,
     },
-    feel: { headBob: 1, landingDip: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
+    feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
     device: { pxPerCmOverride: 0 },
     weapons: { rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, viewKick: 1 },
@@ -243,6 +245,11 @@ export function defaultTuning(): Tuning {
 
 // v2: movement model changed (accel is now m/s^2), so old saved values must not carry over
 const STORAGE_KEY = 'aural.tuning.v2';
+/**
+ * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
+ * retuned for touch (less spread on the move).
+ */
+const TUNING_REV = 3;
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -267,6 +274,10 @@ export function loadTuning(): Tuning {
       const o = JSON.parse(raw);
       // saved before the layout editor existed: keep everything but the old button layout
       if (!o.hudOpts) delete o.hud;
+      if (!(o.rev >= TUNING_REV)) {
+        delete o.weapons;
+        if (o.movement) delete o.movement.accurateBelow;
+      }
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
@@ -283,7 +294,7 @@ let saveTimer = 0;
 export function saveTuningSoon(t: Tuning): void {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(t)); } catch { /* storage full or blocked */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...t, rev: TUNING_REV })); } catch { /* storage full or blocked */ }
   }, 300);
 }
 

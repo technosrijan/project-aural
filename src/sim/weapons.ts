@@ -3,7 +3,8 @@
  * same commands and the same seed give the same shots, so netcode and replays
  * can be added later. Angles are degrees.
  *
- * Accuracy model (original numbers, tuned for touch):
+ * Accuracy model (original numbers, tuned for touch: moving costs some accuracy, as in
+ * mobile shooters, but not the near-total miss a mouse game uses):
  *  - the first shot from rest goes where the crosshair is (tiny base spread),
  *  - moving faster than the "accurate below" speed adds spread up to moveSpread at run speed,
  *  - being in the air adds airSpread,
@@ -49,14 +50,14 @@ export interface WeaponDef {
 export const RIFLE_DEFAULTS: WeaponDef = {
   name: 'Rifle', auto: true, rpm: 600, mag: 25, reserve: 75, reloadMs: 2200, equipMs: 650,
   damage: 40, headMult: 4, legMult: 0.85,
-  baseSpread: 0.12, moveSpread: 4.5, airSpread: 9, bloomPerShot: 0.22, bloomMax: 2.2, bloomRecovery: 5,
-  adsSpreadMult: 0.65, adsRecoilMult: 0.8, recoilScale: 1, recoilRecovery: 6, patternResetMs: 380,
+  baseSpread: 0.1, moveSpread: 1.7, airSpread: 5, bloomPerShot: 0.12, bloomMax: 1.3, bloomRecovery: 6,
+  adsSpreadMult: 0.6, adsRecoilMult: 0.75, recoilScale: 0.8, recoilRecovery: 6, patternResetMs: 380,
 };
 
 export const PISTOL_DEFAULTS: WeaponDef = {
   name: 'Pistol', auto: false, rpm: 400, mag: 12, reserve: 36, reloadMs: 1500, equipMs: 450,
   damage: 26, headMult: 3, legMult: 0.85,
-  baseSpread: 0.35, moveSpread: 2.2, airSpread: 5, bloomPerShot: 0.55, bloomMax: 3, bloomRecovery: 6,
+  baseSpread: 0.25, moveSpread: 1.2, airSpread: 3.5, bloomPerShot: 0.35, bloomMax: 2, bloomRecovery: 7,
   adsSpreadMult: 0.7, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 9, patternResetMs: 300,
 };
 

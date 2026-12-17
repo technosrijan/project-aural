@@ -19,8 +19,33 @@ export class CameraFeel {
   /** a step landed this frame: 0 none, else 0..1 loudness */
   stepThisFrame = 0;
 
+  /** per-shot and per-hit camera shake (rad), visual only */
+  shakeYaw = 0;
+  shakePitch = 0;
+
   private dip = 0;
   private dipVel = 0;
+  private shakeA = 0;
+  private shakeT = 0;
+  private punch = 0;
+  private lean = 0;
+  private seed = 1;
+
+  private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647 * 2 - 1; }
+
+  /** Your own shot: a short shake and a small zoom punch. slot 0 rifle, 1 pistol. */
+  shot(slot: number, ads: boolean): void {
+    const k = this.tuning.feel.shake;
+    if (k <= 0) return;
+    this.shakeA = Math.min(0.006, this.shakeA + (slot === 0 ? 0.0028 : 0.0042) * k * (ads ? 0.5 : 1));
+    this.punch = Math.min(2.2, this.punch + (slot === 0 ? 0.9 : 1.4) * k);
+  }
+
+  /** You were hit: a harder jolt. */
+  hurt(): void {
+    const k = this.tuning.feel.shake;
+    if (k > 0) this.shakeA = Math.min(0.02, this.shakeA + 0.012 * k);
+  }
   private sprintW = 0;
   private landSound = 0;
 
@@ -36,7 +61,8 @@ export class CameraFeel {
     this.dipVel -= Math.min(1.6, (speed - 1.5) * 0.12) * k;
   }
 
-  update(dt: number, speedH: number, grounded: boolean, sprinting: boolean, ads: boolean): void {
+  /** lateral: sideways speed in m/s, + to the right */
+  update(dt: number, speedH: number, grounded: boolean, sprinting: boolean, ads: boolean, lateral = 0): void {
     const f = this.tuning.feel, m = this.tuning.movement;
     this.stepThisFrame = this.landSound;
     this.landSound = 0;
@@ -68,8 +94,23 @@ export class CameraFeel {
     if (this.dip < -0.18) { this.dip = -0.18; if (this.dipVel < 0) this.dipVel = 0; }
     this.offsetY += this.dip;
 
+    // strafe lean: the head tips a little into the direction you move
+    const leanTarget = grounded ? -0.011 * f.headBob * Math.max(-1, Math.min(1, lateral / m.runSpeed)) * (ads ? 0.3 : 1) : 0;
+    this.lean += (leanTarget - this.lean) * (1 - Math.exp(-8 * dt));
+    this.roll += this.lean;
+
+    // shot shake: a fast jitter that dies in about a tenth of a second
+    this.shakeT += dt;
+    if (this.shakeA > 1e-5) {
+      const ph = this.shakeT * 70;
+      this.shakeYaw = this.shakeA * (Math.sin(ph) * 0.7 + this.rnd() * 0.3);
+      this.shakePitch = this.shakeA * (Math.cos(ph * 1.3) * 0.7 + this.rnd() * 0.3);
+      this.shakeA *= Math.exp(-24 * dt);
+    } else { this.shakeYaw = 0; this.shakePitch = 0; this.shakeA = 0; }
+    this.punch *= Math.exp(-18 * dt);
+
     this.sprintW += ((sprinting ? 1 : 0) - this.sprintW) * (1 - Math.exp(-7 * dt));
-    this.fovAdd = f.sprintFov * this.sprintW;
+    this.fovAdd = f.sprintFov * this.sprintW - this.punch;
   }
 
   /** current landing dip (m, negative), for the gun */

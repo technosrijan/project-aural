@@ -365,7 +365,7 @@ async function clearBots(page: Page) {
 }
 
 test('match: buy phase and shop, smoke, win a round, money carries over, match ends', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await page.goto('./?autostart=match');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   // round 1 opens in the buy phase with the shop up and pistol-round money

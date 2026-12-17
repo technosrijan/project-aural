@@ -273,6 +273,7 @@ function handleEvents(now: number): void {
         shots++;
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
         vm.fire(now);
+        feel.shot(ev.slot[e], controls.ads);
         crosshair.animate(KICK, 90);
         // tracer from roughly where the muzzle is on screen
         muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
@@ -292,6 +293,7 @@ function handleEvents(now: number): void {
         fMarks++;
         fx.decals.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], 0.07 + Math.random() * 0.03);
         fx.puffs.add(bx + v[o + 6] * 0.03, by + v[o + 7] * 0.03, bz + v[o + 8] * 0.03, 0.9, 0.8, 0.62, now);
+        if (Math.hypot(bx - eye.x, bz - eye.z) < 45) fx.sparks.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], mine ? 3 : 2);
       } else if (tgt >= 0) {
         fx.puffs.add(bx, by, bz, 1.0, 0.18, 0.12, now);
         fHits++;
@@ -309,6 +311,7 @@ function handleEvents(now: number): void {
           const a = sim.actors[who];
           if (a) {
             combat.hurt(now, a.s.pos.x, a.s.pos.z);
+            feel.hurt();
             if (!bench.running) audio.hurt(panOf(a.s.pos.x, a.s.pos.z));
           }
         }
@@ -428,7 +431,8 @@ function frame(now: number): void {
   const dtSec = Math.min(dtMs, 100) / 1000;
   if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
   const speedH = Math.hypot(p.vel.x, p.vel.z);
-  feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads);
+  const lateral = p.vel.x * Math.cos(yaw) - p.vel.z * Math.sin(yaw);
+  feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads, lateral);
   if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame);
   camRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
   if (!you.alive) {
@@ -440,7 +444,7 @@ function frame(now: number): void {
   gfx.camera.position.y += feel.offsetY;
   // recoil: the view follows the bullets (viewKick 1 = the crosshair is where they go)
   const kick = tuning.weapons.viewKick * DEG;
-  gfx.camera.rotation.set(pitch + you.w.recoilP * kick, yaw + you.w.recoilY * kick, feel.roll);
+  gfx.camera.rotation.set(pitch + you.w.recoilP * kick + feel.shakePitch, yaw + you.w.recoilY * kick + feel.shakeYaw, feel.roll);
   gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd);
   vm.setAspect(gfx.width / gfx.height);
   let dYaw = yaw - yaw0;
@@ -450,7 +454,7 @@ function frame(now: number): void {
   const equipP = w.equipT > 0 ? w.equipT / w.equipTotal : 0;
   vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec);
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
-    feel.stepPhase, feel.bobWeight, feel.landDip, w.slot, reloadP, equipP);
+    feel.stepPhase, feel.bobWeight, feel.landDip, w.slot, reloadP, equipP, lateral / tuning.movement.runSpeed);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
   // 4. what this frame draws: dummies and bots at their interpolated positions

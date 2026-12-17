@@ -43,23 +43,29 @@ export interface BotSkill {
   holdMaxS: number;
   /** metres at which gunfire is heard */
   hearing: number;
+  /** aim never settles closer than this: a slow wander, degrees */
+  wobbleDeg: number;
+  /** aim thrown off by this much when the bot takes a hit, degrees */
+  flinchDeg: number;
+  /** stick push while strafing in a fight: under 0.5 walks, 1 runs */
+  strafePush: number;
 }
 
 export const SKILLS: Record<Difficulty, BotSkill> = {
   easy: {
-    reactionMs: 520, turnDegS: 200, aimErrDeg: 7, errTau: 0.55, headChance: 0.08, recoilComp: 0.3,
-    burstMin: 2, burstMax: 4, pauseMs: 480, stopToShoot: 0.25, fovDeg: 100, pushChance: 0.2,
-    holdMinS: 8, holdMaxS: 16, hearing: 20,
+    reactionMs: 600, turnDegS: 200, aimErrDeg: 9, errTau: 0.8, headChance: 0.05, recoilComp: 0.25,
+    burstMin: 2, burstMax: 3, pauseMs: 600, stopToShoot: 0.2, fovDeg: 95, pushChance: 0.2,
+    holdMinS: 8, holdMaxS: 16, hearing: 20, wobbleDeg: 1.8, flinchDeg: 7, strafePush: 0.4,
   },
   normal: {
-    reactionMs: 330, turnDegS: 360, aimErrDeg: 4.5, errTau: 0.38, headChance: 0.22, recoilComp: 0.6,
-    burstMin: 3, burstMax: 5, pauseMs: 330, stopToShoot: 0.6, fovDeg: 110, pushChance: 0.35,
-    holdMinS: 6, holdMaxS: 14, hearing: 30,
+    reactionMs: 430, turnDegS: 320, aimErrDeg: 6.5, errTau: 0.6, headChance: 0.12, recoilComp: 0.45,
+    burstMin: 2, burstMax: 4, pauseMs: 450, stopToShoot: 0.7, fovDeg: 105, pushChance: 0.3,
+    holdMinS: 6, holdMaxS: 14, hearing: 28, wobbleDeg: 1.1, flinchDeg: 5, strafePush: 0.45,
   },
   hard: {
-    reactionMs: 210, turnDegS: 560, aimErrDeg: 2.6, errTau: 0.25, headChance: 0.45, recoilComp: 0.85,
-    burstMin: 3, burstMax: 6, pauseMs: 240, stopToShoot: 0.95, fovDeg: 120, pushChance: 0.5,
-    holdMinS: 4, holdMaxS: 11, hearing: 40,
+    reactionMs: 260, turnDegS: 520, aimErrDeg: 3.5, errTau: 0.35, headChance: 0.35, recoilComp: 0.8,
+    burstMin: 3, burstMax: 5, pauseMs: 280, stopToShoot: 0.9, fovDeg: 120, pushChance: 0.5,
+    holdMinS: 4, holdMaxS: 11, hearing: 40, wobbleDeg: 0.5, flinchDeg: 2.5, strafePush: 1,
   },
 };
 
@@ -167,7 +173,16 @@ export class BotBrain {
       const exactYaw = Math.atan2(-dx, -dz), exactPitch = Math.atan2(dy, hd);
       const k = Math.exp(-TICK_DT / s.errTau);
       this.errYaw *= k; this.errPitch *= k;
-      wantYaw = exactYaw + this.errYaw; wantPitch = exactPitch + this.errPitch;
+      // taking a hit throws the aim off (and restarts the settle), so the one who lands first has the edge
+      if (a.lastHitTick === t - 1) {
+        this.errYaw += sim.rng.range(-1, 1) * s.flinchDeg * DEG;
+        this.errPitch += sim.rng.range(0.3, 1) * s.flinchDeg * DEG;
+      }
+      // a slow wander that never settles to zero, like a thumb on glass
+      const wob = s.wobbleDeg * DEG;
+      const ph = t * 0.045 + a.index * 2.1;
+      wantYaw = exactYaw + this.errYaw + wob * Math.sin(ph * 1.7);
+      wantPitch = exactPitch + this.errPitch + wob * 0.6 * Math.sin(ph * 2.3 + 1);
       // shoot once reacted and roughly on target
       const tol = Math.atan((this.aimHead ? BODY.headRadius * 2.2 : BODY.radius * 1.6) / Math.max(dist, 1)) + 0.4 * DEG;
       const off = Math.hypot(wrap(this.aimYaw - exactYaw), this.aimPitch - exactPitch);
@@ -194,7 +209,7 @@ export class BotBrain {
         this.strafeUntil = t + Math.round(sim.rng.range(0.35, 0.9) * TICK_RATE);
       }
       if (!(this.burstLeft > 0 && this.standStill)) {
-        mx = Math.cos(exactYaw) * this.strafe; mz = -Math.sin(exactYaw) * this.strafe; moveSpeed = 1;
+        mx = Math.cos(exactYaw) * this.strafe; mz = -Math.sin(exactYaw) * this.strafe; moveSpeed = s.strafePush;
         if (firing) c.buttons |= BTN_WALK;
       }
     } else {

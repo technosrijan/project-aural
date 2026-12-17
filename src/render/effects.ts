@@ -4,10 +4,11 @@ import {
 } from 'three';
 
 /**
- * Shot effects, all pooled, three draw calls in total, nothing allocated per shot:
+ * Shot effects, all pooled, four draw calls in total, nothing allocated per shot:
  *  - tracers: short bright streaks that fly from the muzzle to the hit,
  *  - decals: bullet marks on walls (ring buffer, oldest reused),
- *  - puffs: a quick flash where a shot lands (dust on walls, red on bodies).
+ *  - puffs: a quick flash where a shot lands (dust on walls, red on bodies),
+ *  - sparks: a few hot streaks off a wall hit.
  */
 
 const Z = new Vector3(0, 0, 1);
@@ -149,15 +150,77 @@ class Puffs {
   }
 }
 
+/** Hot sparks that fly off a wall hit and fall: short streaks along their velocity. */
+class Sparks {
+  readonly mesh: InstancedMesh;
+  private readonly n: number;
+  private next = 0;
+  private readonly p: Float32Array;
+  private readonly v: Float32Array;
+  private readonly t: Float32Array;
+  private last = 0;
+  private seed = 3;
+  private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647 * 2 - 1; }
+
+  constructor(n = 48) {
+    this.n = n;
+    const g = new BoxGeometry(1, 1, 1);
+    g.translate(0, 0, 0.5);
+    const mat = new MeshBasicMaterial({ color: 0xffc46a, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false });
+    this.mesh = new InstancedMesh(g, mat, n);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.name = 'sparks';
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3); this.t = new Float32Array(n).fill(9);
+    for (let i = 0; i < n; i++) this.mesh.setMatrixAt(i, HIDE);
+  }
+
+  /** count sparks at a hit point, thrown off the surface normal */
+  add(x: number, y: number, z: number, nx: number, ny: number, nz: number, count: number): void {
+    for (let k = 0; k < count; k++) {
+      const i = this.next; this.next = (this.next + 1) % this.n;
+      const sp = 3 + Math.abs(this.rnd()) * 4;
+      let dx = nx + this.rnd() * 0.8, dy = ny + this.rnd() * 0.8 + 0.3, dz = nz + this.rnd() * 0.8;
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      this.p[i * 3] = x + nx * 0.02; this.p[i * 3 + 1] = y + ny * 0.02; this.p[i * 3 + 2] = z + nz * 0.02;
+      this.v[i * 3] = dx * sp; this.v[i * 3 + 1] = dy * sp; this.v[i * 3 + 2] = dz * sp;
+      this.t[i] = 0;
+    }
+  }
+
+  update(now: number): void {
+    const dt = this.last > 0 ? Math.min(0.05, (now - this.last) / 1000) : 0;
+    this.last = now;
+    for (let i = 0; i < this.n; i++) {
+      if (this.t[i] > 0.22) { if (this.t[i] < 8) { this.mesh.setMatrixAt(i, HIDE); this.t[i] = 9; } continue; }
+      this.t[i] += dt;
+      const o = i * 3;
+      this.v[o + 1] -= 14 * dt;
+      this.p[o] += this.v[o] * dt; this.p[o + 1] += this.v[o + 1] * dt; this.p[o + 2] += this.v[o + 2] * dt;
+      const vx = this.v[o], vy = this.v[o + 1], vz = this.v[o + 2], sp = Math.hypot(vx, vy, vz) || 1;
+      const d = tmpD.set(vx / sp, vy / sp, vz / sp);
+      tmpQ.setFromUnitVectors(Z, d);
+      const life = 1 - this.t[i] / 0.22;
+      const w = 0.012 * life + 0.003;
+      tmpS.set(w, w, sp * 0.022);
+      tmpP.set(this.p[o], this.p[o + 1], this.p[o + 2]).addScaledVector(d, -sp * 0.022);
+      this.mesh.setMatrixAt(i, tmpM.compose(tmpP, tmpQ, tmpS));
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 export class Effects {
   /** Textures to upload at load, so the first bullet mark doesn't stall a frame. */
   get textures() { return [(this.decals.mesh.material as MeshBasicMaterial).map!, (this.puffs.mesh.material as MeshBasicMaterial).map!]; }
   readonly tracers = new Tracers();
   readonly decals = new Decals();
   readonly puffs = new Puffs();
-  readonly meshes = [this.decals.mesh, this.tracers.mesh, this.puffs.mesh];
+  readonly sparks = new Sparks();
+  readonly meshes = [this.decals.mesh, this.tracers.mesh, this.puffs.mesh, this.sparks.mesh];
   update(now: number, camQ: Quaternion): void {
     this.tracers.update(now);
+    this.sparks.update(now);
     this.puffs.update(now, camQ);
   }
 }

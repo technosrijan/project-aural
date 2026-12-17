@@ -3,8 +3,9 @@ import { LOOK } from './look';
 
 /**
  * Sky dome: a gradient from a hazy horizon to a deep zenith, a soft sun with a
- * glow around it, and drifting clouds from two octaves of value noise. Drawn
- * first, without depth, and kept centred on the camera.
+ * glow around it, and drifting clouds from two octaves of value noise. Kept
+ * centred on the camera and pinned to the far plane, and drawn after the
+ * opaque world, so the GPU only shades the sky pixels you can actually see.
  */
 export class Sky {
   readonly mesh: Mesh;
@@ -14,7 +15,7 @@ export class Sky {
     this.mat = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
       uniforms: {
         uSunDir: { value: new Vector3().copy(LOOK.sunDir) },
         uZenith: { value: LOOK.zenith },
@@ -60,7 +61,7 @@ export class Sky {
     });
     this.mesh = new Mesh(new SphereGeometry(100, 24, 12), this.mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -1000;
+    this.mesh.renderOrder = 1000;
     this.mesh.name = 'sky';
   }
 

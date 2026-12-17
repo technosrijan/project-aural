@@ -4,6 +4,45 @@
  * the ring/silent switch on (iOS 17+); the trade-off is that it pauses the
  * player's own music, which a shooter wants anyway.
  */
+interface ShotDef {
+  dur: number; level: number; drive: number;
+  crack: number; crackS: number;
+  body: number; bodyHz: number; bodyS: number;
+  thump: number; thumpHi: number; thumpLo: number; thumpS: number;
+  mech: number; mechAt: number;
+  tail: number; tailS: number; tailLp: number;
+  echo1: number; echo2: number; echoGain: number;
+}
+
+const RIFLE_SHOT: ShotDef = {
+  dur: 0.55, level: 0.95, drive: 2.2,
+  crack: 0.9, crackS: 0.0025,
+  body: 1.6, bodyHz: 1150, bodyS: 0.03,
+  thump: 1.1, thumpHi: 170, thumpLo: 48, thumpS: 0.06,
+  mech: 0.18, mechAt: 0.045,
+  tail: 1.1, tailS: 0.16, tailLp: 0.12,
+  echo1: 0.071, echo2: 0.123, echoGain: 0.28,
+};
+const PISTOL_SHOT: ShotDef = {
+  dur: 0.42, level: 0.85, drive: 2,
+  crack: 1.1, crackS: 0.002,
+  body: 1.3, bodyHz: 1700, bodyS: 0.022,
+  thump: 0.7, thumpHi: 230, thumpLo: 80, thumpS: 0.04,
+  mech: 0.25, mechAt: 0.03,
+  tail: 0.8, tailS: 0.12, tailLp: 0.16,
+  echo1: 0.064, echo2: 0.11, echoGain: 0.25,
+};
+/** someone else's shot far away: no crack, a dull boom and a long tail */
+const FAR_SHOT: ShotDef = {
+  dur: 0.9, level: 0.8, drive: 1.5,
+  crack: 0, crackS: 0.002,
+  body: 0.7, bodyHz: 420, bodyS: 0.05,
+  thump: 0.9, thumpHi: 110, thumpLo: 40, thumpS: 0.09,
+  mech: 0, mechAt: 0,
+  tail: 1.3, tailS: 0.3, tailLp: 0.05,
+  echo1: 0.19, echo2: 0.34, echoGain: 0.35,
+};
+
 export class Audio {
   ctx: AudioContext | null = null;
   private shotBuf: AudioBuffer | null = null;
@@ -25,6 +64,8 @@ export class Audio {
   private hissBuf: AudioBuffer | null = null;
   private shieldBuf: AudioBuffer | null = null;
   private stepIdx = 0;
+  private readonly rifleBufs: AudioBuffer[] = [];
+  private rifleIdx = 0;
   private master: GainNode | null = null;
   sessionType = 'unset';
 
@@ -41,11 +82,12 @@ export class Audio {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.5;
       this.master.connect(this.ctx.destination);
-      this.shotBuf = this.makeShot(this.ctx);
-      this.pistolBuf = this.makeGun(this.ctx, 0.07, 0.012, 150, 0.45, 7);
-      this.farBuf = this.makeGun(this.ctx, 0.22, 0.05, 60, 0.12, 31);
-      this.hitBuf = this.makeTone(this.ctx, [2600], 0.035, 0.008);
-      this.headBuf = this.makeTone(this.ctx, [3400, 5100], 0.07, 0.02);
+      for (let i = 0; i < 3; i++) this.rifleBufs.push(this.makeGunshot(this.ctx, RIFLE_SHOT, 101 + i * 31));
+      this.shotBuf = this.rifleBufs[0];
+      this.pistolBuf = this.makeGunshot(this.ctx, PISTOL_SHOT, 7);
+      this.farBuf = this.makeGunshot(this.ctx, FAR_SHOT, 31);
+      this.hitBuf = this.makeHit(this.ctx);
+      this.headBuf = this.makeTone(this.ctx, [3150, 4725, 6300], 0.22, 0.06);
       this.killBuf = this.makeTone(this.ctx, [880, 1320, 1760], 0.22, 0.07);
       this.clickBuf = this.makeClick(this.ctx, 0.025, 4000, 3);
       this.clackBuf = this.makeClick(this.ctx, 0.06, 1400, 11);
@@ -98,7 +140,11 @@ export class Audio {
   }
 
   /** Your own shot. slot 0 rifle, 1 pistol. */
-  gun(slot: number): void { this.play(slot === 0 ? this.shotBuf : this.pistolBuf, slot === 0 ? 1 : 0.85, 0, 0.96 + Math.random() * 0.08); }
+  gun(slot: number): void {
+    let buf = this.pistolBuf;
+    if (slot === 0 && this.rifleBufs.length > 0) { this.rifleIdx = (this.rifleIdx + 1) % this.rifleBufs.length; buf = this.rifleBufs[this.rifleIdx]; }
+    this.play(buf, slot === 0 ? 0.95 : 0.85, 0, 0.97 + Math.random() * 0.06);
+  }
 
   /** Someone else's shot, dist in metres, pan -1..1 (left..right). Far shots are duller. */
   gunAt(slot: number, dist: number, pan: number): void {
@@ -259,18 +305,68 @@ export class Audio {
     return buf;
   }
 
-  private makeShot(c: AudioContext): AudioBuffer {
-    const len = Math.floor(c.sampleRate * 0.09);
-    const buf = c.createBuffer(1, len, c.sampleRate);
+  /**
+   * A layered, stereo gunshot: a sharp crack, a band-passed body, a falling low
+   * thump (soft-clipped), the action's metallic clack, then a short room tail
+   * with two slap-back echoes off nearby walls. Generated, so no asset.
+   */
+  private makeGunshot(c: AudioContext, o: ShotDef, seed: number): AudioBuffer {
+    const sr = c.sampleRate, len = Math.floor(sr * o.dur);
+    const buf = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let sd = seed + ch * 7919;
+      let b1 = 0, b2 = 0, tl = 0, tl2 = 0, hp = 0, prev = 0, phase = 0;
+      // band-pass coefficients (state variable filter)
+      const f = 2 * Math.sin(Math.PI * o.bodyHz / sr), q = 1 / 1.6;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        sd = (sd * 1664525 + 1013904223) >>> 0;
+        const n = (sd / 4294967296) * 2 - 1;
+        // crack: high-passed noise, a few ms
+        hp = 0.85 * (hp + n - prev); prev = n;
+        const crack = hp * Math.exp(-t / o.crackS) * o.crack;
+        // body: band-passed noise
+        b2 += f * b1; const hi = n - b2 - q * b1; b1 += f * hi;
+        const body = b1 * Math.min(1, t / 0.0008) * Math.exp(-t / o.bodyS) * o.body;
+        // thump: a sine falling from thumpHi to thumpLo
+        const hz = o.thumpLo + (o.thumpHi - o.thumpLo) * Math.exp(-t / 0.018);
+        phase += 2 * Math.PI * hz / sr;
+        const thump = Math.sin(phase) * Math.min(1, t / 0.0015) * Math.exp(-t / o.thumpS) * o.thump;
+        // the action cycling, a beat after the shot
+        const mt = t - o.mechAt;
+        const mech = mt > 0 ? Math.sin(mt * 2 * Math.PI * 3300) * Math.sin(mt * 2 * Math.PI * 5150) * Math.exp(-mt / 0.008) * o.mech : 0;
+        // room tail: low-passed noise, plus two delayed copies of the body (slap-back)
+        tl += (n - tl) * o.tailLp; tl2 += (tl - tl2) * o.tailLp;
+        const tail = tl2 * Math.min(1, t / 0.01) * Math.exp(-t / o.tailS) * o.tail;
+        d[i] = crack + body + thump + mech + tail;
+      }
+      // slap-back echoes, different per ear
+      const e1 = Math.floor(sr * (o.echo1 + ch * 0.007)), e2 = Math.floor(sr * (o.echo2 - ch * 0.009));
+      for (let i = len - 1; i >= 0; i--) {
+        let v = d[i];
+        if (i >= e1) v += d[i - e1] * o.echoGain;
+        if (i >= e2) v += d[i - e2] * o.echoGain * 0.6;
+        d[i] = v;
+      }
+      for (let i = 0; i < len; i++) d[i] = Math.tanh(d[i] * o.drive) / Math.tanh(o.drive) * o.level;
+    }
+    return buf;
+  }
+
+  /** Body hit: a short dull knock with a high tick on top, so it reads under gunfire. */
+  private makeHit(c: AudioContext): AudioBuffer {
+    const sr = c.sampleRate, len = Math.floor(sr * 0.07);
+    const buf = c.createBuffer(1, len, sr);
     const d = buf.getChannelData(0);
-    let seed = 99, lp = 0;
+    let sd = 5, lp = 0;
     for (let i = 0; i < len; i++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      const n = (seed / 4294967296) * 2 - 1;
-      lp += (n - lp) * 0.35;
-      const env = Math.exp(-i / (c.sampleRate * 0.018));
-      const thump = Math.sin(i / c.sampleRate * 2 * Math.PI * 90) * Math.exp(-i / (c.sampleRate * 0.03));
-      d[i] = (lp * 0.8 + thump * 0.6) * env;
+      const t = i / sr;
+      sd = (sd * 1664525 + 1013904223) >>> 0;
+      lp += (((sd / 4294967296) * 2 - 1) - lp) * 0.3;
+      const knock = (lp * 1.2 + Math.sin(t * 2 * Math.PI * 210) * 0.8) * Math.exp(-t / 0.014);
+      const tick = Math.sin(t * 2 * Math.PI * 2300) * Math.exp(-t / 0.01) * 0.5;
+      d[i] = (knock + tick) * Math.min(1, t / 0.0008) * 0.55;
     }
     return buf;
   }

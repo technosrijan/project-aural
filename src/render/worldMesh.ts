@@ -74,14 +74,14 @@ void main() {
     float d = min(dA, dB);
     if (d < 0.0) {
       layer = ${Layer.Tiles}.0;
-      tint = dA < 0.0 ? vec3(0.56, 0.64, 0.60) : vec3(0.74, 0.58, 0.50);
+      tint = dA < 0.0 ? vec3(0.66, 0.70, 0.64) : vec3(0.82, 0.66, 0.56);
       if (d > -0.3) tint = dA < 0.0 ? vec3(0.03, 0.33, 0.31) : vec3(0.55, 0.13, 0.05);
     }
     // spawn rooms: smooth concrete
     if (vPos.z > 31.5 && vPos.z < 47.5 && abs(vPos.x) < 39.5) layer = ${Layer.Concrete}.0;
   }
   vec2 uv = vUv * uScale[vMat];
-  if (layer == ${Layer.Tiles}.0) uv = vUv * 2.0;
+  if (layer == ${Layer.Tiles}.0) uv = vUv * 0.75;
   vec3 albedo = texture(uTex, vec3(uv, layer)).rgb * tint;
 
   float ao = mix(1.0, vLight.x, uBaked);

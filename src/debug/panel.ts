@@ -146,6 +146,7 @@ export class TuningPanel {
 
     const fl = gui.addFolder('Feel');
     fl.add(t.feel, 'headBob', 0, 2, 0.05).name('head bob (0 = off)');
+    fl.add(t.feel, 'shake', 0, 2, 0.05).name('shot shake (0 = off)');
     fl.add(t.feel, 'landingDip', 0, 2, 0.05).name('landing dip (0 = off)');
     fl.add(t.feel, 'sprintFov', 0, 20, 0.5).name('sprint FOV widening (deg)');
     fl.add(t.feel, 'viewmodel').name('show gun');

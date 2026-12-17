@@ -1,14 +1,14 @@
 import { Box3, BufferAttribute, BufferGeometry, Line3, Ray, Vector3 } from 'three';
-import { MeshBVH, type ExtendedTriangle } from 'three-mesh-bvh';
+import { ExtendedTriangle, MeshBVH } from 'three-mesh-bvh';
 import type { Box } from './map';
 import { buildCollisionPositions } from './boxGeometry';
 
 /**
- * Static world collision: one BVH over every colliding triangle in the map.
- * The capsule solver pushes a capsule out of triangles. All scratch objects are
- * preallocated; callbacks are created once, so a resolve allocates nothing of
- * ours (three-mesh-bvh's shapecast spreads its callback object, one small
- * allocation per call, which we accept and measure).
+ * Static world collision over every colliding triangle in the map.
+ * The capsule solver pushes a capsule out of triangles. Candidates come from a
+ * flat xz grid (4 m cells) instead of the BVH's shapecast, which allocates a
+ * callback object, a closure and two helper functions per node it visits. The
+ * grid walk allocates nothing. The BVH is kept only as a reference for tests.
  */
 export class CollisionWorld {
   readonly bvh: MeshBVH;
@@ -33,10 +33,19 @@ export class CollisionWorld {
   wallContact = false;
   readonly wallNormal = new Vector3();
 
-  private readonly callbacks = {
-    intersectsBounds: (b: Box3) => b.intersectsBox(this.box),
-    intersectsTriangle: (tri: ExtendedTriangle) => this.onTriangle(tri),
-  };
+  // triangle grid: positions (9 floats per triangle), bounds (6 per triangle), cells in CSR form
+  private readonly tris: Float32Array;
+  private readonly triBox: Float32Array;
+  private readonly gx0: number;
+  private readonly gz0: number;
+  private readonly gnx: number;
+  private readonly gnz: number;
+  private readonly cellStart: Int32Array;
+  private readonly cellTris: Int32Array;
+  private readonly stamp: Uint32Array;
+  private stampId = 0;
+  private readonly tri = new ExtendedTriangle();
+  private static readonly CELL = 4;
 
   // ray query state
   private readonly ray = new Ray();
@@ -52,8 +61,42 @@ export class CollisionWorld {
     solid.forEach((b, i) => {
       this.rb.set([b.cx, b.cy, b.cz, b.sx / 2, b.sy / 2, b.sz / 2, Math.cos(b.rx), Math.sin(b.rx)], i * 8);
     });
+    const pos = buildCollisionPositions(boxes);
+    this.tris = pos;
+    const nt = pos.length / 9;
+    this.triBox = new Float32Array(nt * 6);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let t = 0; t < nt; t++) {
+      const o = t * 9, b = t * 6;
+      for (let a = 0; a < 3; a++) {
+        const lo = Math.min(pos[o + a], pos[o + 3 + a], pos[o + 6 + a]);
+        const hi = Math.max(pos[o + a], pos[o + 3 + a], pos[o + 6 + a]);
+        this.triBox[b + a] = lo; this.triBox[b + 3 + a] = hi;
+      }
+      x0 = Math.min(x0, this.triBox[b]); z0 = Math.min(z0, this.triBox[b + 2]);
+      x1 = Math.max(x1, this.triBox[b + 3]); z1 = Math.max(z1, this.triBox[b + 5]);
+    }
+    const C = CollisionWorld.CELL;
+    this.gx0 = x0; this.gz0 = z0;
+    this.gnx = Math.max(1, Math.ceil((x1 - x0) / C)); this.gnz = Math.max(1, Math.ceil((z1 - z0) / C));
+    const ncell = this.gnx * this.gnz;
+    const counts = new Int32Array(ncell + 1);
+    const span = (t: number, f: (c: number) => void) => {
+      const b = t * 6;
+      const cx0 = this.cellX(this.triBox[b]), cx1 = this.cellX(this.triBox[b + 3]);
+      const cz0 = this.cellZ(this.triBox[b + 2]), cz1 = this.cellZ(this.triBox[b + 5]);
+      for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) f(cz * this.gnx + cx);
+    };
+    for (let t = 0; t < nt; t++) span(t, (c) => { counts[c + 1]++; });
+    for (let c = 0; c < ncell; c++) counts[c + 1] += counts[c];
+    this.cellStart = counts;
+    this.cellTris = new Int32Array(counts[ncell]);
+    const fill = counts.slice(0, ncell);
+    for (let t = 0; t < nt; t++) span(t, (c) => { this.cellTris[fill[c]++] = t; });
+    this.stamp = new Uint32Array(nt);
+
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(buildCollisionPositions(boxes), 3));
+    g.setAttribute('position', new BufferAttribute(pos.slice(), 3));
     this.geometry = g;
     this.bvh = new MeshBVH(g, { targetLeafSize: 8 });
   }
@@ -77,7 +120,7 @@ export class CollisionWorld {
     for (let i = 0; i < iterations; i++) {
       this.pushedAny = false;
       this.updateBox();
-      this.bvh.shapecast(this.callbacks);
+      this.cast(false, 0);
       if (!this.pushedAny) break;
       touched = true;
     }
@@ -91,14 +134,47 @@ export class CollisionWorld {
     this.seg.start.set(pos.x, pos.y + radius, pos.z);
     this.seg.end.set(pos.x, pos.y + height - radius, pos.z);
     this.updateBox();
-    const seg = this.seg, r2 = (radius - 0.01) * (radius - 0.01), tp = this.triPoint, cp = this.capPoint;
-    return this.bvh.shapecast({
-      intersectsBounds: (b: Box3) => b.intersectsBox(this.box),
-      intersectsTriangle: (tri: ExtendedTriangle) => {
-        const d = tri.closestPointToSegment(seg, tp, cp);
-        return d * d < r2;
-      },
-    });
+    return this.cast(true, (radius - 0.01) * (radius - 0.01));
+  }
+
+  private cellX(x: number): number { return Math.min(this.gnx - 1, Math.max(0, Math.floor((x - this.gx0) / CollisionWorld.CELL))); }
+  private cellZ(z: number): number { return Math.min(this.gnz - 1, Math.max(0, Math.floor((z - this.gz0) / CollisionWorld.CELL))); }
+
+  /**
+   * Visits each triangle near the query box once. overlap: returns true at the
+   * first triangle closer than sqrt(r2) to the segment. Otherwise feeds every
+   * triangle whose bounds touch the (moving) query box to onTriangle.
+   */
+  private cast(overlap: boolean, r2: number): boolean {
+    const box = this.box, tb = this.triBox, P = this.tris, tri = this.tri, st = this.stamp;
+    // a push moves the box a little during the walk, so take one extra metre of cells
+    const cx0 = this.cellX(box.min.x - 1), cx1 = this.cellX(box.max.x + 1);
+    const cz0 = this.cellZ(box.min.z - 1), cz1 = this.cellZ(box.max.z + 1);
+    if (++this.stampId >= 0xffffffff) { st.fill(0); this.stampId = 1; }
+    const id = this.stampId;
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const c = cz * this.gnx + cx;
+        for (let k = this.cellStart[c], e = this.cellStart[c + 1]; k < e; k++) {
+          const t = this.cellTris[k];
+          if (st[t] === id) continue;
+          const b = t * 6;
+          if (tb[b] > box.max.x || tb[b + 3] < box.min.x || tb[b + 1] > box.max.y || tb[b + 4] < box.min.y
+            || tb[b + 2] > box.max.z || tb[b + 5] < box.min.z) continue;
+          st[t] = id;
+          const o = t * 9;
+          tri.a.set(P[o], P[o + 1], P[o + 2]);
+          tri.b.set(P[o + 3], P[o + 4], P[o + 5]);
+          tri.c.set(P[o + 6], P[o + 7], P[o + 8]);
+          tri.needsUpdate = true;
+          if (overlap) {
+            const d = tri.closestPointToSegment(this.seg, this.triPoint, this.capPoint);
+            if (d * d < r2) return true;
+          } else this.onTriangle(tri);
+        }
+      }
+    }
+    return false;
   }
 
   /** Surface normal of the last raycast hit (facing the ray's origin). */

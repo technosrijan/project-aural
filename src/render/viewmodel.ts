@@ -1,11 +1,40 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, Color, DirectionalLight, Euler, Float32BufferAttribute, Group,
-  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry,
-  Quaternion, Scene, Vector3,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, DirectionalLight, DynamicDrawUsage, Euler,
+  Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  PerspectiveCamera, PlaneGeometry, Quaternion, SRGBColorSpace, Scene, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { characterMaterial } from './charMat';
 import type { Tuning } from '../config/tuning';
+
+/** A star-shaped flash with a hot core, drawn once into a small canvas. */
+function flashTexture(): CanvasTexture {
+  const n = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d')!;
+  const c = n / 2;
+  const grad = g.createRadialGradient(c, c, 0, c, c, c);
+  grad.addColorStop(0, 'rgba(255,255,240,1)');
+  grad.addColorStop(0.18, 'rgba(255,220,140,0.9)');
+  grad.addColorStop(0.45, 'rgba(255,140,40,0.25)');
+  grad.addColorStop(1, 'rgba(255,100,20,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  // five spikes of uneven length
+  g.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 5; k++) {
+    const a = k / 5 * Math.PI * 2 + 0.3, len = c * (0.65 + 0.35 * ((k * 37) % 5) / 4);
+    g.save(); g.translate(c, c); g.rotate(a);
+    const sg = g.createLinearGradient(0, 0, len, 0);
+    sg.addColorStop(0, 'rgba(255,235,170,0.9)'); sg.addColorStop(1, 'rgba(255,150,50,0)');
+    g.fillStyle = sg;
+    g.beginPath(); g.moveTo(0, -c * 0.09); g.lineTo(len, 0); g.lineTo(0, c * 0.09); g.closePath(); g.fill();
+    g.restore();
+  }
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
 
 /**
  * The gun on screen. It lives in its own scene with its own fixed-FOV camera and
@@ -102,19 +131,19 @@ function buildGunGeometry(parts: Part[]): BufferGeometry {
 }
 
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
-interface Poses { hipP: Vector3; hipR: Vector3; adsP: Vector3; adsR: Vector3; sprP: Vector3; sprR: Vector3; flashZ: number; flashY: number; kick: number; kickRot: number; }
+interface Poses { hipP: Vector3; hipR: Vector3; adsP: Vector3; adsR: Vector3; sprP: Vector3; sprR: Vector3; flashZ: number; flashY: number; kick: number; kickRot: number; flashSize: number; port: Vector3; }
 const POSES: Poses[] = [
   { // rifle
     hipP: new Vector3(0.15, -0.17, -0.41), hipR: new Vector3(0.0, 0.06, 0.0),
     adsP: new Vector3(0, -SIGHT_Y, -0.25), adsR: new Vector3(0, 0, 0),
     sprP: new Vector3(0.13, -0.19, -0.37), sprR: new Vector3(-0.20, 0.58, 0.30),
-    flashZ: -0.63, flashY: 0.010, kick: 0.026, kickRot: 0.05,
+    flashZ: -0.63, flashY: 0.010, kick: 0.03, kickRot: 0.06, flashSize: 1, port: new Vector3(0.03, 0.022, -0.07),
   },
   { // pistol
     hipP: new Vector3(0.10, -0.112, -0.30), hipR: new Vector3(0.0, 0.08, 0.0),
     adsP: new Vector3(0, -P_SIGHT_Y, -0.30), adsR: new Vector3(0, 0, 0),
     sprP: new Vector3(0.09, -0.21, -0.28), sprR: new Vector3(-0.45, 0.25, 0.15),
-    flashZ: -0.185, flashY: 0.030, kick: 0.03, kickRot: 0.11,
+    flashZ: -0.185, flashY: 0.030, kick: 0.034, kickRot: 0.13, flashSize: 0.7, port: new Vector3(0.016, 0.04, -0.06),
   },
 ];
 
@@ -128,9 +157,30 @@ export class ViewModel {
   private adsW = 0;
   private swayX = 0;
   private swayY = 0;
-  private kick = 0;
-  private kickRot = 0;
+  // recoil springs: position back (m), pitch up, yaw and roll (rad); value and velocity each
+  private kick = 0; private kickV = 0;
+  private kickRot = 0; private kickRotV = 0;
+  private kickYaw = 0; private kickYawV = 0;
+  private kickRoll = 0; private kickRollV = 0;
   private flashUntil = 0;
+  private flashGlow = 0;
+  private strafeTilt = 0;
+  private seed = 7;
+  // ejected shell casings, in view space
+  private readonly shells: InstancedMesh;
+  private static readonly SHELLS = 10;
+  private readonly shellP = new Float32Array(ViewModel.SHELLS * 3);
+  private readonly shellV = new Float32Array(ViewModel.SHELLS * 3);
+  private readonly shellR = new Float32Array(ViewModel.SHELLS * 2);
+  private readonly shellT = new Float32Array(ViewModel.SHELLS).fill(9);
+  private shellNext = 0;
+  private readonly m4 = new Matrix4();
+  private readonly q4 = new Quaternion();
+  private readonly e4 = new Euler();
+  private readonly v4 = new Vector3();
+  private readonly s4 = new Vector3(1, 1, 1);
+
+  private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   private t = 0;
   private readonly p = new Vector3();
   private readonly r = new Vector3();
@@ -142,7 +192,8 @@ export class ViewModel {
   setShade(lit: boolean, dt: number): void {
     this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
     this.sun.intensity = 1.55 * Math.PI * (0.12 + 0.88 * this.shade);
-    this.hemi.intensity = 0.62 * Math.PI * (0.85 + 0.15 * this.shade);
+    // the muzzle flash lights the gun for a frame or two
+    this.hemi.intensity = 0.62 * Math.PI * (0.85 + 0.15 * this.shade + this.flashGlow * 1.2);
   }
 
   constructor(private readonly tuning: Tuning) {
@@ -164,13 +215,20 @@ export class ViewModel {
     }
     this.gun.rotation.order = 'YXZ';
 
-    const fm = new MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
-    this.flash = new Mesh(new PlaneGeometry(0.11, 0.11), fm);
+    const fm = new MeshBasicMaterial({ map: flashTexture(), color: 0xffe2a0, transparent: true, blending: AdditiveBlending, depthWrite: false });
+    this.flash = new Mesh(new PlaneGeometry(0.16, 0.16), fm);
     this.flash.position.set(0, 0.010, -0.63);
     this.flash.visible = false;
     this.flash.frustumCulled = false;
     this.gun.add(this.flash);
     this.scene.add(this.gun);
+
+    const sm = new MeshLambertMaterial({ color: 0xd9a640, emissive: 0x2a1a05 });
+    this.shells = new InstancedMesh(new BoxGeometry(0.0075, 0.0075, 0.022), sm, ViewModel.SHELLS);
+    this.shells.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.shells.frustumCulled = false;
+    this.shells.count = 0;
+    this.scene.add(this.shells);
   }
 
   /** Everything this scene can ever draw, made visible for a moment so the shaders compile at load, not on the first shot. */
@@ -178,7 +236,9 @@ export class ViewModel {
     const vis = this.meshes.map((m) => m.visible);
     for (const m of this.meshes) m.visible = true;
     this.flash.visible = true;
+    this.shells.count = 1;
     fn();
+    this.shells.count = 0;
     this.flash.visible = false;
     this.meshes.forEach((m, i) => { m.visible = vis[i]; });
   }
@@ -194,10 +254,49 @@ export class ViewModel {
   /** A shot: kick back and up, and show the flash for a couple of frames. */
   fire(now: number): void {
     const ps = POSES[this.slot];
-    this.kick = Math.min(0.06, this.kick + ps.kick);
-    this.kickRot = Math.min(0.2, this.kickRot + ps.kickRot);
-    this.flashUntil = now + 45;
-    this.flash.rotation.z = (now * 7.31) % (Math.PI * 2);
+    const ads = 1 - this.adsW * 0.55;
+    // kicks go into springs, so the gun snaps back with a little overshoot
+    this.kickV += ps.kick * 26 * ads;
+    this.kickRotV += ps.kickRot * 24 * ads;
+    this.kickYawV += (this.rnd() - 0.5) * 0.9 * ads;
+    this.kickRollV += (this.rnd() - 0.3) * 1.6 * ads;
+    this.flashUntil = now + 40;
+    this.flashGlow = 1;
+    this.flash.rotation.z = this.rnd() * Math.PI * 2;
+    const fs = ps.flashSize * (0.8 + this.rnd() * 0.5) * (1 - this.adsW * 0.35);
+    this.flash.scale.set(fs, fs, fs);
+    this.eject();
+  }
+
+  /** Throws a casing out of the ejection port, to the right and up. */
+  private eject(): void {
+    const i = this.shellNext; this.shellNext = (i + 1) % ViewModel.SHELLS;
+    this.gun.updateMatrix();
+    const v = this.v4.copy(POSES[this.slot].port).applyMatrix4(this.gun.matrix);
+    this.shellP[i * 3] = v.x; this.shellP[i * 3 + 1] = v.y; this.shellP[i * 3 + 2] = v.z;
+    this.shellV[i * 3] = 0.9 + this.rnd() * 0.5;
+    this.shellV[i * 3 + 1] = 0.7 + this.rnd() * 0.5;
+    this.shellV[i * 3 + 2] = 0.15 + this.rnd() * 0.25;
+    this.shellR[i * 2] = this.rnd() * 6; this.shellR[i * 2 + 1] = 14 + this.rnd() * 10;
+    this.shellT[i] = 0;
+  }
+
+  private updateShells(dt: number): void {
+    let n = 0;
+    for (let i = 0; i < ViewModel.SHELLS; i++) {
+      if (this.shellT[i] > 0.45) continue;
+      this.shellT[i] += dt;
+      const o = i * 3;
+      this.shellV[o + 1] -= 5.5 * dt;
+      this.shellP[o] += this.shellV[o] * dt; this.shellP[o + 1] += this.shellV[o + 1] * dt; this.shellP[o + 2] += this.shellV[o + 2] * dt;
+      this.shellR[i * 2] += this.shellR[i * 2 + 1] * dt;
+      this.e4.set(this.shellR[i * 2], 1.2, this.shellR[i * 2] * 0.6);
+      this.q4.setFromEuler(this.e4);
+      this.m4.compose(this.v4.set(this.shellP[o], this.shellP[o + 1], this.shellP[o + 2]), this.q4, this.s4);
+      this.shells.setMatrixAt(n++, this.m4);
+    }
+    this.shells.count = n;
+    if (n > 0) this.shells.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -207,13 +306,14 @@ export class ViewModel {
    * equip: 1 when a swap just started, down to 0 when the gun is up.
    */
   update(now: number, dt: number, ads: boolean, sprintW: number, lookYaw: number, lookPitch: number,
-    stepPhase: number, bobWeight: number, landDip: number, slot = 0, reload = -1, equip = 0): void {
+    stepPhase: number, bobWeight: number, landDip: number, slot = 0, reload = -1, equip = 0, strafe = 0): void {
     this.t += dt;
     if (slot !== this.slot) {
       this.slot = slot;
       for (let i = 0; i < this.meshes.length; i++) this.meshes[i].visible = i === slot;
       this.flash.position.set(0, POSES[slot].flashY, POSES[slot].flashZ);
-      this.kick = this.kickRot = 0;
+      this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
+      this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0;
     }
     const busy = reload >= 0 || equip > 0;
     this.adsW += ((ads && !busy ? 1 : 0) - this.adsW) * (1 - Math.exp(-16 * dt));
@@ -260,11 +360,26 @@ export class ViewModel {
     // breathing when idle
     p.y += 0.0018 * (1 - a) * Math.sin(this.t * 1.7);
 
-    // recoil: back and up, recovering quickly
-    const rec = Math.exp(-15 * dt);
-    this.kick *= rec; this.kickRot *= rec;
+    // strafe: the gun leans into the move and drifts a little the other way
+    this.strafeTilt += (Math.max(-1.2, Math.min(1.2, strafe)) * (1 - a * 0.8) - this.strafeTilt) * (1 - Math.exp(-9 * dt));
+    r.z -= 0.07 * this.strafeTilt; p.x -= 0.008 * this.strafeTilt;
+
+    // recoil: stiff springs, slightly under-damped, so each shot punches and settles
+    const h = Math.min(dt, 1 / 30);
+    const K = 420, D = 30;
+    this.kickV += (-K * this.kick - D * this.kickV) * h; this.kick += this.kickV * h;
+    this.kickRotV += (-K * this.kickRot - D * this.kickRotV) * h; this.kickRot += this.kickRotV * h;
+    this.kickYawV += (-K * this.kickYaw - D * this.kickYawV) * h; this.kickYaw += this.kickYawV * h;
+    this.kickRollV += (-K * this.kickRoll - D * this.kickRollV) * h; this.kickRoll += this.kickRollV * h;
+    if (this.kick > 0.07) this.kick = 0.07;
+    if (this.kickRot > 0.25) this.kickRot = 0.25;
     p.z += this.kick;
+    p.y += this.kick * 0.25;
     r.x += this.kickRot;
+    r.y += this.kickYaw * 0.04;
+    r.z += this.kickRoll * 0.05;
+    this.flashGlow *= Math.exp(-30 * dt);
+    this.updateShells(dt);
 
     this.gun.position.copy(p);
     this.gun.rotation.set(r.x, r.y, r.z);
