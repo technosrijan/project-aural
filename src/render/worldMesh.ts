@@ -6,13 +6,13 @@ import { LOOK } from './look';
 import { Layer, makeWorldTextures } from './textures';
 import { bakeMap } from './worldDef';
 
-/** material id -> [sRGB tint, texture layer, emissive strength] */
-const MATS: Record<number, [number, Layer, number]> = {
-  [Mat.Floor]: [0xd2c3a5, Layer.Pavers, 0],
+/** material id -> [sRGB tint, texture layer, emissive strength, uv scale] */
+const MATS: Record<number, [number, Layer, number, number?]> = {
+  [Mat.Floor]: [0xcfc0a2, Layer.Pavers, 0, 0.5],
   [Mat.Wall]: [0xead6b2, Layer.Blocks, 0],
   [Mat.Cover]: [0xbf8550, Layer.Crate, 0],
-  [Mat.SiteA]: [0x5fb0a8, Layer.Concrete, 0],
-  [Mat.SiteB]: [0xd57a55, Layer.Concrete, 0],
+  [Mat.SiteA]: [0x79a8a0, Layer.Concrete, 0],
+  [Mat.SiteB]: [0xc98d70, Layer.Concrete, 0],
   [Mat.Spawn]: [0xa9b0a6, Layer.Concrete, 0],
   [Mat.Range]: [0xf0cb4a, Layer.Concrete, 0],
   [Mat.Trim]: [0xb1aca2, Layer.Metal, 0],
@@ -21,7 +21,7 @@ const MATS: Record<number, [number, Layer, number]> = {
   [Mat.Roof]: [0xb5603f, Layer.Roof, 0],
   [Mat.Lamp]: [0xffe7b0, Layer.Concrete, 2.2],
   [Mat.Metal]: [0x41454c, Layer.Metal, 0],
-  [Mat.Facade]: [0xe3d4b9, Layer.Facade, 0],
+  [Mat.Facade]: [0xe3d4b9, Layer.Facade, 0, 0.5],
 };
 const N_MATS = 16;
 
@@ -48,6 +48,7 @@ uniform sampler2DArray uTex;
 uniform vec3 uTint[${N_MATS}];
 uniform float uLayer[${N_MATS}];
 uniform float uGlow[${N_MATS}];
+uniform float uScale[${N_MATS}];
 uniform vec3 uSunDir, uSun, uSky, uGround, uBounce, uFog;
 uniform float uFogNear, uFogFar, uBaked;
 varying vec3 vPos;
@@ -73,13 +74,15 @@ void main() {
     float d = min(dA, dB);
     if (d < 0.0) {
       layer = ${Layer.Tiles}.0;
-      tint = dA < 0.0 ? vec3(0.50, 0.66, 0.62) : vec3(0.74, 0.52, 0.42);
+      tint = dA < 0.0 ? vec3(0.56, 0.64, 0.60) : vec3(0.74, 0.58, 0.50);
       if (d > -0.3) tint = dA < 0.0 ? vec3(0.03, 0.33, 0.31) : vec3(0.55, 0.13, 0.05);
     }
     // spawn rooms: smooth concrete
     if (vPos.z > 31.5 && vPos.z < 47.5 && abs(vPos.x) < 39.5) layer = ${Layer.Concrete}.0;
   }
-  vec3 albedo = texture(uTex, vec3(vUv, layer)).rgb * tint;
+  vec2 uv = vUv * uScale[vMat];
+  if (layer == ${Layer.Tiles}.0) uv = vUv * 2.0;
+  vec3 albedo = texture(uTex, vec3(uv, layer)).rgb * tint;
 
   float ao = mix(1.0, vLight.x, uBaked);
   float sunVis = mix(1.0, vLight.y, uBaked);
@@ -119,10 +122,10 @@ export function buildWorldMesh(maxAnisotropy: number): WorldMesh {
   g.setIndex(new BufferAttribute(w.index, 1));
   g.computeBoundingSphere();
 
-  const tint: Color[] = [], layer: number[] = [], glow: number[] = [];
+  const tint: Color[] = [], layer: number[] = [], glow: number[] = [], scale: number[] = [];
   for (let i = 0; i < N_MATS; i++) {
     const m = MATS[i] ?? [0xff00ff, Layer.Concrete, 0];
-    tint.push(new Color(m[0])); layer.push(m[1]); glow.push(m[2]);
+    tint.push(new Color(m[0])); layer.push(m[1]); glow.push(m[2]); scale.push(m[3] ?? 1);
   }
   const mat = new ShaderMaterial({
     vertexShader: vert,
@@ -132,6 +135,7 @@ export function buildWorldMesh(maxAnisotropy: number): WorldMesh {
       uTint: { value: tint },
       uLayer: { value: layer },
       uGlow: { value: glow },
+      uScale: { value: scale },
       uSunDir: { value: new Vector3().copy(LOOK.sunDir) },
       uSun: { value: LOOK.sun },
       uSky: { value: LOOK.sky },

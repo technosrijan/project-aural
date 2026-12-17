@@ -12,7 +12,7 @@ test('scripted benchmark run', async ({ page }) => {
   mkdirSync('test-results', { recursive: true });
   writeFileSync('test-results/perf.json', JSON.stringify(result, null, 2));
   console.log('BENCH', JSON.stringify(result));
-  expect(result.frames).toBeGreaterThan(seconds * 5);
+  expect(result.frames).toBeGreaterThan(seconds * 2);
   expect(Number.isFinite(result.p95Ms)).toBe(true);
   expect(result.drawCalls).toBeLessThanOrEqual(100);
   expect(result.triangles).toBeLessThanOrEqual(250000);

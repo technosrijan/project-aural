@@ -133,6 +133,7 @@ export class MatchHud {
     if (open === this.shopOpen) return;
     this.shopOpen = open;
     this.shop.classList.toggle('on', open);
+    document.body.classList.toggle('shop-open', open);
     this.onShop(open);
   }
 
@@ -142,7 +143,7 @@ export class MatchHud {
     this.shown = on;
     this.root.classList.toggle('on', on);
     document.body.classList.toggle('in-match', on);
-    if (!on) { this.setShop(false); this.over.classList.remove('on'); this.phase = -1; }
+    if (!on) { this.setShop(false); this.hideOver(); this.phase = -1; }
   }
 
   /** A big line in the middle of the screen for a moment. */
@@ -158,11 +159,12 @@ export class MatchHud {
     this.over.innerHTML =
       `<div class="m-over-card ${won ? 'won' : 'lost'}"><h1>${won ? 'VICTORY' : 'DEFEAT'}</h1>` +
       `<p class="m-over-score">${score[0]} – ${score[1]}</p><p>${kills} kills · ${deaths} deaths</p>` +
-      '<div><button data-a="practice">Practice range</button><button data-a="again" class="primary">Play again</button></div></div>';
+    this.over.classList.add('on');
+    document.body.classList.add('over-open');
     this.over.classList.add('on');
   }
 
-  hideOver(): void { this.over.classList.remove('on'); }
+  hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
 
   /** Per frame. */
   update(now: number, m: Match | null, tick: number, aliveA: number, aliveB: number, teamB: number, shop: ShopState): void {

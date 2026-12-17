@@ -462,8 +462,9 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
     return r as string;
   });
   test.skip(sw !== 'ready', `service worker not available in this browser build (${sw})`);
-  // Playwright's WebKit can't reload a page while offline (internal error), so check
-  // what an offline launch needs: the shell, the script and the styles are all in the precache.
+  // Playwright's WebKit can't load anything while emulating offline (reload or fetch both
+  // fail, service worker or not), so check what an offline launch needs: the shell, the
+  // script and the styles are all in the service worker's precache.
   const cached = await page.evaluate(async () => {
     for (let i = 0; i < 40; i++) {
       const urls: string[] = [];
@@ -476,11 +477,6 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
   expect(cached.some((u) => /index\.html/.test(u))).toBe(true);
   expect(cached.some((u) => /\.js(\?|$)/.test(u))).toBe(true);
   expect(cached.some((u) => /\.css(\?|$)/.test(u))).toBe(true);
-  // and the service worker answers from the cache with the network cut
-  await context.setOffline(true);
-  const ok = await page.evaluate(async () => (await fetch('./index.html')).ok);
-  await context.setOffline(false);
-  expect(ok).toBe(true);
 });
 
 test('scenery: baked light lands, and views around the map (screenshots for review)', async ({ page }) => {

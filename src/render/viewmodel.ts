@@ -1,9 +1,10 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Color, DirectionalLight, Euler, Float32BufferAttribute, Group,
-  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry,
+  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry,
   Quaternion, Scene, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { characterMaterial } from './charMat';
 import type { Tuning } from '../config/tuning';
 
 /**
@@ -16,9 +17,9 @@ import type { Tuning } from '../config/tuning';
  * game weapon. Gun space: muzzle toward -z, sights on top, origin at the receiver.
  */
 
-type Part = [size: [number, number, number], pos: [number, number, number], color: number, rot?: [number, number, number]];
+type Part = [size: [number, number, number], pos: [number, number, number], color: number, rot?: [number, number, number], glow?: number];
 
-const DARK = 0x33373d, DARKER = 0x1e2024, OLIVE = 0x5d6148, METAL = 0x15161a, GLOVE = 0x2a2b2e, SLEEVE = 0x48553a;
+const DARK = 0x2f343c, DARKER = 0x1b1d22, OLIVE = 0xa88d62, METAL = 0x15161a, GLOVE = 0x26282c, SLEEVE = 0x2b7c7a, GLOW = 0x4ff0e0, CUFF = 0x1d4f4e;
 
 // sight line (rear notch and front post tops) sits at y = SIGHT_Y in gun space
 const SIGHT_Y = 0.074;
@@ -39,6 +40,15 @@ const RIFLE_PARTS: Part[] = [
   [[0.040, 0.066, 0.200], [0, -0.010, 0.200], OLIVE],            // stock
   [[0.046, 0.090, 0.020], [0, -0.022, 0.305], DARKER],           // butt pad
   [[0.040, 0.018, 0.090], [0, -0.034, 0.005], DARKER],           // trigger guard
+  [[0.052, 0.008, 0.120], [0, 0.020, -0.090], DARKER],           // ejection port cover
+  [[0.002, 0.008, 0.140], [0.0262, 0.008, -0.060], GLOW, undefined, 1], // light strip, right side
+  [[0.002, 0.008, 0.140], [-0.0262, 0.008, -0.060], GLOW, undefined, 1], // light strip, left side
+  [[0.058, 0.010, 0.200], [0, 0.028, -0.310], DARKER],           // handguard top rail
+  [[0.010, 0.022, 0.030], [0.030, 0.030, 0.000], METAL],         // charging handle
+  [[0.004, 0.006, 0.004], [0, 0.0745, -0.400], GLOW, undefined, 1], // front sight dot
+  [[0.062, 0.020, 0.050], [0, -0.004, -0.205], DARKER],          // handguard band
+  [[0.078, 0.030, 0.080], [0.060, -0.118, 0.155], CUFF, [0.55, -0.35, 0]], // right cuff
+  [[0.078, 0.030, 0.080], [-0.110, -0.160, -0.215], CUFF, [0.45, 0.75, 0]], // left cuff
   // right hand on the grip and its forearm running back and down out of view
   [[0.052, 0.072, 0.060], [0.004, -0.080, 0.070], GLOVE, [-0.38, 0, 0]],
   [[0.075, 0.075, 0.320], [0.060, -0.150, 0.250], SLEEVE, [0.55, -0.35, 0]],
@@ -58,6 +68,8 @@ const PISTOL_PARTS: Part[] = [
   [[0.006, 0.010, 0.008], [0.009, 0.051, 0.025], METAL],         // rear sight, right
   [[0.028, 0.105, 0.044], [0, -0.058, 0.018], DARKER, [-0.25, 0, 0]], // grip
   [[0.024, 0.010, 0.050], [0, -0.022, -0.032], DARKER],          // trigger guard
+  [[0.002, 0.006, 0.100], [0.0152, 0.030, -0.070], GLOW, undefined, 1], // slide light strip
+  [[0.0035, 0.004, 0.003], [0, 0.0565, -0.145], GLOW, undefined, 1],  // front sight dot
   [[0.052, 0.070, 0.058], [0.006, -0.060, 0.026], GLOVE, [-0.25, 0, 0]], // right hand
   [[0.040, 0.058, 0.060], [-0.030, -0.058, 0.010], GLOVE, [-0.25, 0, 0]], // left hand wrapped under
   [[0.072, 0.072, 0.320], [0.055, -0.135, 0.205], SLEEVE, [0.5, -0.25, 0]],
@@ -68,7 +80,7 @@ function buildGunGeometry(parts: Part[]): BufferGeometry {
   const geos: BufferGeometry[] = [];
   const m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), s = new Vector3(1, 1, 1);
   const c = new Color();
-  for (const [size, pos, color, rot] of parts) {
+  for (const [size, pos, color, rot, glow] of parts) {
     const g = new BoxGeometry(size[0], size[1], size[2]).toNonIndexed();
     e.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0);
     q.setFromEuler(e);
@@ -80,6 +92,7 @@ function buildGunGeometry(parts: Part[]): BufferGeometry {
     const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.setAttribute('aGlow', new Float32BufferAttribute(new Float32Array(n).fill(glow ?? 0), 1));
     g.deleteAttribute('uv');
     geos.push(g);
   }
@@ -121,15 +134,27 @@ export class ViewModel {
   private t = 0;
   private readonly p = new Vector3();
   private readonly r = new Vector3();
+  private readonly hemi: HemisphereLight;
+  private readonly sun: DirectionalLight;
+  private shade = 1;
+
+  /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
+  setShade(lit: boolean, dt: number): void {
+    this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
+    this.sun.intensity = 1.55 * Math.PI * (0.12 + 0.88 * this.shade);
+    this.hemi.intensity = 0.62 * Math.PI * (0.85 + 0.15 * this.shade);
+  }
 
   constructor(private readonly tuning: Tuning) {
     this.camera = new PerspectiveCamera(tuning.feel.viewmodelFov, 1, 0.01, 5);
-    this.scene.add(new HemisphereLight(0xdfeaf5, 0x5b544b, 1.7));
-    const sun = new DirectionalLight(0xfff1dc, 1.6);
-    sun.position.set(-0.45, 1, 0.6);
-    this.scene.add(sun);
+    // the world's sun and sky (look.ts), dimmed by setShade() when you stand in shadow
+    this.hemi = new HemisphereLight(0xc5dcf2, 0xb59c7c, 0.62 * Math.PI);
+    this.scene.add(this.hemi);
+    this.sun = new DirectionalLight(0xfff0d8, 1.55 * Math.PI);
+    this.sun.position.set(-0.45, 1, 0.6);
+    this.scene.add(this.sun);
 
-    const mat = new MeshLambertMaterial({ vertexColors: true });
+    const mat = characterMaterial({ rim: 0.25, glow: 1.8 });
     for (const parts of [RIFLE_PARTS, PISTOL_PARTS]) {
       const mesh = new Mesh(buildGunGeometry(parts), mat);
       mesh.frustumCulled = false;
