@@ -21,6 +21,21 @@ import { rotateOverlay, startScreen, suppressGestures } from './platform/shell';
 
 registerSW({ immediate: true });
 
+// Any startup or frame error shows on screen, so a blank screen on a phone is never a mystery.
+function showError(msg: string): void {
+  let el = document.getElementById('fatal');
+  if (!el) {
+    el = document.createElement('pre');
+    el.id = 'fatal';
+    el.style.cssText = 'position:fixed;z-index:99;left:8px;right:8px;bottom:8px;max-height:45%;overflow:auto;margin:0;padding:8px;' +
+      'background:rgba(120,0,0,0.85);color:#fff;font:11px/1.3 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none;';
+    document.body.appendChild(el);
+  }
+  el.textContent += msg + '\n';
+}
+window.addEventListener('error', (e) => showError('Error: ' + (e.error?.stack || e.message)));
+window.addEventListener('unhandledrejection', (e) => showError('Unhandled: ' + String((e.reason as Error)?.stack || e.reason)));
+
 const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
 suppressGestures();
