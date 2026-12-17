@@ -159,7 +159,7 @@ export class MatchHud {
     this.over.innerHTML =
       `<div class="m-over-card ${won ? 'won' : 'lost'}"><h1>${won ? 'VICTORY' : 'DEFEAT'}</h1>` +
       `<p class="m-over-score">${score[0]} – ${score[1]}</p><p>${kills} kills · ${deaths} deaths</p>` +
-    this.over.classList.add('on');
+      '<div><button data-a="practice">Practice range</button><button data-a="again" class="primary">Play again</button></div></div>';
     document.body.classList.add('over-open');
     this.over.classList.add('on');
   }
