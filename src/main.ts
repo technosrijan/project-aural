@@ -14,11 +14,11 @@ import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
+import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
 import { BotView } from './render/bots';
 import { Effects } from './render/effects';
 import { CombatHud } from './hud/combatHud';
-import { MAP_BOXES } from './sim/map';
 import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
 import { FrameStats } from './debug/frameStats';
@@ -57,7 +57,12 @@ const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
 const gfx = new GameRenderer(canvas, tuning);
-gfx.scene.add(buildWorldMesh(MAP_BOXES, gfx.renderer.capabilities.getMaxAnisotropy()));
+const sky = new Sky();
+gfx.scene.add(sky.mesh);
+const world = buildWorldMesh(gfx.renderer.capabilities.getMaxAnisotropy());
+gfx.scene.add(world.mesh);
+let bakeMs = -1;
+world.baked.then((ms) => { bakeMs = ms; });
 const sim = new Sim(tuning);
 const dummies = new DummyView(sim.dummyCount);
 gfx.scene.add(dummies.mesh);
@@ -498,6 +503,7 @@ function frame(now: number): void {
   // 5. resolution, then draw
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
+  sky.update(gfx.camera.position, now / 1000);
   gfx.render(tuning.feel.viewmodel && you.alive ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
@@ -571,6 +577,7 @@ function begin(mode: 'match' | 'practice' = 'practice'): void {
 
 (window as any).__aural = {
   sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  bakeMs: () => bakeMs,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
   startMatch, startPractice, matchHud,

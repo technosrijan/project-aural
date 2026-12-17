@@ -13,6 +13,13 @@ export const enum Mat {
   Spawn = 5,
   Range = 6,
   Trim = 7,
+  // visual-only materials (render decor, never in the collision list)
+  Stone = 8,
+  Accent = 9,
+  Roof = 10,
+  Lamp = 11,
+  Metal = 12,
+  Facade = 13,
 }
 
 export interface Box {

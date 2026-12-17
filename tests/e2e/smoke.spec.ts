@@ -462,10 +462,56 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
     return r as string;
   });
   test.skip(sw !== 'ready', `service worker not available in this browser build (${sw})`);
-  // let the precache finish, then cut the network and reload
-  await page.waitForTimeout(2000);
+  // Playwright's WebKit can't reload a page while offline (internal error), so check
+  // what an offline launch needs: the shell, the script and the styles are all in the precache.
+  const cached = await page.evaluate(async () => {
+    for (let i = 0; i < 40; i++) {
+      const urls: string[] = [];
+      for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) urls.push(r.url);
+      if (urls.some((u) => /\.js(\?|$)/.test(u)) && urls.some((u) => /index\.html|\/$/.test(u))) return urls;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return [] as string[];
+  });
+  expect(cached.some((u) => /index\.html/.test(u))).toBe(true);
+  expect(cached.some((u) => /\.js(\?|$)/.test(u))).toBe(true);
+  expect(cached.some((u) => /\.css(\?|$)/.test(u))).toBe(true);
+  // and the service worker answers from the cache with the network cut
   await context.setOffline(true);
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 15000 });
+  const ok = await page.evaluate(async () => (await fetch('./index.html')).ok);
   await context.setOffline(false);
+  expect(ok).toBe(true);
+});
+
+test('scenery: baked light lands, and views around the map (screenshots for review)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
+  const bake = await page.evaluate(() => (window as any).__aural.bakeMs());
+  console.log(`world bake ${bake.toFixed(0)} ms (in a worker)`);
+  await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
+  const views: [string, number, number, number, number, number][] = [
+    ['spawn', 0, 0.1, 40, 0, 0],
+    ['mid', 0, 0.1, -18, 0, 0.02],
+    ['a-lane', -28, 0.1, 2, 0, 0],
+    ['a-site', -24, 0.1, -33, 0.55, -0.05],
+    ['b-site', 22, 0.1, -34, -0.7, -0.05],
+    ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+    ['a-platform', -36.5, 3.1, -48, Math.PI * 0.78, -0.12],
+  ];
+  for (const [name, x, y, z, yaw, pitch] of views) {
+    await page.evaluate(([x, y, z, yaw, pitch]) => {
+      const a = (window as any).__aural;
+      a.sim.you.godMode = true;
+      const p = a.sim.player;
+      p.pos.set(x, y, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+      a.setView(yaw, pitch);
+    }, [x, y, z, yaw, pitch]);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `test-results/screens/view-${name}.png` });
+  }
+  const s = await page.evaluate(() => ({ draws: (window as any).__aural.gfx.drawCalls, tris: (window as any).__aural.gfx.triangles }));
+  console.log(`last view: ${s.draws} draws, ${s.tris} triangles`);
+  expect(s.draws).toBeLessThanOrEqual(100);
+  expect(s.tris).toBeLessThanOrEqual(250_000);
 });

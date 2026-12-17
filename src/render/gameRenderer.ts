@@ -1,9 +1,10 @@
 import {
-  Color, DirectionalLight, Fog, HemisphereLight, LinearFilter, Mesh, MeshBasicMaterial,
+  DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
+import { LOOK } from './look';
 import type { Camera, Object3D } from 'three';
 
 /**
@@ -62,13 +63,16 @@ export class GameRenderer {
     this.camera = new PerspectiveCamera(70, 1, 0.05, 400);
     this.camera.rotation.order = 'YXZ';
 
-    const sky = new Color(0xa9c4dc);
-    this.scene.background = sky;
-    this.scene.fog = new Fog(sky, 60, 190);
-    const hemi = new HemisphereLight(0xdfeaf5, 0x5b544b, 1.55);
+    // The world and sky use their own shaders (see look.ts); these lights carry the
+    // same sun and sky to the Lambert materials (characters, effects). Lambert
+    // divides by pi, so intensities are the world shader's radiance times pi.
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.scene.fog = new Fog(LOOK.fog, LOOK.fogNear, LOOK.fogFar * 1.2);
+    const hemi = new HemisphereLight(LOOK.sky.clone().multiplyScalar(1 / 0.62).getHex(), LOOK.ground.clone().multiplyScalar(1 / 0.42).getHex(), 0.62 * Math.PI);
     this.scene.add(hemi);
-    const sun = new DirectionalLight(0xfff1dc, 1.9);
-    sun.position.set(-0.45, 1, 0.3);
+    const sun = new DirectionalLight(0xfff0d8, 1.55 * Math.PI);
+    sun.position.copy(LOOK.sunDir);
     this.scene.add(sun);
 
     const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
