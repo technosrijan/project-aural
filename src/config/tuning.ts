@@ -239,7 +239,7 @@ export function defaultTuning(): Tuning {
     hud: structuredClone(HUD_DEFAULTS),
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
-    debug: { overlay: true },
+    debug: { overlay: false },
   };
 }
 
