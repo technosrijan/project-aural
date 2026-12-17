@@ -242,7 +242,7 @@ function frame(now: number): void {
   crosshair.classList.toggle('on-target', hover >= 0);
 
   // 5. resolution, then draw
-  if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale);
+  if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   gfx.render();
   const cpuMs = performance.now() - cpu0;

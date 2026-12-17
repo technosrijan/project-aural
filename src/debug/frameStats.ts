@@ -22,7 +22,21 @@ export class FrameStats {
     this.head = (this.head + 1) % FrameStats.N;
     if (this.count < FrameStats.N) this.count++;
     this.totalFrames++;
-    if (deltaMs > this.intervalMs * 1.5 && deltaMs < 1000) this.dropped++;
+    // keep the refresh estimate current whether or not the overlay is shown
+    if (this.totalFrames <= 60 ? this.totalFrames % 10 === 0 : this.totalFrames % 30 === 0) this.refreshInterval();
+    if (this.totalFrames > 60 && deltaMs > this.intervalMs * 1.5 && deltaMs < 1000) this.dropped++;
+  }
+
+  /** True once enough frames are in to know the refresh rate. */
+  get warm(): boolean { return this.totalFrames > 60; }
+
+  /** Median of the newest 61 frame deltas: the rate rAF is actually running at. */
+  private refreshInterval(): void {
+    const m = Math.min(61, this.count);
+    const s = this.scratch.subarray(0, m);
+    for (let i = 0; i < m; i++) s[i] = this.deltas[(this.head - 1 - i + FrameStats.N) % FrameStats.N];
+    s.sort();
+    this.intervalMs = s[m >> 1];
   }
 
   /** Recomputes the summary numbers. Call at a few Hz. */
@@ -30,11 +44,6 @@ export class FrameStats {
     const n = this.count;
     if (n === 0) return;
     const s = this.scratch.subarray(0, n);
-    // refresh interval from the newest 120 frames
-    const m = Math.min(120, n);
-    for (let i = 0; i < m; i++) s[i] = this.deltas[(this.head - 1 - i + FrameStats.N) % FrameStats.N];
-    s.subarray(0, m).sort();
-    this.intervalMs = s[m >> 1];
     s.set(this.deltas.subarray(0, n));
     s.sort();
     this.p50 = s[Math.floor(n * 0.5)];
