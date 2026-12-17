@@ -28,6 +28,7 @@ export const enum Mat {
   Door = 18,
   Frame = 19,
   RoofTile = 20,
+  Bark = 21,
 }
 
 export interface Box {

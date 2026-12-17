@@ -1,5 +1,5 @@
 import {
-  DepthFormat, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter,
+  DepthFormat, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, type Material,
   Object3D, OrthographicCamera, Scene, UnsignedIntType, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 
@@ -47,7 +47,7 @@ export class SunShadow {
   }
 
   /** draws the depth of the given static meshes from the sun (once, or when they change) */
-  render(renderer: WebGLRenderer, meshes: readonly Object3D[]): void {
+  render(renderer: WebGLRenderer, meshes: readonly Object3D[], cutout?: { mesh: Mesh; depth: Material }): void {
     const scene = new Scene();
     const parents = meshes.map((m) => m.parent);
     const mat = new MeshBasicMaterial({ colorWrite: false });
@@ -57,10 +57,23 @@ export class SunShadow {
     renderer.setRenderTarget(this.target);
     renderer.clear(false, true, false);
     renderer.render(scene, this.camera);
-    renderer.setRenderTarget(prev);
     meshes.forEach((m, i) => { scene.remove(m); parents[i]?.add(m); });
+    if (cutout) {
+      // alpha-cut foliage with its own depth material, so leaves cast leaf-shaped shadows
+      const { mesh, depth } = cutout, parent = mesh.parent, own = mesh.material;
+      scene.overrideMaterial = null;
+      mesh.material = depth;
+      scene.add(mesh);
+      const ac = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.render(scene, this.camera);
+      renderer.autoClear = ac;
+      scene.remove(mesh);
+      mesh.material = own;
+      parent?.add(mesh);
+    }
+    renderer.setRenderTarget(prev);
     mat.dispose();
   }
 }
 
-export type { Mesh };

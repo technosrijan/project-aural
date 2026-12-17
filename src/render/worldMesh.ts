@@ -4,7 +4,9 @@ import {
 import { Mat } from '../sim/map';
 import { L, LAYER_METRES } from '../world/tex';
 import { loadWorldTextures } from '../world/worldTextures';
-import { buildProps } from '../world/props';
+import { addTrunks, buildProps } from '../world/props';
+import { buildFoliage } from '../world/foliage';
+import { buildFoliageMesh } from './foliageMesh';
 import { MAP_BOXES } from '../sim/map';
 import { LOOK } from './look';
 import { SunShadow } from './sunShadow';
@@ -38,6 +40,7 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Door]: { tint: 0x7a4a2e, layer: L.Wood, under: -1 },
   [Mat.Frame]: { tint: 0xf4efe6, layer: L.Plaster, under: L.Wood },
   [Mat.RoofTile]: { tint: 0xf2b296, layer: L.Roof, under: -1 },
+  [Mat.Bark]: { tint: 0x7a5a40, layer: L.Wood, under: -1 },
 };
 const N_MATS = 24;
 
@@ -163,7 +166,7 @@ void main() {
       if (d > -0.35) { tint = dA < 0.0 ? vec3(0.10, 0.48, 0.45) : vec3(0.80, 0.30, 0.16); layer = ${L.Metal}.0; under = -1.0; }
     }
     // spawn rooms: wooden decking
-    if (vPos.z > 31.5 && vPos.z < 47.5 && abs(vPos.x) < 39.5) { layer = ${L.Wood}.0; tint = vec3(0.86, 0.68, 0.50); under = -1.0; }
+    if (vPos.z > 31.5 && vPos.z < 47.5 && abs(vPos.x) < 39.5) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
   }
 
   vec4 t = tex(uv, layer, box);
@@ -214,6 +217,8 @@ export interface WorldMesh {
   baked: Promise<number>;
   /** resolves when the painted textures are in (false if they failed to load) */
   textures: Promise<boolean>;
+  /** wind: seconds since start */
+  tick(t: number): void;
   triangles: number;
 }
 
@@ -268,14 +273,21 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       uShBias: { value: 0 },
     },
   });
-  const textures = loadWorldTextures(maxAnisotropy).then((t) => { mat.uniforms.uTex.value = t; blank.dispose(); return true; })
+  const textures = loadWorldTextures(maxAnisotropy).then((t) => {
+    mat.uniforms.uTex.value = t; blank.dispose();
+    // leaves need their cut-outs for the shadow pass
+    drawShadow();
+    return true;
+  })
     .catch((e) => { console.error('world textures', e); return false; });
   const world = new Mesh(g, mat);
   world.matrixAutoUpdate = false;
   world.name = 'world';
 
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
-  const pg = buildProps(MAP_BOXES).geo;
+  const pr = buildProps(MAP_BOXES), pg = pr.geo;
+  const fol = buildFoliage(MAP_BOXES, pr.planters);
+  addTrunks(pg, fol.trunks);
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
   gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
@@ -287,13 +299,15 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const props = new Mesh(gp, mat);
   props.matrixAutoUpdate = false;
   props.name = 'props';
+  const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
-  mesh.add(world, props);
+  mesh.add(world, props, foliage.mesh);
   mesh.matrixAutoUpdate = false;
 
   // the sun's view of the arena (the skyline outside it is always lit)
   const shadow = new SunShadow(2048, LOOK.sunDir, { min: new Vector3(-48, -1, -80), max: new Vector3(48, 16, 88) });
-  shadow.render(renderer, [world, props]);
+  const drawShadow = () => shadow.render(renderer, [world, props], foliage);
+  drawShadow();
   const cam = shadow.camera;
   const u = mat.uniforms;
   u.uShadow.value = shadow.target.depthTexture;
@@ -326,5 +340,5 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       onMain();
     }
   });
-  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles };
+  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; } };
 }

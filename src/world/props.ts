@@ -63,7 +63,7 @@ function roofCap(g: Geo, f: Frame, len: number, top: number, half: number): void
 }
 
 /** a window on a wall face: glass, frame, sill, head, shutters, and sometimes an awning and planter */
-function windowAt(g: Geo, f: Frame, s: number, y0: number, w: number, h: number, r: () => number, awning: boolean): void {
+function windowAt(g: Geo, f: Frame, s: number, y0: number, w: number, h: number, r: () => number, awning: boolean, planters: Planter[]): void {
   const s0 = s - w / 2, s1 = s + w / 2, y1 = y0 + h, ft = 0.1;
   // glass, set back from the frame
   g.quad(f.p(s0, y0, 0.012), f.p(s1, y0, 0.012), f.p(s1, y1, 0.012), f.p(s0, y1, 0.012), f.dir(0, 0, 1), Mat.Window,
@@ -96,6 +96,7 @@ function windowAt(g: Geo, f: Frame, s: number, y0: number, w: number, h: number,
   } else if (r() < 0.6) {
     // planter box under the sill (foliage fills it later)
     f.box(g, s0 - 0.05, s1 + 0.05, y0 - 0.42, y0 - 0.12, 0, 0.3, Mat.Plank, { skip: 1, aoLow: 0.6 });
+    planters.push({ f, s0, s1, y: y0 - 0.12 });
   }
 }
 
@@ -111,11 +112,15 @@ function doorAt(g: Geo, f: Frame, s: number): void {
   f.box(g, s0 - 0.1, s1 + 0.1, 0, 0.03, 0, 0.05, Mat.Stone, { skip: 1 | 4 });
 }
 
-export interface Props { geo: Geo; }
+/** a planter box's top, for foliage to fill */
+export interface Planter { f: Frame; s0: number; s1: number; y: number }
+
+export interface Props { geo: Geo; planters: Planter[] }
 
 export function buildProps(boxes: readonly Box[]): Props {
   const g = new Geo();
   const r = rng(77);
+  const planters: Planter[] = [];
   const walls = boxes.filter((b) => b.mat === Mat.Wall && b.collide && b.sy >= 5 && b.rx === 0);
   let winCount = 0;
   for (const b of walls) {
@@ -144,7 +149,7 @@ export function buildProps(boxes: readonly Box[]): Props {
         if (!clearAt(boxes, b, wx + n[0] * 0.3, wy + 1, wz + n[2] * 0.3, 0.9)) continue;
         if (!clearAt(boxes, b, wx + n[0] * 0.3, 3.2, wz + n[2] * 0.3, step / 2 - 0.2)) continue;
         const ww = Math.min(1.5, step - 2.2);
-        windowAt(g, f, s, wy, ww, 1.7, r, winCount % 3 === 1);
+        windowAt(g, f, s, wy, ww, 1.7, r, winCount % 3 === 1, planters);
         winCount++;
         // a door under every fourth window, where the wall runs clear to the ground
         if (winCount % 4 === 2 && clearAt(boxes, b, wx + n[0] * 0.6, 1.2, wz + n[2] * 0.6, 1.1)) doorAt(g, f, s);
@@ -167,5 +172,19 @@ export function buildProps(boxes: readonly Box[]): Props {
       if (b.sy > 1.6) f.box(g, -hs + e, hs - e, (y0 + y1) / 2 - e / 2, (y0 + y1) / 2 + e / 2, -o, o, Mat.Plank, {});
     }
   }
-  return { geo: g };
+  return { geo: g, planters };
+}
+
+/** tree trunks from the foliage layout (x, z, r0, r1, height per tree): tapered hexagonal posts */
+export function addTrunks(g: Geo, trunks: readonly number[]): void {
+  const n = 6;
+  for (let k = 0; k < trunks.length; k += 5) {
+    const [x, z, r0, r1, h] = trunks.slice(k, k + 5);
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+      const p = (a: number, r: number, y: number): V3 => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+      g.quad(p(a0, r0, 0), p(a1, r0, 0), p(a1, r1, h), p(a0, r1, h), [Math.cos(am), 0.15, Math.sin(am)], Mat.Bark,
+        [[i * 0.25, 0], [(i + 1) * 0.25, 0], [(i + 1) * 0.25, h * 0.5], [i * 0.25, h * 0.5]], [0.7, 0.7, 0.5, 0.5]);
+    }
+  }
 }

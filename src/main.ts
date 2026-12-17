@@ -531,6 +531,7 @@ function frame(now: number): void {
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position, now / 1000);
+  world.tick(now / 1000);
   gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
