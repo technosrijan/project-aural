@@ -101,14 +101,12 @@ test('fire button shoots and keeps aiming while dragged', async ({ page }) => {
   for (let i = 1; i <= 6; i++) { await pointer(page, 'pointermove', 31, cx - i * 6, cy); await page.waitForTimeout(30); }
   await page.waitForTimeout(300);
   await pointer(page, 'pointerup', 31, cx - 36, cy);
-  const r = await page.evaluate(() => {
-    const a = (window as any).__aural;
-    return { yaw: a.sim.player.yaw, text: document.getElementById('debug')!.textContent };
-  });
+  const r = await page.evaluate(() => ({ yaw: (window as any).__aural.sim.player.yaw }));
   expect(r.yaw).toBeGreaterThan(yaw0 + 0.02); // dragged left on the fire button: turned left
   await page.waitForTimeout(300);
-  const shots = await page.evaluate(() => /shots (\d+)/.exec(document.getElementById('debug')!.textContent!)?.[1]);
-  expect(Number(shots)).toBeGreaterThan(0);
+  // shots fired: the rifle's magazine went down
+  const mag = await page.evaluate(() => { const w = (window as any).__aural.sim.you.w; return w.mag[w.slot]; });
+  expect(mag).toBeLessThan(25);
 });
 
 test('tuning survives a reload and round-trips as JSON', async ({ page }) => {
