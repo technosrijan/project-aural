@@ -157,9 +157,9 @@ test('gun gallery: every gun at the hip, firing and aimed (screenshots for revie
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   for (let g = 0; g < 5; g++) {
     await page.evaluate((g) => {
-      const a = (window as any).__aural, p = a.sim.player;
+      const a = (window as any).__aural, p = a.sim.you;
       a.controls.ads = false; a.controls.fireHeld = false;
-      p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
     }, g);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `test-results/screens/gallery-${g}-hip.png` });
