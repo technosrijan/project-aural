@@ -31,8 +31,8 @@ const PARTS: Part[] = [
   [[0.032, 0.032, 0.045], [0, 0.010, -0.585], METAL],            // muzzle device
   [[0.008, 0.026, 0.008], [0, 0.061, -0.400], METAL],            // front sight post (top on the sight line)
   [[0.024, 0.012, 0.014], [0, 0.056, -0.400], METAL],            // front sight base
-  [[0.007, 0.024, 0.012], [-0.012, 0.062, 0.050], METAL],        // rear sight, left ear
-  [[0.007, 0.024, 0.012], [0.012, 0.062, 0.050], METAL],         // rear sight, right ear
+  [[0.006, 0.016, 0.010], [-0.011, 0.066, 0.050], METAL],        // rear sight, left ear
+  [[0.006, 0.016, 0.010], [0.011, 0.066, 0.050], METAL],         // rear sight, right ear
   [[0.034, 0.010, 0.016], [0, 0.054, 0.050], METAL],             // rear sight base
   [[0.034, 0.130, 0.058], [0, -0.100, -0.110], DARKER, [0.28, 0, 0]],  // magazine
   [[0.034, 0.090, 0.040], [0, -0.072, 0.060], DARKER, [-0.38, 0, 0]],  // pistol grip
@@ -44,7 +44,7 @@ const PARTS: Part[] = [
   [[0.075, 0.075, 0.320], [0.060, -0.150, 0.250], SLEEVE, [0.55, -0.35, 0]],
   // left hand under the handguard and its forearm reaching from the left
   [[0.060, 0.048, 0.090], [-0.006, -0.050, -0.320], GLOVE],
-  [[0.075, 0.075, 0.340], [-0.120, -0.150, -0.180], SLEEVE, [0.35, 0.75, 0]],
+  [[0.075, 0.075, 0.340], [-0.140, -0.190, -0.170], SLEEVE, [0.45, 0.75, 0]],
 ];
 
 function buildGunGeometry(): BufferGeometry {
@@ -72,9 +72,9 @@ function buildGunGeometry(): BufferGeometry {
 }
 
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
-const HIP_P = new Vector3(0.125, -0.145, -0.30), HIP_R = new Vector3(0.0, 0.045, 0.0);
-const ADS_P = new Vector3(0, -SIGHT_Y, -0.17), ADS_R = new Vector3(0, 0, 0);
-const SPR_P = new Vector3(0.09, -0.215, -0.26), SPR_R = new Vector3(-0.30, 0.80, 0.38);
+const HIP_P = new Vector3(0.15, -0.17, -0.41), HIP_R = new Vector3(0.0, 0.06, 0.0);
+const ADS_P = new Vector3(0, -SIGHT_Y, -0.25), ADS_R = new Vector3(0, 0, 0);
+const SPR_P = new Vector3(0.13, -0.19, -0.37), SPR_R = new Vector3(-0.20, 0.58, 0.30);
 
 export class ViewModel {
   readonly scene = new Scene();
