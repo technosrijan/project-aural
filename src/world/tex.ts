@@ -34,7 +34,7 @@ export const enum L {
 export const LAYER_COUNT = 16;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 4.5];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5];
 
 // ---------------------------------------------------------------- noise
 

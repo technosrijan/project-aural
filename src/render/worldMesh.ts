@@ -172,6 +172,11 @@ void main() {
   }
 
   vec4 t = tex(uv, layer, box);
+  if (layer == ${L.Cobble}.0 || layer == ${L.Flagstone}.0) {
+    // ground stones: keep the shapes, soften the grout so the floor sits back behind the walls
+    vec3 avg = textureLod(uTex, vec3(0.5, 0.5, layer), 9.0).rgb;
+    t.rgb = mix(avg, t.rgb, layer == ${L.Cobble}.0 ? 0.5 : 0.62);
+  }
   vec3 albedo = t.rgb * tint;
 
   if (under >= 0.0) {
