@@ -138,6 +138,8 @@ void main() {
   float wearBias = 0.0;
 
   if (m == ${Mat.Wall}) tint = zoneTint(vPos + N * 0.6);
+  // site boxes and platforms: painted masonry in the site colour
+  if (m == ${Mat.SiteA} || m == ${Mat.SiteB}) { layer = ${L.Plaster}.0; under = ${L.StoneBase}.0; }
   if (m == ${Mat.Shutter} || m == ${Mat.Awning}) tint = accentTint(vPos);
   if (m == ${Mat.Door}) tint = accentTint(vPos) * 0.75;
   if (m == ${Mat.Facade}) {
@@ -180,7 +182,8 @@ void main() {
       float d = smoothstep(0.42, 0.30, n);
       vec3 dirt = tex(uv, ${L.Dirt}.0, false).rgb * vec3(1.0, 0.95, 0.88);
       vec3 grass = tex(uv, ${L.Grass}.0, false).rgb;
-      vec3 ground = mix(dirt, grass, smoothstep(0.26, 0.18, n));
+      grass = mix(vec3(dot(grass, vec3(0.33))), grass, 0.75) * vec3(0.92, 0.95, 0.8);
+      vec3 ground = mix(dirt, grass, smoothstep(0.30, 0.14, n));
       albedo = mix(albedo, ground, d);
     } else {
       // chipped paint: more wear low down and at random patches; a dark lip at each chip edge

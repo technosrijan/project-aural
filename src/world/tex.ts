@@ -34,7 +34,7 @@ export const enum L {
 export const LAYER_COUNT = 16;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 4.5];
 
 // ---------------------------------------------------------------- noise
 
@@ -351,14 +351,14 @@ function flagstone(): Layer {
     const edge = w[1] - w[0];
     const gap = sstep(0.03, 0.12, edge);
     const bump = fbm(u, v, 24, 3, 72);
-    L.h[i] = gap * (0.6 + 0.25 * sstep(0.05, 0.4, edge) + 0.15 * bump);
-    const base = lerp3(hex(0xcab79a), hex(0xa99a86), w[2]);
+    L.h[i] = gap * (0.7 + 0.12 * sstep(0.05, 0.3, edge) + 0.1 * bump);
+    const base = lerp3(hex(0xd8c9ad), hex(0xc2b49c), w[2]);
     // a little moss and grass in the joints
     const moss = (1 - gap) * fbm(u, v, 12, 3, 73);
-    const joint = lerp3([0.33, 0.3, 0.26], [0.36, 0.45, 0.22], sstep(0.45, 0.6, moss));
+    const joint = lerp3([0.5, 0.46, 0.4], [0.45, 0.52, 0.32], sstep(0.45, 0.6, moss));
     L.set(i, lerp3(joint, base, gap));
   });
-  L.shade(0.5, 0.14, 0.08);
+  L.shade(0.3, 0.07, 0.06);
   L.mottle(4, 0.88, 1.06, 74);
   return L;
 }
@@ -371,10 +371,10 @@ function cobble(): Layer {
     const edge = w[1] - w[0];
     const gap = sstep(0.04, 0.2, edge);
     L.h[i] = gap * (0.4 + 0.6 * Math.sqrt(sstep(0.0, 0.5, edge)));
-    const base = lerp3(hex(0x9d9488), hex(0x7f776c), w[2]);
-    L.set(i, lerp3([0.25, 0.23, 0.2], base, gap));
+    const base = lerp3(hex(0xc9c0b2), hex(0xafa596), w[2]);
+    L.set(i, lerp3([0.5, 0.47, 0.42], base, gap));
   });
-  L.shade(0.6, 0.16, 0.08);
+  L.shade(0.35, 0.08, 0.06);
   L.mottle(4, 0.88, 1.06, 152);
   return L;
 }
