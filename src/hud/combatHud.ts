@@ -1,0 +1,155 @@
+/**
+ * The fight HUD: health, ammo, reload bar, hit marker, damage direction, kill feed
+ * and the death screen. Plain DOM, written only when a value changes, moved with
+ * transform and opacity so it never triggers layout in the frame loop.
+ */
+export class CombatHud {
+  private readonly root: HTMLDivElement;
+  private readonly hpFill: HTMLDivElement;
+  private readonly hpText: HTMLSpanElement;
+  private readonly ammoMag: HTMLSpanElement;
+  private readonly ammoRes: HTMLSpanElement;
+  private readonly gunName: HTMLSpanElement;
+  private readonly score: HTMLDivElement;
+  private readonly reload: HTMLDivElement;
+  private readonly reloadFill: HTMLDivElement;
+  private readonly marker: HTMLDivElement;
+  private readonly dmgText: HTMLDivElement;
+  private readonly arrow: HTMLDivElement;
+  private readonly vignette: HTMLDivElement;
+  private readonly feed: HTMLDivElement;
+  private readonly death: HTMLDivElement;
+  private readonly deathText: HTMLDivElement;
+  private readonly deathCount: HTMLDivElement;
+  readonly spread: HTMLDivElement;
+
+  private hp = -1; private mag = -1; private res = -1; private slot = -1; private k = -1; private d = -1;
+  private reloadShown = false;
+  private markerUntil = 0;
+  private dmgUntil = 0;
+  private hurtAt = -1e9;
+  private hurtFromX = 0; private hurtFromZ = 0;
+  private deadShown = false;
+  private deathLeft = -1;
+  private spreadPx = -1;
+
+  constructor() {
+    const el = (cls: string, parent: HTMLElement, tag = 'div') => {
+      const e = document.createElement(tag) as HTMLDivElement;
+      e.className = cls; parent.appendChild(e); return e;
+    };
+    this.root = el('combat', document.body);
+    this.vignette = el('c-vignette', this.root);
+    const status = el('c-status', this.root);
+    const hp = el('c-hp', status);
+    this.hpText = el('c-hp-num', hp, 'span');
+    const bar = el('c-hp-bar', hp);
+    this.hpFill = el('c-hp-fill', bar);
+    const ammo = el('c-ammo', status);
+    this.ammoMag = el('c-mag', ammo, 'span');
+    this.ammoRes = el('c-res', ammo, 'span');
+    this.gunName = el('c-gun', ammo, 'span');
+    this.score = el('c-score', this.root);
+    this.reload = el('c-reload', this.root);
+    this.reload.textContent = 'RELOADING';
+    this.reloadFill = el('c-reload-fill', el('c-reload-bar', this.reload));
+    this.marker = el('c-marker', this.root);
+    this.dmgText = el('c-dmg', this.root);
+    this.arrow = el('c-arrow', this.root);
+    this.spread = el('c-spread', this.root);
+    this.feed = el('c-feed', this.root);
+    this.death = el('c-death', this.root);
+    this.deathText = el('c-death-title', this.death);
+    this.deathCount = el('c-death-count', this.death);
+  }
+
+  setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
+
+  status(hp: number, mag: number, reserve: number, slot: number, kills: number, deaths: number): void {
+    if (hp !== this.hp) {
+      this.hp = hp;
+      this.hpText.textContent = String(Math.max(0, hp));
+      this.hpFill.style.transform = `scaleX(${Math.max(0, hp) / 100})`;
+      this.hpFill.classList.toggle('low', hp <= 30);
+    }
+    if (mag !== this.mag) { this.mag = mag; this.ammoMag.textContent = String(mag); this.ammoMag.classList.toggle('low', mag <= 5); }
+    if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = '/ ' + reserve; }
+    if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = slot === 0 ? 'RIFLE' : 'PISTOL'; }
+    if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
+  }
+
+  /** progress 0..1, or -1 when not reloading */
+  reloading(progress: number): void {
+    const on = progress >= 0;
+    if (on !== this.reloadShown) { this.reloadShown = on; this.reload.classList.toggle('on', on); }
+    if (on) this.reloadFill.style.transform = `scaleX(${progress})`;
+  }
+
+  /** Your shot hit something. kind: 0 body, 1 head, 2 kill */
+  hitMarker(now: number, kind: number, dmg: number, showDmg: boolean): void {
+    this.marker.className = 'c-marker on ' + (kind === 2 ? 'kill' : kind === 1 ? 'head' : '');
+    this.markerUntil = now + (kind === 2 ? 320 : 160);
+    if (showDmg) {
+      this.dmgText.textContent = String(dmg);
+      this.dmgText.className = 'c-dmg on ' + (kind === 1 || kind === 2 ? 'head' : '');
+      this.dmgUntil = now + 450;
+    }
+  }
+
+  /** You were hit by someone at (x, z). */
+  hurt(now: number, fromX: number, fromZ: number): void {
+    this.hurtAt = now; this.hurtFromX = fromX; this.hurtFromZ = fromZ;
+  }
+
+  kill(now: number, killer: string, victim: string, head: boolean, mine: boolean): void {
+    const row = document.createElement('div');
+    row.className = 'c-feed-row' + (mine ? ' mine' : '');
+    row.textContent = `${killer}  ${head ? '◎' : '›'}  ${victim}`;
+    this.feed.prepend(row);
+    while (this.feed.childElementCount > 4) this.feed.lastElementChild!.remove();
+    setTimeout(() => row.classList.add('old'), 4000);
+    setTimeout(() => row.remove(), 4600);
+    void now;
+  }
+
+  dead(on: boolean, killer: string, head: boolean, secondsLeft: number): void {
+    if (on !== this.deadShown) {
+      this.deadShown = on;
+      this.death.classList.toggle('on', on);
+      if (on) this.deathText.textContent = `Killed by ${killer}${head ? ' (headshot)' : ''}`;
+      this.deathLeft = -1;
+    }
+    if (on) {
+      const s = Math.max(0, Math.ceil(secondsLeft));
+      if (s !== this.deathLeft) { this.deathLeft = s; this.deathCount.textContent = `Back in ${s}`; }
+    }
+  }
+
+  /**
+   * Per frame. yaw: your view yaw; px, pz: your position. spreadPx: radius of the
+   * spread circle in CSS px (0 hides it).
+   */
+  update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
+    if (this.markerUntil && now > this.markerUntil) { this.markerUntil = 0; this.marker.className = 'c-marker'; }
+    if (this.dmgUntil && now > this.dmgUntil) { this.dmgUntil = 0; this.dmgText.className = 'c-dmg'; }
+    const t = (now - this.hurtAt) / 1000;
+    if (t < 1.2) {
+      const a = 1 - t / 1.2;
+      this.vignette.style.opacity = (a * a * 0.9).toFixed(2);
+      // bearing of the shooter relative to where you look, clockwise from straight ahead
+      const ang = Math.atan2(-(this.hurtFromX - px), -(this.hurtFromZ - pz)) - yaw;
+      this.arrow.style.opacity = a.toFixed(2);
+      this.arrow.style.transform = `rotate(${(-ang).toFixed(3)}rad)`;
+    } else if (this.hurtAt > 0) {
+      this.hurtAt = -1e9;
+      this.vignette.style.opacity = '0';
+      this.arrow.style.opacity = '0';
+    }
+    const sp = Math.round(spreadPx);
+    if (sp !== this.spreadPx) {
+      this.spreadPx = sp;
+      if (sp <= 0) this.spread.style.opacity = '0';
+      else { this.spread.style.opacity = '1'; this.spread.style.width = this.spread.style.height = `${sp * 2}px`; }
+    }
+  }
+}

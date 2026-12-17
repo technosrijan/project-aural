@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { Sim, PLAYER_HEIGHT, PLAYER_RADIUS, moveActor, PlayerState, makeCommand, TICK_RATE } from '../../src/sim/sim';
+import { defaultTuning } from '../../src/config/tuning';
+import { NAV_EDGES } from '../../src/sim/nav';
+
+function setup() {
+  const t = defaultTuning();
+  t.bots.count = 0;
+  const sim = new Sim(t);
+  return { sim, t };
+}
+
+/** Walks a capsule from node a toward node b with the real movement code; returns metres short of b. */
+function walk(sim: Sim, a: number, b: number): number {
+  const nav = sim.nav, p = new PlayerState(), c = makeCommand();
+  p.pos.set(nav.x[a], nav.y[a] + 0.05, nav.z[a]); p.prevPos.copy(p.pos);
+  const limit = Math.ceil((nav.dist(a, b) / 4 + 3) * TICK_RATE);
+  let jumps = 0, last = Infinity;
+  for (let i = 0; i < limit; i++) {
+    const dx = nav.x[b] - p.pos.x, dz = nav.z[b] - p.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.7 && Math.abs(nav.y[b] - p.pos.y) < 1.6) return 0;
+    c.yaw = Math.atan2(-dx, -dz); c.moveX = 0; c.moveY = 1; c.buttons = 0;
+    if (i % 30 === 29) { if (d > last - 0.4) { c.buttons = 1; jumps++; } last = d; }
+    moveActor(p, c, sim.tuning.movement, sim.world, i);
+  }
+  return Math.hypot(nav.x[b] - p.pos.x, nav.z[b] - p.pos.z) + jumps * 0.01;
+}
+
+describe('bot nav graph', () => {
+  it('every node stands on the floor, clear of walls', () => {
+    const { sim } = setup();
+    const nav = sim.nav, pos = new Vector3();
+    for (let i = 0; i < nav.n; i++) {
+      pos.set(nav.x[i], nav.y[i] + 0.02, nav.z[i]);
+      expect(sim.world.overlapsCapsule(pos, PLAYER_RADIUS, PLAYER_HEIGHT), nav.names[i]).toBe(false);
+      expect(nav.y[i], nav.names[i]).toBeGreaterThan(-0.1);
+    }
+  });
+
+  it('every edge can be walked both ways with the real movement', () => {
+    const { sim } = setup();
+    const nav = sim.nav, bad: string[] = [];
+    for (const [a, b] of NAV_EDGES) {
+      const ia = nav.names.indexOf(a), ib = nav.names.indexOf(b);
+      const fwd = walk(sim, ia, ib), back = walk(sim, ib, ia);
+      if (fwd > 0) bad.push(`${a}->${b} short ${fwd.toFixed(2)}`);
+      if (back > 0) bad.push(`${b}->${a} short ${back.toFixed(2)}`);
+    }
+    expect(bad).toEqual([]);
+    // and the check itself catches a route through a wall (mid lane to A lane across the divider)
+    expect(walk(sim, nav.names.indexOf('MS1'), nav.names.indexOf('LA5'))).toBeGreaterThan(1);
+  });
+
+  it('is connected, and A* finds routes from defender spawn to every node', () => {
+    const { sim } = setup();
+    const nav = sim.nav, out = new Int16Array(64), ds = nav.names.indexOf('DS');
+    for (let i = 0; i < nav.n; i++) expect(nav.path(ds, i, out), nav.names[i]).toBeGreaterThan(0);
+    const len = nav.path(ds, nav.names.indexOf('S0'), out);
+    expect(out[0]).toBe(ds);
+    expect(nav.names[out[len - 1]]).toBe('S0');
+  });
+
+  it('platform posts sit on top of the platforms', () => {
+    const { sim } = setup();
+    expect(sim.nav.y[sim.nav.names.indexOf('APLAT')]).toBeCloseTo(3, 1);
+    expect(sim.nav.y[sim.nav.names.indexOf('BPLAT')]).toBeCloseTo(2, 1);
+  });
+});

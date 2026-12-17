@@ -135,7 +135,7 @@ export const MAP_BOXES: readonly Box[] = boxes;
 
 export const ATTACKER_SPAWN = { x: 0, y: 0.1, z: 40, yaw: 0 };
 
-/** Target dummies: static ones in the range and a few in lanes/sites; some strafe. */
+/** Target dummies in the practice range; some strafe. (Bots hold the map itself.) */
 export interface DummyDef { x: number; z: number; strafeAmp: number; strafeHz: number; }
 export const DUMMIES: readonly DummyDef[] = [
   // range, near / mid / far rows
@@ -146,10 +146,6 @@ export const DUMMIES: readonly DummyDef[] = [
   { x: 10, z: 70, strafeAmp: 3, strafeHz: 0.5 },
   { x: -6, z: 78, strafeAmp: 0, strafeHz: 0 },
   { x: 6, z: 78, strafeAmp: 4, strafeHz: 0.25 },
-  // in the map, holding common angles
-  { x: -27, z: -38, strafeAmp: 0, strafeHz: 0 },
-  { x: 0, z: -36, strafeAmp: 2, strafeHz: 0.3 },
-  { x: 31, z: -26, strafeAmp: 0, strafeHz: 0 },
 ];
 
 /** Route for the scripted benchmark run (x, z pairs). */

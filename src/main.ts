@@ -2,13 +2,18 @@ import './style.css';
 import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
-import { Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, EYE_HEIGHT } from './sim/sim';
+import {
+  Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, TICK_RATE,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, DUMMY_BASE,
+} from './sim/sim';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
 import { DummyView } from './render/dummies';
-import { ImpactView } from './render/impacts';
+import { BotView } from './render/bots';
+import { Effects } from './render/effects';
+import { CombatHud } from './hud/combatHud';
 import { MAP_BOXES } from './sim/map';
 import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
@@ -16,7 +21,7 @@ import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { TuningPanel } from './debug/panel';
 import { Benchmark } from './game/bench';
-import { aimSlowdown, HitZone, traceShot } from './game/targeting';
+import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { rotateOverlay, startScreen, suppressGestures } from './platform/shell';
@@ -52,8 +57,10 @@ gfx.scene.add(buildWorldMesh(MAP_BOXES, gfx.renderer.capabilities.getMaxAnisotro
 const sim = new Sim(tuning);
 const dummies = new DummyView(sim.dummyCount);
 gfx.scene.add(dummies.mesh);
-const impacts = new ImpactView();
-gfx.scene.add(impacts.mesh);
+const bots = new BotView(5);
+gfx.scene.add(bots.mesh);
+const fx = new Effects();
+for (const m of fx.meshes) gfx.scene.add(m);
 gfx.renderer.compile(gfx.scene, gfx.camera);
 const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning);
@@ -67,9 +74,7 @@ document.body.appendChild(layer);
 const crosshair = document.createElement('div');
 crosshair.id = 'crosshair';
 document.body.appendChild(crosshair);
-const hitText = document.createElement('div');
-hitText.id = 'hit-text';
-document.body.appendChild(hitText);
+const combat = new CombatHud();
 
 const hud = new Hud(tuning);
 const controls = new Controls(layer, tuning, hud);
@@ -91,9 +96,14 @@ const panel = new TuningPanel(tuning, {
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`,
 });
+// one-tick button presses (reload, swap) waiting for the next sim tick
+let pendingButtons = 0;
 controls.onAction = (id) => {
   if (id === 'settings') { controls.releaseAll(); panel.toggle(); }
   if (id === 'debug') { tuning.debug.overlay = !tuning.debug.overlay; overlay.setVisible(tuning.debug.overlay); }
+  if (id === 'reload') pendingButtons |= BTN_RELOAD;
+  if (id === 'swap') pendingButtons |= BTN_SWAP;
+  if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
 };
 
 const onResize = () => { gfx.resize(); hud.layout(); };
@@ -107,16 +117,22 @@ const PITCH_LIMIT = (89 * Math.PI) / 180;
 const DEG = Math.PI / 180;
 const fwd = new Vector3();
 const eye = new Vector3();
-const dummyXZ = new Float32Array(sim.dummyCount * 2);
+// everything you can aim at this frame, as drawn: dummies first, then living bots (feet x, y, z)
+const MAX_TARGETS = sim.dummyCount + 5;
+const targets = new Float32Array(MAX_TARGETS * 3);
+let targetCount = 0;
 let acc = 0;
 let lastFrame = 0;
 let started = false;
-let nextShotAt = 0;
+let lastEvent = 0;
 let shots = 0, hits = 0, heads = 0;
-let hitTextUntil = 0;
+let killedBy = '';
+let killedByHead = false;
+let deathEye = 0;
+let botsInView = 0;
+const muzzle = new Vector3();
+const toPoint = new Vector3();
 let lastLandTick = 0;
-let wasSprinting = false;
-let sprintEndAt = -1e9;
 const camRight = new Vector3();
 const overlayInfo: OverlayInfo = {
   renderScale: 1, dpr: 1, width: 1, height: 1, drawCalls: 0, triangles: 0, renderer: '', gpu: '',
@@ -127,14 +143,19 @@ const overlayInfo: OverlayInfo = {
 function startBench(seconds: number): void {
   controls.releaseAll();
   bench.start(sim, seconds);
+  lastEvent = sim.events.written;
   stats.dropped = 0; stats.totalFrames = 0;
   drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
 }
 
 function finishBench(): void {
   bench.running = false;
+  bench.restore(sim);
   const result = {
     ...bench.rec.summary(stats.intervalMs),
+    shots: bench.shots,
+    botKills: bench.kills,
+    maxBotsInView: bench.maxBotsInView,
     rafHz: +(1000 / stats.intervalMs).toFixed(1),
     drawCalls: gfx.drawCalls,
     triangles: gfx.triangles,
@@ -165,23 +186,88 @@ function showBenchResult(r: object): void {
   document.body.appendChild(m);
 }
 
-function fire(now: number): void {
-  shots++;
-  audio.shot();
-  vm.fire(now);
-  const r = traceShot(eye, fwd, dummyXZ, sim.dummyCount, sim.world);
-  crosshair.classList.remove('kick'); void crosshair.offsetWidth; crosshair.classList.add('kick');
-  if (r.dummy >= 0) {
-    hits++;
-    if (r.zone === HitZone.Head) heads++;
-    dummies.flash(r.dummy, now);
-    hitText.textContent = r.zone === HitZone.Head ? 'HEAD' : r.zone === HitZone.Body ? 'BODY' : 'LEGS';
-    hitText.className = r.zone === HitZone.Head ? 'head' : '';
-    hitTextUntil = now + 350;
-  } else if (r.dist < Infinity) {
-    impacts.add(r.point);
+/** Left/right position of a world point relative to where you look, -1..1. */
+function panOf(x: number, z: number): number {
+  toPoint.set(x - eye.x, 0, z - eye.z);
+  const d = toPoint.length() || 1;
+  return (toPoint.x * camRight.x + toPoint.z * camRight.z) / d;
+}
+
+/**
+ * Reads what the sim did since last frame and shows it now: tracers, marks,
+ * hit markers, sounds, the kill feed. Runs right after the ticks, before drawing.
+ */
+function handleEvents(now: number): void {
+  const ev = sim.events;
+  if (ev.written - lastEvent > ev.cap) lastEvent = ev.written - ev.cap;
+  const ads = controls.ads ? 1 : 0;
+  for (; lastEvent < ev.written; lastEvent++) {
+    const e = lastEvent % ev.cap;
+    const who = ev.actor[e];
+    const type = ev.type[e];
+    if (type === Ev.Shot) {
+      const v = ev.v, o = e * 9;
+      const mine = who === 0;
+      const bx = v[o + 3], by = v[o + 4], bz = v[o + 5];
+      if (mine) {
+        shots++;
+        if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
+        vm.fire(now);
+        crosshair.animate(KICK, 90);
+        // tracer from roughly where the muzzle is on screen
+        muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
+        muzzle.y -= 0.1 * (1 - ads) + 0.02;
+        fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.55);
+      } else {
+        const a = sim.actors[who];
+        if (a) {
+          const yw = a.s.yaw;
+          muzzle.set(v[o] - Math.sin(yw) * 0.55 + Math.cos(yw) * 0.1, v[o + 1] - 0.3, v[o + 2] - Math.cos(yw) * 0.55 - Math.sin(yw) * 0.1);
+          fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          if (!bench.running) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]));
+        }
+      }
+      const tgt = ev.target[e];
+      if (ev.flags[e] & EVF_WORLD) {
+        fx.decals.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], 0.07 + Math.random() * 0.03);
+        fx.puffs.add(bx + v[o + 6] * 0.03, by + v[o + 7] * 0.03, bz + v[o + 8] * 0.03, 0.9, 0.8, 0.62, now);
+      } else if (tgt >= 0) {
+        fx.puffs.add(bx, by, bz, 1.0, 0.18, 0.12, now);
+        const head = (ev.flags[e] & EVF_HEAD) !== 0;
+        if (mine) {
+          hits++; if (head) heads++;
+          const kill = (ev.flags[e] & EVF_KILL) !== 0;
+          combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers);
+          if (!bench.running) audio.hit(head);
+          if (tgt >= DUMMY_BASE) dummies.flash(tgt - DUMMY_BASE, now);
+          else bots.flash(tgt - 1, now, head);
+        }
+        if (tgt === 0) {
+          const a = sim.actors[who];
+          if (a) {
+            combat.hurt(now, a.s.pos.x, a.s.pos.z);
+            if (!bench.running) audio.hurt(panOf(a.s.pos.x, a.s.pos.z));
+          }
+        }
+      }
+    } else if (type === Ev.Kill) {
+      const victim = ev.target[e];
+      const head = (ev.flags[e] & EVF_HEAD) !== 0;
+      const k = sim.actors[who], vi = sim.actors[victim];
+      if (k && vi) combat.kill(now, k.name, vi.name, head, who === 0 || victim === 0);
+      if (who === 0) { if (!bench.running) audio.kill(); else bench.kills++; }
+      if (victim === 0) { killedBy = k ? k.name : '?'; killedByHead = head; }
+    } else if (who === 0 && !bench.running) {
+      if (type === Ev.Reload) audio.reload(sim.def(ev.slot[e]).reloadMs / 1000);
+      else if (type === Ev.Swap) audio.swap();
+      else if (type === Ev.Dry) audio.dry();
+    }
+    if (type === Ev.Respawn && who === 0 && !bench.running) {
+      yaw = sim.player.yaw; pitch = 0; deathEye = 0;
+    }
   }
 }
+const KICK: Keyframe[] = [{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }];
 
 // ---------------------------------------------------------------- frame
 function frame(now: number): void {
@@ -203,7 +289,7 @@ function frame(now: number): void {
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0;
   } else {
     const slow = (controls.lookYaw !== 0 || controls.lookPitch !== 0)
-      ? aimSlowdown(eye, fwd, dummyXZ, sim.dummyCount, sim.world, tuning) : 1;
+      ? aimSlowdown(eye, fwd, targets, targetCount, sim.world, tuning) : 1;
     yaw += (controls.lookYaw * slow + controls.gyroYaw) * DEG;
     pitch += (controls.lookPitch * slow + controls.gyroPitch) * DEG;
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0;
@@ -211,13 +297,16 @@ function frame(now: number): void {
   if (pitch > PITCH_LIMIT) pitch = PITCH_LIMIT; else if (pitch < -PITCH_LIMIT) pitch = -PITCH_LIMIT;
   if (yaw > Math.PI) yaw -= 2 * Math.PI; else if (yaw < -Math.PI) yaw += 2 * Math.PI;
 
-  // 2. fixed-tick sim
+  // 2. fixed-tick sim (bots, movement, and every shot resolve here)
+  sim.syncBots();
   acc += Math.min(dtMs, 100) / 1000;
   let ticks = 0;
+  const firing = bench.running ? bench.fire : controls.fireHeld && !panel.open;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
-    (controls.ads ? BTN_ADS : 0) | (controls.fireHeld ? BTN_FIRE : 0) | (controls.sprint ? BTN_SPRINT : 0);
+    (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint ? BTN_SPRINT : 0);
   while (acc >= TICK_DT && ticks < 4) {
-    const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons);
+    const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons);
+    pendingButtons = 0;
     sim.step(cmd);
     acc -= TICK_DT;
     ticks++;
@@ -227,6 +316,7 @@ function frame(now: number): void {
 
   // 3. interpolate positions; the camera uses this frame's view angles directly
   const p = sim.player;
+  const you = sim.you;
   eye.set(
     p.prevPos.x + (p.pos.x - p.prevPos.x) * alpha,
     p.prevPos.y + (p.pos.y - p.prevPos.y) * alpha + EYE_HEIGHT,
@@ -235,46 +325,77 @@ function frame(now: number): void {
   // camera life (bob, landing dip, sprint FOV): the render camera only; shots use `eye`
   const dtSec = Math.min(dtMs, 100) / 1000;
   if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
-  if (wasSprinting && !p.sprinting) sprintEndAt = now;
-  wasSprinting = p.sprinting;
   const speedH = Math.hypot(p.vel.x, p.vel.z);
   feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads);
   if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame);
   camRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  if (!you.alive) {
+    // dead: the view sinks toward the floor where you fell
+    deathEye += (1.2 - deathEye) * (1 - Math.exp(-6 * dtSec));
+    eye.y -= deathEye;
+  }
   gfx.camera.position.copy(eye).addScaledVector(camRight, feel.offsetX);
   gfx.camera.position.y += feel.offsetY;
-  gfx.camera.rotation.set(pitch, yaw, feel.roll);
+  // recoil: the view follows the bullets (viewKick 1 = the crosshair is where they go)
+  const kick = tuning.weapons.viewKick * DEG;
+  gfx.camera.rotation.set(pitch + you.w.recoilP * kick, yaw + you.w.recoilY * kick, feel.roll);
   gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd);
   vm.setAspect(gfx.width / gfx.height);
   let dYaw = yaw - yaw0;
   if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+  const w = you.w;
+  const reloadP = w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1;
+  const equipP = w.equipT > 0 ? w.equipT / w.equipTotal : 0;
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
-    feel.stepPhase, feel.bobWeight, feel.landDip);
+    feel.stepPhase, feel.bobWeight, feel.landDip, w.slot, reloadP, equipP);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  for (let i = 0; i < sim.dummyCount * 2; i++) {
-    dummyXZ[i] = sim.dummyPrev[i] + (sim.dummyPos[i] - sim.dummyPrev[i]) * alpha;
-  }
 
-  // 4. shots resolve against exactly what this frame draws, so feedback lands this frame
-  const ready = !p.sprinting && now - sprintEndAt >= tuning.fire.sprintToFireMs;
-  if (controls.fireHeld && ready && !bench.running && !panel.open && now >= nextShotAt) {
-    fire(now);
-    nextShotAt = now + 95; // ~10 shots/s at 60 Hz (placeholder until weapons in M2)
+  // 4. what this frame draws: dummies and bots at their interpolated positions
+  targetCount = 0;
+  for (let i = 0; i < sim.dummyCount; i++) {
+    const k = targetCount++ * 3;
+    targets[k] = sim.dummyPrev[i * 2] + (sim.dummyPos[i * 2] - sim.dummyPrev[i * 2]) * alpha;
+    targets[k + 1] = 0;
+    targets[k + 2] = sim.dummyPrev[i * 2 + 1] + (sim.dummyPos[i * 2 + 1] - sim.dummyPrev[i * 2 + 1]) * alpha;
   }
-  const hover = bench.running ? -1 : traceShot(eye, fwd, dummyXZ, sim.dummyCount, sim.world, 80).dummy;
-  dummies.update(dummyXZ, hover, now);
-  if (now > hitTextUntil && hitText.textContent) hitText.textContent = '';
+  bots.update(sim.actors, alpha, sim.tick, now);
+  for (let i = 0; i < bots.visibleCount; i++) {
+    const k = targetCount++ * 3;
+    targets[k] = bots.xyz[i * 3]; targets[k + 1] = bots.xyz[i * 3 + 1]; targets[k + 2] = bots.xyz[i * 3 + 2];
+  }
+  // tracers, marks, hit markers and sounds for this frame's shots
+  handleEvents(now);
+  fx.update(now, gfx.camera.quaternion);
+  const hover = bench.running ? -1 : targetUnderCrosshair(eye, fwd, targets, targetCount, sim.world);
+  dummies.update(targets, 0, hover < sim.dummyCount ? hover : -1, now);
+  botsInView = 0;
+  for (let i = 1; i < sim.actors.length; i++) {
+    const a = sim.actors[i];
+    if (!a.alive) continue;
+    toPoint.set(a.s.pos.x - eye.x, a.s.pos.y + 1 - eye.y, a.s.pos.z - eye.z);
+    if (toPoint.dot(fwd) > toPoint.length() * Math.cos((gfx.camera.fov * gfx.camera.aspect * DEG) / 2)) botsInView++;
+  }
+  if (bench.running && botsInView > bench.maxBotsInView) bench.maxBotsInView = botsInView;
+
+  // fight HUD
+  combat.status(you.hp, w.mag[w.slot], w.reserve[w.slot], w.slot, you.kills, you.deaths);
+  combat.reloading(reloadP);
+  combat.dead(!you.alive, killedBy, killedByHead, (you.respawnAt - sim.tick) / TICK_RATE);
+  const spreadPx = tuning.game.spreadCircle && you.alive
+    ? (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2) : 0;
+  combat.update(now, yaw, eye.x, eye.z, spreadPx > 6 ? spreadPx : 0);
 
   const speed = speedH;
   const accurate = p.grounded && speed <= tuning.movement.accurateBelow;
   crosshair.classList.toggle('moving', !accurate);
   crosshair.classList.toggle('on-target', hover >= 0);
   crosshair.classList.toggle('ads', controls.ads && tuning.feel.viewmodel);
+  crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
-  gfx.render(tuning.feel.viewmodel ? vmPass : null);
+  gfx.render(tuning.feel.viewmodel && you.alive ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   if (bench.running) {
@@ -288,7 +409,7 @@ function frame(now: number): void {
     o.drawCalls = gfx.drawCalls; o.triangles = gfx.triangles; o.renderer = gfx.rendererName; o.gpu = gfx.gpuName;
     o.cpuMs = cpuMs; o.inputAgeMs = controls.lastLookEventT ? now - controls.lastLookEventT : -1;
     o.pointers = controls.activePointers; o.speed = speed; o.grounded = p.grounded; o.accurate = accurate;
-    o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}`;
+    o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}  bots ${sim.actors.length - 1} in view ${botsInView}  spread ${w.spread.toFixed(2)}°`;
     o.gyro = `${tuning.gyro.mode}${controls.gyroActive ? '' : ' (no access yet)'}  a ${controls.gyroRawA.toFixed(0)} b ${controls.gyroRawB.toFixed(0)} g ${controls.gyroRawG.toFixed(0)} deg/s`;
     o.pxPerCm = `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`;
     overlay.update(now, o);
@@ -308,7 +429,11 @@ function begin(): void {
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
 
-(window as any).__aural = { sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning) };
+(window as any).__aural = {
+  sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  setView: (y: number, p: number) => { yaw = y; pitch = p; },
+  combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
+};
 
 requestAnimationFrame(frame);
 if (params.get('bench') === 'auto') {

@@ -23,7 +23,7 @@ const DARK = 0x33373d, DARKER = 0x1e2024, OLIVE = 0x5d6148, METAL = 0x15161a, GL
 // sight line (rear notch and front post tops) sits at y = SIGHT_Y in gun space
 const SIGHT_Y = 0.074;
 
-const PARTS: Part[] = [
+const RIFLE_PARTS: Part[] = [
   [[0.050, 0.074, 0.300], [0, 0, -0.050], DARK],                 // receiver
   [[0.036, 0.014, 0.270], [0, 0.044, -0.060], DARKER],           // top rail
   [[0.056, 0.062, 0.220], [0, -0.004, -0.310], OLIVE],           // handguard
@@ -47,11 +47,28 @@ const PARTS: Part[] = [
   [[0.075, 0.075, 0.340], [-0.140, -0.190, -0.170], SLEEVE, [0.45, 0.75, 0]],
 ];
 
-function buildGunGeometry(): BufferGeometry {
+// pistol: an original compact sidearm in boxes, held in both hands
+const P_SIGHT_Y = 0.057;
+const PISTOL_PARTS: Part[] = [
+  [[0.030, 0.032, 0.190], [0, 0.030, -0.060], DARK],             // slide
+  [[0.028, 0.024, 0.165], [0, 0.003, -0.055], DARKER],           // frame
+  [[0.014, 0.014, 0.020], [0, 0.030, -0.162], METAL],            // muzzle
+  [[0.006, 0.010, 0.006], [0, 0.051, -0.145], METAL],            // front sight (top on the sight line)
+  [[0.006, 0.010, 0.008], [-0.009, 0.051, 0.025], METAL],        // rear sight, left
+  [[0.006, 0.010, 0.008], [0.009, 0.051, 0.025], METAL],         // rear sight, right
+  [[0.028, 0.105, 0.044], [0, -0.058, 0.018], DARKER, [-0.25, 0, 0]], // grip
+  [[0.024, 0.010, 0.050], [0, -0.022, -0.032], DARKER],          // trigger guard
+  [[0.052, 0.070, 0.058], [0.006, -0.060, 0.026], GLOVE, [-0.25, 0, 0]], // right hand
+  [[0.040, 0.058, 0.060], [-0.030, -0.058, 0.010], GLOVE, [-0.25, 0, 0]], // left hand wrapped under
+  [[0.072, 0.072, 0.320], [0.055, -0.135, 0.205], SLEEVE, [0.5, -0.25, 0]],
+  [[0.072, 0.072, 0.320], [-0.085, -0.140, 0.190], SLEEVE, [0.5, 0.35, 0]],
+];
+
+function buildGunGeometry(parts: Part[]): BufferGeometry {
   const geos: BufferGeometry[] = [];
   const m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), s = new Vector3(1, 1, 1);
   const c = new Color();
-  for (const [size, pos, color, rot] of PARTS) {
+  for (const [size, pos, color, rot] of parts) {
     const g = new BoxGeometry(size[0], size[1], size[2]).toNonIndexed();
     e.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0);
     q.setFromEuler(e);
@@ -72,15 +89,29 @@ function buildGunGeometry(): BufferGeometry {
 }
 
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
-const HIP_P = new Vector3(0.15, -0.17, -0.41), HIP_R = new Vector3(0.0, 0.06, 0.0);
-const ADS_P = new Vector3(0, -SIGHT_Y, -0.25), ADS_R = new Vector3(0, 0, 0);
-const SPR_P = new Vector3(0.13, -0.19, -0.37), SPR_R = new Vector3(-0.20, 0.58, 0.30);
+interface Poses { hipP: Vector3; hipR: Vector3; adsP: Vector3; adsR: Vector3; sprP: Vector3; sprR: Vector3; flashZ: number; flashY: number; kick: number; kickRot: number; }
+const POSES: Poses[] = [
+  { // rifle
+    hipP: new Vector3(0.15, -0.17, -0.41), hipR: new Vector3(0.0, 0.06, 0.0),
+    adsP: new Vector3(0, -SIGHT_Y, -0.25), adsR: new Vector3(0, 0, 0),
+    sprP: new Vector3(0.13, -0.19, -0.37), sprR: new Vector3(-0.20, 0.58, 0.30),
+    flashZ: -0.63, flashY: 0.010, kick: 0.026, kickRot: 0.05,
+  },
+  { // pistol
+    hipP: new Vector3(0.11, -0.13, -0.33), hipR: new Vector3(0.0, 0.08, 0.0),
+    adsP: new Vector3(0, -P_SIGHT_Y, -0.30), adsR: new Vector3(0, 0, 0),
+    sprP: new Vector3(0.09, -0.21, -0.28), sprR: new Vector3(-0.45, 0.25, 0.15),
+    flashZ: -0.185, flashY: 0.030, kick: 0.03, kickRot: 0.11,
+  },
+];
 
 export class ViewModel {
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;
   private readonly gun = new Group();
   private readonly flash: Mesh;
+  private readonly meshes: Mesh[] = [];
+  private slot = 0;
   private adsW = 0;
   private swayX = 0;
   private swayY = 0;
@@ -98,9 +129,14 @@ export class ViewModel {
     sun.position.set(-0.45, 1, 0.6);
     this.scene.add(sun);
 
-    const mesh = new Mesh(buildGunGeometry(), new MeshLambertMaterial({ vertexColors: true }));
-    mesh.frustumCulled = false;
-    this.gun.add(mesh);
+    const mat = new MeshLambertMaterial({ vertexColors: true });
+    for (const parts of [RIFLE_PARTS, PISTOL_PARTS]) {
+      const mesh = new Mesh(buildGunGeometry(parts), mat);
+      mesh.frustumCulled = false;
+      mesh.visible = this.meshes.length === 0;
+      this.meshes.push(mesh);
+      this.gun.add(mesh);
+    }
     this.gun.rotation.order = 'YXZ';
 
     const fm = new MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
@@ -122,8 +158,9 @@ export class ViewModel {
 
   /** A shot: kick back and up, and show the flash for a couple of frames. */
   fire(now: number): void {
-    this.kick = Math.min(0.06, this.kick + 0.026);
-    this.kickRot = Math.min(0.14, this.kickRot + 0.05);
+    const ps = POSES[this.slot];
+    this.kick = Math.min(0.06, this.kick + ps.kick);
+    this.kickRot = Math.min(0.2, this.kickRot + ps.kickRot);
     this.flashUntil = now + 45;
     this.flash.rotation.z = (now * 7.31) % (Math.PI * 2);
   }
@@ -131,16 +168,41 @@ export class ViewModel {
   /**
    * dt in s. lookYaw/lookPitch: view change this frame (rad), for sway.
    * bob comes from CameraFeel so the gun and the head move on the same footsteps.
+   * slot: 0 rifle, 1 pistol. reload: progress 0..1 (or -1 when not reloading).
+   * equip: 1 when a swap just started, down to 0 when the gun is up.
    */
   update(now: number, dt: number, ads: boolean, sprintW: number, lookYaw: number, lookPitch: number,
-    stepPhase: number, bobWeight: number, landDip: number): void {
+    stepPhase: number, bobWeight: number, landDip: number, slot = 0, reload = -1, equip = 0): void {
     this.t += dt;
-    this.adsW += ((ads ? 1 : 0) - this.adsW) * (1 - Math.exp(-16 * dt));
+    if (slot !== this.slot) {
+      this.slot = slot;
+      for (let i = 0; i < this.meshes.length; i++) this.meshes[i].visible = i === slot;
+      this.flash.position.set(0, POSES[slot].flashY, POSES[slot].flashZ);
+      this.kick = this.kickRot = 0;
+    }
+    const busy = reload >= 0 || equip > 0;
+    this.adsW += ((ads && !busy ? 1 : 0) - this.adsW) * (1 - Math.exp(-16 * dt));
     const a = this.adsW, sp = sprintW * (1 - a);
+    const ps = POSES[slot];
 
     // blend hip -> ads -> sprint
-    const p = this.p.copy(HIP_P).lerp(ADS_P, a).lerp(SPR_P, sp);
-    const r = this.r.copy(HIP_R).lerp(ADS_R, a).lerp(SPR_R, sp);
+    const p = this.p.copy(ps.hipP).lerp(ps.adsP, a).lerp(ps.sprP, sp);
+    const r = this.r.copy(ps.hipR).lerp(ps.adsR, a).lerp(ps.sprR, sp);
+
+    // reload: tip the gun over and bring it back; swap: raise it from below
+    if (reload >= 0) {
+      const u = Math.min(1, reload / 0.18, (1 - reload) / 0.22);
+      const w = u * u * (3 - 2 * u);
+      if (slot === 0) { r.z += 0.6 * w; r.x += 0.18 * w; p.y -= 0.035 * w; p.x -= 0.03 * w; }
+      else { r.x += 0.5 * w; r.z += 0.15 * w; p.y -= 0.03 * w; }
+      // a small shake halfway, where the new magazine goes in
+      const m = reload - 0.55;
+      if (m > 0 && m < 0.08) { p.y += 0.012 * Math.sin((m / 0.08) * Math.PI); }
+    }
+    if (equip > 0) {
+      const e = equip * equip;
+      p.y -= 0.22 * e; r.x -= 0.7 * e;
+    }
 
     // sway: the gun lags behind the view a little, then settles
     const sw = this.tuning.feel.viewmodelSway * (1 - a * 0.85);

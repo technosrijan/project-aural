@@ -1,0 +1,202 @@
+/**
+ * Weapons, simulated on the fixed tick. Everything here is deterministic: the
+ * same commands and the same seed give the same shots, so netcode and replays
+ * can be added later. Angles are degrees.
+ *
+ * Accuracy model (original numbers, tuned for touch):
+ *  - the first shot from rest goes where the crosshair is (tiny base spread),
+ *  - moving faster than the "accurate below" speed adds spread up to moveSpread at run speed,
+ *  - being in the air adds airSpread,
+ *  - each shot adds bloom, which recovers when you stop,
+ *  - recoil follows a fixed pattern per gun, so it can be learned and pulled against,
+ *    and recovers back down when you stop firing.
+ */
+
+export const enum Slot { Rifle = 0, Pistol = 1 }
+
+export interface WeaponDef {
+  name: string;
+  auto: boolean;
+  rpm: number;
+  mag: number;
+  reserve: number;
+  reloadMs: number;
+  equipMs: number;
+  damage: number;
+  headMult: number;
+  legMult: number;
+  /** spread from rest, degrees (cone half-angle) */
+  baseSpread: number;
+  /** extra spread at full run speed */
+  moveSpread: number;
+  airSpread: number;
+  bloomPerShot: number;
+  bloomMax: number;
+  /** bloom recovered per second */
+  bloomRecovery: number;
+  /** spread multiplier while aiming */
+  adsSpreadMult: number;
+  /** recoil multiplier while aiming */
+  adsRecoilMult: number;
+  /** multiplies the gun's recoil pattern */
+  recoilScale: number;
+  /** recoil recovery rate (1/s, exponential) */
+  recoilRecovery: number;
+  /** ms without firing after which the pattern starts again from the first shot */
+  patternResetMs: number;
+}
+
+export const RIFLE_DEFAULTS: WeaponDef = {
+  name: 'Rifle', auto: true, rpm: 600, mag: 25, reserve: 75, reloadMs: 2200, equipMs: 650,
+  damage: 40, headMult: 4, legMult: 0.85,
+  baseSpread: 0.12, moveSpread: 4.5, airSpread: 9, bloomPerShot: 0.22, bloomMax: 2.2, bloomRecovery: 5,
+  adsSpreadMult: 0.65, adsRecoilMult: 0.8, recoilScale: 1, recoilRecovery: 6, patternResetMs: 380,
+};
+
+export const PISTOL_DEFAULTS: WeaponDef = {
+  name: 'Pistol', auto: false, rpm: 400, mag: 12, reserve: 36, reloadMs: 1500, equipMs: 450,
+  damage: 26, headMult: 3, legMult: 0.85,
+  baseSpread: 0.35, moveSpread: 2.2, airSpread: 5, bloomPerShot: 0.55, bloomMax: 3, bloomRecovery: 6,
+  adsSpreadMult: 0.7, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 9, patternResetMs: 300,
+};
+
+/**
+ * Recoil kicks (pitch up, yaw left) applied after shot i. The rifle climbs for
+ * about ten shots, then drifts right, then left: a shape you can learn to pull.
+ * Past the end the last eight repeat.
+ */
+const RIFLE_PATTERN = new Float32Array([
+  0.32, 0.00,  0.42, 0.03,  0.52, -0.02,  0.60, 0.04,  0.66, -0.06,  0.66, 0.08,  0.58, 0.10,  0.46, 0.06,
+  0.34, -0.18,  0.24, -0.28,  0.16, -0.32,  0.12, -0.30,  0.10, -0.22,  0.10, 0.20,  0.10, 0.32,  0.10, 0.36,
+  0.10, 0.30,  0.10, 0.18,  0.10, -0.24,  0.10, -0.34,  0.10, -0.34,  0.10, -0.20,  0.10, 0.24,  0.10, 0.34,
+]);
+const PISTOL_PATTERN = new Float32Array([0.9, 0.0, 1.0, 0.12, 1.0, -0.14, 1.1, 0.1]);
+const PATTERNS = [RIFLE_PATTERN, PISTOL_PATTERN];
+/** recoil never climbs past this (degrees) */
+const RECOIL_MAX_PITCH = 8;
+
+/** Fraction of the move-spread a speed earns (0 at or below `accurateBelow`, 1 at run speed). */
+export function moveFactor(speed: number, accurateBelow: number, runSpeed: number): number {
+  if (speed <= accurateBelow) return 0;
+  const f = (speed - accurateBelow) / Math.max(0.1, runSpeed - accurateBelow);
+  return f > 1.2 ? 1.2 : f;
+}
+
+/** Current spread (cone half-angle, degrees) for a weapon in a given state. */
+export function spreadFor(def: WeaponDef, bloom: number, speed: number, grounded: boolean, ads: boolean,
+  accurateBelow: number, runSpeed: number): number {
+  let s = def.baseSpread + bloom + def.moveSpread * moveFactor(speed, accurateBelow, runSpeed);
+  if (!grounded) s += def.airSpread;
+  return ads ? s * def.adsSpreadMult : s;
+}
+
+export class WeaponState {
+  slot: Slot = Slot.Rifle;
+  /** slot being switched to while equipping */
+  readonly mag = new Int16Array(2);
+  readonly reserve = new Int16Array(2);
+  /** seconds until the next shot can fire */
+  cooldown = 0;
+  /** seconds left on a reload (0 = not reloading) */
+  reloadT = 0;
+  reloadTotal = 1;
+  /** seconds left on an equip/swap (0 = ready) */
+  equipT = 0;
+  equipTotal = 1;
+  /** shots in the current string, for the recoil pattern */
+  shotIdx = 0;
+  /** seconds since the last shot */
+  sinceShot = 99;
+  bloom = 0;
+  /** current recoil offset added to the aim, degrees */
+  recoilP = 0;
+  recoilY = 0;
+  triggerPrev = false;
+  /** seconds you can't fire after a sprint ends */
+  sprintBlock = 0;
+  /** spread the last shot used (or would use), for the HUD */
+  spread = 0;
+
+  refill(defs: readonly WeaponDef[]): void {
+    for (let i = 0; i < 2; i++) { this.mag[i] = defs[i].mag; this.reserve[i] = defs[i].reserve; }
+    this.slot = Slot.Rifle;
+    this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
+    this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0;
+  }
+
+  get reloading(): boolean { return this.reloadT > 0; }
+  get equipping(): boolean { return this.equipT > 0; }
+
+  startReload(def: WeaponDef): boolean {
+    const s = this.slot;
+    if (this.reloadT > 0 || this.equipT > 0 || this.mag[s] >= def.mag || this.reserve[s] <= 0) return false;
+    this.reloadTotal = this.reloadT = def.reloadMs / 1000;
+    return true;
+  }
+
+  startSwap(to: Slot, def: WeaponDef): boolean {
+    if (to === this.slot && this.equipT <= 0) return false;
+    this.slot = to;
+    this.reloadT = 0; // switching cancels a reload
+    this.equipTotal = this.equipT = def.equipMs / 1000;
+    this.shotIdx = 0; this.bloom = 0;
+    return true;
+  }
+
+  /**
+   * Advances timers by dt and decides whether a shot fires this tick.
+   * Returns 1 if a shot fired (ammo spent; the caller applies recoil with kick()),
+   * 2 for a trigger pull on an empty magazine, 0 otherwise.
+   */
+  tick(def: WeaponDef, dt: number, trigger: boolean): number {
+    const s = this.slot;
+    const pressed = trigger && !this.triggerPrev;
+    this.triggerPrev = trigger;
+    this.sinceShot += dt;
+    if (this.cooldown > 0) this.cooldown -= dt;
+    if (this.sprintBlock > 0) this.sprintBlock -= dt;
+    if (this.equipT > 0) { this.equipT -= dt; if (this.equipT < 0) this.equipT = 0; }
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        this.reloadT = 0;
+        const need = def.mag - this.mag[s];
+        const take = Math.min(need, this.reserve[s]);
+        this.mag[s] += take; this.reserve[s] -= take;
+      }
+    }
+    // recovery when not firing
+    if (this.sinceShot > 60 / def.rpm * 1.2) {
+      const k = 1 - Math.exp(-def.recoilRecovery * dt);
+      this.recoilP -= this.recoilP * k;
+      this.recoilY -= this.recoilY * k;
+      this.bloom = Math.max(0, this.bloom - def.bloomRecovery * dt);
+    }
+    if (this.sinceShot * 1000 > def.patternResetMs) this.shotIdx = 0;
+
+    const wants = def.auto ? trigger : pressed;
+    if (!wants || this.cooldown > 0 || this.equipT > 0 || this.reloadT > 0 || this.sprintBlock > 0) return 0;
+    if (this.mag[s] <= 0) return pressed ? 2 : 0;
+    this.mag[s]--;
+    this.cooldown += 60 / def.rpm;
+    if (this.cooldown < 0) this.cooldown = 0;
+    this.sinceShot = 0;
+    return 1;
+  }
+
+  /** Applies this shot's recoil and bloom. Call after the shot's direction was taken. */
+  kick(def: WeaponDef, ads: boolean): void {
+    const pat = PATTERNS[this.slot];
+    const n = pat.length / 2;
+    let i = this.shotIdx;
+    if (i >= n) i = n - 8 + ((i - n) % 8);
+    if (i < 0) i = 0;
+    const m = def.recoilScale * (ads ? def.adsRecoilMult : 1);
+    this.recoilP += pat[i * 2] * m;
+    this.recoilY += pat[i * 2 + 1] * m;
+    if (this.recoilP > RECOIL_MAX_PITCH) this.recoilP = RECOIL_MAX_PITCH;
+    this.shotIdx++;
+    this.bloom = Math.min(def.bloomMax, this.bloom + def.bloomPerShot);
+  }
+
+}

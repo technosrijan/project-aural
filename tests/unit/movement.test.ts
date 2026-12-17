@@ -4,6 +4,7 @@ import { defaultTuning } from '../../src/config/tuning';
 
 function makeSim() {
   const t = defaultTuning();
+  t.bots.count = 0; // movement only
   const sim = new Sim(t);
   return { sim, t };
 }

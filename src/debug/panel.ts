@@ -39,6 +39,38 @@ export class TuningPanel {
     gui.add(actions, 'bench').name('Run 60 s benchmark');
     gui.add(actions, 'respawn').name('Back to spawn');
 
+    const game = gui.addFolder('Match');
+    game.add(t.bots, 'count', 0, 5, 1).name('bots');
+    game.add(t.bots, 'difficulty', ['easy', 'normal', 'hard']).name('bot difficulty');
+    game.add(t.bots, 'respawnS', 1, 20, 1).name('bot respawn (s)');
+    game.add(t.game, 'respawnS', 1, 10, 1).name('your respawn (s)');
+    game.add(t.game, 'godMode').name('can\'t die (practice)');
+    game.add(t.game, 'damageNumbers').name('damage numbers');
+    game.add(t.game, 'spreadCircle').name('spread circle');
+    game.add(t.weapons, 'viewKick', 0, 1.5, 0.05).name('recoil moves view (1 = crosshair follows bullets)');
+
+    for (const [key, label] of [['rifle', 'Rifle'], ['pistol', 'Pistol']] as const) {
+      const w = t.weapons[key];
+      const f = gui.addFolder(label);
+      f.add(w, 'rpm', 60, 1200, 10).name('fire rate (rpm)');
+      f.add(w, 'damage', 5, 150, 1).name('body damage');
+      f.add(w, 'headMult', 1, 6, 0.1).name('head multiplier');
+      f.add(w, 'legMult', 0.3, 1, 0.05).name('legs multiplier');
+      f.add(w, 'mag', 1, 60, 1).name('magazine');
+      f.add(w, 'reloadMs', 300, 4000, 50).name('reload (ms)');
+      f.add(w, 'equipMs', 100, 1500, 25).name('draw (ms)');
+      f.add(w, 'baseSpread', 0, 2, 0.01).name('first-shot spread (deg)');
+      f.add(w, 'moveSpread', 0, 12, 0.1).name('running spread (deg)');
+      f.add(w, 'airSpread', 0, 20, 0.1).name('jumping spread (deg)');
+      f.add(w, 'bloomPerShot', 0, 2, 0.01).name('spread added per shot');
+      f.add(w, 'bloomMax', 0, 8, 0.1).name('max added spread');
+      f.add(w, 'recoilScale', 0, 2, 0.05).name('recoil pattern size');
+      f.add(w, 'recoilRecovery', 1, 20, 0.5).name('recoil recovery');
+      f.add(w, 'adsSpreadMult', 0.2, 1, 0.05).name('aiming spread multiplier');
+      f.add(w, 'adsRecoilMult', 0.2, 1, 0.05).name('aiming recoil multiplier');
+      f.close();
+    }
+
     const look = gui.addFolder('Look');
     look.add(t.look, 'sensitivity', 2, 80, 0.5).name('sensitivity (deg/cm)');
     look.add(t.look, 'verticalMult', 0.3, 1.5, 0.01).name('vertical multiplier');

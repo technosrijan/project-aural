@@ -340,6 +340,10 @@ export class Controls {
       if (e.code === 'KeyF') { this.sprint = !this.sprint; this.updateBadge(); }
       if (e.code === 'Backquote') this.onAction('debug');
       if (e.code === 'KeyP') this.onAction('settings');
+      if (e.code === 'KeyR') this.onAction('reload');
+      if (e.code === 'KeyX') this.onAction('swap');
+      if (e.code === 'Digit1') this.onAction('slot0');
+      if (e.code === 'Digit2') this.onAction('slot1');
     }
     this.recompute();
   };

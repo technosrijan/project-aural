@@ -3,15 +3,7 @@ import {
   MeshLambertMaterial, SphereGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-
-/** Target dummy dimensions (metres), shared with the hit test. */
-export const DUMMY = {
-  radius: 0.32,
-  height: 1.72,       // feet to top of body capsule
-  headRadius: 0.13,
-  headY: 1.6,
-  chestY: 1.25,
-};
+import { BODY } from '../sim/body';
 
 const BASE = new Color(0x4f6d8f);
 const HOVER = new Color(0x7aa7d6);
@@ -25,10 +17,11 @@ export class DummyView {
   private readonly hitUntil: Float64Array;
 
   constructor(count: number) {
-    const body = new CapsuleGeometry(DUMMY.radius, DUMMY.height - 2 * DUMMY.radius - 0.28, 4, 10);
-    body.translate(0, (DUMMY.height - 0.28) / 2, 0);
-    const head = new SphereGeometry(DUMMY.headRadius, 12, 8);
-    head.translate(0, DUMMY.headY, 0);
+    // drawn exactly as the hit shape: capsule from the feet to BODY.top, head sphere
+    const body = new CapsuleGeometry(BODY.radius, BODY.top - 2 * BODY.radius, 4, 10);
+    body.translate(0, BODY.top / 2, 0);
+    const head = new SphereGeometry(BODY.headRadius, 12, 8);
+    head.translate(0, BODY.headY, 0);
     body.deleteAttribute('uv'); head.deleteAttribute('uv');
     const g = mergeGeometries([body, head])!;
     const mat = new MeshLambertMaterial({ color: 0xffffff });
@@ -41,13 +34,14 @@ export class DummyView {
     this.hitUntil = new Float64Array(count);
   }
 
-  flash(i: number, now: number): void { this.hitUntil[i] = now + 110; }
+  flash(i: number, now: number): void { if (i >= 0 && i < this.hitUntil.length) this.hitUntil[i] = now + 110; }
 
-  /** xz: interpolated positions (x, z pairs). hover: index under the crosshair or -1. */
-  update(xz: Float32Array, hover: number, now: number): void {
+  /** xyz: interpolated feet positions (3 floats each, from `offset`). hover: index under the crosshair or -1. */
+  update(xyz: Float32Array, offset: number, hover: number, now: number): void {
     const n = this.mesh.count;
     for (let i = 0; i < n; i++) {
-      this.m.makeTranslation(xz[i * 2], 0, xz[i * 2 + 1]);
+      const k = (offset + i) * 3;
+      this.m.makeTranslation(xyz[k], xyz[k + 1], xyz[k + 2]);
       this.mesh.setMatrixAt(i, this.m);
       this.c.copy(now < this.hitUntil[i] ? HIT : i === hover ? HOVER : BASE);
       this.mesh.setColorAt(i, this.c);

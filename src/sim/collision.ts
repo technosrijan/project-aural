@@ -91,12 +91,25 @@ export class CollisionWorld {
     });
   }
 
-  /** Distance along a ray to the first world hit, or Infinity. */
+  /** Surface normal of the last raycast hit (facing the ray's origin). */
+  readonly hitNormal = new Vector3(0, 1, 0);
+
+  /**
+   * Distance along a ray to the first world hit, or Infinity. Also stores the
+   * hit's surface normal in hitNormal. (three-mesh-bvh returns a fresh hit
+   * object per call: one small allocation per ray, accepted and measured.)
+   */
   raycast(origin: Vector3, direction: Vector3, far: number): number {
     this.ray.origin.copy(origin);
     this.ray.direction.copy(direction);
     const hit = this.bvh.raycastFirst(this.ray, 2 /* DoubleSide */, 0, far);
-    return hit ? hit.distance : Infinity;
+    if (!hit) return Infinity;
+    const f = hit.face;
+    if (f) {
+      this.hitNormal.copy(f.normal);
+      if (this.hitNormal.dot(direction) > 0) this.hitNormal.negate();
+    }
+    return hit.distance;
   }
 
   private updateBox(): void {

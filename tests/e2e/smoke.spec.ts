@@ -267,3 +267,62 @@ test('fixed joystick: starts only on its home and reads from the centre', async 
   expect(m).toBeGreaterThan(0.5);
   await pointer(page, 'pointerup', 52, home.x, home.y - home.r * 0.8);
 });
+
+test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  // five bots standing still in the range, between you and the dummies
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 5;
+    a.sim.syncBots();
+    a.sim.you.godMode = true;
+    const p = a.sim.player;
+    p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    a.setView(Math.PI, 0);
+    for (let i = 1; i <= 5; i++) {
+      const b = a.sim.actors[i];
+      b.brain = null;
+      b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.yaw = 0; b.cmd.pitch = 0;
+      b.s.pos.set(-5 + (i - 1) * 2.5, 0.1, 60 + (i % 2) * 2); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      b.s.yaw = 0; b.s.prevYaw = 0;
+    }
+  });
+  await page.waitForTimeout(800);
+  const view = await page.evaluate(() => {
+    const a = (window as any).__aural;
+    return { draws: a.gfx.drawCalls, tris: a.gfx.triangles, ...a.combat() };
+  });
+  await page.screenshot({ path: 'test-results/screens/fight-5-bots.png' });
+  expect(view.botsInView).toBe(5);
+  expect(view.draws).toBeLessThanOrEqual(100);
+  expect(view.tris).toBeLessThanOrEqual(250_000);
+
+  // aim at the middle bot's head and fire until it drops
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    const p = a.sim.player, b = a.sim.actors[3];
+    const dx = b.s.pos.x - p.pos.x, dy = b.s.pos.y + 1.6 - (p.pos.y + 1.6), dz = b.s.pos.z - p.pos.z;
+    a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+    a.controls.fireHeld = true;
+  });
+  await page.waitForFunction(() => (window as any).__aural.sim.you.kills > 0, null, { timeout: 5000 });
+  await page.waitForTimeout(60);
+  await page.screenshot({ path: 'test-results/screens/fight-kill.png' });
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = false; });
+  const after = await page.evaluate(() => (window as any).__aural.combat());
+  expect(after.kills).toBeGreaterThan(0);
+  expect(after.hits).toBeGreaterThan(0);
+  // reload by button, then swap to the pistol
+  await page.evaluate(() => (window as any).__aural.controls.onAction('reload'));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/fight-reload.png' });
+  await page.waitForTimeout(2200);
+  await page.evaluate(() => (window as any).__aural.controls.onAction('swap'));
+  await page.waitForTimeout(700);
+  const w = await page.evaluate(() => { const s = (window as any).__aural.sim.you.w; return { slot: s.slot, mag: s.mag[0] }; });
+  expect(w.slot).toBe(1);
+  expect(w.mag).toBe(25);
+  await page.screenshot({ path: 'test-results/screens/fight-pistol.png' });
+  expect(errors).toEqual([]);
+});

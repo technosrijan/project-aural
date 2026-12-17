@@ -1,4 +1,6 @@
 import { PRESETS } from '../hud/presets';
+import { PISTOL_DEFAULTS, RIFLE_DEFAULTS, type WeaponDef } from '../sim/weapons';
+import type { Difficulty } from '../sim/bots';
 // Every feel number lives here. The tuning panel edits this object in place,
 // the game reads it every frame, and it round-trips through JSON export/import.
 
@@ -116,7 +118,7 @@ export interface Tuning {
     jumpSpeed: number;
     stepHeight: number;
     maxSlopeDeg: number;
-    /** speed (m/s) below which a weapon will count as accurate (shown in HUD for now) */
+    /** speed (m/s) at or below which shots get no movement spread */
     accurateBelow: number;
   };
   feel: {
@@ -144,6 +146,29 @@ export interface Tuning {
   device: {
     /** 0 = auto-detect from the iPhone model table */
     pxPerCmOverride: number;
+  };
+  weapons: {
+    rifle: WeaponDef;
+    pistol: WeaponDef;
+    /** how much of the recoil moves your view: 1 = the crosshair climbs with the bullets (BGMI-style), 0 = only the bullets climb */
+    viewKick: number;
+  };
+  bots: {
+    /** 0..5 */
+    count: number;
+    difficulty: Difficulty;
+    /** seconds before a dead bot comes back */
+    respawnS: number;
+  };
+  game: {
+    /** seconds before you come back after dying */
+    respawnS: number;
+    /** take no damage (practice) */
+    godMode: boolean;
+    /** show damage numbers next to hits */
+    damageNumbers: boolean;
+    /** circle around the crosshair showing where shots can land */
+    spreadCircle: boolean;
   };
   hud: Record<string, HudItem>;
   hudOpts: HudOpts;
@@ -196,6 +221,9 @@ export function defaultTuning(): Tuning {
     feel: { headBob: 1, landingDip: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
     device: { pxPerCmOverride: 0 },
+    weapons: { rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, viewKick: 1 },
+    bots: { count: 3, difficulty: 'normal', respawnS: 6 },
+    game: { respawnS: 3, godMode: false, damageNumbers: true, spreadCircle: true },
     hud: structuredClone(HUD_DEFAULTS),
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
