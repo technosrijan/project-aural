@@ -6,6 +6,9 @@ import type { Tuning } from '../config/tuning';
  * Purely visual: it offsets the render camera, never the sim, so aim and hit
  * detection are unaffected (shots trace from the un-bobbed eye).
  */
+/** per gun: shake amount, zoom punch (degrees) */
+const SHAKE: [number, number][] = [[0.0028, 0.9], [0.0042, 1.4], [0.0022, 0.7], [0.0075, 2.6], [0.008, 3]];
+
 export class CameraFeel {
   /** camera offsets for this frame, metres / radians / degrees */
   offsetY = 0;
@@ -33,12 +36,13 @@ export class CameraFeel {
 
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647 * 2 - 1; }
 
-  /** Your own shot: a short shake and a small zoom punch. slot 0 rifle, 1 pistol. */
-  shot(slot: number, ads: boolean): void {
+  /** Your own shot: a short shake and a small zoom punch. gun: gun id (0 rifle, 1 pistol, 2 SMG, 3 shotgun, 4 sniper). */
+  shot(gun: number, ads: boolean): void {
     const k = this.tuning.feel.shake;
     if (k <= 0) return;
-    this.shakeA = Math.min(0.006, this.shakeA + (slot === 0 ? 0.0028 : 0.0042) * k * (ads ? 0.5 : 1));
-    this.punch = Math.min(2.2, this.punch + (slot === 0 ? 0.9 : 1.4) * k);
+    const sh = SHAKE[gun] ?? SHAKE[0];
+    this.shakeA = Math.min(0.012, this.shakeA + sh[0] * k * (ads ? 0.5 : 1));
+    this.punch = Math.min(3.5, this.punch + sh[1] * k);
   }
 
   /** You were hit: a harder jolt. */

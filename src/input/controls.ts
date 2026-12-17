@@ -50,6 +50,8 @@ export class Controls {
   fireHeld = false;
   jumpHeld = false;
   ads = false;
+  /** how far the gun in hand zooms when aiming (look speed scales down with it) */
+  zoom = 1.25;
   walk = false;
   /** sprint lock is on: run forward at sprint speed, hands free, until cancelled */
   sprint = false;
@@ -255,7 +257,7 @@ export class Controls {
       gain = Math.pow(speed / t.curveRefSpeed, t.curveExponent - 1);
       gain = Math.min(t.curveMaxGain, Math.max(t.curveMinGain, gain));
     }
-    const k = t.sensitivity * gain * mult * (this.ads ? t.adsMult : 1);
+    const k = t.sensitivity * gain * mult * (this.ads ? t.adsMult * Math.min(1, 1.25 / this.zoom) : 1);
     this.lookYaw -= dxCm * k;
     this.lookPitch -= dyCm * k * t.verticalMult * (t.invertY ? -1 : 1);
     this.lastLookEventT = performance.now();
@@ -352,7 +354,7 @@ export class Controls {
 
   private onMouseMove = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
-    const k = this.tuning.look.mouseSens * (this.ads ? this.tuning.look.adsMult : 1);
+    const k = this.tuning.look.mouseSens * (this.ads ? this.tuning.look.adsMult * Math.min(1, 1.25 / this.zoom) : 1);
     this.lookYaw -= e.movementX * k;
     this.lookPitch -= e.movementY * k * (this.tuning.look.invertY ? -1 : 1);
     this.lastLookEventT = performance.now();
@@ -422,7 +424,15 @@ export class Controls {
     const dz = g0.deadzone;
     yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
     pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
-    this.gyroYaw += yawRate * dt * g0.sensitivity * (g0.invertX ? -1 : 1);
-    this.gyroPitch += pitchRate * dt * g0.sensitivity * g0.verticalMult * (g0.invertY ? -1 : 1);
+    const zs = this.ads ? Math.min(1, 1.25 / this.zoom) : 1;
+    this.gyroYaw += yawRate * dt * g0.sensitivity * zs * (g0.invertX ? -1 : 1);
+    this.gyroPitch += pitchRate * dt * g0.sensitivity * zs * g0.verticalMult * (g0.invertY ? -1 : 1);
   };
+
+  /** Leaves aim (a sniper unscopes after each shot). */
+  dropAds(): void {
+    if (!this.ads) return;
+    this.ads = false;
+    this.hud.setToggled('ads', false);
+  }
 }

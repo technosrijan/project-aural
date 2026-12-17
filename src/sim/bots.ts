@@ -315,7 +315,7 @@ export class BotBrain {
       c.moveX = (mx * cy + mz * -sy) * moveSpeed;
     }
     // top up between fights
-    if (!this.seen && w.mag[w.slot] < sim.def(w.slot).mag * 0.5 && !w.reloading) c.buttons |= BTN_RELOAD;
+    if (!this.seen && w.mag[w.slot] < sim.defOf(a).mag * 0.5 && !w.reloading) c.buttons |= BTN_RELOAD;
   }
 
   private arrive(sim: Sim, a: Actor): void {

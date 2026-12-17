@@ -152,6 +152,27 @@ test('sprint lock: push past the top of the stick, release, and keep sprinting',
   expect(errors).toEqual([]);
 });
 
+test('gun gallery: every gun at the hip, firing and aimed (screenshots for review)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  for (let g = 0; g < 5; g++) {
+    await page.evaluate((g) => {
+      const a = (window as any).__aural, p = a.sim.player;
+      a.controls.ads = false; a.controls.fireHeld = false;
+      p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, g);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `test-results/screens/gallery-${g}-hip.png` });
+    await page.evaluate(() => { (window as any).__aural.controls.fireHeld = true; });
+    await page.waitForTimeout(g >= 3 ? 330 : 120);
+    await page.screenshot({ path: `test-results/screens/gallery-${g}-fire.png` });
+    await page.evaluate(() => { const a = (window as any).__aural; a.controls.fireHeld = false; a.controls.ads = true; });
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `test-results/screens/gallery-${g}-ads.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('gun poses: hip, firing, aiming (screenshots for review)', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

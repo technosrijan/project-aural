@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Sim, BTN_ABILITY, BTN_FIRE, TICK_RATE, Team, type Actor } from '../../src/sim/sim';
+import { Sim, BTN_ABILITY, BTN_FIRE, Ev, TICK_RATE, Team, type Actor } from '../../src/sim/sim';
+import { Gun } from '../../src/sim/weapons';
 import { defaultTuning } from '../../src/config/tuning';
 import { Item, Phase, READY, RULES_DEFAULTS, SELL } from '../../src/sim/match';
 
@@ -50,6 +51,42 @@ describe('match', () => {
     step(sim, 1, 0, Item.Smoke);
     expect(you.load.smokes).toBe(2); // max two
     expect(you.load.credits).toBe(600);
+  });
+
+  it('buys one primary at a time, swaps for a refund, and sells back to what you had', () => {
+    const sim = setup();
+    const you = sim.you;
+    you.load.credits = 9000;
+    step(sim, 1, 0, Item.Smg);
+    expect(you.w.has(0)).toBe(true);
+    expect(you.w.gun[0]).toBe(Gun.Smg);
+    expect(you.load.credits).toBe(7400);
+    step(sim, 1, 0, Item.Sniper);
+    expect(you.w.gun[0]).toBe(Gun.Sniper);
+    expect(you.load.credits).toBe(9000 - 4600);
+    expect(you.w.mag[0]).toBe(sim.gunDef(Gun.Sniper).mag);
+    expect(you.load.bought[Item.Smg]).toBe(0);
+    step(sim, 1, 0, Item.Sniper | SELL);
+    expect(you.w.has(0)).toBe(false);
+    expect(you.load.credits).toBe(9000);
+  });
+
+  it('fires a shotgun as a spread of pellets', () => {
+    const sim = setup();
+    const you = sim.you;
+    you.load.credits = 9000;
+    step(sim, 1, 0, Item.Shotgun);
+    step(sim, 1, 0, READY);
+    step(sim, 4 * TICK_RATE);
+    expect(sim.match!.phase).toBe(Phase.Live);
+    let shots = 0;
+    const ev = sim.events;
+    for (let i = 0; i < 40 && shots === 0; i++) {
+      const from = ev.written;
+      step(sim, 1, BTN_FIRE);
+      for (let n = from; n < ev.written; n++) { const e = n % ev.cap; if (ev.type[e] === Ev.Shot && ev.actor[e] === 0) shots++; }
+    }
+    expect(shots).toBe(sim.gunDef(Gun.Shotgun).pellets);
   });
 
   it('keeps you in spawn and holds fire during the buy phase', () => {

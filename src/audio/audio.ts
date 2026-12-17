@@ -32,6 +32,33 @@ const PISTOL_SHOT: ShotDef = {
   tail: 0.8, tailS: 0.12, tailLp: 0.16,
   echo1: 0.064, echo2: 0.11, echoGain: 0.25,
 };
+const SMG_SHOT: ShotDef = {
+  dur: 0.4, level: 0.8, drive: 2.4,
+  crack: 0.8, crackS: 0.002,
+  body: 1.4, bodyHz: 1500, bodyS: 0.02,
+  thump: 0.7, thumpHi: 200, thumpLo: 70, thumpS: 0.04,
+  mech: 0.22, mechAt: 0.028,
+  tail: 0.8, tailS: 0.11, tailLp: 0.15,
+  echo1: 0.06, echo2: 0.1, echoGain: 0.22,
+};
+const SHOTGUN_SHOT: ShotDef = {
+  dur: 0.85, level: 1, drive: 2.6,
+  crack: 0.7, crackS: 0.004,
+  body: 1.9, bodyHz: 700, bodyS: 0.05,
+  thump: 1.7, thumpHi: 120, thumpLo: 36, thumpS: 0.1,
+  mech: 0.32, mechAt: 0.32,
+  tail: 1.4, tailS: 0.24, tailLp: 0.09,
+  echo1: 0.085, echo2: 0.15, echoGain: 0.32,
+};
+const SNIPER_SHOT: ShotDef = {
+  dur: 1.1, level: 1, drive: 2.8,
+  crack: 1.4, crackS: 0.003,
+  body: 1.8, bodyHz: 900, bodyS: 0.05,
+  thump: 1.8, thumpHi: 140, thumpLo: 32, thumpS: 0.12,
+  mech: 0.3, mechAt: 0.55,
+  tail: 1.6, tailS: 0.36, tailLp: 0.07,
+  echo1: 0.11, echo2: 0.2, echoGain: 0.38,
+};
 /** someone else's shot far away: no crack, a dull boom and a long tail */
 const FAR_SHOT: ShotDef = {
   dur: 0.9, level: 0.8, drive: 1.5,
@@ -65,6 +92,8 @@ export class Audio {
   private shieldBuf: AudioBuffer | null = null;
   private stepIdx = 0;
   private readonly rifleBufs: AudioBuffer[] = [];
+  /** one sound per gun id beyond the rifle and pistol: smg, shotgun, sniper */
+  private readonly gunBufs: (AudioBuffer | null)[] = [];
   private rifleIdx = 0;
   private master: GainNode | null = null;
   sessionType = 'unset';
@@ -86,6 +115,10 @@ export class Audio {
       this.shotBuf = this.rifleBufs[0];
       this.pistolBuf = this.makeGunshot(this.ctx, PISTOL_SHOT, 7);
       this.farBuf = this.makeGunshot(this.ctx, FAR_SHOT, 31);
+      this.gunBufs[0] = this.shotBuf; this.gunBufs[1] = this.pistolBuf;
+      this.gunBufs[2] = this.makeGunshot(this.ctx, SMG_SHOT, 53);
+      this.gunBufs[3] = this.makeGunshot(this.ctx, SHOTGUN_SHOT, 67);
+      this.gunBufs[4] = this.makeGunshot(this.ctx, SNIPER_SHOT, 89);
       this.hitBuf = this.makeHit(this.ctx);
       this.headBuf = this.makeTone(this.ctx, [3150, 4725, 6300], 0.22, 0.06);
       this.killBuf = this.makeTone(this.ctx, [880, 1320, 1760], 0.22, 0.07);
@@ -140,16 +173,16 @@ export class Audio {
   }
 
   /** Your own shot. slot 0 rifle, 1 pistol. */
-  gun(slot: number): void {
-    let buf = this.pistolBuf;
-    if (slot === 0 && this.rifleBufs.length > 0) { this.rifleIdx = (this.rifleIdx + 1) % this.rifleBufs.length; buf = this.rifleBufs[this.rifleIdx]; }
-    this.play(buf, slot === 0 ? 0.95 : 0.85, 0, 0.97 + Math.random() * 0.06);
+  /** Your own shot. gun: gun id (0 rifle, 1 pistol, 2 SMG, 3 shotgun, 4 sniper). */
+  gun(gun: number): void {
+    let buf = this.gunBufs[gun] ?? this.pistolBuf;
+    if (gun === 0 && this.rifleBufs.length > 0) { this.rifleIdx = (this.rifleIdx + 1) % this.rifleBufs.length; buf = this.rifleBufs[this.rifleIdx]; }
+    this.play(buf, gun === 1 ? 0.85 : 0.95, 0, 0.97 + Math.random() * 0.06);
   }
 
-  /** Someone else's shot, dist in metres, pan -1..1 (left..right). Far shots are duller. */
   gunAt(slot: number, dist: number, pan: number): void {
     const near = 1 / (1 + dist / 10);
-    if (dist < 25) this.play(slot === 0 ? this.shotBuf : this.pistolBuf, 0.9 * near, pan * 0.8, 0.9);
+    if (dist < 25) this.play(this.gunBufs[slot] ?? this.pistolBuf, 0.9 * near, pan * 0.8, 0.9);
     this.play(this.farBuf, Math.min(0.6, 0.25 + dist / 120), pan * 0.6, 1);
   }
 

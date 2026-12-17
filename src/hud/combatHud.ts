@@ -3,6 +3,8 @@
  * and the death screen. Plain DOM, written only when a value changes, moved with
  * transform and opacity so it never triggers layout in the frame loop.
  */
+import { GUN_NAMES } from '../sim/weapons';
+
 export class CombatHud {
   private readonly root: HTMLDivElement;
   private readonly hpFill: HTMLDivElement;
@@ -22,6 +24,8 @@ export class CombatHud {
   private readonly deathText: HTMLDivElement;
   private readonly deathCount: HTMLDivElement;
   readonly spread: HTMLDivElement;
+  private readonly scopeEl: HTMLDivElement;
+  private scoped = false;
 
   private hp = -1; private mag = -1; private res = -1; private slot = -1; private k = -1; private d = -1;
   private reloadShown = false;
@@ -63,6 +67,8 @@ export class CombatHud {
     this.spread = el('c-spread', this.root);
     this.feed = el('c-feed', this.root);
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
+    this.scopeEl = el('c-scope', this.root);
+    this.scopeEl.innerHTML = '<i class="h"></i><i class="v"></i><i class="dot"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
@@ -79,8 +85,16 @@ export class CombatHud {
     }
     if (mag !== this.mag) { this.mag = mag; this.ammoMag.textContent = String(mag); this.ammoMag.classList.toggle('low', mag <= 5); }
     if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = '/ ' + reserve; }
-    if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = slot === 0 ? 'RIFLE' : 'PISTOL'; }
+    if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = (GUN_NAMES[slot] ?? '').toUpperCase(); }
     if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
+  }
+
+  /** The sniper scope: a dark ring with a fine reticle over the zoomed view. */
+  scope(on: boolean): void {
+    if (on === this.scoped) return;
+    this.scoped = on;
+    this.scopeEl.classList.toggle('on', on);
+    document.body.classList.toggle('scoped', on);
   }
 
   /** progress 0..1, or -1 when not reloading */

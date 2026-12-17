@@ -1,8 +1,9 @@
-import { ITEMS, Item, MAX_SMOKES, Phase, SHIELD_OF, type Match } from '../sim/match';
+import { ITEMS, Item, MAX_SMOKES, Phase, SHIELD_OF, isGunItem, type Match } from '../sim/match';
 
 export interface ShopState {
   credits: number;
-  hasRifle: boolean;
+  /** shop item of the primary gun you carry, Item.None if none */
+  primary: Item;
   shield: number;
   smokes: number;
   /** items bought this buy phase (can be sold back), by Item */
@@ -206,13 +207,13 @@ export class MatchHud {
       this.shopCredits.textContent = `¤ ${shop.credits}`;
     }
     if (this.shopOpen) {
-      const key = `${shop.credits}|${shop.hasRifle}|${shop.shield}|${shop.smokes}|${shop.bought.join('')}`;
+      const key = `${shop.credits}|${shop.primary}|${shop.shield}|${shop.smokes}|${shop.bought.join('')}`;
       if (key !== this.shopKey) {
         this.shopKey = key;
         for (const it of ITEMS) {
           const b = this.cards.get(it.id)!;
           const sellable = shop.bought[it.id] > 0;
-          const owned = it.id === Item.Rifle ? shop.hasRifle
+          const owned = isGunItem(it.id) ? shop.primary === it.id
             : it.id === Item.Smoke ? shop.smokes >= MAX_SMOKES
               : shop.shield >= SHIELD_OF[it.id];
           b.classList.toggle('sellable', sellable);
@@ -249,7 +250,10 @@ function pips(total: number, alive: number): string {
 
 function blurb(id: Item): string {
   switch (id) {
-    case Item.Rifle: return 'Full auto · 25 rounds';
+    case Item.Rifle: return 'Rifle · full auto · 25 rounds';
+    case Item.Smg: return 'SMG · fast fire · 30 rounds';
+    case Item.Shotgun: return 'Shotgun · pump · close range';
+    case Item.Sniper: return 'Sniper · scoped · 150 damage';
     case Item.LightShield: return '+25 armor';
     case Item.HeavyShield: return '+50 armor';
     case Item.Smoke: return 'Blocks sight 15 s';

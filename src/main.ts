@@ -4,9 +4,9 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, DUMMY_BASE, Team,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team,
 } from './sim/sim';
-import { Phase, RULES_DEFAULTS, itemDef, type Item } from './sim/match';
+import { ITEM_OF_GUN, Phase, RULES_DEFAULTS, itemDef, type Item } from './sim/match';
 import { smokeTarget } from './sim/smoke';
 import { SmokeView } from './render/smoke';
 import { MatchHud } from './hud/matchHud';
@@ -84,7 +84,7 @@ gfx.renderer.compile(gfx.scene, gfx.camera);
 for (const t of fx.textures) gfx.renderer.initTexture(t);
 gfx.renderer.initTexture(shadows.texture);
 const feel = new CameraFeel(tuning);
-const vm = new ViewModel(tuning);
+const vm = new ViewModel(tuning, gfx.renderer);
 const vmPass = { scene: vm.scene, camera: vm.camera };
 vm.warm(() => gfx.renderer.compile(vm.scene, vm.camera));
 
@@ -269,23 +269,27 @@ function handleEvents(now: number): void {
       const v = ev.v, o = e * 9;
       const mine = who === 0;
       const bx = v[o + 3], by = v[o + 4], bz = v[o + 5];
-      if (mine) {
+      const pellet = (ev.flags[e] & EVF_PELLET) !== 0;
+      if (mine && !pellet) {
         shots++;
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
         vm.fire(now);
         feel.shot(ev.slot[e], controls.ads);
         crosshair.animate(KICK, 90);
+        if (sim.gunDef(ev.slot[e]).zoom > 2) controls.dropAds();
         // tracer from roughly where the muzzle is on screen
         muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
         muzzle.y -= 0.1 * (1 - ads) + 0.02;
         fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.55);
+      } else if (mine) {
+        fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.35);
       } else {
         const a = sim.actors[who];
         if (a) {
           const yw = a.s.yaw;
           muzzle.set(v[o] - Math.sin(yw) * 0.55 + Math.cos(yw) * 0.1, v[o + 1] - 0.3, v[o + 2] - Math.cos(yw) * 0.55 - Math.sin(yw) * 0.1);
           fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
-          if (!bench.running) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]));
+          if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]));
         }
       }
       const tgt = ev.target[e];
@@ -325,7 +329,7 @@ function handleEvents(now: number): void {
       if (who === 0) { if (!bench.running) audio.kill(); else bench.kills++; }
       if (victim === 0) { killedBy = k ? k.name : '?'; killedByHead = head; }
     } else if (who === 0 && !bench.running) {
-      if (type === Ev.Reload) audio.reload(sim.def(ev.slot[e]).reloadMs / 1000);
+      if (type === Ev.Reload) audio.reload(sim.gunDef(ev.slot[e]).reloadMs / 1000);
       else if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
     }
@@ -445,7 +449,9 @@ function frame(now: number): void {
   // recoil: the view follows the bullets (viewKick 1 = the crosshair is where they go)
   const kick = tuning.weapons.viewKick * DEG;
   gfx.camera.rotation.set(pitch + you.w.recoilP * kick + feel.shakePitch, yaw + you.w.recoilY * kick + feel.shakeYaw, feel.roll);
-  gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd);
+  const gdef = sim.gunDef(you.w.current);
+  controls.zoom = gdef.zoom;
+  gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd, gdef.zoom);
   vm.setAspect(gfx.width / gfx.height);
   let dYaw = yaw - yaw0;
   if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
@@ -454,7 +460,7 @@ function frame(now: number): void {
   const equipP = w.equipT > 0 ? w.equipT / w.equipTotal : 0;
   vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec);
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
-    feel.stepPhase, feel.bobWeight, feel.landDip, w.slot, reloadP, equipP, lateral / tuning.movement.runSpeed);
+    feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
   // 4. what this frame draws: dummies and bots at their interpolated positions
@@ -503,7 +509,9 @@ function frame(now: number): void {
   if (bench.running && botsInView > bench.maxBotsInView) bench.maxBotsInView = botsInView;
 
   // fight HUD
-  combat.status(you.hp, w.mag[w.slot], w.reserve[w.slot], w.slot, you.kills, you.deaths);
+  combat.status(you.hp, w.mag[w.slot], w.reserve[w.slot], w.current, you.kills, you.deaths);
+  const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
+  combat.scope(scoped);
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
   const spreadPx = tuning.game.spreadCircle && you.alive
@@ -521,7 +529,7 @@ function frame(now: number): void {
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position, now / 1000);
-  gfx.render(tuning.feel.viewmodel && you.alive ? vmPass : null);
+  gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   prevCpu = cpuMs;
@@ -570,7 +578,7 @@ function matchTick(now: number): void {
   for (const a of sim.actors) if (a.alive) { if (a.team === Team.Attack) aliveA++; else aliveB++; }
   const you = sim.you;
   matchHud.update(now, m, sim.tick, aliveA, aliveB, sim.actors.length - 1, {
-    credits: you.load.credits, hasRifle: you.w.has(0), shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
+    credits: you.load.credits, primary: you.w.has(0) ? ITEM_OF_GUN[you.w.gun[0]] : 0, shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
   });
   if (m && m.phase === Phase.Live) {
     const left = Math.ceil((m.phaseEnd - sim.tick) / TICK_RATE);

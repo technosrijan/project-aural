@@ -1,5 +1,5 @@
 import { PRESETS } from '../hud/presets';
-import { PISTOL_DEFAULTS, RIFLE_DEFAULTS, type WeaponDef } from '../sim/weapons';
+import { PISTOL_DEFAULTS, RIFLE_DEFAULTS, SHOTGUN_DEFAULTS, SMG_DEFAULTS, SNIPER_DEFAULTS, type WeaponDef } from '../sim/weapons';
 import type { Difficulty } from '../sim/bots';
 // Every feel number lives here. The tuning panel edits this object in place,
 // the game reads it every frame, and it round-trips through JSON export/import.
@@ -152,6 +152,9 @@ export interface Tuning {
   weapons: {
     rifle: WeaponDef;
     pistol: WeaponDef;
+    smg: WeaponDef;
+    shotgun: WeaponDef;
+    sniper: WeaponDef;
     /** how much of the recoil moves your view: 1 = the crosshair climbs with the bullets (BGMI-style), 0 = only the bullets climb */
     viewKick: number;
   };
@@ -232,7 +235,10 @@ export function defaultTuning(): Tuning {
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
     device: { pxPerCmOverride: 0 },
-    weapons: { rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, viewKick: 1 },
+    weapons: {
+      rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, smg: { ...SMG_DEFAULTS },
+      shotgun: { ...SHOTGUN_DEFAULTS }, sniper: { ...SNIPER_DEFAULTS }, viewKick: 1,
+    },
     bots: { count: 3, difficulty: 'normal', respawnS: 6 },
     match: { bots: 3, difficulty: 'normal', buyS: 20, roundS: 100 },
     game: { respawnS: 3, godMode: false, damageNumbers: true, spreadCircle: true },

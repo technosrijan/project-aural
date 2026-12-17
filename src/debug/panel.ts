@@ -61,7 +61,7 @@ export class TuningPanel {
     game.add(t.game, 'spreadCircle').name('spread circle');
     game.add(t.weapons, 'viewKick', 0, 1.5, 0.05).name('recoil moves view (1 = crosshair follows bullets)');
 
-    for (const [key, label] of [['rifle', 'Rifle'], ['pistol', 'Pistol']] as const) {
+    for (const [key, label] of [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['smg', 'SMG'], ['shotgun', 'Shotgun'], ['sniper', 'Sniper']] as const) {
       const w = t.weapons[key];
       const f = gui.addFolder(label);
       f.add(w, 'rpm', 60, 1200, 10).name('fire rate (rpm)');

@@ -7,7 +7,7 @@ import {
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
-import { Slot, WeaponState, falloff, spreadFor, type WeaponDef } from './weapons';
+import { GUN_KEYS, Gun, Slot, WeaponState, falloff, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
@@ -68,6 +68,8 @@ export const enum Ev {
   Ability = 11,
 }
 export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
+/** a shotgun's second and later pellets: draw the tracer and hit, skip the sound and kick */
+export const EVF_PELLET = 32;
 /** target ids at or above this are range dummies (id - DUMMY_BASE) */
 export const DUMMY_BASE = 100;
 
@@ -144,7 +146,7 @@ export class Sim {
     this.world = world;
     this.rng = new Rng(seed);
     this.nav = new NavGraph(world);
-    this.defs = [tuning.weapons.rifle, tuning.weapons.pistol];
+    this.defs = GUN_KEYS.map((k) => tuning.weapons[k]);
     const pl = new Actor(0, Team.Attack, 'You');
     this.actors.push(pl);
     this.player = pl.s;
@@ -265,7 +267,7 @@ export class Sim {
     this.match = null;
     this.smokes.clear();
     this.roster(this.tuning.bots.count, this.tuning.bots.difficulty, true);
-    for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.w.owned = 3; a.load.credits = 0; this.respawnActor(a); }
+    for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.w.owned = 3; a.w.gun[0] = Gun.Rifle; a.load.credits = 0; this.respawnActor(a); }
   }
 
   /** Refill the guns an actor carries and hold the best. */
@@ -280,7 +282,7 @@ export class Sim {
       const L = a.load;
       if (!a.alive) { a.w.owned = 2; L.shield = 0; } // died: back to a pistol, no shield
       L.bought.fill(0);
-      L.shieldBefore = L.shield; L.ownedBefore = a.w.owned;
+      L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0];
       if (L.smokes < 1) L.smokes = 1; // one free smoke every round
       this.respawnActor(a);
     }
@@ -399,7 +401,10 @@ export class Sim {
     }
   }
 
-  def(slot: Slot): WeaponDef { return this.defs[slot]; }
+  /** A gun's numbers, by gun id. */
+  gunDef(gun: number): WeaponDef { return this.defs[gun]; }
+  /** The numbers of the gun an actor has in a slot (default: in hand). */
+  defOf(a: Actor, slot: Slot = a.w.slot): WeaponDef { return this.defs[a.w.gun[slot]]; }
 
   private stepWeapon(a: Actor, c: InputCommand, buying: boolean): void {
     const w = a.w, ev = this.events;
@@ -410,20 +415,20 @@ export class Sim {
     if (a.s.sprinting) w.sprintBlock = this.tuning.fire.sprintToFireMs / 1000;
     if (pressed & BTN_SWAP) {
       const to = w.slot === Slot.Rifle ? Slot.Pistol : Slot.Rifle;
-      if (w.startSwap(to, this.defs[to])) { const e = ev.push(Ev.Swap, a.index); ev.slot[e] = to; }
+      if (w.startSwap(to, this.defs[w.gun[to]])) { const e = ev.push(Ev.Swap, a.index); ev.slot[e] = w.gun[to]; }
     }
     if (pressed & BTN_RELOAD) {
-      if (w.startReload(this.defs[w.slot])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.slot; }
+      if (w.startReload(this.defs[w.current])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
-    const def = this.defs[w.slot];
+    const def = this.defs[w.current];
     const trigger = (c.buttons & BTN_FIRE) !== 0 && !a.s.sprinting && !busy && !buying;
     const r = w.tick(def, TICK_DT, trigger);
     if (r === 2) {
-      const e = ev.push(Ev.Dry, a.index); ev.slot[e] = w.slot;
-      if (w.startReload(def)) { const e2 = ev.push(Ev.Reload, a.index); ev.slot[e2] = w.slot; }
+      const e = ev.push(Ev.Dry, a.index); ev.slot[e] = w.current;
+      if (w.startReload(def)) { const e2 = ev.push(Ev.Reload, a.index); ev.slot[e2] = w.current; }
     } else if (r === 1) {
       this.fireShot(a, c, def);
-      if (w.mag[w.slot] === 0 && w.startReload(def)) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.slot; }
+      if (w.mag[w.slot] === 0 && w.startReload(def)) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
     const sp = a.s;
     w.spread = spreadFor(def, w.bloom, Math.hypot(sp.vel.x, sp.vel.z), sp.grounded, a.ads,
@@ -438,23 +443,35 @@ export class Sim {
   }
 
   private fireShot(a: Actor, c: InputCommand, def: WeaponDef): void {
-    const w = a.w, p = a.s, ev = this.events;
+    const w = a.w, p = a.s;
     a.lastShotTick = this.tick;
     const spread = spreadFor(def, w.bloom, Math.hypot(p.vel.x, p.vel.z), p.grounded, a.ads,
       this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * DEG;
-    // cone sample, weighted toward the centre
-    const r = spread * this.rng.next(), th = this.rng.next() * Math.PI * 2;
-    let pitch = c.pitch + w.recoilP * DEG + r * Math.sin(th);
-    const cpi = Math.cos(c.pitch);
-    const yaw = c.yaw + w.recoilY * DEG + (r * Math.cos(th)) / (cpi > 0.2 ? cpi : 0.2);
-    if (pitch > 1.55) pitch = 1.55; else if (pitch < -1.55) pitch = -1.55;
-    const cp = Math.cos(pitch);
-    sDir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
-    sOrigin.set(p.pos.x, p.pos.y + EYE_HEIGHT, p.pos.z);
+    const pellets = def.pellets > 1 ? def.pellets : 1;
+    for (let k = 0; k < pellets; k++) {
+      // cone sample: a single bullet is weighted toward the centre, pellets fill the cone evenly
+      const u = this.rng.next();
+      const r = spread * (pellets > 1 ? Math.sqrt(u) : u), th = this.rng.next() * Math.PI * 2;
+      let pitch = c.pitch + w.recoilP * DEG + r * Math.sin(th);
+      const cpi = Math.cos(c.pitch);
+      const yaw = c.yaw + w.recoilY * DEG + (r * Math.cos(th)) / (cpi > 0.2 ? cpi : 0.2);
+      if (pitch > 1.55) pitch = 1.55; else if (pitch < -1.55) pitch = -1.55;
+      const cp = Math.cos(pitch);
+      sDir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+      sOrigin.set(p.pos.x, p.pos.y + EYE_HEIGHT, p.pos.z);
+      this.resolveShot(a, def, k > 0);
+    }
+    w.kick(def, a.ads);
+  }
+
+  /** Traces one bullet along sDir from sOrigin and applies its hit. */
+  private resolveShot(a: Actor, def: WeaponDef, pellet: boolean): void {
+    const w = a.w, ev = this.events;
     const h = this.trace(sOrigin, sDir, a.index, a.team, 250);
 
     const e = ev.push(Ev.Shot, a.index);
-    ev.slot[e] = w.slot;
+    ev.slot[e] = w.current;
+    if (pellet) ev.flags[e] |= EVF_PELLET;
     const v = ev.v, o = e * 9;
     v[o] = sOrigin.x; v[o + 1] = sOrigin.y; v[o + 2] = sOrigin.z;
     const end = h.kind ? h.dist : 250;
@@ -488,7 +505,6 @@ export class Sim {
         }
       }
     }
-    w.kick(def, a.ads);
   }
 
   private kill(victim: Actor, killer: Actor, head: boolean): void {
