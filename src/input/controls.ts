@@ -1,5 +1,6 @@
 import type { Tuning } from '../config/tuning';
 import { orientationAngle, pxPerCm } from '../platform/device';
+import { gyroToLook } from './gyroMap';
 
 /** What a touch is doing for its whole life. Decided once, on pointerdown. */
 const enum Role { None, Joystick, Look, Fire, Button, Edit }
@@ -52,6 +53,7 @@ export class Controls {
   /** raw gyro rates (deg/s), for the overlay */
   gyroRawA = 0; gyroRawB = 0; gyroRawG = 0;
   gyroActive = false;
+  private gyroOut = { yaw: 0, pitch: 0 };
   pointerEvents = 0;
   /** called on taps of HUD buttons that are actions, not held inputs */
   onAction: (id: string) => void = () => {};
@@ -386,13 +388,8 @@ export class Controls {
     this.gyroRawA = a; this.gyroRawB = b; this.gyroRawG = g;
     const g0 = this.tuning.gyro;
     if (g0.mode === 'off' || (g0.mode === 'ads' && !this.ads)) return;
-    // Device axes to screen axes. In landscape with the top of the phone to the left
-    // (angle 90), turning the phone left is +beta and tilting the top edge away is -gamma.
-    const ang = orientationAngle();
-    let yawRate: number, pitchRate: number;
-    if (ang === 90) { yawRate = b; pitchRate = -g; }
-    else if (ang === 270) { yawRate = -b; pitchRate = g; }
-    else { yawRate = g; pitchRate = b; } // portrait, for completeness
+    gyroToLook(orientationAngle(), a, b, this.gyroOut);
+    let yawRate = this.gyroOut.yaw, pitchRate = this.gyroOut.pitch;
     const dz = g0.deadzone;
     yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
     pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
