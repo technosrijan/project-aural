@@ -62,10 +62,11 @@ gfx.scene.add(bots.mesh);
 const fx = new Effects();
 for (const m of fx.meshes) gfx.scene.add(m);
 gfx.renderer.compile(gfx.scene, gfx.camera);
+for (const t of fx.textures) gfx.renderer.initTexture(t);
 const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning);
 const vmPass = { scene: vm.scene, camera: vm.camera };
-gfx.renderer.compile(vm.scene, vm.camera);
+vm.warm(() => gfx.renderer.compile(vm.scene, vm.camera));
 
 // ---------------------------------------------------------------- input + UI
 const layer = document.createElement('div');
@@ -130,6 +131,9 @@ let killedBy = '';
 let killedByHead = false;
 let deathEye = 0;
 let botsInView = 0;
+// what happened this frame, for the benchmark's slow-frame log
+let fShots = 0, fHits = 0, fKills = 0, fRespawns = 0, fMarks = 0;
+let prevNote = 'start', prevCpu = 0;
 const muzzle = new Vector3();
 const toPoint = new Vector3();
 let lastLandTick = 0;
@@ -144,6 +148,7 @@ function startBench(seconds: number): void {
   controls.releaseAll();
   bench.start(sim, seconds);
   lastEvent = sim.events.written;
+  prevNote = 'bench start: settings closed, 5 bots placed';
   stats.dropped = 0; stats.totalFrames = 0;
   drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
 }
@@ -156,6 +161,7 @@ function finishBench(): void {
     shots: bench.shots,
     botKills: bench.kills,
     maxBotsInView: bench.maxBotsInView,
+    slowFrames: bench.rec.spikes,
     rafHz: +(1000 / stats.intervalMs).toFixed(1),
     drawCalls: gfx.drawCalls,
     triangles: gfx.triangles,
@@ -206,6 +212,7 @@ function handleEvents(now: number): void {
     const who = ev.actor[e];
     const type = ev.type[e];
     if (type === Ev.Shot) {
+      fShots++;
       const v = ev.v, o = e * 9;
       const mine = who === 0;
       const bx = v[o + 3], by = v[o + 4], bz = v[o + 5];
@@ -229,10 +236,12 @@ function handleEvents(now: number): void {
       }
       const tgt = ev.target[e];
       if (ev.flags[e] & EVF_WORLD) {
+        fMarks++;
         fx.decals.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], 0.07 + Math.random() * 0.03);
         fx.puffs.add(bx + v[o + 6] * 0.03, by + v[o + 7] * 0.03, bz + v[o + 8] * 0.03, 0.9, 0.8, 0.62, now);
       } else if (tgt >= 0) {
         fx.puffs.add(bx, by, bz, 1.0, 0.18, 0.12, now);
+        fHits++;
         const head = (ev.flags[e] & EVF_HEAD) !== 0;
         if (mine) {
           hits++; if (head) heads++;
@@ -251,6 +260,7 @@ function handleEvents(now: number): void {
         }
       }
     } else if (type === Ev.Kill) {
+      fKills++;
       const victim = ev.target[e];
       const head = (ev.flags[e] & EVF_HEAD) !== 0;
       const k = sim.actors[who], vi = sim.actors[victim];
@@ -262,6 +272,7 @@ function handleEvents(now: number): void {
       else if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
     }
+    if (type === Ev.Respawn) fRespawns++;
     if (type === Ev.Respawn && who === 0 && !bench.running) {
       yaw = sim.player.yaw; pitch = 0; deathEye = 0;
     }
@@ -398,7 +409,12 @@ function frame(now: number): void {
   gfx.render(tuning.feel.viewmodel && you.alive ? vmPass : null);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
+  prevCpu = cpuMs;
+  prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
+    : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
+  fShots = fHits = fKills = fRespawns = fMarks = 0;
   if (bench.running) {
+    if (dtMs > 25) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
     bench.rec.push(dtMs, gfx.scale);
     if (bench.done) finishBench();
   }

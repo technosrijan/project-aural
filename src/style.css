@@ -204,3 +204,4 @@ body.hud-editing .hud-card { display: block; }
 .c-death-title { font-size: 20px; font-weight: 800; }
 .c-death-count { margin-top: 6px; font-size: 13px; color: #e2d4d4; }
 body.hud-editing .combat { opacity: 0.25; }
+.c-feed-row.gone { display: none; }

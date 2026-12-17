@@ -73,7 +73,12 @@ export class RunRecorder {
     this.deltas = new Float32Array(capacity);
     this.scales = new Float32Array(capacity);
   }
-  reset(): void { this.n = 0; }
+  /** slow frames, with what happened on the frame before them (that frame's work shows up in this delta) */
+  readonly spikes: { atS: number; ms: number; cpuMs: number; before: string }[] = [];
+  reset(): void { this.n = 0; this.spikes.length = 0; }
+  spike(atS: number, ms: number, cpuMs: number, before: string): void {
+    if (this.spikes.length < 20) this.spikes.push({ atS: +atS.toFixed(2), ms: +ms.toFixed(1), cpuMs: +cpuMs.toFixed(1), before });
+  }
   push(d: number, scale: number): void {
     if (this.n < this.deltas.length) { this.deltas[this.n] = d; this.scales[this.n] = scale; this.n++; }
   }

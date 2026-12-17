@@ -32,6 +32,10 @@ export class CombatHud {
   private deadShown = false;
   private deathLeft = -1;
   private spreadPx = -1;
+  private readonly feedRows: HTMLDivElement[] = [];
+  private readonly feedText = ['', '', '', ''];
+  private readonly feedMine = [false, false, false, false];
+  private readonly feedAt = [0, 0, 0, 0];
 
   constructor() {
     const el = (cls: string, parent: HTMLElement, tag = 'div') => {
@@ -58,6 +62,7 @@ export class CombatHud {
     this.arrow = el('c-arrow', this.root);
     this.spread = el('c-spread', this.root);
     this.feed = el('c-feed', this.root);
+    for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
@@ -101,15 +106,18 @@ export class CombatHud {
     this.hurtAt = now; this.hurtFromX = fromX; this.hurtFromZ = fromZ;
   }
 
+  /** Kill feed: four reused rows, newest on top, each fading after 4 s (no elements made per kill). */
   kill(now: number, killer: string, victim: string, head: boolean, mine: boolean): void {
-    const row = document.createElement('div');
-    row.className = 'c-feed-row' + (mine ? ' mine' : '');
-    row.textContent = `${killer}  ${head ? '◎' : '›'}  ${victim}`;
-    this.feed.prepend(row);
-    while (this.feed.childElementCount > 4) this.feed.lastElementChild!.remove();
-    setTimeout(() => row.classList.add('old'), 4000);
-    setTimeout(() => row.remove(), 4600);
-    void now;
+    for (let i = this.feedRows.length - 1; i > 0; i--) {
+      this.feedText[i] = this.feedText[i - 1]; this.feedMine[i] = this.feedMine[i - 1]; this.feedAt[i] = this.feedAt[i - 1];
+    }
+    this.feedText[0] = `${killer}  ${head ? '◎' : '›'}  ${victim}`;
+    this.feedMine[0] = mine; this.feedAt[0] = now;
+    for (let i = 0; i < this.feedRows.length; i++) {
+      const r = this.feedRows[i];
+      r.textContent = this.feedText[i];
+      r.className = 'c-feed-row' + (this.feedMine[i] ? ' mine' : '') + (this.feedText[i] ? '' : ' gone');
+    }
   }
 
   dead(on: boolean, killer: string, head: boolean, secondsLeft: number): void {
@@ -130,6 +138,12 @@ export class CombatHud {
    * spread circle in CSS px (0 hides it).
    */
   update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
+    for (let i = 0; i < 4; i++) {
+      if (this.feedText[i] && now - this.feedAt[i] > 4000) {
+        this.feedText[i] = '';
+        this.feedRows[i].classList.add('old');
+      }
+    }
     if (this.markerUntil && now > this.markerUntil) { this.markerUntil = 0; this.marker.className = 'c-marker'; }
     if (this.dmgUntil && now > this.dmgUntil) { this.dmgUntil = 0; this.dmgText.className = 'c-dmg'; }
     const t = (now - this.hurtAt) / 1000;

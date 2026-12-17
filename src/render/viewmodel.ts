@@ -148,6 +148,16 @@ export class ViewModel {
     this.scene.add(this.gun);
   }
 
+  /** Everything this scene can ever draw, made visible for a moment so the shaders compile at load, not on the first shot. */
+  warm(fn: () => void): void {
+    const vis = this.meshes.map((m) => m.visible);
+    for (const m of this.meshes) m.visible = true;
+    this.flash.visible = true;
+    fn();
+    this.flash.visible = false;
+    this.meshes.forEach((m, i) => { m.visible = vis[i]; });
+  }
+
   setAspect(aspect: number): void {
     if (this.camera.aspect !== aspect || this.camera.fov !== this.tuning.feel.viewmodelFov) {
       this.camera.aspect = aspect;

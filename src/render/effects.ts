@@ -150,6 +150,8 @@ class Puffs {
 }
 
 export class Effects {
+  /** Textures to upload at load, so the first bullet mark doesn't stall a frame. */
+  get textures() { return [(this.decals.mesh.material as MeshBasicMaterial).map!, (this.puffs.mesh.material as MeshBasicMaterial).map!]; }
   readonly tracers = new Tracers();
   readonly decals = new Decals();
   readonly puffs = new Puffs();

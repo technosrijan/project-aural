@@ -41,7 +41,17 @@ export class CollisionWorld {
   // ray query state
   private readonly ray = new Ray();
 
+  // the colliding boxes, for rays: centre, half size, rotation about x (cos, sin); 8 floats each
+  private readonly rb: Float32Array;
+  private readonly rbCount: number;
+
   constructor(boxes: readonly Box[]) {
+    const solid = boxes.filter((b) => b.collide);
+    this.rbCount = solid.length;
+    this.rb = new Float32Array(solid.length * 8);
+    solid.forEach((b, i) => {
+      this.rb.set([b.cx, b.cy, b.cz, b.sx / 2, b.sy / 2, b.sz / 2, Math.cos(b.rx), Math.sin(b.rx)], i * 8);
+    });
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(buildCollisionPositions(boxes), 3));
     this.geometry = g;
@@ -96,10 +106,64 @@ export class CollisionWorld {
 
   /**
    * Distance along a ray to the first world hit, or Infinity. Also stores the
-   * hit's surface normal in hitNormal. (three-mesh-bvh returns a fresh hit
-   * object per call: one small allocation per ray, accepted and measured.)
+   * hit's surface normal in hitNormal (facing the ray's origin).
+   * The map is made of boxes, so this tests the boxes directly (slab test, each
+   * box in its own frame): no allocation at all, unlike the BVH ray query, which
+   * makes a new hit object per call. Rays that start inside a box ignore it.
    */
   raycast(origin: Vector3, direction: Vector3, far: number): number {
+    const rb = this.rb;
+    let best = far, axis = -1, sign = 0, bc = 1, bs = 0;
+    for (let i = 0; i < this.rbCount; i++) {
+      const k = i * 8, c = rb[k + 6], sn = rb[k + 7];
+      // origin and direction in the box frame (rotate by -rx about x)
+      const px = origin.x - rb[k], py0 = origin.y - rb[k + 1], pz0 = origin.z - rb[k + 2];
+      const py = py0 * c + pz0 * sn, pz = -py0 * sn + pz0 * c;
+      const dx = direction.x, dy = direction.y * c + direction.z * sn, dz = -direction.y * sn + direction.z * c;
+      let tmin = 0, tmax = best, ax = -1, sg = 0;
+      // x slab
+      const hx = rb[k + 3], hy = rb[k + 4], hz = rb[k + 5];
+      if (Math.abs(dx) < 1e-9) { if (px < -hx || px > hx) continue; }
+      else {
+        const inv = 1 / dx;
+        let t0 = (-hx - px) * inv, t1 = (hx - px) * inv, s0 = -1;
+        if (t0 > t1) { const t = t0; t0 = t1; t1 = t; s0 = 1; }
+        if (t0 > tmin) { tmin = t0; ax = 0; sg = s0; }
+        if (t1 < tmax) tmax = t1;
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dy) < 1e-9) { if (py < -hy || py > hy) continue; }
+      else {
+        const inv = 1 / dy;
+        let t0 = (-hy - py) * inv, t1 = (hy - py) * inv, s0 = -1;
+        if (t0 > t1) { const t = t0; t0 = t1; t1 = t; s0 = 1; }
+        if (t0 > tmin) { tmin = t0; ax = 1; sg = s0; }
+        if (t1 < tmax) tmax = t1;
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dz) < 1e-9) { if (pz < -hz || pz > hz) continue; }
+      else {
+        const inv = 1 / dz;
+        let t0 = (-hz - pz) * inv, t1 = (hz - pz) * inv, s0 = -1;
+        if (t0 > t1) { const t = t0; t0 = t1; t1 = t; s0 = 1; }
+        if (t0 > tmin) { tmin = t0; ax = 2; sg = s0; }
+        if (t1 < tmax) tmax = t1;
+        if (tmin > tmax) continue;
+      }
+      if (ax < 0) continue; // started inside this box
+      if (tmin < best) { best = tmin; axis = ax; sign = sg; bc = c; bs = sn; }
+    }
+    if (axis < 0) return Infinity;
+    // face normal in the box frame (sign is the face the ray enters), back to world
+    const n = this.hitNormal;
+    if (axis === 0) n.set(sign, 0, 0);
+    else if (axis === 1) n.set(0, sign * bc, sign * bs);
+    else n.set(0, -sign * bs, sign * bc);
+    return best;
+  }
+
+  /** The same query through the BVH (allocates a hit per call). Kept to check raycast() against. */
+  raycastBVH(origin: Vector3, direction: Vector3, far: number): number {
     this.ray.origin.copy(origin);
     this.ray.direction.copy(direction);
     const hit = this.bvh.raycastFirst(this.ray, 2 /* DoubleSide */, 0, far);
