@@ -98,7 +98,7 @@ const POSES: Poses[] = [
     flashZ: -0.63, flashY: 0.010, kick: 0.026, kickRot: 0.05,
   },
   { // pistol
-    hipP: new Vector3(0.11, -0.13, -0.33), hipR: new Vector3(0.0, 0.08, 0.0),
+    hipP: new Vector3(0.10, -0.112, -0.30), hipR: new Vector3(0.0, 0.08, 0.0),
     adsP: new Vector3(0, -P_SIGHT_Y, -0.30), adsR: new Vector3(0, 0, 0),
     sprP: new Vector3(0.09, -0.21, -0.28), sprR: new Vector3(-0.45, 0.25, 0.15),
     flashZ: -0.185, flashY: 0.030, kick: 0.03, kickRot: 0.11,
@@ -193,7 +193,7 @@ export class ViewModel {
     if (reload >= 0) {
       const u = Math.min(1, reload / 0.18, (1 - reload) / 0.22);
       const w = u * u * (3 - 2 * u);
-      if (slot === 0) { r.z += 0.6 * w; r.x += 0.18 * w; p.y -= 0.035 * w; p.x -= 0.03 * w; }
+      if (slot === 0) { r.z += 0.42 * w; r.x += 0.12 * w; p.y -= 0.06 * w; p.x += 0.01 * w; }
       else { r.x += 0.5 * w; r.z += 0.15 * w; p.y -= 0.03 * w; }
       // a small shake halfway, where the new magazine goes in
       const m = reload - 0.55;
