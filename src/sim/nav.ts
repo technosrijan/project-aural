@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { CollisionWorld } from './collision';
+import type { NavNodeDef } from './mapTypes';
 
 /**
  * Hand-authored navigation graph for the bots: points in open floor, joined by
@@ -8,83 +9,6 @@ import type { CollisionWorld } from './collision';
  * watch, so a bot standing there faces the right entrance.
  * Node heights come from the map, so platforms, stairs and ramps just work.
  */
-
-export interface NavNodeDef {
-  name: string;
-  x: number;
-  z: number;
-  /** spot this node watches from when used as a hold position */
-  watch?: [number, number];
-  /** defender posts: where bots set up at the start */
-  post?: boolean;
-}
-
-export const NAV_NODES: readonly NavNodeDef[] = [
-  { name: 'DS', x: 0, z: -65 },
-  { name: 'DSW', x: -25, z: -64 },
-  { name: 'DSE', x: 24, z: -64 },
-  { name: 'ABACK', x: -25, z: -52 },
-  { name: 'ADEEP', x: -16, z: -52, watch: [-28, -30], post: true },
-  { name: 'APLAT', x: -37, z: -50, watch: [-28, -30], post: true },
-  { name: 'ASTAIRS', x: -37, z: -37 },
-  { name: 'ABOXE', x: -22.5, z: -41, watch: [-28, -30], post: true },
-  { name: 'AMAIN', x: -28, z: -33 },
-  { name: 'AROT', x: -16, z: -48 },
-  { name: 'CROTA', x: -10, z: -48 },
-  { name: 'CPILLAR', x: -10, z: -37, watch: [0, -30], post: true },
-  { name: 'CBACK', x: 3, z: -53, watch: [0, -30], post: true },
-  { name: 'CDOOR', x: 0, z: -34 },
-  { name: 'CROTB', x: 10, z: -48 },
-  { name: 'CBR', x: 10, z: -53 },
-  { name: 'BROT', x: 16, z: -48 },
-  { name: 'BBACK', x: 21.5, z: -56.5 },
-  { name: 'BPLAT', x: 26, z: -52, watch: [27, -30], post: true },
-  { name: 'BRAMP', x: 26, z: -39 },
-  { name: 'BBOX', x: 31, z: -43.5, watch: [27, -30], post: true },
-  { name: 'BCRATE', x: 21.5, z: -40.5, watch: [27, -30], post: true },
-  { name: 'BMAIN', x: 27, z: -33 },
-  { name: 'MDOOR', x: 0, z: -26 },
-  { name: 'MR1', x: 8, z: -20 },
-  { name: 'ML1', x: -7, z: -12 },
-  { name: 'MBOXN', x: 0, z: -5 },
-  { name: 'MW', x: -9, z: -3 },
-  { name: 'ME', x: 9, z: 7 },
-  { name: 'MS1', x: -9, z: 19 },
-  { name: 'MS2', x: 0, z: 27 },
-  { name: 'LA0', x: -28, z: -26 },
-  { name: 'LA1', x: -30, z: -15 },
-  { name: 'LA2', x: -22, z: -16 },
-  { name: 'LACON', x: -17, z: -3 },
-  { name: 'LA3', x: -27, z: -2 },
-  { name: 'LA4', x: -30, z: 13 },
-  { name: 'LA5', x: -28, z: 26 },
-  { name: 'LB0', x: 27, z: -26 },
-  { name: 'LB1', x: 36, z: -17 },
-  { name: 'LB2', x: 23, z: -12 },
-  { name: 'LBCON', x: 17, z: 7 },
-  { name: 'LB3', x: 27, z: 0 },
-  { name: 'LB4', x: 24, z: 8 },
-  { name: 'LB5', x: 22, z: 22 },
-  { name: 'S0', x: 0, z: 38 },
-  { name: 'SW', x: -26, z: 36 },
-  { name: 'SE', x: 26, z: 36 },
-];
-
-export const NAV_EDGES: readonly [string, string][] = [
-  ['DS', 'DSW'], ['DS', 'DSE'], ['DS', 'CBACK'], ['DSW', 'ABACK'], ['DSE', 'BBACK'],
-  ['ABACK', 'ADEEP'], ['ABACK', 'ASTAIRS'], ['ASTAIRS', 'APLAT'], ['ASTAIRS', 'AMAIN'], ['AMAIN', 'ABOXE'],
-  ['AMAIN', 'LA0'], ['ABOXE', 'ADEEP'], ['ADEEP', 'AROT'], ['ABOXE', 'AROT'], ['AROT', 'CROTA'],
-  ['CROTA', 'CPILLAR'], ['CROTA', 'CBACK'], ['CPILLAR', 'CDOOR'], ['CBACK', 'CDOOR'], ['CBACK', 'CBR'],
-  ['CBR', 'CROTB'], ['CROTB', 'CDOOR'], ['CROTB', 'BROT'], ['CDOOR', 'MDOOR'],
-  ['BROT', 'BCRATE'], ['BROT', 'BBACK'], ['BRAMP', 'BPLAT'], ['BRAMP', 'BMAIN'], ['BRAMP', 'BBOX'],
-  ['BBOX', 'BMAIN'], ['BCRATE', 'BMAIN'], ['BCRATE', 'BRAMP'], ['BMAIN', 'LB0'],
-  ['MDOOR', 'MR1'], ['MDOOR', 'ML1'], ['MR1', 'ME'], ['ML1', 'MW'], ['ML1', 'MBOXN'], ['MBOXN', 'ME'],
-  ['MW', 'MS1'], ['ME', 'MS2'], ['MS1', 'MS2'], ['MS2', 'S0'], ['MW', 'LACON'], ['ME', 'LBCON'],
-  ['LACON', 'LA3'], ['LA0', 'LA1'], ['LA0', 'LA2'], ['LA1', 'LA3'], ['LA2', 'LA3'], ['LA3', 'LA4'],
-  ['LA4', 'LA5'], ['LA5', 'SW'], ['LB0', 'LB1'], ['LB0', 'LB2'], ['LB1', 'LB3'], ['LB2', 'LB3'],
-  ['LB2', 'LBCON'], ['LB3', 'LB4'], ['LBCON', 'LB4'], ['LB4', 'LB5'], ['LB5', 'SE'],
-  ['S0', 'SW'], ['S0', 'SE'],
-];
 
 const MAX_DEG = 8;
 const down = new Vector3(0, -1, 0);
@@ -108,7 +32,7 @@ export class NavGraph {
   private readonly state: Uint8Array; // 0 new, 1 open, 2 closed
   private readonly open: Int16Array;
 
-  constructor(world: CollisionWorld, nodes = NAV_NODES, edges = NAV_EDGES) {
+  constructor(world: CollisionWorld, nodes: readonly NavNodeDef[], edges: readonly [string, string][]) {
     const n = this.n = nodes.length;
     this.x = new Float32Array(n); this.y = new Float32Array(n); this.z = new Float32Array(n);
     this.holdYaw = new Float32Array(n).fill(NaN);
@@ -120,9 +44,10 @@ export class NavGraph {
     nodes.forEach((d, i) => {
       idx.set(d.name, i);
       this.x[i] = d.x; this.z[i] = d.z;
-      from.set(d.x, 12, d.z);
+      // cast from under any roof (Bazaar's market hall is roofed at 4 m); platforms stay below 3.9 m
+      from.set(d.x, 3.9, d.z);
       const dist = world.raycast(from, down, 30);
-      this.y[i] = Number.isFinite(dist) ? 12 - dist : 0;
+      this.y[i] = Number.isFinite(dist) ? 3.9 - dist : 0;
       if (d.watch) this.holdYaw[i] = Math.atan2(-(d.watch[0] - d.x), -(d.watch[1] - d.z));
       if (d.post) this.posts.push(i);
     });

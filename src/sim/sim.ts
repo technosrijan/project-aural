@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { CollisionWorld } from './collision';
-import { ATTACKER_SPAWN, DUMMIES, MAP_BOXES } from './map';
+import { MAP, type MapDef } from './map';
 import type { Tuning } from '../config/tuning';
 import {
   BTN_ABILITY, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
@@ -13,7 +13,7 @@ import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import {
-  Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, SPAWN_ROOM, applyBuy, botBuy,
+  Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy,
   type MatchRules,
 } from './match';
 
@@ -128,10 +128,11 @@ export class Sim {
   readonly commands = new CommandRing();
   readonly events = new SimEvents();
   readonly rng: Rng;
-  readonly dummyCount = DUMMIES.length;
+  readonly map: MapDef;
+  readonly dummyCount: number;
   /** current and previous dummy x/z (y is 0); interpolated at render time */
-  readonly dummyPos = new Float32Array(DUMMIES.length * 2);
-  readonly dummyPrev = new Float32Array(DUMMIES.length * 2);
+  readonly dummyPos: Float32Array;
+  readonly dummyPrev: Float32Array;
   readonly hit: TraceHit = { kind: 0, index: -1, zone: Zone.None, dist: Infinity, point: new Vector3(), normal: new Vector3() };
   readonly tuning: Tuning;
   readonly smokes = new Smokes(SMOKE_DEFAULTS);
@@ -141,11 +142,15 @@ export class Sim {
   private botDifficulty: Difficulty = 'normal';
   private defs: WeaponDef[];
 
-  constructor(tuning: Tuning, world = new CollisionWorld(MAP_BOXES), seed = 1) {
+  constructor(tuning: Tuning, world?: CollisionWorld, seed = 1, map: MapDef = MAP) {
     this.tuning = tuning;
-    this.world = world;
+    this.map = map;
+    this.world = world ?? new CollisionWorld(map.boxes);
     this.rng = new Rng(seed);
-    this.nav = new NavGraph(world);
+    this.nav = new NavGraph(this.world, map.navNodes, map.navEdges);
+    this.dummyCount = map.dummies.length;
+    this.dummyPos = new Float32Array(this.dummyCount * 2);
+    this.dummyPrev = new Float32Array(this.dummyCount * 2);
     this.defs = GUN_KEYS.map((k) => tuning.weapons[k]);
     const pl = new Actor(0, Team.Attack, 'You');
     this.actors.push(pl);
@@ -189,12 +194,14 @@ export class Sim {
   respawnActor(a: Actor): void {
     const p = a.s;
     if (a.team === Team.Attack) {
-      p.pos.set(ATTACKER_SPAWN.x, ATTACKER_SPAWN.y, ATTACKER_SPAWN.z);
-      p.yaw = ATTACKER_SPAWN.yaw;
+      const sp = this.map.attackerSpawn;
+      p.pos.set(sp.x, sp.y, sp.z);
+      p.yaw = sp.yaw;
     } else {
       // defender spawn, spread along the back so bots don't stack
       const k = (a.index - 1) % 5;
-      p.pos.set(-8 + k * 4 + this.rng.range(-0.5, 0.5), 0.1, -66 + this.rng.range(-1, 1));
+      const ds = this.map.defenderSpawn;
+      p.pos.set(ds.x0 + k * ds.dx + this.rng.range(-0.5, 0.5), 0.1, ds.z + this.rng.range(-1, 1));
       p.yaw = 0;
     }
     p.prevPos.copy(p.pos);
@@ -337,7 +344,7 @@ export class Sim {
   /** Buy phase: you can walk around the spawn room but not out of it. */
   private keepInSpawn(a: Actor): void {
     if (a.team !== Team.Attack) return;
-    const p = a.s.pos, v = a.s.vel, R = SPAWN_ROOM;
+    const p = a.s.pos, v = a.s.vel, R = this.map.spawnRoom;
     if (p.x < R.x0) { p.x = R.x0; if (v.x < 0) v.x = 0; } else if (p.x > R.x1) { p.x = R.x1; if (v.x > 0) v.x = 0; }
     if (p.z < R.z0) { p.z = R.z0; if (v.z < 0) v.z = 0; } else if (p.z > R.z1) { p.z = R.z1; if (v.z > 0) v.z = 0; }
   }
@@ -394,8 +401,9 @@ export class Sim {
 
   private updateDummies(): void {
     const t = this.tick * TICK_DT;
-    for (let i = 0; i < DUMMIES.length; i++) {
-      const d = DUMMIES[i];
+    const dm = this.map.dummies;
+    for (let i = 0; i < dm.length; i++) {
+      const d = dm[i];
       this.dummyPos[i * 2] = d.x + d.strafeAmp * Math.sin(t * d.strafeHz * Math.PI * 2);
       this.dummyPos[i * 2 + 1] = d.z;
     }

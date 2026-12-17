@@ -1,3 +1,4 @@
+import { MAP } from './sim/map';
 import './style.css';
 import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
@@ -606,6 +607,7 @@ function begin(mode: 'match' | 'practice' = 'practice'): void {
 (window as any).__aural = {
   sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs,
+  mapId: MAP.id,
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),

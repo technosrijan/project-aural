@@ -67,8 +67,6 @@ export const RULES_DEFAULTS: MatchRules = {
   lossCredits: 1900, lossBonus: 500, killCredits: 200,
 };
 
-/** Attacker spawn room: during the buy phase you can walk around in here only. */
-export const SPAWN_ROOM = { x0: -13.5, x1: 13.5, z0: 31.5, z1: 47.2 };
 
 export class Match {
   phase = Phase.Buy;

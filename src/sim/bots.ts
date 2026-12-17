@@ -83,7 +83,6 @@ const enum Mode { Travel = 0, Hold = 1, Engage = 2, PreAim = 3 }
 const enum Goal { Post = 0, Peek = 1, PeekBack = 2, Push = 3, Search = 4 }
 
 const DEG = Math.PI / 180;
-const PUSH_TARGETS = ['LA5', 'MS2', 'LB5', 'LA3', 'LB3', 'S0'];
 
 function wrap(a: number): number {
   while (a > Math.PI) a -= 2 * Math.PI;
@@ -351,7 +350,7 @@ export class BotBrain {
     }
     const r = sim.rng.next();
     if (r < this.skill.pushChance) {
-      if (!this.pushTargets) this.pushTargets = PUSH_TARGETS.map((n) => nav.names.indexOf(n)).filter((i) => i >= 0);
+      if (!this.pushTargets) this.pushTargets = sim.map.pushTargets.map((n) => nav.names.indexOf(n)).filter((i) => i >= 0);
       const dest = this.pushTargets[sim.rng.int(this.pushTargets.length)];
       this.travelTo(sim, a, dest, Goal.Push);
     } else if (r < this.skill.pushChance + 0.35 && this.node === this.post) {

@@ -1,3 +1,4 @@
+import { MAP, MAPS, MAP_KEY } from '../sim/map';
 import { isIOS, isStandalone } from './device';
 
 /**
@@ -27,12 +28,25 @@ export function startScreen(onTap: (mode: 'match' | 'practice') => void): HTMLDi
     : '';
   el.innerHTML =
     '<div class="start-bg"></div><h1>AURAL</h1><p class="tag">Tactical 1 v 5 · first to 3 rounds</p>' +
+    '<div class="map-row">' + MAPS.map((m) => `<button class="map-chip${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}">${m.name}</button>`).join('') + '</div>' +
     '<div class="start-row"><button class="start-btn primary" data-m="match">Play match</button>' +
     '<button class="start-btn" data-m="practice">Practice range</button></div>' + hint +
     '<p class="small">Left thumb moves, right thumb looks. Buy in spawn, smoke their angles, clear the site.</p>';
   document.body.appendChild(el);
   let done = false;
   el.addEventListener('click', (e) => {
+    // a map is built once per page, so picking another one saves it and reloads
+    const chip = (e.target as HTMLElement).closest('.map-chip') as HTMLElement | null;
+    if (chip) {
+      e.preventDefault();
+      const id = chip.dataset.map!;
+      if (id === MAP.id || done) return;
+      done = true;
+      try { localStorage.setItem(MAP_KEY, id); } catch { /* private mode */ }
+      const u = new URL(location.href); u.searchParams.delete('map');
+      location.replace(u.toString());
+      return;
+    }
     const b = (e.target as HTMLElement).closest('.start-btn') as HTMLElement | null;
     if (!b || done) return;
     e.preventDefault();

@@ -7,7 +7,7 @@ import { loadWorldTextures } from '../world/worldTextures';
 import { addTrunks, buildProps } from '../world/props';
 import { buildFoliage } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
-import { MAP_BOXES } from '../sim/map';
+import { MAP, MAP_BOXES } from '../sim/map';
 import { LOOK } from './look';
 import { SunShadow } from './sunShadow';
 import { bakeMap } from './worldDef';
@@ -65,6 +65,9 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`;
 
+const K = MAP.look;
+const v3 = (c: readonly number[]) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
+const f1 = (x: number) => x.toFixed(2);
 const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
 
 const frag = /* glsl */ `
@@ -112,19 +115,19 @@ vec4 tex(vec2 uv, float layer, bool box) {
 
 // wall paint by area, so each part of the map reads at a glance
 vec3 zoneTint(vec3 p) {
-  if (p.z > 30.5) return vec3(0.70, 0.78, 0.90);       // attacker spawn and range: pale blue
-  if (p.z < -58.0) return vec3(0.95, 0.82, 0.55);      // defender spawn: ochre
-  if (p.x < -13.0) return vec3(0.93, 0.66, 0.52);      // A side: coral
-  if (p.x > 13.0) return vec3(0.62, 0.80, 0.74);       // B side: sage
-  return vec3(0.95, 0.89, 0.78);                       // mid: cream
+  if (p.z > ${f1(K.attackZ)}) return ${v3(K.walls.attack)};
+  if (p.z < ${f1(K.defendZ)}) return ${v3(K.walls.defend)};
+  if (p.x < ${f1(K.aX)}) return ${v3(K.walls.a)};
+  if (p.x > ${f1(K.bX)}) return ${v3(K.walls.b)};
+  return ${v3(K.walls.mid)};
 }
 // shutters, doors and awnings: a colour that pops against the area's walls
 vec3 accentTint(vec3 p) {
-  if (p.z > 30.5) return vec3(0.95, 0.74, 0.25);
-  if (p.z < -58.0) return vec3(0.30, 0.56, 0.36);
-  if (p.x < -13.0) return vec3(0.16, 0.55, 0.56);
-  if (p.x > 13.0) return vec3(0.80, 0.33, 0.22);
-  return vec3(0.25, 0.46, 0.72);
+  if (p.z > ${f1(K.attackZ)}) return ${v3(K.accents.attack)};
+  if (p.z < ${f1(K.defendZ)}) return ${v3(K.accents.defend)};
+  if (p.x < ${f1(K.aX)}) return ${v3(K.accents.a)};
+  if (p.x > ${f1(K.bX)}) return ${v3(K.accents.b)};
+  return ${v3(K.accents.mid)};
 }
 
 void main() {
@@ -146,7 +149,7 @@ void main() {
     // skyline: each building its own colour, with windows on a grid
     vec2 cell = floor(vPos.xz / 9.0);
     float h = hash12(cell);
-    tint = mix(vec3(0.95, 0.86, 0.70), h > 0.5 ? vec3(0.92, 0.70, 0.56) : vec3(0.70, 0.83, 0.80), fract(h * 7.0));
+    tint = mix(${v3(K.skyline[0])}, h > 0.5 ? ${v3(K.skyline[1])} : ${v3(K.skyline[2])}, fract(h * 7.0));
     if (vertical && vPos.y > 1.0) {
       vec2 w = vec2(vUv.x * 2.0, vPos.y) / vec2(3.0, 3.4);
       vec2 f = fract(w);
@@ -159,16 +162,16 @@ void main() {
   }
   if (m == ${Mat.Floor} && N.y > 0.5) {
     // bomb sites: cobbles in the site colour with a painted border
-    float dA = rect(vPos.xz, vec2(-39.5, -57.5), vec2(-13.5, -30.5));
-    float dB = rect(vPos.xz, vec2(13.5, -57.5), vec2(39.5, -30.5));
+    float dA = rect(vPos.xz, vec2(${f1(K.siteRectA[0])}, ${f1(K.siteRectA[1])}), vec2(${f1(K.siteRectA[2])}, ${f1(K.siteRectA[3])}));
+    float dB = rect(vPos.xz, vec2(${f1(K.siteRectB[0])}, ${f1(K.siteRectB[1])}), vec2(${f1(K.siteRectB[2])}, ${f1(K.siteRectB[3])}));
     float d = min(dA, dB);
     if (d < 0.0) {
       layer = ${L.Cobble}.0;
-      tint = dA < 0.0 ? vec3(0.80, 0.90, 0.86) : vec3(0.98, 0.86, 0.78);
-      if (d > -0.35) { tint = dA < 0.0 ? vec3(0.10, 0.48, 0.45) : vec3(0.80, 0.30, 0.16); layer = ${L.Metal}.0; under = -1.0; }
+      tint = dA < 0.0 ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)};
+      if (d > -0.35) { tint = dA < 0.0 ? ${v3(K.borderA)} : ${v3(K.borderB)}; layer = ${L.Metal}.0; under = -1.0; }
     }
     // spawn rooms: wooden decking
-    if (vPos.z > 31.5 && vPos.z < 47.5 && abs(vPos.x) < 39.5) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
+    if (vPos.z > ${f1(K.deck[1])} && vPos.z < ${f1(K.deck[3])} && vPos.x > ${f1(K.deck[0])} && vPos.x < ${f1(K.deck[2])}) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
   }
 
   vec4 t = tex(uv, layer, box);
@@ -251,7 +254,9 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const tint: Color[] = [], layer: number[] = [], under: number[] = [], glow: number[] = [];
   for (let i = 0; i < N_MATS; i++) {
     const m = MATS[i as Mat] ?? { tint: 0xff00ff, layer: L.Plaster, under: -1 };
-    tint.push(new Color(m.tint)); layer.push(m.layer); under.push(m.under); glow.push(m.glow ?? 0);
+    // the map picks its own floor and site colours
+    const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : m.tint;
+    tint.push(new Color(hex)); layer.push(m.layer); under.push(m.under); glow.push(m.glow ?? 0);
   }
   // until the painted textures arrive: one plain white layer
   const blank = new DataArrayTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, 1);
@@ -341,7 +346,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const baked = new Promise<number>((resolve) => {
     const onMain = () => setTimeout(() => { const b = bakeMap(); apply(b.light); resolve(b.ms); }, 0);
     try {
-      const worker = new Worker(new URL('./bakeWorker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./bakeWorker.ts', import.meta.url), { type: 'module', name: MAP.id });
       worker.onmessage = (e: MessageEvent<{ light: Float32Array; ms: number }>) => {
         worker.terminate();
         if (apply(e.data.light)) resolve(e.data.ms); else onMain();

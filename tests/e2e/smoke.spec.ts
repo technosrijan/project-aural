@@ -498,36 +498,72 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
   expect(cached.some((u) => /\.css(\?|$)/.test(u))).toBe(true);
 });
 
-test('scenery: baked light lands, and views around the map (screenshots for review)', async ({ page }) => {
-  await page.goto('./?autostart');
-  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
-  await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
-  await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
-  const bake = await page.evaluate(() => (window as any).__aural.bakeMs());
-  console.log(`world bake ${bake.toFixed(0)} ms (in a worker)`);
-  await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
-  const views: [string, number, number, number, number, number][] = [
-    ['spawn', 0, 0.1, 40, 0, 0],
-    ['mid', 0, 0.1, -18, 0, 0.02],
-    ['a-lane', -28, 0.1, 2, 0, 0],
-    ['a-site', -24, 0.1, -33, 0.55, -0.05],
-    ['b-site', 22, 0.1, -34, -0.7, -0.05],
-    ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
-    ['a-platform', -36.5, 3.1, -48, Math.PI * 0.78, -0.12],
-  ];
-  for (const [name, x, y, z, yaw, pitch] of views) {
-    await page.evaluate(([x, y, z, yaw, pitch]) => {
-      const a = (window as any).__aural;
-      a.sim.you.godMode = true;
-      const p = a.sim.player;
-      p.pos.set(x, y, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
-      a.setView(yaw, pitch);
-    }, [x, y, z, yaw, pitch]);
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: `test-results/screens/view-${name}.png` });
-  }
-  const s = await page.evaluate(() => ({ draws: (window as any).__aural.gfx.drawCalls, tris: (window as any).__aural.gfx.triangles }));
-  console.log(`last view: ${s.draws} draws, ${s.tris} triangles`);
-  expect(s.draws).toBeLessThanOrEqual(100);
-  expect(s.tris).toBeLessThanOrEqual(250_000);
+type View = [string, number, number, number, number, number];
+const SCENERY: Record<string, { prefix: string; views: View[] }> = {
+  piazza: {
+    prefix: 'view',
+    views: [
+      ['spawn', 0, 0.1, 40, 0, 0],
+      ['mid', 0, 0.1, -18, 0, 0.02],
+      ['a-lane', -28, 0.1, 2, 0, 0],
+      ['a-site', -24, 0.1, -33, 0.55, -0.05],
+      ['b-site', 22, 0.1, -34, -0.7, -0.05],
+      ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+      ['a-platform', -36.5, 3.1, -48, Math.PI * 0.78, -0.12],
+    ],
+  },
+  bazaar: {
+    prefix: 'bazaar',
+    views: [
+      ['spawn', 0, 0.1, 40, 0, 0],
+      ['a-long', -35, 0.1, 24, 0, 0],
+      ['balcony', -31.5, 2.5, -9, 0.12, -0.05],
+      ['hall', -6, 0.1, 9, 0.1, 0.02],
+      ['b-alley', 33, 0.1, 24, 0, 0],
+      ['window', 6, 0.1, -10, -Math.PI / 2, 0],
+      ['a-site', -21, 0.1, -29, 0.7, -0.05],
+      ['b-site', 31, 0.1, -29, -0.35, -0.05],
+      ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+    ],
+  },
+};
+
+for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
+  test(`scenery ${mapId}: baked light lands, and views around the map (screenshots for review)`, async ({ page }) => {
+    await page.goto(`./?autostart&map=${mapId}`);
+    await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+    expect(await page.evaluate(() => (window as any).__aural.mapId)).toBe(mapId);
+    await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
+    const bake = await page.evaluate(() => (window as any).__aural.bakeMs());
+    console.log(`${mapId}: world bake ${bake.toFixed(0)} ms (in a worker)`);
+    await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
+    for (const [name, x, y, z, yaw, pitch] of views) {
+      await page.evaluate(([x, y, z, yaw, pitch]) => {
+        const a = (window as any).__aural;
+        a.sim.you.godMode = true;
+        const p = a.sim.player;
+        p.pos.set(x, y, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+        a.setView(yaw, pitch);
+      }, [x, y, z, yaw, pitch]);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `test-results/screens/${prefix}-${name}.png` });
+    }
+    const s = await page.evaluate(() => ({ draws: (window as any).__aural.gfx.drawCalls, tris: (window as any).__aural.gfx.triangles }));
+    console.log(`${mapId}: last view: ${s.draws} draws, ${s.tris} triangles`);
+    expect(s.draws).toBeLessThanOrEqual(100);
+    expect(s.tris).toBeLessThanOrEqual(250_000);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the start screen switches maps', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('.map-chip.on')).toHaveText(/piazza/i);
+  await page.locator('.map-chip[data-map=bazaar]').click();
+  await page.waitForFunction(() => (window as any).__aural?.mapId === 'bazaar');
+  await expect(page.locator('.map-chip.on')).toHaveText(/bazaar/i);
+  await page.locator('.start-btn[data-m=match]').click();
+  await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
+  expect(errors).toEqual([]);
 });

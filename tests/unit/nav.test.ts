@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { Sim, PLAYER_HEIGHT, PLAYER_RADIUS, moveActor, PlayerState, makeCommand, TICK_RATE } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
-import { NAV_EDGES } from '../../src/sim/nav';
+import { MAPS, mapById, type MapDef } from '../../src/sim/map';
 
-function setup() {
+function setup(map: MapDef = mapById('piazza')) {
   const t = defaultTuning();
   t.bots.count = 0;
-  const sim = new Sim(t);
+  const sim = new Sim(t, undefined, 1, map);
   return { sim, t };
 }
 
@@ -27,9 +27,9 @@ function walk(sim: Sim, a: number, b: number): number {
   return Math.hypot(nav.x[b] - p.pos.x, nav.z[b] - p.pos.z) + jumps * 0.01;
 }
 
-describe('bot nav graph', () => {
+describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map) => {
   it('every node stands on the floor, clear of walls', () => {
-    const { sim } = setup();
+    const { sim } = setup(map);
     const nav = sim.nav, pos = new Vector3();
     for (let i = 0; i < nav.n; i++) {
       pos.set(nav.x[i], nav.y[i] + 0.02, nav.z[i]);
@@ -39,9 +39,9 @@ describe('bot nav graph', () => {
   });
 
   it('every edge can be walked both ways with the real movement', () => {
-    const { sim } = setup();
+    const { sim } = setup(map);
     const nav = sim.nav, bad: string[] = [];
-    for (const [a, b] of NAV_EDGES) {
+    for (const [a, b] of map.navEdges) {
       const ia = nav.names.indexOf(a), ib = nav.names.indexOf(b);
       const fwd = walk(sim, ia, ib), back = walk(sim, ib, ia);
       if (fwd > 0) bad.push(`${a}->${b} short ${fwd.toFixed(2)}`);
@@ -49,11 +49,12 @@ describe('bot nav graph', () => {
     }
     expect(bad).toEqual([]);
     // and the check itself catches a route through a wall (mid lane to A lane across the divider)
-    expect(walk(sim, nav.names.indexOf('MS1'), nav.names.indexOf('LA5'))).toBeGreaterThan(1);
+    if (id === 'piazza') expect(walk(sim, nav.names.indexOf('MS1'), nav.names.indexOf('LA5'))).toBeGreaterThan(1);
+    if (id === 'bazaar') expect(walk(sim, nav.names.indexOf('MW2'), nav.names.indexOf('LA1'))).toBeGreaterThan(1);
   });
 
   it('is connected, and A* finds routes from defender spawn to every node', () => {
-    const { sim } = setup();
+    const { sim } = setup(map);
     const nav = sim.nav, out = new Int16Array(64), ds = nav.names.indexOf('DS');
     for (let i = 0; i < nav.n; i++) expect(nav.path(ds, i, out), nav.names[i]).toBeGreaterThan(0);
     const len = nav.path(ds, nav.names.indexOf('S0'), out);
@@ -62,8 +63,15 @@ describe('bot nav graph', () => {
   });
 
   it('platform posts sit on top of the platforms', () => {
-    const { sim } = setup();
-    expect(sim.nav.y[sim.nav.names.indexOf('APLAT')]).toBeCloseTo(3, 1);
-    expect(sim.nav.y[sim.nav.names.indexOf('BPLAT')]).toBeCloseTo(2, 1);
+    const { sim } = setup(map);
+    const y = (n: string) => sim.nav.y[sim.nav.names.indexOf(n)];
+    if (id === 'piazza') { expect(y('APLAT')).toBeCloseTo(3, 1); expect(y('BPLAT')).toBeCloseTo(2, 1); }
+    if (id === 'bazaar') { expect(y('ATERR')).toBeCloseTo(1.5, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('ABAL')).toBeCloseTo(2.4, 1); }
+  });
+
+  it('push targets and posts exist', () => {
+    const { sim } = setup(map);
+    for (const n of map.pushTargets) expect(sim.nav.names, n).toContain(n);
+    expect(sim.nav.posts.length).toBeGreaterThanOrEqual(5);
   });
 });

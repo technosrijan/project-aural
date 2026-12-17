@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_BOXES } from '../../src/sim/map';
+import { MAPS } from '../../src/sim/map';
 import { buildProps } from '../../src/world/props';
 
-describe('scenery props', () => {
+describe.each(MAPS.map((m) => [m.id, m.boxes] as const))('scenery props: %s', (_id, MAP_BOXES) => {
   it('builds finite geometry within budget', () => {
     const g = buildProps(MAP_BOXES).geo;
     expect(g.triangles).toBeGreaterThan(1000);

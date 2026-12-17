@@ -145,6 +145,9 @@ body.hud-editing .hud-card { display: block; }
 .start-screen h1 { margin: 0; font-size: 46px; font-weight: 900; letter-spacing: 0.4em; padding-left: 0.4em; position: relative;
   background: linear-gradient(180deg, #fff 30%, #ff8a72); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .start-screen .tag { letter-spacing: 0.2em; font-size: 12px; text-transform: uppercase; color: #ff8a72; position: relative; }
+.map-row { display: flex; gap: 6px; margin: 14px 0 2px; position: relative; padding: 4px; border-radius: 999px; background: rgba(0,0,0,0.25); }
+.map-chip { font: inherit; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.75); background: none; border: 0; border-radius: 999px; padding: 7px 16px; }
+.map-chip.on { background: rgba(255,255,255,0.92); color: #2a1a14; font-weight: 600; }
 .start-row { display: flex; gap: 12px; margin: 10px 0 4px; position: relative; }
 .start-screen .start-btn { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.35); }
 .start-screen .start-btn.primary { background: #e0483a; border-color: #ff7a6a; }
