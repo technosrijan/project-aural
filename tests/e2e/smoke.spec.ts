@@ -20,9 +20,10 @@ test.beforeEach(async ({ page }) => {
 
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.start-btn')).toBeVisible();
+  await expect(page.locator('.start-btn[data-m=practice]')).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/start-screen.png' });
   await expect(page.locator('canvas#game')).toHaveCount(1);
-  await page.locator('.start-btn').click();
+  await page.locator('.start-btn[data-m=practice]').click();
   await expect(page.locator('.start-screen')).toHaveCount(0);
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5);
   const info = await page.evaluate(() => {
@@ -317,7 +318,8 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   await page.evaluate(() => (window as any).__aural.controls.onAction('reload'));
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/fight-reload.png' });
-  await page.waitForTimeout(2200);
+  // CI can run the sim slower than the wall clock, so wait for the reload itself
+  await page.waitForFunction(() => (window as any).__aural.sim.you.w.reloadT === 0, null, { timeout: 10000 });
   await page.evaluate(() => (window as any).__aural.controls.onAction('swap'));
   await page.waitForTimeout(700);
   const w = await page.evaluate(() => { const s = (window as any).__aural.sim.you.w; return { slot: s.slot, mag: s.mag[0] }; });
@@ -325,4 +327,145 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   expect(w.mag).toBe(25);
   await page.screenshot({ path: 'test-results/screens/fight-pistol.png' });
   expect(errors).toEqual([]);
+});
+
+/** Puts every living bot 7 m in front of you, standing still, and shoots them all down. */
+async function clearBots(page: Page) {
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.sim.you.godMode = true;
+    const p = a.sim.player;
+    p.pos.set(0, 0.1, 20); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    let k = 0;
+    for (let i = 1; i < a.sim.actors.length; i++) {
+      const b = a.sim.actors[i];
+      if (!b.alive) continue;
+      b.brain = null;
+      b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
+      b.s.pos.set(-4 + k * 2.5, 0.1, 13); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      k++;
+    }
+  });
+  for (let n = 0; n < 40; n++) {
+    const left = await page.evaluate(() => {
+      const a = (window as any).__aural;
+      const p = a.sim.player;
+      const t = a.sim.actors.find((b: any, i: number) => i > 0 && b.alive);
+      if (!t) { a.controls.fireHeld = false; return 0; }
+      const dx = t.s.pos.x - p.pos.x, dy = t.s.pos.y - p.pos.y, dz = t.s.pos.z - p.pos.z;
+      a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+      a.sim.you.w.reserve[a.sim.you.w.slot] = 99;
+      a.controls.fireHeld = !a.controls.fireHeld || a.sim.you.w.slot === 0;
+      return a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive).length;
+    });
+    if (left === 0) break;
+    await page.waitForTimeout(150);
+  }
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = false; });
+}
+
+test('match: buy phase and shop, smoke, win a round, money carries over, match ends', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./?autostart=match');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  // round 1 opens in the buy phase with the shop up and pistol-round money
+  await expect(page.locator('.m-shop.on')).toHaveCount(1);
+  let m = await page.evaluate(() => (window as any).__aural.match());
+  expect(m.phase).toBe(0);
+  expect(m.credits).toBe(800);
+  expect(m.rifle).toBe(false);
+  await page.screenshot({ path: 'test-results/screens/match-shop.png' });
+  // buy a light shield by tapping its card, then sell and rebuy
+  await page.locator('.m-card[data-item="2"]').click();
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
+  await page.locator('.m-card[data-item="2"]').click();
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 800);
+  await page.locator('.m-card[data-item="2"]').click();
+  await page.locator('.m-card[data-item="4"]').click();
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 200);
+  m = await page.evaluate(() => (window as any).__aural.match());
+  expect(m.shield).toBe(25);
+  expect(m.smokes).toBe(2);
+  // the rifle costs too much on the pistol round
+  await page.locator('.m-card[data-item="1"]').click();
+  await page.waitForTimeout(100);
+  expect((await page.evaluate(() => (window as any).__aural.match())).rifle).toBe(false);
+  // Ready starts the round 3 s later
+  await page.locator('.m-shop-foot [data-a=ready]').click();
+  await expect(page.locator('.m-shop.on')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/screens/match-buy-phase.png' });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/match-live.png' });
+
+  // smoke: ready it, see the marker, throw it, it lands and blocks sight
+  await page.evaluate(() => { const a = (window as any).__aural; a.setView(0, -0.12); a.ability(); });
+  await page.waitForFunction(() => (window as any).__aural.sim.you.abilityOut);
+  await page.screenshot({ path: 'test-results/screens/smoke-aim.png' });
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = true; });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { (window as any).__aural.controls.fireHeld = false; });
+  await page.waitForFunction(() => {
+    const s = (window as any).__aural.sim.smokes, t = (window as any).__aural.sim.tick;
+    for (let i = 0; i < s.cap; i++) if (s.endTick[i] > t && s.size(i, t) > 0.99) return true;
+    return false;
+  }, null, { timeout: 8000 });
+  const smoke = await page.evaluate(() => {
+    const a = (window as any).__aural, s = a.sim.smokes, t = a.sim.tick;
+    let i = 0; for (; i < s.cap; i++) if (s.endTick[i] > t) break;
+    const p = a.sim.player;
+    const ey = p.pos.y + 1.6;
+    return {
+      left: a.sim.you.load.smokes,
+      dist: Math.hypot(s.x[i] - p.pos.x, s.z[i] - p.pos.z),
+      // a line from you through the smoke's centre to 5 m beyond it
+      blocked: a.sim.smokes.blocks(t, p.pos.x, ey, p.pos.z, s.x[i] + (s.x[i] - p.pos.x) * 0.5, 1.6, s.z[i] + (s.z[i] - p.pos.z) * 0.5),
+    };
+  });
+  expect(smoke.left).toBe(1);
+  expect(smoke.dist).toBeGreaterThan(3);
+  expect(smoke.blocked).toBe(true);
+  await page.screenshot({ path: 'test-results/screens/smoke-up.png' });
+
+  // win the round by clearing the defenders
+  await clearBots(page);
+  await page.waitForFunction(() => (window as any).__aural.match().score[0] === 1, null, { timeout: 10000 });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: 'test-results/screens/match-round-won.png' });
+  // skip the end pause: round 2's buy phase, with win money and the shield kept
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.phaseEnd = a.sim.tick + 1; });
+  await page.waitForFunction(() => { const m = (window as any).__aural.match(); return m.phase === 0 && m.round === 2; });
+  m = await page.evaluate(() => (window as any).__aural.match());
+  expect(m.credits).toBeGreaterThanOrEqual(200 + 3000);
+  expect(m.shield).toBe(25);
+  await page.evaluate(() => (window as any).__aural.buy(1));
+  await page.waitForFunction(() => (window as any).__aural.match().rifle === true);
+
+  // jump to match point and win it
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.score[0] = 2; a.sim.match.phaseEnd = a.sim.tick + 1; a.matchHud.setShop(false); });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
+  await clearBots(page);
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 10000 });
+  await expect(page.locator('.m-over.on')).toHaveCount(1, { timeout: 6000 });
+  await page.screenshot({ path: 'test-results/screens/match-over.png' });
+  await page.locator('.m-over [data-a=again]').click();
+  await page.waitForFunction(() => { const m = (window as any).__aural.match(); return m && m.round === 1 && m.score[0] === 0; });
+  expect(errors).toEqual([]);
+});
+
+test('works offline once loaded (service worker precache)', async ({ page, context }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural?.ready);
+  const sw = await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return 'none';
+    const r = await Promise.race([navigator.serviceWorker.ready.then(() => 'ready'), new Promise((res) => setTimeout(() => res('timeout'), 15000))]);
+    return r as string;
+  });
+  test.skip(sw !== 'ready', `service worker not available in this browser build (${sw})`);
+  // let the precache finish, then cut the network and reload
+  await page.waitForTimeout(2000);
+  await context.setOffline(true);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 15000 });
+  await context.setOffline(false);
 });

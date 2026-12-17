@@ -3,9 +3,13 @@ import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
-  Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, TICK_RATE,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, DUMMY_BASE,
+  Sim, TICK_DT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, DUMMY_BASE, Team,
 } from './sim/sim';
+import { Phase, RULES_DEFAULTS, itemDef, type Item } from './sim/match';
+import { smokeTarget } from './sim/smoke';
+import { SmokeView } from './render/smoke';
+import { MatchHud } from './hud/matchHud';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
@@ -61,6 +65,9 @@ const bots = new BotView(5);
 gfx.scene.add(bots.mesh);
 const fx = new Effects();
 for (const m of fx.meshes) gfx.scene.add(m);
+const smokeView = new SmokeView(sim.smokes);
+gfx.scene.add(smokeView.group);
+smokeView.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera));
 gfx.renderer.compile(gfx.scene, gfx.camera);
 for (const t of fx.textures) gfx.renderer.initTexture(t);
 const feel = new CameraFeel(tuning);
@@ -76,6 +83,7 @@ const crosshair = document.createElement('div');
 crosshair.id = 'crosshair';
 document.body.appendChild(crosshair);
 const combat = new CombatHud();
+const matchHud = new MatchHud();
 
 const hud = new Hud(tuning);
 const controls = new Controls(layer, tuning, hud);
@@ -93,13 +101,22 @@ const panel = new TuningPanel(tuning, {
   requestGyro: () => controls.requestGyro(),
   editHud: () => hud.setEditing(true),
   runBenchmark: () => startBench(60),
-  respawn: () => sim.respawn(),
+  respawn: () => { if (!sim.match) sim.respawn(); },
+  startMatch: () => startMatch(),
+  practice: () => startPractice(),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`,
 });
-// one-tick button presses (reload, swap) waiting for the next sim tick
+// one-tick button presses (reload, swap, ability) and a buy waiting for the next sim tick
 let pendingButtons = 0;
+let pendingBuy = 0;
+matchHud.onBuy = (code) => { pendingBuy = code; };
+matchHud.onShop = () => controls.releaseAll();
+matchHud.onPlayAgain = () => startMatch();
+matchHud.onPractice = () => startPractice();
 controls.onAction = (id) => {
+  if (id === 'ability') pendingButtons |= BTN_ABILITY;
+  if (id === 'shop' && sim.match?.phase === Phase.Buy) matchHud.setShop(!matchHud.shopShowing);
   if (id === 'settings') { controls.releaseAll(); panel.toggle(); }
   if (id === 'debug') { tuning.debug.overlay = !tuning.debug.overlay; overlay.setVisible(tuning.debug.overlay); }
   if (id === 'reload') pendingButtons |= BTN_RELOAD;
@@ -131,6 +148,10 @@ let killedBy = '';
 let killedByHead = false;
 let deathEye = 0;
 let botsInView = 0;
+let lastClock = -1;
+// per bot: distance walked since its last footstep, and last position
+const stepDist = new Float32Array(6);
+const aimAt = new Vector3();
 // what happened this frame, for the benchmark's slow-frame log
 let fShots = 0, fHits = 0, fKills = 0, fRespawns = 0, fMarks = 0;
 let prevNote = 'start', prevCpu = 0;
@@ -144,7 +165,26 @@ const overlayInfo: OverlayInfo = {
   pxPerCm: '', build: __BUILD_ID__, standalone: isStandalone,
 };
 
+function startMatch(): void {
+  controls.releaseAll();
+  matchHud.hideOver();
+  const m = tuning.match;
+  sim.startMatch(m.bots, m.difficulty, { ...RULES_DEFAULTS, buyS: m.buyS, roundS: m.roundS });
+  matchHud.setMatch(true);
+  killedBy = '';
+  lastClock = -1;
+}
+
+function startPractice(): void {
+  controls.releaseAll();
+  matchHud.hideOver();
+  sim.startPractice();
+  matchHud.setMatch(false);
+  matchHud.showBanner(performance.now(), 'PRACTICE RANGE', 'Dummies behind spawn · bots on the map · smokes recharge', 'info');
+}
+
 function startBench(seconds: number): void {
+  if (sim.match) startPractice();
   controls.releaseAll();
   bench.start(sim, seconds);
   lastEvent = sim.events.written;
@@ -245,6 +285,7 @@ function handleEvents(now: number): void {
         const head = (ev.flags[e] & EVF_HEAD) !== 0;
         if (mine) {
           hits++; if (head) heads++;
+          if ((ev.flags[e] & EVF_SHIELD) && !bench.running) audio.shield();
           const kill = (ev.flags[e] & EVF_KILL) !== 0;
           combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers);
           if (!bench.running) audio.hit(head);
@@ -272,12 +313,49 @@ function handleEvents(now: number): void {
       else if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
     }
+    else if (type === Ev.Phase) onPhase(now, ev.zone[e], ev.target[e], ev.slot[e]);
+    else if (type === Ev.Cast) {
+      if (!bench.running) { const a = sim.actors[who]; if (a) audio.smokeThrow(who === 0 ? 0 : panOf(a.s.pos.x, a.s.pos.z)); }
+    } else if (type === Ev.Land) {
+      const i = ev.target[e], sm = sim.smokes;
+      if (!bench.running) audio.smokePop(Math.hypot(sm.x[i] - eye.x, sm.z[i] - eye.z), panOf(sm.x[i], sm.z[i]));
+    } else if (type === Ev.Buy && who === 0) audio.buy((ev.flags[e] & EVF_SELL) !== 0);
+    else if (type === Ev.Ability && who === 0 && !bench.running) audio.swap();
     if (type === Ev.Respawn) fRespawns++;
     if (type === Ev.Respawn && who === 0 && !bench.running) {
       yaw = sim.player.yaw; pitch = 0; deathEye = 0;
     }
   }
 }
+/** Round flow: banners and sounds when the match changes phase. */
+function onPhase(now: number, phase: Phase, winner: number, reason: number): void {
+  const m = sim.match;
+  if (!m) return;
+  if (phase === Phase.Buy) {
+    const r = m.round, last = m.rules.winRounds * 2 - 1;
+    const sub = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1 ? 'Last round decides it'
+      : r === 1 ? 'Buy in spawn, then take the site' : `${m.score[0]} – ${m.score[1]}`;
+    matchHud.showBanner(now, r === last ? 'FINAL ROUND' : `ROUND ${r}`, sub, 'round');
+    killedBy = '';
+    if (!bench.running) audio.buy(false);
+    // the shop opens itself at the start of each buy phase
+    matchHud.setShop(true);
+  } else if (phase === Phase.Live) {
+    matchHud.showBanner(now, 'GO', `Eliminate ${sim.actors.length - 1} defenders`, 'go', 1200);
+    if (!bench.running) audio.roundStart();
+  } else if (phase === Phase.End || phase === Phase.Over) {
+    const won = winner === Team.Attack;
+    const why = reason === 1 ? 'Time ran out' : won ? 'All defenders down' : 'You were eliminated';
+    matchHud.showBanner(now, won ? 'ROUND WON' : 'ROUND LOST', why, won ? 'won' : 'lost', phase === Phase.Over ? 2000 : 3800);
+    if (!bench.running) audio.roundEnd(won);
+    if (phase === Phase.Over) {
+      setTimeout(() => {
+        if (sim.match === m) matchHud.matchOver(m.winner === Team.Attack, m.score, sim.you.kills, sim.you.deaths);
+      }, 2000);
+    }
+  }
+}
+
 const KICK: Keyframe[] = [{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }];
 
 // ---------------------------------------------------------------- frame
@@ -312,12 +390,12 @@ function frame(now: number): void {
   sim.syncBots();
   acc += Math.min(dtMs, 100) / 1000;
   let ticks = 0;
-  const firing = bench.running ? bench.fire : controls.fireHeld && !panel.open;
+  const firing = bench.running ? bench.fire : controls.fireHeld && !panel.open && !matchHud.shopShowing;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
     (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint ? BTN_SPRINT : 0);
   while (acc >= TICK_DT && ticks < 4) {
-    const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons);
-    pendingButtons = 0;
+    const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
+    pendingButtons = 0; pendingBuy = 0;
     sim.step(cmd);
     acc -= TICK_DT;
     ticks++;
@@ -371,12 +449,26 @@ function frame(now: number): void {
   }
   bots.update(sim.actors, alpha, sim.tick, now);
   for (let i = 0; i < bots.visibleCount; i++) {
+    const bx = bots.xyz[i * 3], by = bots.xyz[i * 3 + 1], bz = bots.xyz[i * 3 + 2];
+    // a bot inside or behind smoke can't be aimed at: no aim slowdown, no red crosshair
+    if (sim.smokes.blocks(sim.tick, eye.x, eye.y, eye.z, bx, by + 1.3, bz)) continue;
     const k = targetCount++ * 3;
-    targets[k] = bots.xyz[i * 3]; targets[k + 1] = bots.xyz[i * 3 + 1]; targets[k + 2] = bots.xyz[i * 3 + 2];
+    targets[k] = bx; targets[k + 1] = by; targets[k + 2] = bz;
   }
   // tracers, marks, hit markers and sounds for this frame's shots
   handleEvents(now);
   fx.update(now, gfx.camera.quaternion);
+  const simT = sim.tick - 1 + alpha;
+  matchHud.smokeVeil(smokeView.update(simT, now, eye));
+  if (you.alive && you.abilityOut) {
+    smokeView.aim(smokeTarget(sim.world, eye.x, eye.y, eye.z, yaw, pitch, sim.smokes.def.range, aimAt));
+  } else smokeView.aim(null);
+  matchHud.smokeHint(you.alive && you.abilityOut);
+  hud.setToggled('ability', you.abilityOut);
+  hud.setBadge('ability', String(you.load.smokes));
+  hud.setDisabled('ability', you.load.smokes === 0 && !you.abilityOut);
+  enemySteps(dtSec);
+  matchTick(now);
   const hover = bench.running ? -1 : targetUnderCrosshair(eye, fwd, targets, targetCount, sim.world);
   dummies.update(targets, 0, hover < sim.dummyCount ? hover : -1, now);
   botsInView = 0;
@@ -391,7 +483,7 @@ function frame(now: number): void {
   // fight HUD
   combat.status(you.hp, w.mag[w.slot], w.reserve[w.slot], w.slot, you.kills, you.deaths);
   combat.reloading(reloadP);
-  combat.dead(!you.alive, killedBy, killedByHead, (you.respawnAt - sim.tick) / TICK_RATE);
+  combat.dead(!you.alive, killedBy, killedByHead, sim.match ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
   const spreadPx = tuning.game.spreadCircle && you.alive
     ? (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2) : 0;
   combat.update(now, yaw, eye.x, eye.z, spreadPx > 6 ? spreadPx : 0);
@@ -432,15 +524,47 @@ function frame(now: number): void {
   }
 }
 
+/** Footsteps of running enemies, by distance and side. Walking is silent, like in a tactical shooter. */
+function enemySteps(dt: number): void {
+  if (bench.running) return;
+  for (let i = 1; i < sim.actors.length && i < stepDist.length; i++) {
+    const a = sim.actors[i];
+    if (!a.alive || !a.s.grounded) { stepDist[i] = 0; continue; }
+    const sp = Math.hypot(a.s.vel.x, a.s.vel.z);
+    if (sp <= tuning.movement.walkSpeed + 0.3) { stepDist[i] = 0; continue; }
+    stepDist[i] += sp * dt;
+    if (stepDist[i] >= 1.9) {
+      stepDist[i] = 0;
+      audio.stepAt(Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), panOf(a.s.pos.x, a.s.pos.z), Math.min(1, sp / 5));
+    }
+  }
+}
+
+/** Match HUD, the clock ticks of the last ten seconds. */
+function matchTick(now: number): void {
+  const m = sim.match;
+  let aliveA = 0, aliveB = 0;
+  for (const a of sim.actors) if (a.alive) { if (a.team === Team.Attack) aliveA++; else aliveB++; }
+  const you = sim.you;
+  matchHud.update(now, m, sim.tick, aliveA, aliveB, sim.actors.length - 1, {
+    credits: you.load.credits, hasRifle: you.w.has(0), shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
+  });
+  if (m && m.phase === Phase.Live) {
+    const left = Math.ceil((m.phaseEnd - sim.tick) / TICK_RATE);
+    if (left !== lastClock) { lastClock = left; if (left <= 10 && left > 0 && !bench.running) audio.clockTick(left <= 5); }
+  }
+}
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); }
 });
 
-function begin(): void {
+function begin(mode: 'match' | 'practice' = 'practice'): void {
   audio.unlock();
   started = true;
   lastFrame = 0;
   hud.layout();
+  if (mode === 'match') startMatch(); else startPractice();
   // gyro set to on in a saved tuning: ask now, while we are inside the tap
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
@@ -449,6 +573,15 @@ function begin(): void {
   sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
+  startMatch, startPractice, matchHud,
+  buy: (code: number) => { pendingBuy = code; },
+  ability: () => { pendingButtons |= BTN_ABILITY; },
+  match: () => {
+    const m = sim.match, you = sim.you;
+    return m ? { phase: m.phase, round: m.round, score: [...m.score], credits: you.load.credits, shield: you.load.shield,
+      smokes: you.load.smokes, rifle: you.w.has(0), winner: m.winner, left: (m.phaseEnd - sim.tick) / TICK_RATE } : null;
+  },
+  itemName: (i: Item) => itemDef(i).name,
 };
 
 requestAnimationFrame(frame);
@@ -457,7 +590,7 @@ if (params.get('bench') === 'auto') {
   overlay.setVisible(true);
   startBench(Number(params.get('seconds')) || 60);
 } else if (params.has('autostart')) {
-  begin();
+  begin(params.get('autostart') === 'match' ? 'match' : 'practice');
 } else {
   startScreen(begin);
 }

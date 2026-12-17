@@ -12,6 +12,8 @@ export const BTN_FIRE = 8;
 export const BTN_SPRINT = 16;
 export const BTN_RELOAD = 32;
 export const BTN_SWAP = 64;
+/** press: equip the ability (smoke), press again to put it away */
+export const BTN_ABILITY = 128;
 
 /**
  * One tick of player intent. This is the unit a server would receive later:
@@ -26,10 +28,12 @@ export interface InputCommand {
   yaw: number;
   pitch: number;
   buttons: number;
+  /** buy-menu action this tick: 0 none, an Item to buy, or Item | SELL to sell it back */
+  buy: number;
 }
 
 export function makeCommand(): InputCommand {
-  return { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0 };
+  return { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 };
 }
 
 const q = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 127) / 127;
@@ -43,9 +47,9 @@ export class CommandRing {
     this.items = Array.from({ length: size }, makeCommand);
   }
   /** Writes a command for `tick` into its slot and returns it. */
-  write(tick: number, moveX: number, moveY: number, yaw: number, pitch: number, buttons: number): InputCommand {
+  write(tick: number, moveX: number, moveY: number, yaw: number, pitch: number, buttons: number, buy = 0): InputCommand {
     const c = this.items[tick % this.size];
-    c.tick = tick; c.moveX = q(moveX); c.moveY = q(moveY); c.yaw = yaw; c.pitch = pitch; c.buttons = buttons;
+    c.tick = tick; c.moveX = q(moveX); c.moveY = q(moveY); c.yaw = yaw; c.pitch = pitch; c.buttons = buttons; c.buy = buy;
     return c;
   }
   get(tick: number): InputCommand | null {

@@ -16,6 +16,14 @@ export class Audio {
   private clackBuf: AudioBuffer | null = null;
   private hurtBuf: AudioBuffer | null = null;
   private stepBufs: AudioBuffer[] = [];
+  private startBuf: AudioBuffer | null = null;
+  private winBuf: AudioBuffer | null = null;
+  private loseBuf: AudioBuffer | null = null;
+  private buyBuf: AudioBuffer | null = null;
+  private tickBuf: AudioBuffer | null = null;
+  private whooshBuf: AudioBuffer | null = null;
+  private hissBuf: AudioBuffer | null = null;
+  private shieldBuf: AudioBuffer | null = null;
   private stepIdx = 0;
   private master: GainNode | null = null;
   sessionType = 'unset';
@@ -43,6 +51,14 @@ export class Audio {
       this.clackBuf = this.makeClick(this.ctx, 0.06, 1400, 11);
       this.hurtBuf = this.makeGun(this.ctx, 0.18, 0.06, 55, 0.9, 17);
       for (let i = 0; i < 4; i++) this.stepBufs.push(this.makeStep(this.ctx, 1234 + i * 77));
+      this.startBuf = this.makeChord(this.ctx, [392, 523.25, 659.25], 0.11, 0.5);
+      this.winBuf = this.makeChord(this.ctx, [523.25, 659.25, 783.99, 1046.5], 0.12, 0.9);
+      this.loseBuf = this.makeChord(this.ctx, [392, 311.13, 261.63], 0.16, 0.9);
+      this.buyBuf = this.makeTone(this.ctx, [1760, 2637], 0.09, 0.03);
+      this.tickBuf = this.makeTone(this.ctx, [1200], 0.05, 0.012);
+      this.whooshBuf = this.makeNoise(this.ctx, 0.35, 0.02, 0.3, 0.12, 5);
+      this.hissBuf = this.makeNoise(this.ctx, 1.6, 0.05, 1.1, 0.5, 9);
+      this.shieldBuf = this.makeClick(this.ctx, 0.05, 2200, 21);
     }
     // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
     const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
@@ -117,6 +133,60 @@ export class Audio {
     g.gain.value = 0.55 * loud;
     s.connect(g); g.connect(this.master);
     s.start();
+  }
+
+  /** Someone else's footstep, dist in metres, pan -1..1. Heard out to about 22 m. */
+  stepAt(dist: number, pan: number, loud: number): void {
+    if (dist > 22 || this.stepBufs.length === 0) return;
+    const g = loud * 0.9 / (1 + dist / 5);
+    this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
+    this.play(this.stepBufs[this.stepIdx], g, pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100);
+  }
+  roundStart(): void { this.play(this.startBuf, 0.45); }
+  roundEnd(won: boolean): void { this.play(won ? this.winBuf : this.loseBuf, 0.5); }
+  buy(sell: boolean): void { this.play(this.buyBuf, 0.35, 0, sell ? 0.75 : 1); }
+  /** Last ten seconds of the round. */
+  clockTick(urgent: boolean): void { this.play(this.tickBuf, urgent ? 0.4 : 0.25, 0, urgent ? 1.3 : 1); }
+  smokeThrow(pan = 0): void { this.play(this.whooshBuf, 0.5, pan, 1); }
+  smokePop(dist: number, pan: number): void { this.play(this.hissBuf, 0.7 / (1 + dist / 12), pan * 0.7, 0.9); }
+  /** your shot hit a shield */
+  shield(): void { this.play(this.shieldBuf, 0.3, 0, 1.2); }
+
+  /** Sine chord, notes stepped in one after another, with a soft tail. */
+  private makeChord(c: AudioContext, hz: number[], stepS: number, tail: number): AudioBuffer {
+    const dur = stepS * hz.length + tail;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / c.sampleRate;
+      let v = 0;
+      for (let k = 0; k < hz.length; k++) {
+        const st = k * stepS;
+        if (t < st) continue;
+        const u = t - st;
+        v += (Math.sin(u * 2 * Math.PI * hz[k]) + 0.3 * Math.sin(u * 4 * Math.PI * hz[k])) * Math.exp(-u / (tail * 0.45)) * Math.min(1, u / 0.01);
+      }
+      d[i] = v * 0.22;
+    }
+    return buf;
+  }
+
+  /** Band of noise swelling in and out: a throw whoosh or a smoke hiss. */
+  private makeNoise(c: AudioContext, dur: number, attack: number, decay: number, lpK: number, seed: number): AudioBuffer {
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const n = (seed / 4294967296) * 2 - 1;
+      lp += (n - lp) * lpK;
+      const t = i / c.sampleRate;
+      const env = Math.min(1, t / attack) * Math.exp(-Math.max(0, t - attack) / (decay * 0.5));
+      d[i] = lp * env * 1.4;
+    }
+    return buf;
   }
 
   /** A soft scuff: low-passed noise with a fast attack and a short thud underneath. */

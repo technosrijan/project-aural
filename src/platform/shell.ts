@@ -6,7 +6,7 @@ import { isIOS, isStandalone } from './device';
  * panel and the text box are exempt so they still scroll and take input.
  */
 export function suppressGestures(): void {
-  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .start-screen, .hud-editbar');
+  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .start-screen, .hud-editbar, .m-shop, .m-over, .m-money');
   const block = (e: Event) => { if (!exempt(e)) e.preventDefault(); };
   const opts = { passive: false } as const;
   document.addEventListener('touchstart', (e) => { if (!exempt(e)) e.preventDefault(); }, opts);
@@ -18,24 +18,28 @@ export function suppressGestures(): void {
   document.addEventListener('selectstart', block, opts);
 }
 
-/** Shows the start screen and resolves on the first tap (which unlocks audio and gyro). */
-export function startScreen(onTap: () => void): HTMLDivElement {
+/** Shows the start screen; the first tap (which unlocks audio and gyro) picks the mode. */
+export function startScreen(onTap: (mode: 'match' | 'practice') => void): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'start-screen';
   const hint = isIOS && !isStandalone
     ? '<p class="hint">For full screen: Share, then Add to Home Screen, then open Aural from your Home Screen.</p>'
     : '';
   el.innerHTML =
-    '<h1>AURAL</h1><p>Milestone 1: movement and controls test</p>' +
-    '<button class="start-btn">Tap to start</button>' + hint +
-    '<p class="small">Left thumb: move. Right thumb: look anywhere. Fire button aims while you drag it.</p>';
+    '<div class="start-bg"></div><h1>AURAL</h1><p class="tag">Tactical 1 v 5 · first to 3 rounds</p>' +
+    '<div class="start-row"><button class="start-btn primary" data-m="match">Play match</button>' +
+    '<button class="start-btn" data-m="practice">Practice range</button></div>' + hint +
+    '<p class="small">Left thumb moves, right thumb looks. Buy in spawn, smoke their angles, clear the site.</p>';
   document.body.appendChild(el);
-  const go = (e: Event) => {
+  let done = false;
+  el.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('.start-btn') as HTMLElement | null;
+    if (!b || done) return;
     e.preventDefault();
+    done = true;
     el.remove();
-    onTap();
-  };
-  el.querySelector('.start-btn')!.addEventListener('click', go, { once: true });
+    onTap(b.dataset.m === 'practice' ? 'practice' : 'match');
+  });
   return el;
 }
 

@@ -160,6 +160,15 @@ export interface Tuning {
     /** seconds before a dead bot comes back */
     respawnS: number;
   };
+  match: {
+    /** bots on the other team, 1..5 */
+    bots: number;
+    difficulty: Difficulty;
+    /** buy phase seconds */
+    buyS: number;
+    /** round clock seconds */
+    roundS: number;
+  };
   game: {
     /** seconds before you come back after dying */
     respawnS: number;
@@ -223,6 +232,7 @@ export function defaultTuning(): Tuning {
     device: { pxPerCmOverride: 0 },
     weapons: { rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, viewKick: 1 },
     bots: { count: 3, difficulty: 'normal', respawnS: 6 },
+    match: { bots: 3, difficulty: 'normal', buyS: 20, roundS: 100 },
     game: { respawnS: 3, godMode: false, damageNumbers: true, spreadCircle: true },
     hud: structuredClone(HUD_DEFAULTS),
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),

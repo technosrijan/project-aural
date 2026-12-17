@@ -128,8 +128,8 @@ export class CombatHud {
       this.deathLeft = -1;
     }
     if (on) {
-      const s = Math.max(0, Math.ceil(secondsLeft));
-      if (s !== this.deathLeft) { this.deathLeft = s; this.deathCount.textContent = `Back in ${s}`; }
+      const s = secondsLeft < 0 ? -1 : Math.max(0, Math.ceil(secondsLeft));
+      if (s !== this.deathLeft) { this.deathLeft = s; this.deathCount.textContent = s < 0 ? 'Out until the next round' : `Back in ${s}`; }
     }
   }
 

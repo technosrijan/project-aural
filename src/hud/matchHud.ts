@@ -1,0 +1,256 @@
+import { ITEMS, Item, MAX_SMOKES, Phase, SHIELD_OF, type Match } from '../sim/match';
+
+export interface ShopState {
+  credits: number;
+  hasRifle: boolean;
+  shield: number;
+  smokes: number;
+  /** items bought this buy phase (can be sold back), by Item */
+  bought: Uint8Array;
+}
+
+/**
+ * Match HUD: the round bar (score, clock, who's alive), round banners, money and
+ * the shop, the smoke hint, the smoke veil, and the end-of-match screen. Plain DOM
+ * written only when a value changes.
+ */
+export class MatchHud {
+  /** called with a buy code (Item, Item | SELL, or READY) */
+  onBuy: (code: number) => void = () => {};
+  onPlayAgain: () => void = () => {};
+  onPractice: () => void = () => {};
+  /** the shop opened or closed (controls should let go of held touches) */
+  onShop: (open: boolean) => void = () => {};
+
+  private readonly root: HTMLDivElement;
+  private readonly bar: HTMLDivElement;
+  private readonly scoreA: HTMLSpanElement;
+  private readonly scoreB: HTMLSpanElement;
+  private readonly clock: HTMLSpanElement;
+  private readonly phaseLbl: HTMLSpanElement;
+  private readonly pipsA: HTMLDivElement;
+  private readonly pipsB: HTMLDivElement;
+  private readonly banner: HTMLDivElement;
+  private readonly bannerTitle: HTMLDivElement;
+  private readonly bannerSub: HTMLDivElement;
+  private readonly money: HTMLDivElement;
+  private readonly moneyNum: HTMLSpanElement;
+  private readonly buyBtn: HTMLButtonElement;
+  private readonly shop: HTMLDivElement;
+  private readonly shopCredits: HTMLSpanElement;
+  private readonly shopClock: HTMLSpanElement;
+  private readonly cards = new Map<Item, HTMLButtonElement>();
+  private readonly over: HTMLDivElement;
+  private readonly hint: HTMLDivElement;
+  private readonly veil: HTMLDivElement;
+  private readonly shieldEl: HTMLDivElement;
+  private readonly smokeEl: HTMLDivElement;
+
+  private shown = false;
+  private sA = -1; private sB = -1; private clockS = -1; private phase = -1;
+  private aliveA = -1; private aliveB = -1; private teamB = -1;
+  private credits = -1;
+  private shopOpen = false;
+  private bannerUntil = 0;
+  private hintOn = false;
+  private veilOp = -1;
+  private shieldV = -1;
+  private smokeV = -1;
+  private shopKey = '';
+
+  constructor() {
+    const el = <T extends HTMLElement = HTMLDivElement>(cls: string, parent: HTMLElement, tag = 'div'): T => {
+      const e = document.createElement(tag) as T; e.className = cls; parent.appendChild(e); return e;
+    };
+    this.veil = el('m-veil', document.body);
+    this.root = el('match', document.body);
+    this.bar = el('m-bar', this.root);
+    this.pipsA = el('m-pips a', this.bar);
+    this.scoreA = el<HTMLSpanElement>('m-score a', this.bar, 'span');
+    const mid = el('m-mid', this.bar);
+    this.clock = el<HTMLSpanElement>('m-clock', mid, 'span');
+    this.phaseLbl = el<HTMLSpanElement>('m-phase', mid, 'span');
+    this.scoreB = el<HTMLSpanElement>('m-score b', this.bar, 'span');
+    this.pipsB = el('m-pips b', this.bar);
+
+    this.banner = el('m-banner', this.root);
+    this.bannerTitle = el('m-banner-title', this.banner);
+    this.bannerSub = el('m-banner-sub', this.banner);
+
+    this.money = el('m-money', this.root);
+    this.moneyNum = el<HTMLSpanElement>('m-money-num', this.money, 'span');
+    this.buyBtn = el<HTMLButtonElement>('m-buy-btn', this.money, 'button');
+    this.buyBtn.textContent = 'BUY';
+    this.buyBtn.addEventListener('click', (e) => { e.preventDefault(); this.setShop(true); });
+
+    this.shieldEl = el('m-shield', document.body);
+    this.smokeEl = el('m-smokes', document.body);
+
+    this.hint = el('m-hint', this.root);
+    this.hint.textContent = 'Fire to throw the smoke · SMOKE again to put it away';
+
+    // shop
+    this.shop = el('m-shop', document.body);
+    const head = el('m-shop-head', this.shop);
+    const title = el<HTMLSpanElement>('m-shop-title', head, 'span');
+    title.textContent = 'Shop';
+    this.shopClock = el<HTMLSpanElement>('m-shop-clock', head, 'span');
+    this.shopCredits = el<HTMLSpanElement>('m-shop-credits', head, 'span');
+    const grid = el('m-shop-grid', this.shop);
+    for (const it of ITEMS) {
+      const b = el<HTMLButtonElement>('m-card', grid, 'button');
+      b.dataset.item = String(it.id);
+      b.innerHTML = `<i class="m-ico ico-${it.id}"></i><b>${it.name}</b><small>${blurb(it.id)}</small><em>${it.price}</em><u></u>`;
+      this.cards.set(it.id, b);
+    }
+    const foot = el('m-shop-foot', this.shop);
+    foot.innerHTML = '<button data-a="close">Close</button><button data-a="ready" class="primary">Ready</button>';
+    this.shop.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+      if (!t) return;
+      e.preventDefault();
+      if (t.dataset.a === 'close') this.setShop(false);
+      else if (t.dataset.a === 'ready') { this.onBuy(0x7e); this.setShop(false); }
+      else if (t.dataset.item) {
+        const id = Number(t.dataset.item) as Item;
+        // tapping something you bought this round sells it back
+        this.onBuy(t.classList.contains('sellable') ? (id | 0x80) : id);
+      }
+    });
+
+    // end of match
+    this.over = el('m-over', document.body);
+    this.over.addEventListener('click', (e) => {
+      const a = (e.target as HTMLElement).dataset.a;
+      if (a === 'again') this.onPlayAgain();
+      if (a === 'practice') this.onPractice();
+    });
+  }
+
+  get shopShowing(): boolean { return this.shopOpen; }
+
+  setShop(open: boolean): void {
+    if (open === this.shopOpen) return;
+    this.shopOpen = open;
+    this.shop.classList.toggle('on', open);
+    this.onShop(open);
+  }
+
+  /** Practice mode hides the round bar and money; shield and smokes stay. */
+  setMatch(on: boolean): void {
+    if (on === this.shown) return;
+    this.shown = on;
+    this.root.classList.toggle('on', on);
+    document.body.classList.toggle('in-match', on);
+    if (!on) { this.setShop(false); this.over.classList.remove('on'); this.phase = -1; }
+  }
+
+  /** A big line in the middle of the screen for a moment. */
+  showBanner(now: number, title: string, sub: string, kind: string, ms = 2200): void {
+    this.bannerTitle.textContent = title;
+    this.bannerSub.textContent = sub;
+    this.banner.className = 'm-banner on ' + kind;
+    this.bannerUntil = now + ms;
+  }
+
+  matchOver(won: boolean, score: readonly number[], kills: number, deaths: number): void {
+    this.setShop(false);
+    this.over.innerHTML =
+      `<div class="m-over-card ${won ? 'won' : 'lost'}"><h1>${won ? 'VICTORY' : 'DEFEAT'}</h1>` +
+      `<p class="m-over-score">${score[0]} – ${score[1]}</p><p>${kills} kills · ${deaths} deaths</p>` +
+      '<div><button data-a="practice">Practice range</button><button data-a="again" class="primary">Play again</button></div></div>';
+    this.over.classList.add('on');
+  }
+
+  hideOver(): void { this.over.classList.remove('on'); }
+
+  /** Per frame. */
+  update(now: number, m: Match | null, tick: number, aliveA: number, aliveB: number, teamB: number, shop: ShopState): void {
+    if (this.bannerUntil && now > this.bannerUntil) { this.bannerUntil = 0; this.banner.className = 'm-banner'; }
+    if (shop.shield !== this.shieldV) {
+      this.shieldV = shop.shield;
+      this.shieldEl.textContent = shop.shield > 0 ? `◈ ${shop.shield}` : '';
+      this.shieldEl.classList.toggle('on', shop.shield > 0);
+    }
+    if (shop.smokes !== this.smokeV) {
+      this.smokeV = shop.smokes;
+      this.smokeEl.textContent = '● '.repeat(shop.smokes).trim() + '○ '.repeat(Math.max(0, MAX_SMOKES - shop.smokes)).trimEnd();
+    }
+    if (!m) return;
+    if (m.score[0] !== this.sA) { this.sA = m.score[0]; this.scoreA.textContent = String(this.sA); }
+    if (m.score[1] !== this.sB) { this.sB = m.score[1]; this.scoreB.textContent = String(this.sB); }
+    const left = Math.max(0, Math.ceil((m.phaseEnd - tick) / 60));
+    const showClock = m.phase === Phase.Buy || m.phase === Phase.Live ? left : -2;
+    if (showClock !== this.clockS) {
+      this.clockS = showClock;
+      this.clock.textContent = showClock < 0 ? '' : `${Math.floor(showClock / 60)}:${String(showClock % 60).padStart(2, '0')}`;
+      this.clock.classList.toggle('low', m.phase === Phase.Live && showClock <= 10);
+      this.shopClock.textContent = m.phase === Phase.Buy ? `Round starts in ${showClock}` : '';
+    }
+    if (m.phase !== this.phase) {
+      this.phase = m.phase;
+      this.phaseLbl.textContent = m.phase === Phase.Buy ? `ROUND ${m.round} · BUY` : m.phase === Phase.Live ? `ROUND ${m.round}` : '';
+      this.money.classList.toggle('on', m.phase === Phase.Buy);
+      if (m.phase !== Phase.Buy) this.setShop(false);
+    }
+    if (aliveA !== this.aliveA || aliveB !== this.aliveB || teamB !== this.teamB) {
+      this.aliveA = aliveA; this.aliveB = aliveB; this.teamB = teamB;
+      this.pipsA.innerHTML = pips(1, aliveA);
+      this.pipsB.innerHTML = pips(teamB, aliveB);
+    }
+    if (shop.credits !== this.credits) {
+      this.credits = shop.credits;
+      this.moneyNum.textContent = `¤ ${shop.credits}`;
+      this.shopCredits.textContent = `¤ ${shop.credits}`;
+    }
+    if (this.shopOpen) {
+      const key = `${shop.credits}|${shop.hasRifle}|${shop.shield}|${shop.smokes}|${shop.bought.join('')}`;
+      if (key !== this.shopKey) {
+        this.shopKey = key;
+        for (const it of ITEMS) {
+          const b = this.cards.get(it.id)!;
+          const sellable = shop.bought[it.id] > 0;
+          const owned = it.id === Item.Rifle ? shop.hasRifle
+            : it.id === Item.Smoke ? shop.smokes >= MAX_SMOKES
+              : shop.shield >= SHIELD_OF[it.id];
+          b.classList.toggle('sellable', sellable);
+          b.classList.toggle('owned', owned && !sellable);
+          b.classList.toggle('poor', !owned && !sellable && shop.credits < it.price);
+          b.querySelector('u')!.textContent = sellable ? 'Tap to sell' : owned ? 'Owned'
+            : it.id === Item.Smoke ? `${shop.smokes}/${MAX_SMOKES}` : '';
+        }
+      }
+    }
+  }
+
+  /** The smoke is ready to throw. */
+  smokeHint(on: boolean): void {
+    if (on === this.hintOn) return;
+    this.hintOn = on;
+    this.hint.classList.toggle('on', on);
+  }
+
+  /** 0..1: how deep in a smoke the camera is. */
+  smokeVeil(v: number): void {
+    const q = Math.round(v * 40) / 40;
+    if (q === this.veilOp) return;
+    this.veilOp = q;
+    this.veil.style.opacity = String(q);
+  }
+}
+
+function pips(total: number, alive: number): string {
+  let s = '';
+  for (let i = 0; i < total; i++) s += `<i class="${i < alive ? 'up' : ''}"></i>`;
+  return s;
+}
+
+function blurb(id: Item): string {
+  switch (id) {
+    case Item.Rifle: return 'Full auto · 25 rounds';
+    case Item.LightShield: return '+25 armor';
+    case Item.HeavyShield: return '+50 armor';
+    case Item.Smoke: return 'Blocks sight 15 s';
+    default: return '';
+  }
+}

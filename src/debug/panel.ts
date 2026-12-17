@@ -8,6 +8,8 @@ export interface PanelHooks {
   editHud(): void;
   runBenchmark(): void;
   respawn(): void;
+  startMatch(): void;
+  practice(): void;
   setOverlay(v: boolean): void;
   pxPerCmInfo(): string;
 }
@@ -33,13 +35,23 @@ export class TuningPanel {
       editHud: () => { this.hide(); hooks.editHud(); },
       bench: () => { this.hide(); hooks.runBenchmark(); },
       respawn: () => { hooks.respawn(); this.hide(); },
+      match: () => { this.hide(); hooks.startMatch(); },
+      practice: () => { this.hide(); hooks.practice(); },
     };
     gui.add(actions, 'close').name('Close and play');
     gui.add(actions, 'editHud').name('Edit controls layout');
     gui.add(actions, 'bench').name('Run 60 s benchmark');
     gui.add(actions, 'respawn').name('Back to spawn');
+    gui.add(actions, 'match').name('New match (5 rounds vs bots)');
+    gui.add(actions, 'practice').name('Practice range');
 
-    const game = gui.addFolder('Match');
+    const mf = gui.addFolder('Match vs bots');
+    mf.add(t.match, 'bots', 1, 5, 1).name('enemy bots');
+    mf.add(t.match, 'difficulty', ['easy', 'normal', 'hard']).name('bot difficulty');
+    mf.add(t.match, 'buyS', 5, 40, 1).name('buy phase (s)');
+    mf.add(t.match, 'roundS', 30, 180, 5).name('round clock (s)');
+
+    const game = gui.addFolder('Practice');
     game.add(t.bots, 'count', 0, 5, 1).name('bots');
     game.add(t.bots, 'difficulty', ['easy', 'normal', 'hard']).name('bot difficulty');
     game.add(t.bots, 'respawnS', 1, 20, 1).name('bot respawn (s)');

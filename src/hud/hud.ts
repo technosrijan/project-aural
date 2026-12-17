@@ -180,6 +180,22 @@ export class Hud implements HudLike {
 
   setPressed(id: string, on: boolean): void { this.els.get(id)?.classList.toggle('pressed', on); }
   setToggled(id: string, on: boolean): void { this.els.get(id)?.classList.toggle('on', on); }
+  private readonly badges = new Map<string, HTMLElement>();
+  private readonly badgeText = new Map<string, string>();
+  /** Small count on a control (smoke charges); '' hides it. */
+  setBadge(id: string, text: string): void {
+    if (this.badgeText.get(id) === text) return;
+    this.badgeText.set(id, text);
+    let b = this.badges.get(id);
+    if (!b) {
+      const el = this.els.get(id); if (!el) return;
+      b = document.createElement('b'); b.className = 'hud-badge'; el.appendChild(b); this.badges.set(id, b);
+    }
+    b.textContent = text;
+    b.style.display = text ? '' : 'none';
+  }
+  /** Greys a control out (no smoke left). */
+  setDisabled(id: string, off: boolean): void { this.els.get(id)?.classList.toggle('off', off); }
 
   // ================================================================ editing: touches on the play area
 

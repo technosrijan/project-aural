@@ -117,9 +117,14 @@ export class WeaponState {
   /** spread the last shot used (or would use), for the HUD */
   spread = 0;
 
-  refill(defs: readonly WeaponDef[]): void {
+  /** which guns you carry: bit 0 rifle, bit 1 pistol */
+  owned = 3;
+
+  /** Full ammo for every gun you carry; holds the best one. */
+  refill(defs: readonly WeaponDef[], owned = this.owned): void {
+    this.owned = owned;
     for (let i = 0; i < 2; i++) { this.mag[i] = defs[i].mag; this.reserve[i] = defs[i].reserve; }
-    this.slot = Slot.Rifle;
+    this.slot = (owned & 1) ? Slot.Rifle : Slot.Pistol;
     this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
     this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0;
   }
@@ -134,7 +139,10 @@ export class WeaponState {
     return true;
   }
 
+  has(slot: Slot): boolean { return (this.owned & (1 << slot)) !== 0; }
+
   startSwap(to: Slot, def: WeaponDef): boolean {
+    if (!this.has(to)) return false;
     if (to === this.slot && this.equipT <= 0) return false;
     this.slot = to;
     this.reloadT = 0; // switching cancels a reload

@@ -3,7 +3,7 @@ import { CollisionWorld } from './collision';
 import { ATTACKER_SPAWN, DUMMIES, MAP_BOXES } from './map';
 import type { Tuning } from '../config/tuning';
 import {
-  BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
+  BTN_ABILITY, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
@@ -11,6 +11,11 @@ import { Slot, WeaponState, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
+import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
+import {
+  Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, SPAWN_ROOM, applyBuy, botBuy,
+  type MatchRules,
+} from './match';
 
 export * from './core';
 
@@ -38,11 +43,31 @@ export class Actor {
   lastHitTick = -999;
   lastHitBy = -1;
   brain: BotBrain | null = null;
+  /** money, shield and smoke charges */
+  readonly load = new Loadout();
+  /** holding the smoke ready to throw (gun put away) */
+  abilityOut = false;
+  /** seconds until the gun is back after a throw */
+  abilityBusy = 0;
+  /** practice only: seconds until the next free smoke charge */
+  smokeRecharge = 0;
   constructor(readonly index: number, readonly team: Team, readonly name: string) {}
 }
 
-export const enum Ev { Shot = 1, Reload = 2, Swap = 3, Dry = 4, Kill = 5, Respawn = 6 }
-export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4;
+export const enum Ev {
+  Shot = 1, Reload = 2, Swap = 3, Dry = 4, Kill = 5, Respawn = 6,
+  /** match phase changed: zone = new Phase, target = round winner (-1 none), slot = reason */
+  Phase = 7,
+  /** smoke thrown: target = smoke slot */
+  Cast = 8,
+  /** smoke landed and blooms: target = smoke slot */
+  Land = 9,
+  /** buy or sell: slot = item, flags EVF_SELL on a sell */
+  Buy = 10,
+  /** smoke readied or put away: flags 1 when readied */
+  Ability = 11,
+}
+export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
 /** target ids at or above this are range dummies (id - DUMMY_BASE) */
 export const DUMMY_BASE = 100;
 
@@ -88,6 +113,9 @@ const sOrigin = new Vector3();
 const sDir = new Vector3();
 const losO = new Vector3();
 const losD = new Vector3();
+const smokeAt = new Vector3();
+
+export type Mode = 'practice' | 'match';
 
 export class Sim {
   tick = 0;
@@ -104,6 +132,9 @@ export class Sim {
   readonly dummyPrev = new Float32Array(DUMMIES.length * 2);
   readonly hit: TraceHit = { kind: 0, index: -1, zone: Zone.None, dist: Infinity, point: new Vector3(), normal: new Vector3() };
   readonly tuning: Tuning;
+  readonly smokes = new Smokes(SMOKE_DEFAULTS);
+  mode: Mode = 'practice';
+  match: Match | null = null;
   private botCount = -1;
   private botDifficulty: Difficulty = 'normal';
   private defs: WeaponDef[];
@@ -131,9 +162,15 @@ export class Sim {
 
   /** Makes the bot roster match tuning.bots (count and difficulty). Only allocates when it changes. */
   syncBots(): void {
+    if (this.match) return; // a match keeps the roster it started with
     const b = this.tuning.bots;
-    const count = Math.max(0, Math.min(5, Math.round(b.count)));
-    if (count === this.botCount && b.difficulty === this.botDifficulty) return;
+    this.roster(b.count, b.difficulty);
+  }
+
+  private roster(n: number, difficulty: Difficulty, force = false): void {
+    const b = { difficulty };
+    const count = Math.max(0, Math.min(5, Math.round(n)));
+    if (!force && count === this.botCount && b.difficulty === this.botDifficulty) return;
     this.botCount = count; this.botDifficulty = b.difficulty;
     this.actors.length = 1;
     const posts = this.nav.posts.slice();
@@ -168,6 +205,8 @@ export class Sim {
     a.alive = true;
     a.w.refill(this.defs);
     a.prevBtn = 0;
+    a.abilityOut = false; a.abilityBusy = 0;
+    if (!this.match) { a.load.smokes = 2; a.load.shield = 0; }
     if (a.brain) a.brain.reset(this, a);
     this.events.push(Ev.Respawn, a.index);
   }
@@ -177,24 +216,178 @@ export class Sim {
     this.dummyPrev.set(this.dummyPos);
     this.tick++;
     this.updateDummies();
-    const actors = this.actors, m = this.tuning.movement;
+    const actors = this.actors, m = this.tuning.movement, match = this.match;
+    if (match) this.stepMatch(match, cmd);
+    const buying = match !== null && match.phase === Phase.Buy;
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (!a.alive) {
         a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw;
-        if (this.tick >= a.respawnAt) this.respawnActor(a);
+        if (!match && this.tick >= a.respawnAt) this.respawnActor(a);
         continue;
       }
       // the player plays the given command; a bot plays its own (a bot with no brain stands still)
       const c = i === 0 ? cmd : a.cmd;
-      if (a.brain) a.brain.think(this, a);
+      if (a.brain) {
+        if (buying) { c.moveX = 0; c.moveY = 0; c.buttons = 0; c.yaw = a.s.yaw; c.pitch = 0; }
+        else a.brain.think(this, a);
+      }
       if (!moveActor(a.s, c, m, this.world, this.tick)) this.respawnActor(a);
+      if (buying) this.keepInSpawn(a);
       a.ads = (c.buttons & BTN_ADS) !== 0;
     }
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
-      if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd);
+      if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying);
     }
+    this.stepSmokes();
+  }
+
+  // ------------------------------------------------------------ match
+
+  /** Starts a 5-round match against bots, from round 1 with starting money. */
+  startMatch(bots: number, difficulty: Difficulty, rules: MatchRules = RULES_DEFAULTS): void {
+    this.mode = 'match';
+    this.match = new Match(rules);
+    this.roster(bots, difficulty, true);
+    for (const a of this.actors) {
+      a.kills = 0; a.deaths = 0;
+      a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
+      a.w.owned = 2;
+      a.alive = false; // everyone comes back at the buy phase with pistols
+    }
+    this.beginBuy();
+  }
+
+  /** Back to the practice range: respawns on, free smokes, the bots from tuning. */
+  startPractice(): void {
+    this.mode = 'practice';
+    this.match = null;
+    this.smokes.clear();
+    this.roster(this.tuning.bots.count, this.tuning.bots.difficulty, true);
+    for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.w.owned = 3; a.load.credits = 0; this.respawnActor(a); }
+  }
+
+  /** Refill the guns an actor carries and hold the best. */
+  refillGuns(a: Actor): void { a.w.refill(this.defs, a.w.owned); }
+
+  private beginBuy(): void {
+    const mt = this.match!;
+    mt.phase = Phase.Buy;
+    mt.phaseEnd = this.tick + Math.round(mt.rules.buyS * TICK_RATE);
+    this.smokes.clear();
+    for (const a of this.actors) {
+      const L = a.load;
+      if (!a.alive) { a.w.owned = 2; L.shield = 0; } // died: back to a pistol, no shield
+      L.bought.fill(0);
+      L.shieldBefore = L.shield; L.ownedBefore = a.w.owned;
+      if (L.smokes < 1) L.smokes = 1; // one free smoke every round
+      this.respawnActor(a);
+    }
+    for (const a of this.actors) if (a.brain) botBuy(this, a);
+    const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
+  }
+
+  private stepMatch(mt: Match, cmd: InputCommand): void {
+    const t = this.tick;
+    if (mt.phase === Phase.Buy) {
+      const you = this.actors[0];
+      if (cmd.buy === READY) { if (mt.phaseEnd > t + 3 * TICK_RATE) mt.phaseEnd = t + 3 * TICK_RATE; }
+      else if (cmd.buy && you.alive && applyBuy(this, you, cmd.buy)) {
+        const e = this.events.push(Ev.Buy, 0); this.events.slot[e] = cmd.buy & 0x7f;
+        if (cmd.buy & 0x80) this.events.flags[e] |= EVF_SELL;
+      }
+      if (t >= mt.phaseEnd) {
+        mt.phase = Phase.Live;
+        mt.phaseEnd = t + Math.round(mt.rules.roundS * TICK_RATE);
+        for (const a of this.actors) a.load.bought.fill(0);
+        const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Live;
+      }
+    } else if (mt.phase === Phase.Live) {
+      let atk = 0, def = 0;
+      for (const a of this.actors) if (a.alive) { if (a.team === Team.Attack) atk++; else def++; }
+      if (def === 0 && this.actors.length > 1) this.endRound(mt, Team.Attack, 0);
+      else if (atk === 0) this.endRound(mt, Team.Defend, 0);
+      else if (t >= mt.phaseEnd) this.endRound(mt, Team.Defend, 1);
+    } else if (mt.phase === Phase.End) {
+      if (t >= mt.phaseEnd) { mt.round++; this.beginBuy(); }
+    }
+  }
+
+  private endRound(mt: Match, winner: Team, reason: number): void {
+    const r = mt.rules;
+    mt.score[winner]++;
+    mt.lastWinner = winner; mt.lastReason = reason;
+    const loser = 1 - winner;
+    mt.lossStreak[winner] = 0;
+    const bonus = Math.min(2, mt.lossStreak[loser]) * r.lossBonus;
+    mt.lossStreak[loser]++;
+    for (const a of this.actors) {
+      const L = a.load;
+      L.credits = Math.min(9000, L.credits + (a.team === winner ? r.winCredits : r.lossCredits + bonus));
+    }
+    if (mt.score[winner] >= r.winRounds) { mt.phase = Phase.Over; mt.winner = winner; }
+    else { mt.phase = Phase.End; mt.phaseEnd = this.tick + Math.round(r.endS * TICK_RATE); }
+    const e = this.events.push(Ev.Phase, -1);
+    this.events.zone[e] = mt.phase; this.events.target[e] = winner; this.events.slot[e] = reason;
+  }
+
+  /** Buy phase: you can walk around the spawn room but not out of it. */
+  private keepInSpawn(a: Actor): void {
+    if (a.team !== Team.Attack) return;
+    const p = a.s.pos, v = a.s.vel, R = SPAWN_ROOM;
+    if (p.x < R.x0) { p.x = R.x0; if (v.x < 0) v.x = 0; } else if (p.x > R.x1) { p.x = R.x1; if (v.x > 0) v.x = 0; }
+    if (p.z < R.z0) { p.z = R.z0; if (v.z < 0) v.z = 0; } else if (p.z > R.z1) { p.z = R.z1; if (v.z > 0) v.z = 0; }
+  }
+
+  // ------------------------------------------------------------ smoke
+
+  private stepSmokes(): void {
+    const sm = this.smokes, t = this.tick;
+    for (let i = 0; i < sm.cap; i++) {
+      if (sm.landTick[i] === t && sm.endTick[i] > t) { const e = this.events.push(Ev.Land, sm.owner[i]); this.events.target[e] = i; }
+    }
+    if (!this.match) {
+      // practice: smokes come back on their own
+      for (const a of this.actors) {
+        if (a.load.smokes >= 2) { a.smokeRecharge = 0; continue; }
+        a.smokeRecharge += TICK_DT;
+        if (a.smokeRecharge >= 10) { a.smokeRecharge = 0; a.load.smokes++; }
+      }
+    }
+  }
+
+  /**
+   * Ability button: ready the smoke (gun away), press again to put it back.
+   * While ready, a fire press throws it at what you're aiming at.
+   */
+  private stepAbility(a: Actor, c: InputCommand, pressed: number, blocked: boolean): boolean {
+    if (a.abilityBusy > 0) { a.abilityBusy -= TICK_DT; if (a.abilityBusy < 0) a.abilityBusy = 0; }
+    if (pressed & BTN_ABILITY) {
+      if (a.abilityOut) { a.abilityOut = false; this.abilityEv(a, false); }
+      else if (a.load.smokes > 0 && a.abilityBusy === 0) {
+        a.abilityOut = true; a.w.reloadT = 0; this.abilityEv(a, true);
+      }
+    }
+    if ((pressed & BTN_SWAP) && a.abilityOut) { a.abilityOut = false; this.abilityEv(a, false); }
+    if (!a.abilityOut) return a.abilityBusy > 0;
+    if ((pressed & BTN_FIRE) && !blocked && a.load.smokes > 0) {
+      const p = a.s;
+      const ox = p.pos.x, oy = p.pos.y + EYE_HEIGHT - 0.15, oz = p.pos.z;
+      smokeTarget(this.world, ox, oy + 0.15, oz, c.yaw, c.pitch, this.smokes.def.range, smokeAt);
+      const slot = this.smokes.cast(a.index, this.tick, ox, oy, oz, smokeAt.x, smokeAt.y, smokeAt.z);
+      a.load.smokes--;
+      a.abilityOut = false;
+      a.abilityBusy = this.smokes.def.recoverMs / 1000;
+      a.w.equipTotal = a.w.equipT = this.defs[a.w.slot].equipMs / 1000;
+      a.w.triggerPrev = true; // the throw's press doesn't also fire the gun
+      const e = this.events.push(Ev.Cast, a.index); this.events.target[e] = slot;
+    }
+    return true;
+  }
+
+  private abilityEv(a: Actor, out: boolean): void {
+    const e = this.events.push(Ev.Ability, a.index); if (out) this.events.flags[e] = 1;
   }
 
   private updateDummies(): void {
@@ -208,10 +401,12 @@ export class Sim {
 
   def(slot: Slot): WeaponDef { return this.defs[slot]; }
 
-  private stepWeapon(a: Actor, c: InputCommand): void {
+  private stepWeapon(a: Actor, c: InputCommand, buying: boolean): void {
     const w = a.w, ev = this.events;
     const pressed = c.buttons & ~a.prevBtn;
     a.prevBtn = c.buttons;
+    // the smoke in hand takes the fire button
+    const busy = this.stepAbility(a, c, pressed, buying);
     if (a.s.sprinting) w.sprintBlock = this.tuning.fire.sprintToFireMs / 1000;
     if (pressed & BTN_SWAP) {
       const to = w.slot === Slot.Rifle ? Slot.Pistol : Slot.Rifle;
@@ -221,7 +416,7 @@ export class Sim {
       if (w.startReload(this.defs[w.slot])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.slot; }
     }
     const def = this.defs[w.slot];
-    const trigger = (c.buttons & BTN_FIRE) !== 0 && !a.s.sprinting;
+    const trigger = (c.buttons & BTN_FIRE) !== 0 && !a.s.sprinting && !busy && !buying;
     const r = w.tick(def, TICK_DT, trigger);
     if (r === 2) {
       const e = ev.push(Ev.Dry, a.index); ev.slot[e] = w.slot;
@@ -277,7 +472,16 @@ export class Sim {
         ev.target[e] = h.index;
         const t = this.actors[h.index];
         t.lastHitTick = this.tick; t.lastHitBy = a.index;
-        if (!t.godMode) t.hp -= dmg;
+        if (!t.godMode) {
+          // shields soak up part of each hit until they run out
+          let toHp = dmg;
+          if (t.load.shield > 0) {
+            const soak = Math.min(t.load.shield, Math.round(dmg * SHIELD_ABSORB));
+            t.load.shield -= soak; toHp -= soak;
+            ev.flags[e] |= EVF_SHIELD;
+          }
+          t.hp -= toHp;
+        }
         if (t.hp <= 0) {
           ev.flags[e] |= EVF_KILL;
           this.kill(t, a, h.zone === Zone.Head);
@@ -292,9 +496,14 @@ export class Sim {
     victim.alive = false;
     victim.diedAt = this.tick;
     const secs = victim.team === Team.Attack ? this.tuning.game.respawnS : this.tuning.bots.respawnS;
-    victim.respawnAt = this.tick + Math.round(secs * TICK_RATE);
+    victim.respawnAt = this.match ? 0x7fffffff : this.tick + Math.round(secs * TICK_RATE);
+    victim.abilityOut = false;
     victim.deaths++;
     killer.kills++;
+    const mt = this.match;
+    if (mt && mt.phase === Phase.Live && killer.team !== victim.team) {
+      killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
+    }
     victim.s.vel.set(0, 0, 0);
     const e = this.events.push(Ev.Kill, killer.index);
     this.events.target[e] = victim.index;
@@ -340,6 +549,7 @@ export class Sim {
     if (len < 1e-4) return true;
     losD.multiplyScalar(1 / len);
     losO.set(ax, ay, az);
+    if (this.smokes.blocks(this.tick, ax, ay, az, bx, by, bz)) return false;
     return this.world.raycast(losO, losD, len) >= len - 0.05;
   }
 
@@ -349,7 +559,7 @@ export class Sim {
     const mix = (v: number) => { h = Math.imul(h ^ (Math.round(v * 1000) | 0), 16777619) >>> 0; };
     for (const a of this.actors) {
       mix(a.s.pos.x); mix(a.s.pos.y); mix(a.s.pos.z); mix(a.s.yaw); mix(a.hp); mix(a.kills); mix(a.deaths);
-      mix(a.w.mag[0]); mix(a.w.mag[1]); mix(a.w.recoilP);
+      mix(a.w.mag[0]); mix(a.w.mag[1]); mix(a.w.recoilP); mix(a.load.credits); mix(a.load.shield);
     }
     mix(this.events.written); mix(this.rng.state);
     return h;
