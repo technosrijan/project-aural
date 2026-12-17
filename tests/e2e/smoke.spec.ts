@@ -14,7 +14,7 @@ async function pointer(page: Page, type: string, id: number, x: number, y: numbe
 const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => { errors.push(e.message); console.log('PAGEERROR', e.message, e.stack); });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 });
 

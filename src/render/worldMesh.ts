@@ -309,8 +309,6 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
 
   // the sun's view of the arena (the skyline outside it is always lit)
   const shadow = new SunShadow(2048, LOOK.sunDir, { min: new Vector3(-48, -1, -80), max: new Vector3(48, 16, 88) });
-  const drawShadow = () => shadow.render(renderer, [world, props], foliage);
-  drawShadow();
   const cam = shadow.camera;
   const u = mat.uniforms;
   u.uShadow.value = shadow.target.depthTexture;
@@ -318,6 +316,12 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   u.uShTexel.value = 1 / shadow.size;
   u.uShBias.value = 0.04 / (cam.far - cam.near);
   u.uShadowOn.value = 1;
+  // uniforms must be set first: the leaf depth pass reads uShadowM
+  const drawShadow = () => {
+    try { shadow.render(renderer, [world, props], foliage); }
+    catch (e) { console.error('sun shadow', e); u.uShadowOn.value = 0; }
+  };
+  drawShadow();
 
   const apply = (light: Float32Array) => {
     if (light.length !== w.light.length) return false;
