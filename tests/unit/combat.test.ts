@@ -184,3 +184,21 @@ describe('range', () => {
     expect(rangeMul(40)).toBeGreaterThan(2.5);
   });
 });
+
+describe('recoil delivery', () => {
+  it('lands each kick over a few ticks instead of in one jump', async () => {
+    const m = await import('../../src/sim/weapons');
+    const w = new m.WeaponState();
+    const defs = [m.RIFLE_DEFAULTS, m.RIFLE_DEFAULTS];
+    w.refill(defs as any, 1);
+    const dt = 1 / 60;
+    expect(w.tick(m.RIFLE_DEFAULTS, dt, true)).toBe(1);
+    w.kick(m.RIFLE_DEFAULTS, false);
+    expect(w.recoilP).toBe(0); // nothing lands on the shot's own tick
+    w.tick(m.RIFLE_DEFAULTS, dt, true);
+    const first = w.recoilP;
+    expect(first).toBeGreaterThan(0);
+    for (let i = 0; i < 4; i++) w.tick(m.RIFLE_DEFAULTS, dt, true);
+    expect(w.recoilP).toBeGreaterThan(first * 1.5); // still arriving after the first tick
+  });
+});

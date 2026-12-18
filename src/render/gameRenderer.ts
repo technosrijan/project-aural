@@ -107,10 +107,13 @@ export class GameRenderer {
   }
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
-  updateProjection(ads: boolean, fovAdd = 0, gunZoom = 1.25): void {
+  /** ads: 0 hip to 1 fully aimed (or a boolean) */
+  updateProjection(ads: boolean | number, fovAdd = 0, gunZoom = 1.25): void {
     const aspect = this.width / this.height;
     // the tuning's ADS zoom scales every gun's own zoom (1.25 = as designed)
-    const zoom = ads ? gunZoom * this.tuning.camera.adsZoom / 1.25 : 1;
+    const w = typeof ads === 'number' ? ads : ads ? 1 : 0;
+    const full = gunZoom * this.tuning.camera.adsZoom / 1.25;
+    const zoom = 1 + (full - 1) * w;
     const h = ((this.tuning.camera.hfov + fovAdd) * Math.PI) / 180;
     const tanH = Math.tan(h / 2) / zoom;
     const vfov = (2 * Math.atan(tanH / aspect) * 180) / Math.PI;

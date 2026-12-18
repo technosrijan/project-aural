@@ -6,8 +6,11 @@ import type { Tuning } from '../config/tuning';
  * Purely visual: it offsets the render camera, never the sim, so aim and hit
  * detection are unaffected (shots trace from the un-bobbed eye).
  */
-/** per gun: shake amount, zoom punch (degrees) */
-const SHAKE: [number, number][] = [[0.0028, 0.9], [0.0042, 1.4], [0.0022, 0.7], [0.0075, 2.6], [0.008, 3]];
+/** per gun: view punch up (degrees, peak), zoom punch (degrees of FOV) */
+const SHAKE: [number, number][] = [[0.55, 0.9], [0.9, 1.4], [0.35, 0.7], [1.8, 2.6], [2.2, 3]];
+/** view punch spring: stiffness and damping ratio (a touch under critical: one soft overshoot) */
+const PUNCH_K = 520;
+const PUNCH_ZETA = 0.82;
 
 export class CameraFeel {
   /** camera offsets for this frame, metres / radians / degrees */
@@ -31,6 +34,9 @@ export class CameraFeel {
   private shakeA = 0;
   private shakeT = 0;
   private punch = 0;
+  /** view punch (rad): pitch and yaw springs, value and velocity */
+  private vpP = 0; private vpPV = 0;
+  private vpY = 0; private vpYV = 0;
   private lean = 0;
   private seed = 1;
 
@@ -41,8 +47,13 @@ export class CameraFeel {
     const k = this.tuning.feel.shake;
     if (k <= 0) return;
     const sh = SHAKE[gun] ?? SHAKE[0];
-    this.shakeA = Math.min(0.012, this.shakeA + sh[0] * k * (ads ? 0.5 : 1));
-    this.punch = Math.min(3.5, this.punch + sh[1] * k);
+    // a directed punch: the view snaps up (and a little to one side) and springs back.
+    // An impulse of v gives a peak of about v / (w e) on a near-critical spring.
+    const w = Math.sqrt(PUNCH_K);
+    const peak = sh[0] * k * (ads ? 0.6 : 1) * Math.PI / 180;
+    this.vpPV += peak * w * Math.E;
+    this.vpYV += peak * w * Math.E * 0.3 * this.rnd();
+    this.punch = Math.min(3.5, this.punch + sh[1] * k * (ads ? 0.45 : 1));
   }
 
   /** You were hit: a harder jolt. */
@@ -111,6 +122,15 @@ export class CameraFeel {
       this.shakePitch = this.shakeA * (Math.cos(ph * 1.3) * 0.7 + this.rnd() * 0.3);
       this.shakeA *= Math.exp(-24 * dt);
     } else { this.shakeYaw = 0; this.shakePitch = 0; this.shakeA = 0; }
+    // view punch springs, in small substeps so a long frame stays stable
+    const D = 2 * PUNCH_ZETA * Math.sqrt(PUNCH_K);
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 240) {
+      const h = Math.min(left, 1 / 240);
+      this.vpPV += (-PUNCH_K * this.vpP - D * this.vpPV) * h; this.vpP += this.vpPV * h;
+      this.vpYV += (-PUNCH_K * this.vpY - D * this.vpYV) * h; this.vpY += this.vpYV * h;
+    }
+    this.shakePitch += this.vpP;
+    this.shakeYaw += this.vpY;
     this.punch *= Math.exp(-18 * dt);
 
     this.sprintW += ((sprinting ? 1 : 0) - this.sprintW) * (1 - Math.exp(-7 * dt));

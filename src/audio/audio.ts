@@ -70,6 +70,23 @@ const FAR_SHOT: ShotDef = {
   echo1: 0.19, echo2: 0.34, echoGain: 0.35,
 };
 
+/** A take of a shot with its tones nudged, so repeated shots differ like real ones do. */
+function varyShot(o: ShotDef, seed: number): ShotDef {
+  let sd = seed * 7 + 3;
+  const r = () => { sd = (sd * 16807) % 2147483647; return (sd / 2147483647) * 2 - 1; };
+  return {
+    ...o,
+    bodyHz: o.bodyHz * (1 + r() * 0.07),
+    thumpHi: o.thumpHi * (1 + r() * 0.08),
+    thumpLo: o.thumpLo * (1 + r() * 0.05),
+    crack: o.crack * (1 + r() * 0.12),
+    body: o.body * (1 + r() * 0.1),
+    mechAt: o.mechAt * (1 + r() * 0.1),
+    echo1: o.echo1 * (1 + r() * 0.1),
+    echo2: o.echo2 * (1 + r() * 0.1),
+  };
+}
+
 export class Audio {
   ctx: AudioContext | null = null;
   private shotBuf: AudioBuffer | null = null;
@@ -94,7 +111,10 @@ export class Audio {
   private readonly rifleBufs: AudioBuffer[] = [];
   /** one sound per gun id beyond the rifle and pistol: smg, shotgun, sniper */
   private readonly gunBufs: (AudioBuffer | null)[] = [];
-  private rifleIdx = 0;
+  private readonly gunTakes: AudioBuffer[][] = [];
+  private lastTake = -1;
+  private verb: ConvolverNode | null = null;
+  private verbSend: GainNode | null = null;
   private master: GainNode | null = null;
   sessionType = 'unset';
 
@@ -110,7 +130,18 @@ export class Audio {
       this.ctx = new AC({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.5;
-      this.master.connect(this.ctx.destination);
+      // a fast compressor on everything: a spray's shots duck each other instead of piling into
+      // clipping, which keeps every shot punchy
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
+      comp.attack.value = 0.002; comp.release.value = 0.12;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+      // a short stone-courtyard reverb that your own shots are sent into
+      this.verb = this.ctx.createConvolver();
+      this.verb.buffer = this.makeRoom(this.ctx);
+      this.verbSend = this.ctx.createGain();
+      this.verbSend.gain.value = 0.32;
+      this.verbSend.connect(this.verb); this.verb.connect(this.master);
       for (let i = 0; i < 3; i++) this.rifleBufs.push(this.makeGunshot(this.ctx, RIFLE_SHOT, 101 + i * 31));
       this.shotBuf = this.rifleBufs[0];
       this.pistolBuf = this.makeGunshot(this.ctx, PISTOL_SHOT, 7);
@@ -119,6 +150,13 @@ export class Audio {
       this.gunBufs[2] = this.makeGunshot(this.ctx, SMG_SHOT, 53);
       this.gunBufs[3] = this.makeGunshot(this.ctx, SHOTGUN_SHOT, 67);
       this.gunBufs[4] = this.makeGunshot(this.ctx, SNIPER_SHOT, 89);
+      // four takes of each gun, each a little different, so a spray never sounds like a loop
+      const defs = [RIFLE_SHOT, PISTOL_SHOT, SMG_SHOT, SHOTGUN_SHOT, SNIPER_SHOT];
+      for (let g = 0; g < defs.length; g++) {
+        const takes: AudioBuffer[] = [];
+        for (let k = 0; k < 4; k++) takes.push(this.makeGunshot(this.ctx, varyShot(defs[g], g * 13 + k), 211 + g * 97 + k * 31));
+        this.gunTakes[g] = takes;
+      }
       this.hitBuf = this.makeHit(this.ctx);
       this.headBuf = this.makeTone(this.ctx, [3150, 4725, 6300], 0.22, 0.06);
       this.killBuf = this.makeTone(this.ctx, [880, 1320, 1760], 0.22, 0.07);
@@ -155,7 +193,7 @@ export class Audio {
     s.start();
   }
 
-  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0): void {
+  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0): void {
     const c = this.ctx;
     if (!c || !buf || !this.master) return;
     const s = c.createBufferSource();
@@ -169,15 +207,25 @@ export class Audio {
       p.pan.value = pan;
       g.connect(p); p.connect(this.master);
     } else g.connect(this.master);
+    if (verb > 0 && this.verbSend) {
+      const v = c.createGain(); v.gain.value = verb;
+      g.connect(v); v.connect(this.verbSend);
+    }
     s.start(at > 0 ? c.currentTime + at : 0);
   }
 
   /** Your own shot. slot 0 rifle, 1 pistol. */
   /** Your own shot. gun: gun id (0 rifle, 1 pistol, 2 SMG, 3 shotgun, 4 sniper). */
   gun(gun: number): void {
+    const takes = this.gunTakes[gun];
     let buf = this.gunBufs[gun] ?? this.pistolBuf;
-    if (gun === 0 && this.rifleBufs.length > 0) { this.rifleIdx = (this.rifleIdx + 1) % this.rifleBufs.length; buf = this.rifleBufs[this.rifleIdx]; }
-    this.play(buf, gun === 1 ? 0.85 : 0.95, 0, 0.97 + Math.random() * 0.06);
+    if (takes && takes.length) {
+      // a random take, never the same one twice in a row
+      let k = Math.floor(Math.random() * takes.length);
+      if (k === this.lastTake) k = (k + 1) % takes.length;
+      this.lastTake = k; buf = takes[k];
+    }
+    this.play(buf, gun === 1 ? 0.85 : 0.95, (Math.random() - 0.5) * 0.06, 0.98 + Math.random() * 0.04, 0, 1);
   }
 
   gunAt(slot: number, dist: number, pan: number): void {
@@ -383,6 +431,30 @@ export class Audio {
         d[i] = v;
       }
       for (let i = 0; i < len; i++) d[i] = Math.tanh(d[i] * o.drive) / Math.tanh(o.drive) * o.level;
+    }
+    return buf;
+  }
+
+  /** A small stone courtyard: dense early reflections, then a bright tail that darkens as it dies. */
+  private makeRoom(c: AudioContext): AudioBuffer {
+    const sr = c.sampleRate, len = Math.floor(sr * 0.9);
+    const buf = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let sd = 4242 + ch * 101, lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        sd = (sd * 1664525 + 1013904223) >>> 0;
+        const n = (sd / 4294967296) * 2 - 1;
+        // the tail loses its top end over time, like air and plaster soaking it up
+        const k = 0.6 * Math.exp(-t / 0.25) + 0.08;
+        lp += (n - lp) * k;
+        const pre = t < 0.012 ? 0 : 1;
+        d[i] = lp * pre * Math.exp(-t / 0.22) * 0.5;
+      }
+      // a few discrete wall slaps
+      const taps = ch === 0 ? [0.017, 0.031, 0.052, 0.079] : [0.021, 0.036, 0.047, 0.088];
+      taps.forEach((tp, j) => { const i = Math.floor(tp * sr); if (i < len) d[i] += 0.55 / (j + 1); });
     }
     return buf;
   }

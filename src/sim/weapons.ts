@@ -136,6 +136,8 @@ const SNIPER_PATTERN = new Float32Array([4.5, 0.3, 4.5, -0.3, 4.5, 0.2, 4.5, -0.
 const PATTERNS = [RIFLE_PATTERN, PISTOL_PATTERN, SMG_PATTERN, SHOTGUN_PATTERN, SNIPER_PATTERN];
 /** recoil never climbs past this (degrees) */
 const RECOIL_MAX_PITCH = 9;
+/** how fast a shot's kick is delivered (1/s, exponential): ~85% within 3 ticks */
+const RECOIL_DELIVERY = 40;
 
 /** Fraction of the move-spread a speed earns (0 at or below `accurateBelow`, 1 at run speed). */
 export function moveFactor(speed: number, accurateBelow: number, runSpeed: number): number {
@@ -175,6 +177,12 @@ export class WeaponState {
   /** current recoil offset added to the aim, degrees */
   recoilP = 0;
   recoilY = 0;
+  /** recoil from the latest shots not yet delivered: each kick arrives over a few ticks, like a punch */
+  pendP = 0;
+  pendY = 0;
+  /** recoil at the start of this tick, so the view can blend between ticks */
+  prevRecoilP = 0;
+  prevRecoilY = 0;
   triggerPrev = false;
   /** seconds you can't fire after a sprint ends */
   sprintBlock = 0;
@@ -196,6 +204,7 @@ export class WeaponState {
     this.slot = (owned & 1) ? Slot.Rifle : Slot.Pistol;
     this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
     this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0;
+    this.pendP = 0; this.pendY = 0; this.prevRecoilP = 0; this.prevRecoilY = 0;
   }
 
   get reloading(): boolean { return this.reloadT > 0; }
@@ -216,7 +225,7 @@ export class WeaponState {
     this.slot = to;
     this.reloadT = 0; // switching cancels a reload
     this.equipTotal = this.equipT = def.equipMs / 1000;
-    this.shotIdx = 0; this.bloom = 0;
+    this.shotIdx = 0; this.bloom = 0; this.pendP = 0; this.pendY = 0;
     return true;
   }
 
@@ -227,6 +236,17 @@ export class WeaponState {
    */
   tick(def: WeaponDef, dt: number, trigger: boolean): number {
     const s = this.slot;
+    this.prevRecoilP = this.recoilP; this.prevRecoilY = this.recoilY;
+    // deliver pending kick: about half per tick, so a shot's climb lands over ~50 ms
+    if (this.pendP !== 0 || this.pendY !== 0) {
+      const k = 1 - Math.exp(-RECOIL_DELIVERY * dt);
+      const dp = this.pendP * k, dy = this.pendY * k;
+      this.recoilP += dp; this.recoilY += dy;
+      this.pendP -= dp; this.pendY -= dy;
+      if (Math.abs(this.pendP) < 1e-4 && Math.abs(this.pendY) < 1e-4) {
+        this.recoilP += this.pendP; this.recoilY += this.pendY; this.pendP = 0; this.pendY = 0;
+      }
+    }
     const pressed = trigger && !this.triggerPrev;
     this.triggerPrev = trigger;
     this.sinceShot += dt;
@@ -269,9 +289,9 @@ export class WeaponState {
     if (i >= n) i = n - 8 + ((i - n) % 8);
     if (i < 0) i = 0;
     const m = def.recoilScale * (ads ? def.adsRecoilMult : 1);
-    this.recoilP += pat[i * 2] * m;
-    this.recoilY += pat[i * 2 + 1] * m;
-    if (this.recoilP > RECOIL_MAX_PITCH) this.recoilP = RECOIL_MAX_PITCH;
+    this.pendP += pat[i * 2] * m;
+    this.pendY += pat[i * 2 + 1] * m;
+    if (this.recoilP + this.pendP > RECOIL_MAX_PITCH) this.pendP = Math.max(0, RECOIL_MAX_PITCH - this.recoilP);
     this.shotIdx++;
     this.bloom = Math.min(def.bloomMax, this.bloom + def.bloomPerShot);
   }

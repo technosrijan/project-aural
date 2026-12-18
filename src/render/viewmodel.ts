@@ -124,6 +124,9 @@ export class ViewModel {
   private readonly mat: MeshStandardMaterial;
   private slot = 0;
   private adsW = 0;
+  private adsT = 0;
+  /** 0 hip to 1 aimed, eased the way the gun moves; the camera zoom follows it */
+  get adsWeight(): number { return this.adsW; }
   private swayX = 0;
   private swayY = 0;
   // recoil springs: position back (m), pitch up, yaw and roll (rad); value and velocity each
@@ -248,9 +251,10 @@ export class ViewModel {
   fire(now: number): void {
     const ps = POSES[this.slot];
     const ads = 1 - this.adsW * 0.55;
-    // kicks go into springs, so the gun snaps back with a little overshoot
-    this.kickV += ps.kick * 26 * ads;
-    this.kickRotV += ps.kickRot * 24 * ads;
+    // kicks go into springs, so the gun snaps back with a little overshoot.
+    // Aimed, the camera carries the punch, so the sight barely moves toward the eye.
+    this.kickV += ps.kick * 26 * (1 - this.adsW * 0.8);
+    this.kickRotV += ps.kickRot * 24 * (1 - this.adsW * 0.7);
     this.kickYawV += (this.rnd() - 0.5) * 0.9 * ads;
     this.kickRollV += (this.rnd() - 0.3) * 1.6 * ads;
     this.flashUntil = now + 40;
@@ -346,7 +350,11 @@ export class ViewModel {
     }
     const g = this.guns[slot];
     const busy = reload >= 0 || equip > 0;
-    this.adsW += ((ads && !busy ? 1 : 0) - this.adsW) * (1 - Math.exp(-16 * dt));
+    // aim in over a fixed time on an S-curve: starts and lands softly, like a hand bringing it up
+    const want = ads && !busy ? 1 : 0;
+    const rate = dt / (want ? 0.17 : 0.13);
+    this.adsT = want ? Math.min(1, this.adsT + rate) : Math.max(0, this.adsT - rate);
+    this.adsW = this.adsT * this.adsT * (3 - 2 * this.adsT);
     const a = this.adsW, sp = sprintW * (1 - a);
     const ps = POSES[slot];
 
@@ -411,7 +419,7 @@ export class ViewModel {
 
     // recoil: stiff springs, slightly under-damped, so each shot punches and settles
     const h = Math.min(dt, 1 / 30);
-    const K = 420, D = 30;
+    const K = 420, D = 30 + 12 * this.adsW;
     this.kickV += (-K * this.kick - D * this.kickV) * h; this.kick += this.kickV * h;
     this.kickRotV += (-K * this.kickRot - D * this.kickRotV) * h; this.kickRot += this.kickRotV * h;
     this.kickYawV += (-K * this.kickYaw - D * this.kickYawV) * h; this.kickYaw += this.kickYawV * h;

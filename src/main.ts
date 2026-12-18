@@ -452,10 +452,14 @@ function frame(now: number): void {
   gfx.camera.position.y += feel.offsetY;
   // recoil: the view follows the bullets (viewKick 1 = the crosshair is where they go)
   const kick = tuning.weapons.viewKick * DEG;
-  gfx.camera.rotation.set(pitch + you.w.recoilP * kick + feel.shakePitch, yaw + you.w.recoilY * kick + feel.shakeYaw, feel.roll);
+  // blended between ticks, so the climb reads as a smooth punch at any frame timing
+  const recP = you.w.prevRecoilP + (you.w.recoilP - you.w.prevRecoilP) * alpha;
+  const recY = you.w.prevRecoilY + (you.w.recoilY - you.w.prevRecoilY) * alpha;
+  gfx.camera.rotation.set(pitch + recP * kick + feel.shakePitch, yaw + recY * kick + feel.shakeYaw, feel.roll);
   const gdef = sim.gunDef(you.w.current);
   controls.zoom = gdef.zoom;
-  gfx.updateProjection(controls.ads, controls.ads ? 0 : feel.fovAdd, gdef.zoom);
+  // the zoom eases in with the gun coming up, instead of jumping on the first frame
+  gfx.updateProjection(vm.adsWeight, feel.fovAdd * (1 - 0.55 * vm.adsWeight), gdef.zoom);
   vm.setAspect(gfx.width / gfx.height);
   let dYaw = yaw - yaw0;
   if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
