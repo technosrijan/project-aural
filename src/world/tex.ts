@@ -149,6 +149,8 @@ class Layer {
       s *= 1 - cav * clamp01((avg - h[i]) * 40) - cav * 0.6 * (1 - clamp01(h[i] * 4));
       // painted rim highlight on raised edges facing the light
       s += hi * clamp01((-dx + dy) * N / 64 - 0.15);
+      // a painter's bevel, never an ink line: keep the shading within a soft range
+      s = s < 0.72 ? 0.72 - (0.72 - s) * 0.25 : s > 1.25 ? 1.25 : s;
       this.r[i] *= s; this.g[i] *= s; this.b[i] *= s;
     }
   }
@@ -204,14 +206,6 @@ function poster(n: number, bands: number, soft = 0.18): number {
   return (k + sstep(0.5 - soft, 0.5 + soft, f)) / bands;
 }
 
-/** thin hairline cracks along an fbm iso-line, only where the region mask allows */
-function crack(u: number, v: number, s: number): number {
-  const region = sstep(0.58, 0.7, fbm(u, v, 3, 2, s + 1));
-  if (region <= 0) return 0;
-  const n = fbm(u, v, 5, 4, s, 0.55);
-  return region * sstep(0.012, 0.0, Math.abs(n - 0.5));
-}
-
 function plaster(): Layer {
   const L = new Layer();
   const w = new Float32Array(3);
@@ -221,16 +215,13 @@ function plaster(): Layer {
     const dab = w[2];
     const broad = poster(fbm(u, v, 3, 3, 11), 4);
     const fine = fbm(u, v, 48, 2, 12);
-    const c = crack(u, v, 17);
-    L.h[i] = broad * 0.35 + dab * 0.12 * sstep(0.05, 0.35, w[1] - w[0]) + fine * 0.08 - c * 0.25;
-    const val = 0.86 + broad * 0.1 + (dab - 0.5) * 0.04 + (fine - 0.5) * 0.03;
+    L.h[i] = broad * 0.3 + fine * 0.06;
+    const val = 0.86 + broad * 0.09 + (dab - 0.5) * 0.025 + (fine - 0.5) * 0.03;
     const warm = (fbm(u, v, 2, 2, 18) - 0.5) * 0.05;
     L.set(i, [val * (1 + warm), val, val * (1 - warm * 1.4) * 0.97]);
-    const k = 1 - c * 0.35;
-    L.r[i] *= k; L.g[i] *= k; L.b[i] *= k;
   });
-  L.shade(0.25, 0.06, 0.05);
-  L.strokes(0.035, 14, 1);
+  L.shade(0.22, 0.04, 0.05);
+  L.strokes(0.03, 14, 1);
   chipAlpha(L, 15);
   return L;
 }
@@ -253,8 +244,8 @@ function brick(): Layer {
     const c = lerp3([0.62, 0.58, 0.52], [base[0] * burnt, base[1] * burnt, base[2] * burnt], mortar);
     L.set(i, c);
   });
-  L.shade(0.6, 0.35, 0.12);
-  L.mottle(8, 0.85, 1.08, 23);
+  L.shade(0.5, 0.15, 0.12);
+  L.mottle(8, 0.88, 1.06, 23);
   return L;
 }
 
@@ -271,12 +262,12 @@ function stoneBase(): Layer {
     const id = hash(((col % w) + w) % w, row, 32);
     const e = Math.min(fx * w * 0.9, (1 - fx) * w * 0.9, fy * 3, (1 - fy) * 3);
     const bump = fbm(u, v, 16, 4, 33);
-    const gap = sstep(0.02, 0.22 + 0.1 * bump, e);
-    L.h[i] = gap * (0.55 + 0.25 * sstep(0, 1, e) + 0.2 * bump);
-    const base = lerp3(hex(0xe2dacb), hex(0xc4b9a5), id);
-    L.set(i, lerp3([0.48, 0.45, 0.41], base, gap));
+    const gap = sstep(0.01, 0.09 + 0.04 * bump, e);
+    L.h[i] = gap * (0.6 + 0.25 * sstep(0, 0.6, e) + 0.12 * bump);
+    const base = lerp3(hex(0xe2dacb), hex(0xc8bda9), id);
+    L.set(i, lerp3([base[0] * 0.7, base[1] * 0.68, base[2] * 0.64], base, gap));
   });
-  L.shade(0.6, 0.18, 0.12);
+  L.shade(0.45, 0.06, 0.16);
   L.mottle(6, 0.86, 1.08, 34, 0.05);
   L.strokes(0.06, 35, 0);
   return L;
@@ -349,17 +340,17 @@ function flagstone(): Layer {
   L.each((u, v, i) => {
     worley(u, v, 7, 71, w);
     const edge = w[1] - w[0];
-    const gap = sstep(0.03, 0.12, edge);
+    const gap = sstep(0.012, 0.06, edge);
     const bump = fbm(u, v, 24, 3, 72);
     L.h[i] = gap * (0.7 + 0.12 * sstep(0.05, 0.3, edge) + 0.1 * bump);
     const base = lerp3(hex(0xd8c9ad), hex(0xc2b49c), w[2]);
     // a little moss and grass in the joints
     const moss = (1 - gap) * fbm(u, v, 12, 3, 73);
-    const joint = lerp3([0.5, 0.46, 0.4], [0.45, 0.52, 0.32], sstep(0.45, 0.6, moss));
+    const joint = lerp3([0.68, 0.63, 0.55], [0.56, 0.62, 0.42], sstep(0.5, 0.62, moss));
     L.set(i, lerp3(joint, base, gap));
   });
-  L.shade(0.3, 0.07, 0.06);
-  L.mottle(4, 0.88, 1.06, 74);
+  L.shade(0.28, 0.03, 0.1);
+  L.mottle(4, 0.9, 1.05, 74);
   return L;
 }
 
@@ -369,12 +360,12 @@ function cobble(): Layer {
   L.each((u, v, i) => {
     worley(u, v, 14, 151, w);
     const edge = w[1] - w[0];
-    const gap = sstep(0.04, 0.2, edge);
-    L.h[i] = gap * (0.4 + 0.6 * Math.sqrt(sstep(0.0, 0.5, edge)));
-    const base = lerp3(hex(0xc9c0b2), hex(0xafa596), w[2]);
-    L.set(i, lerp3([0.5, 0.47, 0.42], base, gap));
+    const gap = sstep(0.02, 0.1, edge);
+    L.h[i] = gap * (0.5 + 0.5 * Math.sqrt(sstep(0.0, 0.4, edge)));
+    const base = lerp3(hex(0xcfc6b8), hex(0xb3a999), w[2]);
+    L.set(i, lerp3([base[0] * 0.72, base[1] * 0.7, base[2] * 0.66], base, gap));
   });
-  L.shade(0.35, 0.08, 0.06);
+  L.shade(0.32, 0.03, 0.12);
   L.mottle(4, 0.88, 1.06, 152);
   return L;
 }

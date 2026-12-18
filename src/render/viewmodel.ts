@@ -113,7 +113,7 @@ const POSES: Pose[] = [
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-interface GunView { group: Group; model: GunModel; mag: Mesh | null; action: Mesh | null; }
+interface GunView { group: Group; model: GunModel; mag: Mesh | null; action: Mesh | null; lhand: Mesh | null; }
 
 export class ViewModel {
   readonly scene = new Scene();
@@ -203,9 +203,10 @@ export class ViewModel {
       if (ag) ag.translate(-model.pivot[0], -model.pivot[1], -model.pivot[2]);
       const action = mk(ag);
       action?.position.set(...model.pivot);
+      const lhand = mk(model.parts.get('lhand'));
       group.visible = this.guns.length === 0;
       this.gun.add(group);
-      this.guns.push({ group, model, mag, action });
+      this.guns.push({ group, model, mag, action, lhand });
     }
     this.gun.rotation.order = 'YXZ';
 
@@ -387,9 +388,30 @@ export class ViewModel {
       g.mag.rotation.x = magX;
       g.mag.visible = magY > -ps.magDrop * 0.85 || ps.magDrop === 0;
     }
+    // the support hand: reaches for the magazine, takes the old one away, brings the
+    // new one up, slaps it home and goes back to the gun. On a swap it grabs on late.
+    let hx = 0, hy = 0, hz = 0;
+    let rack = 0;
+    if (reload >= 0 && g.model.grab) {
+      const gr = g.model.grab;
+      const reach = smooth(0.03, 0.13, reload) - smooth(0.78, 0.93, reload);
+      hx = gr[0] * reach; hy = gr[1] * reach + magY; hz = gr[2] * reach;
+      const slap = reload - 0.63;
+      if (slap > 0 && slap < 0.07) hy += 0.018 * Math.sin((slap / 0.07) * Math.PI);
+      // then work the action: pull the charging handle or rack the slide
+      rack = Math.sin(Math.PI * smooth(0.7, 0.84, reload));
+      if (rack > 0) { r.z -= 0.08 * rack; r.x += 0.03 * rack; }
+    }
     if (equip > 0) {
+      // swap: the gun swings up from low right, rolls level and settles with a small bounce
       const e = equip * equip;
-      p.y -= 0.22 * e; r.x -= 0.7 * e;
+      p.y -= 0.22 * e; r.x -= 0.7 * e; p.x += 0.05 * e; r.z += 0.55 * e; r.y += 0.15 * e;
+      if (equip < 0.3) r.x += 0.045 * Math.sin((equip / 0.3) * Math.PI);
+      const late = smooth(0.0, 0.7, equip);
+      hy -= 0.12 * late; hz += 0.06 * late;
+    }
+    if (g.lhand) {
+      g.lhand.position.set(hx, hy, hz);
     }
 
     // sway: the gun lags behind the view a little, then settles
@@ -433,6 +455,9 @@ export class ViewModel {
     r.z += this.kickRoll * 0.05;
     this.flashGlow *= Math.exp(-30 * dt);
     this.cycle(g, dt);
+    if (rack > 0 && g.action && (g.model.action === Action.Carrier || g.model.action === Action.Slide)) {
+      g.action.position.z += (g.model.action === Action.Slide ? 0.035 : 0.05) * rack;
+    }
     this.updateShells(dt);
 
     this.gun.position.copy(p);

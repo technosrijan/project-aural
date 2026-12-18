@@ -179,6 +179,13 @@ test('gun gallery: every gun at the hip, firing and aimed (screenshots for revie
     await page.evaluate(() => { const a = (window as any).__aural; a.controls.fireHeld = false; a.controls.ads = true; });
     await page.waitForTimeout(900);
     await page.screenshot({ path: `test-results/screens/gallery-${g}-ads.png` });
+    // reload: the support hand takes the magazine out, then brings the new one up
+    await page.evaluate(() => { const a = (window as any).__aural; a.controls.ads = false; a.controls.onAction('reload'); });
+    for (const [tag, left] of [['out', 0.72], ['in', 0.45]] as const) {
+      await page.waitForFunction((left) => { const w = (window as any).__aural.sim.you.w; return w.reloadT > 0 && w.reloadT / w.reloadTotal < left; }, left, { timeout: 15000 });
+      await page.screenshot({ path: `test-results/screens/gallery-${g}-reload-${tag}.png` });
+    }
+    await page.waitForFunction(() => (window as any).__aural.sim.you.w.reloadT === 0, null, { timeout: 30000 });
   }
   expect(errors).toEqual([]);
 });

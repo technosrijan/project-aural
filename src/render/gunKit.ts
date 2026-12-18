@@ -135,13 +135,13 @@ export const PAL = {
   rubber: { color: 0x22252a, rough: 0.92 },
   steel: { color: 0x9aa1aa, rough: 0.3, metal: 1 },
   darkSteel: { color: 0x4d535c, rough: 0.38, metal: 1 },
-  bone: { color: 0xe6dccb, rough: 0.62 },
+  bone: { color: 0xb9a888, rough: 0.66 },
   sand: { color: 0xc8ae86, rough: 0.66 },
-  copper: { color: 0xd0834f, rough: 0.32, metal: 1 },
-  brass: { color: 0xd9b04a, rough: 0.3, metal: 1 },
-  red: { color: 0xd94a3c, rough: 0.5 },
+  copper: { color: 0x70757d, rough: 0.34, metal: 1 },
+  brass: { color: 0xa08a5c, rough: 0.38, metal: 1 },
+  red: { color: 0xa63c31, rough: 0.5 },
   yellow: { color: 0xe9b43c, rough: 0.5 },
-  navy: { color: 0x2c4862, rough: 0.5, metal: 0.15 },
+  navy: { color: 0x273241, rough: 0.5, metal: 0.15 },
   wood: { color: 0x9a5f3b, rough: 0.6 },
   woodDark: { color: 0x6f4128, rough: 0.65 },
   teal: { color: 0x3ff2df, glow: 1 },
@@ -150,8 +150,8 @@ export const PAL = {
   lens: { color: 0x123a46, rough: 0.08, metal: 0.6 },
   glove: { color: 0x2b2d33, rough: 0.85 },
   glovePad: { color: 0x4a5562, rough: 0.6, metal: 0.1 },
-  sleeve: { color: 0x2b7c7a, rough: 0.95 },
-  cuff: { color: 0x1d4f4e, rough: 0.9 },
+  sleeve: { color: 0x323b47, rough: 0.95 },
+  cuff: { color: 0x21272f, rough: 0.9 },
 } satisfies Record<string, Mat>;
 
 // ---------------------------------------------------------------- hands
@@ -220,5 +220,5 @@ export function forearm(kit: Kit, wrist: V3, elbow: V3): void {
   kit.tube(at(0.038), at(0.05), 0.031, PAL.cuff, 0.032, 12);
   kit.tube(at(0.05), a.distanceTo(b) > 0.1 ? [b.x, b.y, b.z] : at(0.4), 0.036, PAL.sleeve, 0.045, 12);
   // a seam panel along the top of the sleeve
-  kit.tube(at(0.09), at(0.3), 0.0372, { color: 0x24696a, rough: 0.95 }, 0.043, 12, true);
+  kit.tube(at(0.09), at(0.3), 0.0372, { color: 0x2a313b, rough: 0.95 }, 0.043, 12, true);
 }

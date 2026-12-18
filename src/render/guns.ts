@@ -22,14 +22,16 @@ export interface GunModel {
   action: Action;
   /** pivot of the action part (the bolt turns about the bore) */
   pivot: V3;
+  /** on reload the support hand moves by this much to take hold of the magazine */
+  grab?: V3;
 }
 
 const finish = {
-  vesperA: { color: 0x1f8d8f, rough: 0.45, metal: 0.15 },
-  vesperB: { color: 0xef6a55, rough: 0.5 },
-  ember: { color: 0xc8362f, rough: 0.42, metal: 0.2 },
-  hornet: { color: 0xf0b533, rough: 0.48 },
-  navyHi: { color: 0x3a5f80, rough: 0.45, metal: 0.2 },
+  vesperA: { color: 0x3a434d, rough: 0.46, metal: 0.25 },
+  vesperB: { color: 0xa98f69, rough: 0.55 },
+  ember: { color: 0x2b3038, rough: 0.4, metal: 0.35 },
+  hornet: { color: 0x5a654d, rough: 0.55, metal: 0.1 },
+  navyHi: { color: 0x34445a, rough: 0.45, metal: 0.25 },
 } satisfies Record<string, Mat>;
 
 /** Picatinny-like teeth along a rail top from u0 to u1. */
@@ -107,6 +109,7 @@ function vesper(): GunModel {
   const grip = place([0, -0.09, 0.054], [-0.34, 0, 0]);
   gripHand(k, grip, 0.032, 0.042, 1);
   forearm(k, [0.03, -0.15, 0.115], [0.18, -0.36, 0.46]);
+  k.to('lhand');
   const sup = place([0, -0.046, -0.31], [0, 0, 0]);
   supportHand(k, sup, 0.054, 0.07);
   forearm(k, [-0.05, -0.085, -0.275], [-0.28, -0.32, -0.02]);
@@ -121,7 +124,7 @@ function vesper(): GunModel {
   // bolt carrier showing through the ejection port
   k.to('action');
   k.box([0.004, 0.012, 0.05], [0.024, 0.012, -0.04], PAL.steel);
-  return { parts: k.build(), sightY: SY, muzzle: [0, 0.008, -0.635], port: [0.03, 0.02, -0.04], action: Action.Carrier, pivot: [0, 0, 0] };
+  return { parts: k.build(), sightY: SY, muzzle: [0, 0.008, -0.635], port: [0.03, 0.02, -0.04], action: Action.Carrier, pivot: [0, 0, 0], grab: [0.01, -0.15, 0.2] };
 }
 
 // ---------------------------------------------------------------- Ember (pistol)
@@ -130,7 +133,7 @@ function ember(): GunModel {
   const k = new Kit();
   const SY = 0.057;
   // frame: graphite polymer with an accessory rail and a gold-trimmed raked grip
-  k.profile([[-0.032, -0.012], [0.15, -0.012], [0.15, 0.002], [0.142, 0.014], [-0.034, 0.014]], 0.026, PAL.graphite, 0.003);
+  k.profile([[-0.032, -0.012], [0.15, -0.012], [0.15, 0.002], [0.142, 0.014], [-0.034, 0.014]], 0.026, finish.vesperB, 0.003);
   railTeeth(k, 0.08, 0.14, -0.016, 0.02);
   k.profile([[-0.042, 0.0], [0.008, 0.0], [-0.008, -0.06], [-0.012, -0.105], [-0.06, -0.11], [-0.064, -0.02]], 0.028, PAL.rubber, 0.004);
   for (let i = 0; i < 6; i++) for (const s of [1, -1]) {
@@ -146,8 +149,9 @@ function ember(): GunModel {
   // hands: right on the grip, left wrapped over it
   const grip = place([0, -0.05, 0.034], [-0.25, 0, 0]);
   gripHand(k, grip, 0.028, 0.042, 1);
-  gripHand(k, place([-0.004, -0.06, 0.02], [-0.25, 0, 0]), 0.05, 0.05, -1, 3, false);
   forearm(k, [0.026, -0.108, 0.1], [0.16, -0.34, 0.44]);
+  k.to('lhand');
+  gripHand(k, place([-0.004, -0.06, 0.02], [-0.25, 0, 0]), 0.05, 0.05, -1, 3, false);
   forearm(k, [-0.04, -0.11, 0.075], [-0.2, -0.34, 0.42]);
 
   k.to('mag');
@@ -166,7 +170,7 @@ function ember(): GunModel {
   k.box([0.0055, 0.011, 0.006], [0, 0.0515, -0.146], PAL.graphite);
   k.box([0.0035, 0.0035, 0.003], [0, SY - 0.0005, -0.146], PAL.amber);
   k.box([0.031, 0.003, 0.03], [0, 0.0145, -0.135], PAL.brass);
-  return { parts: k.build(), sightY: SY, muzzle: [0, 0.03, -0.17], port: [0.016, 0.042, -0.035], action: Action.Slide, pivot: [0, 0, 0] };
+  return { parts: k.build(), sightY: SY, muzzle: [0, 0.03, -0.17], port: [0.016, 0.042, -0.035], action: Action.Slide, pivot: [0, 0, 0], grab: [0.0, -0.07, 0.02] };
 }
 
 // ---------------------------------------------------------------- Hornet (SMG)
@@ -217,6 +221,7 @@ function hornet(): GunModel {
   // hands: right on the grip, left on the foregrip
   gripHand(k, place([0, -0.094, 0.052], [-0.32, 0, 0]), 0.03, 0.04, 1);
   forearm(k, [0.03, -0.15, 0.115], [0.18, -0.36, 0.46]);
+  k.to('lhand');
   gripHand(k, place([0, -0.06, -0.222], [-0.05, 0, 0]), 0.028, 0.035, -1, 4, false);
   forearm(k, [-0.03, -0.085, -0.17], [-0.26, -0.34, 0.08]);
 
@@ -227,7 +232,7 @@ function hornet(): GunModel {
 
   k.to('action');
   k.box([0.006, 0.01, 0.016], [0.028, 0.026, -0.12], PAL.copper, undefined, 0.002);
-  return { parts: k.build(), sightY: SY, muzzle: [0, 0.008, -0.385], port: [0.03, 0.018, -0.04], action: Action.Carrier, pivot: [0, 0, 0] };
+  return { parts: k.build(), sightY: SY, muzzle: [0, 0.008, -0.385], port: [0.03, 0.018, -0.04], action: Action.Carrier, pivot: [0, 0, 0], grab: [0.01, -0.11, 0.14] };
 }
 
 // ---------------------------------------------------------------- Bulwark (shotgun)
@@ -336,6 +341,7 @@ function longshot(): GunModel {
   // hands: right on the thumbhole grip, left under the handguard
   gripHand(k, place([0, -0.085, 0.105], [-0.33, 0, 0]), 0.034, 0.044, 1);
   forearm(k, [0.03, -0.145, 0.17], [0.18, -0.36, 0.52]);
+  k.to('lhand');
   supportHand(k, place([0, -0.042, -0.33]), 0.056, 0.06);
   forearm(k, [-0.05, -0.085, -0.295], [-0.28, -0.32, -0.04]);
 
@@ -348,7 +354,7 @@ function longshot(): GunModel {
   k.tube([0.0, 0.012, 0.02], [0.0, 0.012, 0.1], 0.012, PAL.steel, 0.012, 12);
   k.tube([0.008, 0.012, 0.03], [0.048, -0.004, 0.035], 0.0045, PAL.steel, 0.0045, 8);
   k.ball([0.05, -0.006, 0.035], 0.012, PAL.navy);
-  return { parts: k.build(), sightY: SY, muzzle: [0, 0.006, -0.81], port: [0.03, 0.02, 0.0], action: Action.Bolt, pivot: [0, 0.012, 0] };
+  return { parts: k.build(), sightY: SY, muzzle: [0, 0.006, -0.81], port: [0.03, 0.02, 0.0], action: Action.Bolt, pivot: [0, 0.012, 0], grab: [0.01, -0.055, 0.25] };
 }
 
 export function buildGuns(): GunModel[] {

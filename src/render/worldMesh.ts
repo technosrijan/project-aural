@@ -205,16 +205,23 @@ void main() {
       // chipped paint: more wear low down and at random patches; a dark lip at each chip edge
       float mask = layer == ${L.Plaster}.0 || layer == ${L.Siding}.0 ? t.a : tex(uv, ${L.Plaster}.0, false).a;
       float big = texture(uTex, vec3(vPos.xz * 0.05 + vPos.y * 0.03, ${L.Siding}.0)).a;
-      float wear = 0.16 + 0.30 * (1.0 - smoothstep(0.3, 2.6, y)) + 0.22 * smoothstep(0.55, 0.8, big) + wearBias;
+      // clean paint with a little wear: scuffed low down and the odd patch, never all over
+      float wear = 0.03 + 0.15 * (1.0 - smoothstep(0.15, 1.3, y)) + 0.13 * smoothstep(0.68, 0.86, big) + wearBias;
       vec3 bare = tex(uv, under, false).rgb;
-      float paint = smoothstep(wear - 0.015, wear + 0.015, mask);
-      float lip = smoothstep(wear + 0.07, wear + 0.015, mask) * paint;
-      albedo = mix(bare, albedo * (1.0 - 0.28 * lip), paint);
+      float paint = smoothstep(wear - 0.012, wear + 0.012, mask);
+      // a painted light rim on the paint's edge, like a brush catching the chip
+      float lip = smoothstep(wear + 0.05, wear + 0.012, mask) * paint;
+      albedo = mix(bare * 0.92, albedo * (1.0 + 0.1 * lip), paint);
     }
   }
 
   // painted gradient: walls a little darker toward the ground, as a painter would
   if (vertical) albedo *= mix(0.84, 1.03, smoothstep(0.0, 3.2, vPos.y));
+  // a broad painted wash across every surface so no repeat of a texture reads twice
+  if (!box) {
+    float wash = textureLod(uTex, vec3(vPos.xz * 0.013 + vec2(vPos.y * 0.011), ${L.Plaster}.0), 5.0).a;
+    albedo *= 0.93 + 0.12 * smoothstep(0.2, 0.8, wash);
+  }
 
   float ao = mix(1.0, vLight.x, uBaked);
   float ndl = max(dot(N, uSunDir), 0.0);
