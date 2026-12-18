@@ -85,6 +85,8 @@ export interface MapLook {
   mats: Partial<Record<number, number>>;
   /** roof style for the town blocks */
   roofs: 'pitched' | 'flat';
+  /** what shows where the wall paint has chipped */
+  wallUnder: 'brick' | 'stone';
   /** walls south of this z are attacker side, north of defendZ defender side */
   attackZ: number; defendZ: number;
   /** walls west of aX are A side, east of bX are B side */

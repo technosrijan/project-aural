@@ -124,6 +124,12 @@ test('tuning survives a reload and round-trips as JSON', async ({ page }) => {
 test('sprint lock: push past the top of the stick, release, and keep sprinting', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  // a clear run north inside the spawn (the spawn's own wall stands right in front of the spawn point)
+  await page.evaluate(() => {
+    const a = (window as any).__aural, p = a.sim.player;
+    p.pos.set(-8, 0.05, 44.5); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    a.setView(0, 0);
+  });
   const vp = page.viewportSize()!;
   const R = await page.evaluate(() => {
     const a = (window as any).__aural;

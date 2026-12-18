@@ -53,7 +53,7 @@ export class Sky {
             vec2 uv = d.xz / (d.y + 0.15) * 1.6 + vec2(uTime * 0.004, uTime * 0.002);
             float n = vnoise(uv) * 0.65 + vnoise(uv * 2.7 + 3.1) * 0.35;
             float c = smoothstep(0.55, 0.85, n) * smoothstep(0.02, 0.25, d.y);
-            col = mix(col, vec3(1.0, 0.99, 0.97) * (0.9 + 0.2 * s), c * 0.75);
+            col = mix(col, mix(vec3(0.98, 0.97, 0.96), uGlow, 0.25 + 0.45 * s) * (0.9 + 0.2 * s), c * 0.75);
           }
           // below the horizon: blend into the fog colour
           col = mix(col, uHorizon, smoothstep(0.02, -0.08, d.y));

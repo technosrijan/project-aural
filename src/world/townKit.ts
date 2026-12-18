@@ -91,6 +91,100 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
     anchors.push({ kind, x: p[0], y, z: p[2], nx: sd.f.n[0], nz: sd.f.n[2] });
   };
 
+  /** dress the street runs of one wall face: top is the wall's height, house is false for the outer walls */
+  const dress = (sd: Side, top: number, house: boolean): void => {
+    // runs of this face that look onto a street
+    const runs: [number, number][] = [];
+    let r0: number | null = null;
+    for (let s = -sd.len / 2 + 0.25; s < sd.len / 2; s += 0.5) {
+      const open = street(sd, s);
+      if (open && r0 === null) r0 = s - 0.25;
+      if (!open && r0 !== null) { runs.push([r0, s - 0.25]); r0 = null; }
+    }
+    if (r0 !== null) runs.push([r0, sd.len / 2]);
+
+    for (const [a, b] of runs) {
+      const len = b - a;
+      if (len < 1.2) continue;
+      const f = sd.f;
+      // ground skirting and the band under the roof, along the whole run
+      f.box(g, a, b, 0, 0.42, 0, 0.05, Mat.Stone, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
+      if (flat) f.box(g, a, b, top - 0.75, top - 0.6, 0, 0.06, Mat.Accent, { skip: 1 | 16 | 32 });
+      else f.box(g, a, b, top - 0.32, top - 0.08, 0, 0.12, Mat.Stone, { skip: 1 | 16 | 32 });
+      // a string course between the ground floor and the floor above
+      if (!flat && top > 5.5) f.box(g, a, b, STOREY0 - 0.06, STOREY0 + 0.06, 0, 0.05, Mat.Stone, { skip: 1 | 16 | 32 });
+      anchor('skirting', sd, (a + b) / 2, 0.2);
+
+      // corner stones where the run turns a street corner
+      if (!flat && house) {
+        if (a <= -sd.len / 2 + 0.01) quoins(g, f, a, top, 1);
+        if (b >= sd.len / 2 - 0.01) quoins(g, f, b, top, -1);
+      }
+
+      // bays: the same columns on every floor, so the front reads as designed
+      const nb = Math.floor((len - 0.6) / BAY);
+      const centres: number[] = [];
+      if (nb >= 1) for (let i = 0; i < nb; i++) centres.push(a + (len * (i + 0.5)) / nb);
+      else if (len >= 2.2) centres.push((a + b) / 2);
+      const wide = nb >= 1;
+      const floors: number[] = [];
+      for (let y = STOREY0 + (flat ? 0.85 : 0.75); y + 1.5 + 0.7 <= top - (flat ? 0.75 : 0.35); y += STOREY) floors.push(y);
+
+      let doors = 0;
+      centres.forEach((s, i) => {
+        // ground floor: a door every few bays (at least one on a long run), else a window
+        const want = (i + Math.floor(R() * 3)) % 3 === 1 || (i === centres.length - 1 && doors === 0 && len >= 6);
+        if (want && clear(sd, s - 1.0, s + 1.0, 0.05, 3.0, 0.02, 0.9)) {
+          if (flat) archDoor(g, f, s, R() < 0.5);
+          else doorAt(g, f, s);
+          anchor('door', sd, s, 1.2);
+          doors++;
+          if (flat && R() < 0.55 && clear(sd, s - 1.2, s + 1.2, 2.9, 3.6, 0.02, 1.0)) { shopAwning(g, f, s - 1.0, s + 1.0, 3.25); anchor('awning', sd, s, 3.25); }
+        } else if (wide && clear(sd, s - 1.3, s + 1.3, 0.9, 2.7, 0.02, 0.5)) {
+          if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
+          else windowAt(g, f, s, 1.05, 1.0, 1.4, false, false, planters, true);
+          anchor('window', sd, s, 1.6);
+        }
+        // upper floors
+        floors.forEach((y0, k) => {
+          const w = flat ? 0.85 : wide ? 1.1 : 0.8, hgt = flat ? 1.25 : 1.5;
+          if (!clear(sd, s - 1.3, s + 1.3, y0 - 0.3, y0 + hgt + 0.6, 0.02, 1.0)) return;
+          if (flat) {
+            screenWindow(g, f, s, y0, w, hgt, R() < 0.45);
+            if (k === 0 && R() < 0.12) { rug(g, f, s, y0 - 0.15, R); anchor('rug', sd, s, y0 - 0.8); }
+          } else {
+            windowAt(g, f, s, y0, w, hgt, wide, wide && k === 0 && R() < 0.22, planters, false, R() < 0.55);
+          }
+          anchor('window', sd, s, y0 + hgt / 2);
+        });
+      });
+
+      // lanterns between bays, about every 10 m of street
+      for (let i = 1; i < centres.length; i++) {
+        if ((i + Math.round(a)) % 3 !== 0) continue;
+        const s = (centres[i - 1] + centres[i]) / 2;
+        if (!clear(sd, s - 0.3, s + 0.3, 2.6, 3.7, 0.02, 0.6)) continue;
+        lantern(g, f, s, 3.0, flat);
+        anchor('lamp', sd, s, 3.2);
+      }
+
+      // greenery: vines down from the roof and grass along the foot of the wall
+      const vineTint = flat ? FTint.Bloom : FTint.Vine;
+      for (let s = a + 0.8; s < b - 0.8; s += 2.5 + R() * 4) {
+        if (R() > (flat ? 0.22 : 0.5)) continue;
+        const w = 0.8 + R() * 0.8, hang = 1.8 + R() * Math.min(3.2, top - 2.6);
+        if (!clear(sd, s - w / 2, s + w / 2, top - hang, top - 0.1, 0.02, 0.2)) continue;
+        vine(fg, f, s, w, top - 0.12, hang, vineTint);
+        anchor('vine', sd, s, top - hang / 2);
+      }
+      for (let s = a + 0.4; s < b - 0.4; s += 0.6 + R() * 1.4) {
+        if (R() > (flat ? 0.25 : 0.45)) continue;
+        if (!clear(sd, s - 0.3, s + 0.3, 0.05, 0.6, 0.02, 0.3)) continue;
+        tuft(fg, f, s, R);
+      }
+    }
+  };
+
   for (const h of geom.buildings) {
     const box = houseBox.get(h);
     if (!box) continue;
@@ -107,98 +201,15 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       pitchedRoof(g, new Frame([(h.x0 + h.x1) / 2, 0, (h.z0 + h.z1) / 2], alongX ? [1, 0, 0] : [0, 0, 1], alongX ? [0, 0, 1] : [1, 0, 0]), len, top, half, wallMat);
     }
 
-    for (const sd of ss) {
-      // runs of this face that look onto a street
-      const runs: [number, number][] = [];
-      let r0: number | null = null;
-      for (let s = -sd.len / 2 + 0.25; s < sd.len / 2; s += 0.5) {
-        const open = street(sd, s);
-        if (open && r0 === null) r0 = s - 0.25;
-        if (!open && r0 !== null) { runs.push([r0, s - 0.25]); r0 = null; }
-      }
-      if (r0 !== null) runs.push([r0, sd.len / 2]);
+    for (const sd of ss) dress(sd, top, true);
+  }
 
-      for (const [a, b] of runs) {
-        const len = b - a;
-        if (len < 1.2) continue;
-        const f = sd.f;
-        // ground skirting and the band under the roof, along the whole run
-        f.box(g, a, b, 0, 0.42, 0, 0.05, Mat.Stone, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
-        if (flat) f.box(g, a, b, top - 0.75, top - 0.6, 0, 0.06, Mat.Accent, { skip: 1 | 16 | 32 });
-        else f.box(g, a, b, top - 0.32, top - 0.08, 0, 0.12, Mat.Stone, { skip: 1 | 16 | 32 });
-        // a string course between the ground floor and the floor above
-        if (!flat && top > 5.5) f.box(g, a, b, STOREY0 - 0.06, STOREY0 + 0.06, 0, 0.05, Mat.Stone, { skip: 1 | 16 | 32 });
-        anchor('skirting', sd, (a + b) / 2, 0.2);
-
-        // corner stones where the run turns a street corner
-        if (!flat) {
-          if (a <= -sd.len / 2 + 0.01) quoins(g, f, a, top, 1);
-          if (b >= sd.len / 2 - 0.01) quoins(g, f, b, top, -1);
-        }
-
-        // bays: the same columns on every floor, so the front reads as designed
-        const nb = Math.floor((len - 0.6) / BAY);
-        const centres: number[] = [];
-        if (nb >= 1) for (let i = 0; i < nb; i++) centres.push(a + (len * (i + 0.5)) / nb);
-        else if (len >= 2.2) centres.push((a + b) / 2);
-        const wide = nb >= 1;
-        const floors: number[] = [];
-        for (let y = STOREY0 + (flat ? 0.85 : 0.75); y + 1.5 + 0.7 <= top - (flat ? 0.75 : 0.35); y += STOREY) floors.push(y);
-
-        let doors = 0;
-        centres.forEach((s, i) => {
-          // ground floor: a door every few bays (at least one on a long run), else a window
-          const want = (i + Math.floor(R() * 3)) % 3 === 1 || (i === centres.length - 1 && doors === 0 && len >= 6);
-          if (want && clear(sd, s - 1.0, s + 1.0, 0.05, 3.0, 0.02, 0.9)) {
-            if (flat) archDoor(g, f, s, R() < 0.5);
-            else doorAt(g, f, s);
-            anchor('door', sd, s, 1.2);
-            doors++;
-            if (flat && R() < 0.55 && clear(sd, s - 1.2, s + 1.2, 2.9, 3.6, 0.02, 1.0)) { shopAwning(g, f, s - 1.0, s + 1.0, 3.25); anchor('awning', sd, s, 3.25); }
-          } else if (wide && clear(sd, s - 1.3, s + 1.3, 0.9, 2.7, 0.02, 0.5)) {
-            if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
-            else windowAt(g, f, s, 1.05, 1.0, 1.4, false, false, planters, true);
-            anchor('window', sd, s, 1.6);
-          }
-          // upper floors
-          floors.forEach((y0, k) => {
-            const w = flat ? 0.85 : wide ? 1.1 : 0.8, hgt = flat ? 1.25 : 1.5;
-            if (!clear(sd, s - 1.3, s + 1.3, y0 - 0.3, y0 + hgt + 0.6, 0.02, 1.0)) return;
-            if (flat) {
-              screenWindow(g, f, s, y0, w, hgt, R() < 0.45);
-              if (k === 0 && R() < 0.12) { rug(g, f, s, y0 - 0.15, R); anchor('rug', sd, s, y0 - 0.8); }
-            } else {
-              windowAt(g, f, s, y0, w, hgt, wide, wide && k === 0 && R() < 0.22, planters, false, R() < 0.55);
-            }
-            anchor('window', sd, s, y0 + hgt / 2);
-          });
-        });
-
-        // lanterns between bays, about every 10 m of street
-        for (let i = 1; i < centres.length; i++) {
-          if ((i + Math.round(a)) % 3 !== 0) continue;
-          const s = (centres[i - 1] + centres[i]) / 2;
-          if (!clear(sd, s - 0.3, s + 0.3, 2.6, 3.7, 0.02, 0.6)) continue;
-          lantern(g, f, s, 3.0, flat);
-          anchor('lamp', sd, s, 3.2);
-        }
-
-        // greenery: vines down from the roof and grass along the foot of the wall
-        const vineTint = flat ? FTint.Bloom : FTint.Vine;
-        for (let s = a + 0.8; s < b - 0.8; s += 2.5 + R() * 4) {
-          if (R() > (flat ? 0.22 : 0.5)) continue;
-          const w = 0.8 + R() * 0.8, hang = 1.8 + R() * Math.min(3.2, top - 2.6);
-          if (!clear(sd, s - w / 2, s + w / 2, top - hang, top - 0.1, 0.02, 0.2)) continue;
-          vine(fg, f, s, w, top - 0.12, hang, vineTint);
-          anchor('vine', sd, s, top - hang / 2);
-        }
-        for (let s = a + 0.4; s < b - 0.4; s += 0.6 + R() * 1.4) {
-          if (R() > (flat ? 0.25 : 0.45)) continue;
-          if (!clear(sd, s - 0.3, s + 0.3, 0.05, 0.6, 0.02, 0.3)) continue;
-          tuft(fg, f, s, R);
-        }
-      }
-    }
+  // the outer walls and the spawn's back wall: big plain faces that look onto the play area get the same treatment
+  for (const box of boxes) {
+    if (box.mat !== Mat.Wall || !box.collide || box.sy < 5 || [...houseBox.values()].includes(box)) continue;
+    if (Math.max(box.sx, box.sz) < 12) continue;
+    const pseudo: Building = { x0: box.cx - box.sx / 2, x1: box.cx + box.sx / 2, z0: box.cz - box.sz / 2, z1: box.cz + box.sz / 2, h: box.cy + box.sy / 2, tone: 0 };
+    for (const sd of sides(pseudo, box)) dress(sd, pseudo.h, false);
   }
 
   fillPlanters(fg, planters, R, flat ? 0.15 : 0.4);
@@ -360,12 +371,15 @@ function screenWindow(g: Geo, f: Frame, s: number, y0: number, w: number, h: num
   f.box(g, s0 - 0.15, s1 + 0.15, y0 - 0.08, y0, 0, y0 > 2.5 ? 0.14 : 0.07, Mat.Stone, { skip: 1, aoLow: 0.7 });
   if (screen && y0 > 2.5) {
     const d = 0.42, e0 = s0 - 0.2, e1 = s1 + 0.2, b0 = y0 - 0.25, b1 = y1 + 0.2;
-    // box on corbels: front lattice, plank sides, a little roof
-    f.box(g, e0, e1, b0, b1, d - 0.05, d, Mat.Shutter, { skip: 1, fit: true });
+    // box on corbels: a dark opening behind a wooden lattice, plank sides, a little roof in the area's colour
+    g.quad(f.p(e0, b0, d - 0.06), f.p(e1, b0, d - 0.06), f.p(e1, b1, d - 0.06), f.p(e0, b1, d - 0.06), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.6);
+    const nv = 4, nh = 5;
+    for (let i = 0; i <= nv; i++) { const c = e0 + ((e1 - e0) * i) / nv; f.box(g, c - 0.035, c + 0.035, b0, b1, d - 0.05, d, Mat.Plank, { skip: 1 | 4 | 8 }); }
+    for (let i = 0; i <= nh; i++) { const c = b0 + ((b1 - b0) * i) / nh; f.box(g, e0, e1, c - 0.03, c + 0.03, d - 0.04, d - 0.01, Mat.Plank, { skip: 1 | 16 | 32 }); }
     f.box(g, e0, e0 + 0.06, b0, b1, 0, d - 0.05, Mat.Plank, { skip: 1 });
     f.box(g, e1 - 0.06, e1, b0, b1, 0, d - 0.05, Mat.Plank, { skip: 1 });
     f.box(g, e0, e1, b0 - 0.08, b0, 0, d, Mat.Plank, { skip: 1 });
-    f.box(g, e0 - 0.06, e1 + 0.06, b1, b1 + 0.1, 0, d + 0.08, Mat.Plank, { skip: 1 });
+    f.box(g, e0 - 0.06, e1 + 0.06, b1, b1 + 0.1, 0, d + 0.08, Mat.Shutter, { skip: 1 });
     for (const c of [e0 + 0.15, e1 - 0.15]) f.box(g, c - 0.06, c + 0.06, b0 - 0.4, b0 - 0.08, 0, 0.22, Mat.Plank, { skip: 1 });
   }
 }
@@ -389,13 +403,20 @@ function rug(g: Geo, f: Frame, s: number, y: number, R: () => number): void {
     [[0, 0], [w * 1.5, 0], [w * 1.5, h], [0, h]], [0.8, 0.8, 1, 1]);
 }
 
-/** a wall lantern: back plate, iron arm, and a glowing glass box with a cap */
+/** a wall lantern: back plate, iron arm, and a small glass box in an iron cage with a cap */
 function lantern(g: Geo, f: Frame, s: number, y: number, brass: boolean): void {
-  f.box(g, s - 0.08, s + 0.08, y, y + 0.36, 0, 0.03, Mat.Metal, { skip: 1 });
-  f.box(g, s - 0.02, s + 0.02, y + 0.26, y + 0.3, 0.03, 0.34, Mat.Metal, { skip: 1 });
-  f.box(g, s - 0.1, s + 0.1, y - 0.12, y + 0.16, 0.24, 0.44, Mat.Lamp, {});
-  f.box(g, s - 0.13, s + 0.13, y + 0.16, y + 0.22, 0.21, 0.47, brass ? Mat.Lamp : Mat.Metal, {});
-  f.box(g, s - 0.03, s + 0.03, y + 0.22, y + 0.3, 0.31, 0.37, Mat.Metal, {});
+  const cage = brass ? Mat.Frame : Mat.Metal;
+  f.box(g, s - 0.07, s + 0.07, y + 0.05, y + 0.38, 0, 0.03, Mat.Metal, { skip: 1 });
+  f.box(g, s - 0.02, s + 0.02, y + 0.3, y + 0.34, 0.03, 0.31, Mat.Metal, { skip: 1 });
+  const c0 = 0.2, c1 = 0.4, h0 = y - 0.06, h1 = y + 0.2, r = 0.022;
+  f.box(g, s - 0.07, s + 0.07, h0 + 0.02, h1 - 0.02, c0 + 0.03, c1 - 0.03, Mat.Lamp, {});
+  for (const [ds, dd] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
+    const cs = s + ds * 0.09, cd = dd ? c1 - 0.02 : c0 + 0.02;
+    f.box(g, cs - r, cs + r, h0, h1, cd - r, cd + r, cage, { skip: 4 | 8 });
+  }
+  f.box(g, s - 0.12, s + 0.12, h1, h1 + 0.05, c0 - 0.02, c1 + 0.02, cage, {});
+  f.box(g, s - 0.06, s + 0.06, h1 + 0.05, h1 + 0.1, c0 + 0.04, c1 - 0.04, cage, {});
+  f.box(g, s - 0.1, s + 0.1, h0 - 0.04, h0, c0, c1, cage, {});
 }
 
 /** a vine hanging flat down the wall from the roof */

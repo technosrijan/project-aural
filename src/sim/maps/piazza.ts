@@ -12,6 +12,7 @@ export const PIAZZA = buildMap(PIAZZA_LAYOUT, {
   palette: [[0.99, 0.93, 0.80], [0.97, 0.78, 0.48], [0.92, 0.61, 0.46], [0.97, 0.79, 0.72], [0.82, 0.87, 0.74], [0.99, 0.90, 0.62], [0.99, 0.83, 0.67], [0.88, 0.86, 0.81]],
   paletteMix: 0.55,
   mats: { 20: 0xe8907a, 10: 0xd9826c, 8: 0xeee2c8, 19: 0xf6f1e8, 16: 0xd95a3c, 14: 0xb98a5c },
+  wallUnder: 'brick',
   roofs: 'pitched',
   attackZ: 30, defendZ: -56, aX: -14, bX: 14,
   walls: { attack: [0.70, 0.78, 0.90], defend: [0.95, 0.82, 0.55], a: [0.93, 0.66, 0.52], b: [0.62, 0.80, 0.74], mid: [0.95, 0.89, 0.78] },

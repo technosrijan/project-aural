@@ -32,7 +32,7 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Stone]: { tint: 0xeadcc0, layer: L.StoneBase, under: -1 },
   [Mat.Accent]: { tint: 0x2f9e94, layer: L.Siding, under: L.Wood },
   [Mat.Roof]: { tint: 0xf0b49a, layer: L.Roof, under: -1 },
-  [Mat.Lamp]: { tint: 0xffe7b0, layer: L.Metal, under: -1, glow: 2.2 },
+  [Mat.Lamp]: { tint: 0xffd88a, layer: L.Metal, under: -1, glow: 0.9 },
   [Mat.Metal]: { tint: 0x4a4f58, layer: L.Metal, under: -1 },
   [Mat.Facade]: { tint: 0xe9d6b6, layer: L.Plaster, under: L.Brick },
   [Mat.Plank]: { tint: 0xb98a5c, layer: L.Wood, under: -1 },
@@ -263,6 +263,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   for (let i = 0; i < N_MATS; i++) {
     const m = MATS[i as Mat] ?? { tint: 0xff00ff, layer: L.Plaster, under: -1 };
     // the map picks its own floor and site colours
+    // the map's own wall under-paint: red brick in the hill town, sandstone blocks in the market
+    if (i === Mat.Wall && K.wallUnder === 'stone') { tint.push(new Color(K.mats[i] ?? m.tint)); layer.push(m.layer); under.push(L.StoneBase); glow.push(0); continue; }
     const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : K.mats[i] ?? m.tint;
     tint.push(new Color(hex)); layer.push(m.layer); under.push(m.under); glow.push(m.glow ?? 0);
   }
