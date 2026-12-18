@@ -285,7 +285,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
           toWorld(loc[0], loc[1], loc[2]);
           pos.push(world[0], world[1], world[2]);
           nor.push(nx, ny, nz);
-          mat.push(b.mat);
+          mat.push(b.mat + 32 * (b.tone ?? 0));
           if (mode === 'box') {
             uv.push((sp[i] + h[p]) / (2 * h[p]), (sq[j] + h[q]) / (2 * h[q]));
           } else {

@@ -1,5 +1,5 @@
 import {
-  DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
+  Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
@@ -69,9 +69,10 @@ export class GameRenderer {
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.scene.fog = new Fog(LOOK.fog, LOOK.fogNear, LOOK.fogFar * 1.2);
-    const hemi = new HemisphereLight(LOOK.sky.clone().multiplyScalar(1 / 0.62).getHex(), LOOK.ground.clone().multiplyScalar(1 / 0.42).getHex(), 0.62 * Math.PI);
+    const R = LOOK.raw;
+    const hemi = new HemisphereLight(R.sky[0], new Color(R.ground[0]).multiplyScalar(R.ground[1] / R.sky[1]).getHex(), R.sky[1] * Math.PI);
     this.scene.add(hemi);
-    const sun = new DirectionalLight(0xfff0d8, 1.55 * Math.PI);
+    const sun = new DirectionalLight(R.sun[0], R.sun[1] * Math.PI);
     sun.position.copy(LOOK.sunDir);
     this.scene.add(sun);
 

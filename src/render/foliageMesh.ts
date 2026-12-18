@@ -47,7 +47,8 @@ varying vec3 vSh;
 flat varying float vLayer;
 flat varying int vTint;
 varying float vAo;
-const vec3 TINT[6] = vec3[6](vec3(1.0, 1.0, 0.9), vec3(0.72, 0.86, 0.8), vec3(0.95, 1.05, 0.8), vec3(1.0), vec3(0.6, 0.45, 0.35), vec3(1.25, 0.62, 0.82));
+const vec3 TINT[9] = vec3[9](vec3(1.0, 1.0, 0.9), vec3(0.72, 0.86, 0.8), vec3(0.95, 1.05, 0.8), vec3(1.0), vec3(0.6, 0.45, 0.35), vec3(1.25, 0.62, 0.82),
+  vec3(1.12, 1.08, 0.62), vec3(0.52, 0.72, 0.62), vec3(0.88, 0.96, 0.84));
 float sunShadow() {
   vec3 c = vSh;
   if (uShadowOn < 0.5 || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;

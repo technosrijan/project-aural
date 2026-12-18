@@ -97,3 +97,14 @@ export class Frame {
     g.quad(a, b, c, d, n, mat, uv, ao);
   }
 }
+
+/** append b's triangles to a */
+export function appendGeo(a: Geo, b: Geo): void {
+  const base = a.pos.length / 3;
+  for (const v of b.pos) a.pos.push(v);
+  for (const v of b.nor) a.nor.push(v);
+  for (const v of b.uv) a.uv.push(v);
+  for (const v of b.mat) a.mat.push(v);
+  for (const v of b.light) a.light.push(v);
+  for (const i of b.idx) a.idx.push(base + i);
+}

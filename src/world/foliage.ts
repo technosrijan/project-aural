@@ -1,6 +1,4 @@
-import { Mat, type Box } from '../sim/map';
-import { inRects, type Rect } from '../sim/mapTypes';
-import { Frame, type V3 } from './geo';
+import type { V3 } from './geo';
 import { L } from './tex';
 import type { Planter } from './props';
 
@@ -31,9 +29,9 @@ export class FoliageGeo {
   }
 }
 
-export const enum FTint { Leaf = 0, LeafDark = 1, Vine = 2, Grass = 3, Bark = 4, Bloom = 5 }
+export const enum FTint { Leaf = 0, LeafDark = 1, Vine = 2, Grass = 3, Bark = 4, Bloom = 5, Palm = 6, Cypress = 7, Olive = 8 }
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -47,7 +45,7 @@ function rng(seed: number): () => number {
 const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 /** a ball of leaf cards around c, radius r; normals point out from the crown centre */
-function crown(g: FoliageGeo, c: V3, r: number, centre: V3, R: () => number, tint: number, sway: number): void {
+export function crown(g: FoliageGeo, c: V3, r: number, centre: V3, R: () => number, tint: number, sway: number): void {
   const n = 5;
   for (let k = 0; k < n; k++) {
     // random orientation: a card facing direction d
@@ -67,7 +65,7 @@ function crown(g: FoliageGeo, c: V3, r: number, centre: V3, R: () => number, tin
   }
 }
 
-function tree(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[]): void {
+function tree(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[], tint = FTint.Leaf): void {
   // trunk: a tapered hexagonal post (goes to the opaque scenery mesh)
   const r0 = 0.22 + R() * 0.08, r1 = r0 * 0.55, top = h * 0.62;
   bark.push(x, z, r0, r1, top);
@@ -77,77 +75,77 @@ function tree(g: FoliageGeo, x: number, z: number, h: number, R: () => number, b
   for (let i = 0; i < n; i++) {
     const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * cr * 0.85, yy = (R() - 0.35) * cr * 0.9;
     const c: V3 = [x + Math.cos(a) * rr, centre[1] + yy, z + Math.sin(a) * rr * 0.9];
-    crown(g, c, cr * (0.55 + R() * 0.25), centre, R, R() < 0.3 ? FTint.LeafDark : FTint.Leaf, 1);
+    crown(g, c, cr * (0.55 + R() * 0.25), centre, R, R() < 0.3 ? FTint.LeafDark : tint, 1);
   }
+}
+
+/** a cypress: a tall dark flame of small leaf balls on a short trunk */
+function cypress(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[]): void {
+  bark.push(x, z, 0.18, 0.12, h * 0.3);
+  const centre: V3 = [x, h * 0.55, z];
+  for (let y = h * 0.18; y < h; y += 0.75) {
+    const k = (y - h * 0.18) / (h * 0.82);
+    const r = 1.25 * Math.sin(Math.min(1, k * 1.6 + 0.15) * Math.PI * 0.5) * (1 - k * 0.75) + 0.25;
+    crown(g, [x + (R() - 0.5) * 0.2, y, z + (R() - 0.5) * 0.2], r, centre, R, FTint.Cypress, 0.5);
+  }
+}
+
+/** a date palm: a slim trunk and drooping fronds radiating from the top */
+function palm(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[]): void {
+  bark.push(x, z, 0.24, 0.16, h);
+  const n = 9 + Math.floor(R() * 3), top: V3 = [x, h, z];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + R() * 0.4, up = (R() - 0.3) * 0.6;
+    const ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca;
+    const L1 = 1.4 + R() * 0.4, L2 = 1.6 + R() * 0.5, w = 0.55;
+    // inner half rises a little, outer half droops
+    const m: V3 = [x + ca * L1, h + 0.35 + up, z + sa * L1];
+    const e: V3 = [x + ca * (L1 + L2), h - 0.9 + up, z + sa * (L1 + L2)];
+    const nIn: V3 = norm([-ca * 0.3, 1, -sa * 0.3]), nOut: V3 = norm([ca * 0.5, 1, sa * 0.5]);
+    g.card([top[0] - px * w * 0.4, top[1], top[2] - pz * w * 0.4], [top[0] + px * w * 0.4, top[1], top[2] + pz * w * 0.4],
+      [m[0] + px * w, m[1], m[2] + pz * w], [m[0] - px * w, m[1], m[2] - pz * w], [nIn, nIn, nIn, nIn], L.Leaves, FTint.Palm,
+      [0.6, 0.6, 1, 1], [0.2, 0.2, 0.6, 0.6]);
+    g.card([m[0] - px * w, m[1], m[2] - pz * w], [m[0] + px * w, m[1], m[2] + pz * w],
+      [e[0] + px * w * 0.35, e[1], e[2] + pz * w * 0.35], [e[0] - px * w * 0.35, e[1], e[2] - pz * w * 0.35], [nOut, nOut, nOut, nOut], L.Leaves, FTint.Palm,
+      [1, 1, 0.85, 0.85], [0.6, 0.6, 1, 1]);
+  }
+  // a dark cluster where the fronds meet
+  crown(g, [x, h + 0.1, z], 0.55, [x, h - 0.4, z], R, FTint.LeafDark, 0.2);
 }
 
 export interface Foliage { geo: FoliageGeo; trunks: number[] }
 
-export function buildFoliage(boxes: readonly Box[], planters: readonly Planter[], closed: readonly Rect[] = []): Foliage {
-  const g = new FoliageGeo();
+export type TreeStyle = 'olive' | 'palm';
+
+/** bushes and flowers in the window planters */
+export function fillPlanters(g: FoliageGeo, planters: readonly Planter[], R: () => number, bloom = 0.35): void {
+  for (const p of planters) {
+    const { f } = p;
+    for (let s = p.s0 + 0.2; s < p.s1; s += 0.45) {
+      const c = f.p(s, p.y + 0.18, 0.16);
+      crown(g, c, 0.32, f.p(s, p.y, 0.1), R, R() < bloom ? FTint.Bloom : FTint.Leaf, 0.25);
+    }
+  }
+}
+
+/** trees just outside the outer walls, crowns showing over the town; the town's own greenery comes from the kit */
+export function buildFoliage(style: TreeStyle, g = new FoliageGeo()): Foliage {
   const R = rng(4242);
   const trunks: number[] = [];
-
-  // trees just outside the outer walls, crowns showing over them
   const ring = (fixed: number, from: number, to: number, alongX: boolean, out: number) => {
     let p = from + 4 + R() * 6;
     while (p < to - 3) {
-      const off = 2.2 + R() * 1.6, h = 8.5 + R() * 4;
+      const off = 2.2 + R() * 1.6;
       const x = alongX ? p : fixed + out * off, z = alongX ? fixed + out * off : p;
-      tree(g, x, z, h, R, trunks);
-      p += 8 + R() * 9;
+      if (style === 'palm') palm(g, x, z, 9 + R() * 4.5, R, trunks);
+      else if (R() < 0.5) cypress(g, x, z, 10 + R() * 4, R, trunks);
+      else tree(g, x, z, 8.5 + R() * 3.5, R, trunks, FTint.Olive);
+      p += style === 'palm' ? 6 + R() * 7 : 7 + R() * 8;
     }
   };
   ring(-73, -41, 41, true, -1);
   ring(81.5, -41, 41, true, 1);
   ring(-41.5, -72, 81, false, -1);
   ring(41.5, -72, 81, false, 1);
-
-  const walls = boxes.filter((b) => b.mat === Mat.Wall && b.collide && b.sy >= 5 && b.rx === 0);
-  const inArena = (x: number, z: number) => x > -41 && x < 41 && z > -72.5 && z < 81;
-  for (const b of walls) {
-    const alongX = b.sx >= b.sz, len = alongX ? b.sx : b.sz, half = (alongX ? b.sz : b.sx) / 2, top = b.cy + b.sy / 2;
-    for (const sg of [1, -1]) {
-      const n: V3 = alongX ? [0, 0, sg] : [sg, 0, 0];
-      const ox = b.cx + n[0] * half, oz = b.cz + n[2] * half;
-      if (!inArena(ox + n[0] * 1.5, oz + n[2] * 1.5) || inRects(closed, ox + n[0] * 1.5, oz + n[2] * 1.5)) continue;
-      const f = new Frame([ox, 0, oz], [n[2], 0, -n[0]], n);
-      // vines hanging from the roof cap, by the pilasters
-      const np = len >= 9 ? Math.floor(len / 6) : 0, step = len / (np + 1);
-      for (let i = 1; i <= np; i++) {
-        if (R() > 0.45) continue;
-        const o = -len / 2 + step * i + (R() < 0.5 ? -0.75 : 0.75);
-        const wx = alongX ? b.cx + o : ox, wz = alongX ? oz : b.cz + o;
-        const s = (wx - ox) * f.t[0] + (wz - oz) * f.t[2];
-        const w = 0.8 + R() * 0.7, hang = 1.6 + R() * 2.2, y1 = top - 0.05, y0 = y1 - hang;
-        const nn = f.dir(0, 0.25, 1);
-        const sw = 0.25;
-        g.card(f.p(s - w / 2, y0, 0.04), f.p(s + w / 2, y0, 0.04), f.p(s + w / 2, y1, 0.06), f.p(s - w / 2, y1, 0.06),
-          [nn, nn, nn, nn], L.Vine, FTint.Vine, [0.8, 0.8, 1, 1], [sw, sw, 0, 0], [[0, 1 - hang / 2.5], [w / 1.2, 1 - hang / 2.5], [w / 1.2, 1], [0, 1]]);
-      }
-      // grass tufts along the base of the wall
-      for (let s = -len / 2 + 0.6; s < len / 2 - 0.6; s += 0.7 + R() * 1.3) {
-        if (R() > 0.4) continue;
-        const wx = alongX ? b.cx + s : ox, wz = alongX ? oz : b.cz + s;
-        const ls = (wx - ox) * f.t[0] + (wz - oz) * f.t[2];
-        const h = 0.28 + R() * 0.2, w = 0.45 + R() * 0.3, d = 0.12 + R() * 0.06;
-        for (const a of [0.6, -0.6]) {
-          const ca = Math.cos(a) * w / 2, sa = Math.sin(a) * w / 2;
-          const up: V3 = [0, 1, 0];
-          g.card(f.p(ls - ca, 0, d - sa), f.p(ls + ca, 0, d + sa), f.p(ls + ca, h, d + sa), f.p(ls - ca, h, d - sa),
-            [up, up, up, up], L.Tuft, FTint.Grass, [0.6, 0.6, 1, 1], [0, 0, 0.35, 0.35]);
-        }
-      }
-    }
-  }
-
-  // bushes in the window planters, with a few flowers
-  for (const p of planters) {
-    const { f } = p;
-    for (let s = p.s0 + 0.2; s < p.s1; s += 0.45) {
-      const c = f.p(s, p.y + 0.18, 0.16);
-      crown(g, c, 0.32, f.p(s, p.y, 0.1), R, R() < 0.35 ? FTint.Bloom : FTint.Leaf, 0.25);
-    }
-  }
   return { geo: g, trunks };
 }

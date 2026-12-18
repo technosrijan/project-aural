@@ -15,7 +15,7 @@ const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
 /** The doorway from attacker spawn into the practice range. */
 const RANGE_DOOR: Rect = [-2, 46, 2, BZ1];
 
-export interface Building { x0: number; z0: number; x1: number; z1: number; h: number; }
+export interface Building { x0: number; z0: number; x1: number; z1: number; h: number; tone: number; }
 
 /** What the render needs to dress a layout map. */
 export interface LayoutGeom {
@@ -75,7 +75,7 @@ function townBlocks(L: Layout, seed: number): { buildings: Building[]; solidAt: 
     if (thin && edge) continue;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const h = HEIGHTS[Math.floor(hash2(Math.floor(cx / 9), Math.floor(cz / 9), seed) * HEIGHTS.length)];
-    buildings.push({ x0, z0, x1, z1, h });
+    buildings.push({ x0, z0, x1, z1, h, tone: 0 });
   }
   return { buildings, solidAt };
 }
@@ -300,7 +300,16 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
   const b = new MapBuilder();
   b.shell();
   const { buildings, solidAt } = townBlocks(L, seed);
-  for (const h of buildings) b.rect(h.x0, h.z0, h.x1, h.z1, h.h, Mat.Wall);
+  // each house its own paint: a hashed colour that differs from the houses it touches
+  const touch = (a: Building, c: Building) => a.x0 <= c.x1 + 0.01 && c.x0 <= a.x1 + 0.01 && a.z0 <= c.z1 + 0.01 && c.z0 <= a.z1 + 0.01;
+  const nTones = Math.max(1, look.palette.length);
+  buildings.forEach((h, i) => {
+    const taken = new Set(buildings.slice(0, i).filter((o) => touch(o, h)).map((o) => o.tone));
+    let t = Math.floor(hash2(Math.round(h.x0 * 2), Math.round(h.z0 * 2), seed + 7) * nTones);
+    for (let k = 0; k < nTones && taken.has(t); k++) t = (t + 3) % nTones;
+    h.tone = t;
+  });
+  for (const h of buildings) { b.rect(h.x0, h.z0, h.x1, h.z1, h.h, Mat.Wall); b.boxes[b.boxes.length - 1].tone = h.tone; }
   const heightAt = (x: number, z: number): number => {
     for (const h of buildings) if (x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1) return h.h;
     return solidAt(x, z) ? 8 : 0;

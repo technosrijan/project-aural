@@ -20,6 +20,7 @@ export class Sky {
         uSunDir: { value: new Vector3().copy(LOOK.sunDir) },
         uZenith: { value: LOOK.zenith },
         uHorizon: { value: LOOK.horizon },
+        uGlow: { value: LOOK.sunGlow },
         uTime: { value: 0 },
       },
       vertexShader: /* glsl */ `
@@ -30,7 +31,7 @@ export class Sky {
           gl_Position = p.xyww;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uSunDir, uZenith, uHorizon;
+        uniform vec3 uSunDir, uZenith, uHorizon, uGlow;
         uniform float uTime;
         varying vec3 vDir;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -44,7 +45,9 @@ export class Sky {
           float h = max(d.y, 0.0);
           vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
           float s = max(dot(d, uSunDir), 0.0);
-          col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.25 + pow(s, 64.0) * 0.6);
+          col += uGlow * (pow(s, 6.0) * 0.32 + pow(s, 64.0) * 0.6);
+          // haze toward the sun along the horizon
+          col = mix(col, uGlow * 1.05, pow(s, 3.0) * (1.0 - h) * 0.35);
           col = mix(col, vec3(1.3, 1.2, 1.05), smoothstep(0.9993, 0.9997, s));
           if (d.y > 0.02) {
             vec2 uv = d.xz / (d.y + 0.15) * 1.6 + vec2(uTime * 0.004, uTime * 0.002);

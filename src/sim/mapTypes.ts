@@ -33,6 +33,8 @@ export const enum Mat {
 export interface Box {
   cx: number; cy: number; cz: number;
   sx: number; sy: number; sz: number;
+  /** building colour index into the map's palette (0..7), render only */
+  tone?: number;
   /** rotation about the x axis in radians (used for ramps) */
   rx: number;
   mat: Mat;
@@ -60,7 +62,29 @@ export const inRects = (rs: readonly Rect[], x: number, z: number): boolean => r
 export interface AreaColours { attack: RGB; defend: RGB; a: RGB; b: RGB; mid: RGB; }
 
 /** How the map is painted: the areas, their colours and the painted floor zones. */
+/** a colour as sRGB hex and a strength */
+export type Lit = readonly [number, number];
+
+/** time of day: sun, sky and fog for one map (three-free, so the bake worker can read it) */
+export interface MapLight {
+  sunDir: readonly [number, number, number];
+  sun: Lit; sky: Lit; ground: Lit; bounce: Lit;
+  fog: number; fogNear: number; fogFar: number;
+  zenith: number; horizon: number;
+  /** colour of the glow around the sun disc in the sky */
+  sunGlow: number;
+}
+
 export interface MapLook {
+  light: MapLight;
+  /** each building gets one of these wall colours, mixed into its area colour */
+  palette: readonly RGB[];
+  /** how much of the palette colour goes into the wall (the rest is the area colour) */
+  paletteMix: number;
+  /** per-map tints for kit materials (Mat -> sRGB hex) */
+  mats: Partial<Record<number, number>>;
+  /** roof style for the town blocks */
+  roofs: 'pitched' | 'flat';
   /** walls south of this z are attacker side, north of defendZ defender side */
   attackZ: number; defendZ: number;
   /** walls west of aX are A side, east of bX are B side */
@@ -101,6 +125,8 @@ export interface MapDef {
   /** where pushing bots head */
   pushTargets: readonly string[];
   look: MapLook;
+  /** layout maps: the town blocks, for the render's facade kit */
+  geom?: import('./fromLayout').LayoutGeom;
 }
 
 export class MapBuilder {

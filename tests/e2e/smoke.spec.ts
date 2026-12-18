@@ -499,31 +499,39 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
 });
 
 type View = [string, number, number, number, number, number];
+// yaw 0 looks north (toward the defenders), +pi/2 west, -pi/2 east
 const SCENERY: Record<string, { prefix: string; views: View[] }> = {
   piazza: {
     prefix: 'view',
     views: [
-      ['spawn', 0, 0.1, 40, 0, 0],
-      ['mid', 0, 0.1, -18, 0, 0.02],
-      ['a-lane', -28, 0.1, 2, 0, 0],
-      ['a-site', -24, 0.1, -33, 0.55, -0.05],
-      ['b-site', 22, 0.1, -34, -0.7, -0.05],
-      ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
-      ['a-platform', -36.5, 3.1, -48, Math.PI * 0.78, -0.12],
+      ['spawn', 0, 0.1, 44, 0, 0.04],
+      ['mid-street', 0, 0.1, 18, 0, 0.03],
+      ['a-main', -29, 0.1, 13, 0, 0.03],
+      ['a-arch', -28.5, 0.1, -19, 0.2, 0.02],
+      ['plaza', -6, 0.1, -3, -0.5, 0.03],
+      ['b-hall', 16.5, 0.1, -6, -0.3, 0.02],
+      ['b-alley', 32, 0.1, 8, 0.1, 0.03],
+      ['a-site', -19.5, 0.1, -33.5, 0.93, 0.0],
+      ['b-site', 24, 0.1, -32, -0.88, 0.0],
+      ['a-heaven', -36, 1.7, -46, -2.21, -0.08],
+      ['def-spawn', 0, 0.1, -63, Math.PI, 0.05],
+      ['street-up', 0, 0.1, 22, 0.25, 0.35],
     ],
   },
   bazaar: {
     prefix: 'bazaar',
     views: [
-      ['spawn', 0, 0.1, 40, 0, 0],
-      ['a-long', -35, 0.1, 24, 0, 0],
-      ['balcony', -31.5, 2.5, -9, 0.12, -0.05],
-      ['hall', -6, 0.1, 9, 0.1, 0.02],
-      ['b-alley', 33, 0.1, 24, 0, 0],
-      ['window', 6, 0.1, -10, -Math.PI / 2, 0],
-      ['a-site', -24, 0.1, -31.5, 0.35, -0.05],
-      ['b-site', 31, 0.1, -29, -0.35, -0.05],
+      ['spawn', 0, 0.1, 44, 0, 0.04],
+      ['a-long', -36, 0.1, 26, 0, 0.03],
+      ['doors', -32, 0.1, 1, -0.3, 0.02],
+      ['mid-street', 0, 0.1, 24, 0, 0.03],
+      ['souk', -3, 0.1, -6, 0.2, 0.06],
+      ['b-market', 27, 0.1, 10, 0.1, 0.03],
+      ['b-short', 13, 0.1, -14, -0.6, 0.02],
+      ['a-roof', -28, 2.5, -18, Math.PI * 0.9, -0.06],
+      ['b-site', 24.5, 0.1, -36, 0.9, 0.0],
       ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+      ['street-up', 0, 0.1, 28, -0.3, 0.35],
     ],
   },
 };

@@ -5,7 +5,7 @@ import { bakeWorld, type BakedWorld, type BakeOptions } from './worldBake';
 
 /** Everything the world mesh is built from. The bake worker calls the same code, so both sides agree vertex for vertex. */
 export function worldBoxes(): { boxes: Box[]; lamps: Lamp[] } {
-  const { decor, lamps } = buildDecor(MAP_BOXES);
+  const { decor, lamps } = buildDecor();
   return { boxes: [...MAP_BOXES, ...decor], lamps };
 }
 
@@ -15,5 +15,5 @@ export const uvMode = (m: number): 'world' | 'box' => (m === Mat.Cover ? 'box' :
 const tallRoof = (b: Box): boolean => b.collide && b.mat === Mat.Wall && b.cy + b.sy / 2 >= 4.5;
 
 export function bakeMap(opts: Partial<BakeOptions> = {}): BakedWorld {
-  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, hidden: (x, z) => inRects(MAP.closed, x, z), skipTop: tallRoof, ...opts });
+  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, hidden: (x, z) => inRects(MAP.closed, x, z), skipTop: tallRoof, sunDir: [...MAP.look.light.sunDir], ...opts });
 }

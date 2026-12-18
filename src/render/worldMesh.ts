@@ -5,6 +5,8 @@ import { Mat } from '../sim/map';
 import { L, LAYER_METRES } from '../world/tex';
 import { loadWorldTextures } from '../world/worldTextures';
 import { addTrunks, buildProps } from '../world/props';
+import { buildTownKit } from '../world/townKit';
+import { appendGeo } from '../world/geo';
 import { buildFoliage } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
 import { MAP, MAP_BOXES } from '../sim/map';
@@ -54,12 +56,15 @@ varying vec3 vN;
 varying vec2 vUv;
 varying vec2 vLight;
 flat varying int vMat;
+flat varying int vTone;
 void main() {
   vPos = position;
   vN = normal;
   vUv = uv;
   vLight = aLight;
-  vMat = int(aMat + 0.5);
+  int am = int(aMat + 0.5);
+  vMat = am & 31;
+  vTone = am >> 5;
   // pushed out along the normal a little so surfaces don't shadow themselves
   vSh = (uShadowM * vec4(position + normal * 0.07, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
@@ -88,6 +93,8 @@ varying vec3 vN;
 varying vec2 vUv;
 varying vec2 vLight;
 flat varying int vMat;
+flat varying int vTone;
+uniform vec3 uPal[8];
 
 const float LSCALE[16] = float[16](${LS});
 
@@ -140,7 +147,8 @@ void main() {
   vec2 uv = vUv;
   float wearBias = 0.0;
 
-  if (m == ${Mat.Wall}) tint = zoneTint(vPos + N * 0.6);
+  // each house its own paint, leaning toward the area's colour so areas still read
+  if (m == ${Mat.Wall}) tint = mix(zoneTint(vPos + N * 0.6), uPal[vTone], ${f1(K.paletteMix)});
   // site boxes and platforms: painted masonry in the site colour
   if (m == ${Mat.SiteA} || m == ${Mat.SiteB}) { layer = ${L.Plaster}.0; under = ${L.StoneBase}.0; }
   if (m == ${Mat.Shutter} || m == ${Mat.Awning}) tint = accentTint(vPos);
@@ -255,7 +263,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   for (let i = 0; i < N_MATS; i++) {
     const m = MATS[i as Mat] ?? { tint: 0xff00ff, layer: L.Plaster, under: -1 };
     // the map picks its own floor and site colours
-    const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : m.tint;
+    const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : K.mats[i] ?? m.tint;
     tint.push(new Color(hex)); layer.push(m.layer); under.push(m.under); glow.push(m.glow ?? 0);
   }
   // until the painted textures arrive: one plain white layer
@@ -270,6 +278,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       uLayer: { value: layer },
       uUnder: { value: under },
       uGlow: { value: glow },
+      uPal: { value: Array.from({ length: 8 }, (_, i) => { const c = K.palette[i % K.palette.length]; return new Color().setRGB(c[0], c[1], c[2]); }) },
       uSunDir: { value: new Vector3().copy(LOOK.sunDir) },
       uSun: { value: LOOK.sun },
       uSky: { value: LOOK.sky },
@@ -298,9 +307,11 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   world.name = 'world';
 
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
-  const pr = buildProps(MAP_BOXES, MAP.closed), pg = pr.geo;
-  const fol = buildFoliage(MAP_BOXES, pr.planters, MAP.closed);
+  const pr = buildProps(MAP_BOXES), pg = pr.geo;
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs }) : null;
+  const fol = buildFoliage(K.roofs === 'flat' ? 'palm' : 'olive', kit?.foliage);
   addTrunks(pg, fol.trunks);
+  if (kit) appendGeo(pg, kit.geo);
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
   gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
