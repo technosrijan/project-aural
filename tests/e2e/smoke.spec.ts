@@ -305,6 +305,41 @@ test('fixed joystick: starts only on its home and reads from the centre', async 
   await pointer(page, 'pointerup', 52, home.x, home.y - home.r * 0.8);
 });
 
+test('agents: four animated agents up close, standing, moving and aiming (screenshots for review)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 4;
+    a.sim.syncBots();
+    a.sim.you.godMode = true;
+    const p = a.sim.player;
+    p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    a.setView(Math.PI, -0.05);
+    for (let i = 1; i <= 4; i++) {
+      const b = a.sim.actors[i];
+      b.brain = null; b.godMode = true;
+      b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.yaw = (i - 2.5) * 0.25; b.cmd.pitch = 0;
+      b.s.pos.set(-2.7 + (i - 1) * 1.8, 0.1, 57.5); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      b.s.yaw = b.cmd.yaw; b.s.prevYaw = b.s.yaw;
+    }
+  });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'test-results/screens/agents-lineup.png' });
+  // two strafe, one runs at you, one looks up
+  await page.evaluate(() => {
+    const a = (window as any).__aural, s = a.sim.actors;
+    s[1].cmd.moveX = 1; s[2].cmd.moveX = -1; s[3].cmd.moveY = 1; s[4].cmd.pitch = 0.6;
+  });
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: 'test-results/screens/agents-moving.png' });
+  const info = await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; });
+  console.log('agents view', JSON.stringify(info));
+  expect(info.draws).toBeLessThanOrEqual(100);
+  expect(errors).toEqual([]);
+});
+
 test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

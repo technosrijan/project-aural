@@ -21,6 +21,7 @@ import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
 import { BlobShadows, BotView } from './render/bots';
+import { AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
 import { Effects } from './render/effects';
 import { CombatHud } from './hud/combatHud';
@@ -83,6 +84,20 @@ const bots = new BotView(9, sunTest);
 gfx.scene.add(bots.mesh);
 const allyView = new BotView(4, sunTest, ALLY, 0xbff4ff);
 gfx.scene.add(allyView.mesh);
+// the animated agents take over from the simple soldiers once their files are in:
+// enemies with a red edge glow, your squad with a cyan one
+const enemyAgents = new AgentView(sunTest, 0.95, 0xff3b30);
+const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
+gfx.scene.add(enemyAgents.mesh, allyAgents.mesh);
+let agentsReady = false;
+void loadAgents().then((lib) => {
+  enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib);
+  enemyAgents.warm(() => allyAgents.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera)));
+  bots.mesh.visible = false; allyView.mesh.visible = false;
+  agentsReady = true;
+}).catch((e) => console.warn('agents', e));
+const foeView = () => (agentsReady ? enemyAgents : bots);
+const allyViewNow = () => (agentsReady ? allyAgents : allyView);
 const isFoe = (a: Actor) => a.squad !== sim.you.squad;
 const isAlly = (a: Actor) => a.squad === sim.you.squad;
 const chargeView = new ChargeView();
@@ -200,6 +215,8 @@ function startMatch(): void {
   if (choice.kind === 'practice') { startPractice(); return; }
   controls.releaseAll();
   matchHud.hideOver();
+  // a new match: everyone may play a different agent
+  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
   const m = tuning.match, n = choice.size;
   const kind = choice.kind as MatchKind;
   if (kind === 'strike') {
@@ -336,7 +353,7 @@ function handleEvents(now: number): void {
           combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers);
           if (!bench.running) audio.hit(head);
           if (tgt >= DUMMY_BASE) dummies.flash(tgt - DUMMY_BASE, now);
-          else (isFoe(sim.actors[tgt]) ? bots : allyView).flash(tgt, now, head);
+          else (isFoe(sim.actors[tgt]) ? foeView() : allyViewNow()).flash(tgt, now, head);
         }
         if (tgt === 0) {
           const a = sim.actors[who];
@@ -559,10 +576,11 @@ function frame(now: number): void {
     targets[k + 1] = 0;
     targets[k + 2] = sim.dummyPrev[i * 2 + 1] + (sim.dummyPos[i * 2 + 1] - sim.dummyPrev[i * 2 + 1]) * alpha;
   }
-  bots.update(sim.actors, alpha, sim.tick, now, isFoe);
-  allyView.update(sim.actors, alpha, sim.tick, now, isAlly);
-  for (let i = 0; i < bots.visibleCount; i++) {
-    const bx = bots.xyz[i * 3], by = bots.xyz[i * 3 + 1], bz = bots.xyz[i * 3 + 2];
+  const foes = foeView(), mates = allyViewNow();
+  foes.update(sim.actors, alpha, sim.tick, now, isFoe);
+  mates.update(sim.actors, alpha, sim.tick, now, isAlly);
+  for (let i = 0; i < foes.visibleCount; i++) {
+    const bx = foes.xyz[i * 3], by = foes.xyz[i * 3 + 1], bz = foes.xyz[i * 3 + 2];
     // a bot inside or behind smoke can't be aimed at: no aim slowdown, no red crosshair
     if (sim.smokes.blocks(sim.tick, eye.x, eye.y, eye.z, bx, by + 1.3, bz)) continue;
     const k = targetCount++ * 3;
@@ -586,8 +604,8 @@ function frame(now: number): void {
   dummies.update(targets, 0, hover < sim.dummyCount ? hover : -1, now);
   shadows.begin();
   for (let i = 0; i < sim.dummyCount; i++) shadows.add(targets[i * 3], targets[i * 3 + 1], targets[i * 3 + 2], 0.42);
-  for (let i = 0; i < bots.feetCount; i++) shadows.add(bots.feet[i * 4], bots.feet[i * 4 + 1], bots.feet[i * 4 + 2], bots.feet[i * 4 + 3]);
-  for (let i = 0; i < allyView.feetCount; i++) shadows.add(allyView.feet[i * 4], allyView.feet[i * 4 + 1], allyView.feet[i * 4 + 2], allyView.feet[i * 4 + 3]);
+  for (let i = 0; i < foes.feetCount; i++) shadows.add(foes.feet[i * 4], foes.feet[i * 4 + 1], foes.feet[i * 4 + 2], foes.feet[i * 4 + 3]);
+  for (let i = 0; i < mates.feetCount; i++) shadows.add(mates.feet[i * 4], mates.feet[i * 4 + 1], mates.feet[i * 4 + 2], mates.feet[i * 4 + 3]);
   {
     const mt = sim.match, ch = mt?.charge;
     const show = !!mt && !!ch && mt.kind === 'strike' && mt.phase !== Phase.Buy && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
@@ -752,7 +770,7 @@ function begin(c: MenuChoice): void {
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   bots: () => {
-    return { enemies: bots.visibleCount, allies: allyView.visibleCount };
+    return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };
   },
   itemName: (i: Item) => itemDef(i).name,
 };

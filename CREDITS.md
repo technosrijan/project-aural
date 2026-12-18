@@ -9,7 +9,14 @@ Every visual and sound in Aural is original to this project:
 - The app icons are drawn by `scripts/make-icons.mjs`.
 - The placeholder shot sound is synthesised at startup (`src/audio/audio.ts`).
 
-No third-party images, models, fonts or sounds are used yet. Any added later must be original or CC0 and will be listed here with their source.
+Third-party assets (all CC0 1.0, public domain):
+
+| Asset | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (free standard version) | Quaternius | CC0 1.0 | The agents' base bodies and hair. Colours, armour and gear are original (`src/render/agentDefs.ts`) |
+| [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (free standard version) | Quaternius | CC0 1.0 | The agents' animations |
+
+The packs as downloaded are in `assets-src/`; `scripts/bakeAgents.ts` turns them into the files in `public/agents/`. Any other asset added later must be original or CC0 and will be listed here.
 
 ## Libraries
 
@@ -22,5 +29,6 @@ No third-party images, models, fonts or sounds are used yet. Any added later mus
 | [Vite](https://vitejs.dev), [TypeScript](https://www.typescriptlang.org) | MIT, Apache-2.0 | Build |
 | [Vitest](https://vitest.dev) | MIT | Unit tests for the movement code (dev only) |
 | [Playwright](https://playwright.dev) | Apache-2.0 | WebKit smoke tests and the scripted perf run (dev only) |
+| [glTF Transform](https://gltf-transform.dev), [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Baking the agent files (dev only); meshopt decoding ships with three.js |
 
 Aural is an original game. It is inspired by the tactical-shooter genre and uses no names, characters, maps, logos, sounds or UI from any existing game.
