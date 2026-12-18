@@ -381,7 +381,7 @@ body.scoped #crosshair, body.scoped .c-spread { opacity: 0; }
 @media (max-height: 360px) { .mode-card small { display: none; } .start-screen .brand h1 { font-size: 30px; } }
 
 /* ---------------------------------------------------------------- objective */
-.m-obj { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 50px); transform: translateX(-50%); white-space: nowrap;
+.m-obj { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 76px); transform: translateX(-50%); white-space: nowrap;
   font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #ffd8a8; padding: 3px 10px; border-radius: 999px;
   background: rgba(10,12,18,0.55); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .m-obj.on { opacity: 1; }
@@ -389,7 +389,7 @@ body.scoped #crosshair, body.scoped .c-spread { opacity: 0; }
 @keyframes planted { 50% { color: #ffb0a4; } }
 .m-act { position: fixed; z-index: 12; display: none; right: calc(env(safe-area-inset-right) + 22%); bottom: calc(env(safe-area-inset-bottom) + 38%);
   width: 76px; height: 76px; border-radius: 50%; border: 0; padding: 0; background: rgba(12,14,20,0.55); touch-action: none; --p: 0; }
-.m-act.on { display: block; }
+.m-act.show { display: block; }
 .m-act .ring { position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(#ffb03a calc(var(--p) * 360deg), rgba(255,255,255,0.18) 0);
   -webkit-mask: radial-gradient(circle, transparent 31px, #000 32px); mask: radial-gradient(circle, transparent 31px, #000 32px); }

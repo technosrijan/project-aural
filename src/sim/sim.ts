@@ -249,8 +249,10 @@ export class Sim {
       this.ffaSpawn(a);
     } else if (a.team === Team.Attack) {
       const sp = this.map.attackerSpawn, R = this.map.spawnRoom;
-      const k = this.rank(a), off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.6;
-      p.pos.set(Math.max(R.x0 + 0.6, Math.min(R.x1 - 0.6, sp.x + off)), sp.y, sp.z);
+      // a loose wedge: you at the point, the squad fanned out behind
+      const k = this.rank(a), off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2.2;
+      const back = Math.ceil(k / 2) * 1.4 * (sp.yaw === 0 ? 1 : -1);
+      p.pos.set(Math.max(R.x0 + 0.6, Math.min(R.x1 - 0.6, sp.x + off)), sp.y, Math.max(R.z0 + 0.6, Math.min(R.z1 - 0.6, sp.z + back)));
       p.yaw = sp.yaw;
     } else {
       // defender spawn, spread along the back so bots don't stack

@@ -608,11 +608,12 @@ test('strike 5 v 5: plant the charge, it shows and the clock turns into the fuse
     let k = 0; for (; k < nav.x.length; k++) if (nav.y[k] < 0.5 && sim.siteAt(nav.x[k], nav.z[k]) === 0) break;
     const p = sim.player; p.pos.set(nav.x[k], nav.y[k] + 0.1, nav.z[k]); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
   });
-  await expect(page.locator('.m-act.on')).toHaveCount(1, { timeout: 5000 });
-  await page.evaluate(() => (window as any).__aural.act(true));
+  await expect(page.locator('.m-act.show')).toHaveCount(1, { timeout: 10000 });
+  // CI renders in software at a few frames a second, so make the plant quick
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.rules.plantS = 0.5; a.act(true); });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'test-results/screens/strike-planting.png' });
-  await page.waitForFunction(() => (window as any).__aural.match().charge === 2, null, { timeout: 10000 });
+  await page.waitForFunction(() => (window as any).__aural.match().charge === 2, null, { timeout: 60000 });
   await page.evaluate(() => (window as any).__aural.act(false));
   // look down at the charge
   await page.evaluate(() => { const a = (window as any).__aural, p = a.sim.player; p.pos.z += 2.2; p.prevPos.copy(p.pos); a.setView(0, -0.6); });

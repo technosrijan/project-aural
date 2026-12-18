@@ -215,7 +215,7 @@ export class MatchHud {
   setAct(mode: number, progress: number): void {
     if (mode !== this.actMode) {
       this.actMode = mode;
-      this.actBtn.className = 'm-act' + (mode ? ' on' : '') + (mode === 2 ? ' defuse' : '') + (this.actHeld ? ' held' : '');
+      this.actBtn.className = 'm-act' + (mode ? ' show' : '') + (mode === 2 ? ' defuse' : '') + (this.actHeld ? ' held' : '');
       this.actLbl.textContent = mode === 1 ? 'HOLD · PLANT' : mode === 2 ? 'HOLD · DEFUSE' : '';
       if (!mode) { this.actHeld = false; this.actPointer = -1; }
     }
