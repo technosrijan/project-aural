@@ -63,17 +63,17 @@ export function rangeMul(d: number): number { return 1 + Math.max(0, d - 12) / 1
 export const SKILLS: Record<Difficulty, BotSkill> = {
   easy: {
     reactionMs: 600, turnDegS: 200, aimErrDeg: 9, errTau: 0.8, headChance: 0.05, recoilComp: 0.25,
-    burstMin: 2, burstMax: 3, pauseMs: 600, stopToShoot: 0.2, fovDeg: 95, pushChance: 0.2,
+    burstMin: 2, burstMax: 3, pauseMs: 600, stopToShoot: 0.6, fovDeg: 95, pushChance: 0.2,
     holdMinS: 8, holdMaxS: 16, hearing: 20, wobbleDeg: 1.8, flinchDeg: 7, strafePush: 0.4, spotRange: 30,
   },
   normal: {
     reactionMs: 430, turnDegS: 320, aimErrDeg: 6.5, errTau: 0.6, headChance: 0.12, recoilComp: 0.45,
-    burstMin: 2, burstMax: 4, pauseMs: 450, stopToShoot: 0.7, fovDeg: 105, pushChance: 0.3,
+    burstMin: 2, burstMax: 4, pauseMs: 450, stopToShoot: 0.85, fovDeg: 105, pushChance: 0.3,
     holdMinS: 6, holdMaxS: 14, hearing: 28, wobbleDeg: 1.1, flinchDeg: 5, strafePush: 0.45, spotRange: 40,
   },
   hard: {
     reactionMs: 260, turnDegS: 520, aimErrDeg: 3.5, errTau: 0.35, headChance: 0.35, recoilComp: 0.8,
-    burstMin: 3, burstMax: 5, pauseMs: 280, stopToShoot: 0.9, fovDeg: 120, pushChance: 0.5,
+    burstMin: 3, burstMax: 5, pauseMs: 280, stopToShoot: 0.95, fovDeg: 120, pushChance: 0.5,
     holdMinS: 4, holdMaxS: 11, hearing: 40, wobbleDeg: 0.5, flinchDeg: 2.5, strafePush: 1, spotRange: 55,
   },
 };
@@ -115,17 +115,24 @@ export class BotBrain {
   strafe = 1;
   strafeUntil = 0;
   standStill = false;
+  /** the stick the bot is actually pushing, world space: eased toward what it wants, never snapped */
+  private mvX = 0; private mvZ = 0;
   // travel progress
   private checkTick = 0;
   private checkDist = Infinity;
   private stuck = 0;
   private pushTargets: number[] | null = null;
+  /** times the bot got stuck badly enough to be put back on its path (tests watch this) */
+  rescues = 0;
+  /** sharp stick reversals while moving (tests watch this) */
+  jerks = 0;
+  private lastMx = 0; private lastMz = 0;
 
   constructor(readonly skill: BotSkill, readonly post: number) {}
 
   reset(sim: Sim, a: Actor): void {
     this.target = -1; this.seen = false; this.hasLastKnown = false; this.lastSeenTick = -9999;
-    this.aimYaw = a.s.yaw; this.aimPitch = 0; this.burstLeft = 0;
+    this.aimYaw = a.s.yaw; this.aimPitch = 0; this.burstLeft = 0; this.mvX = 0; this.mvZ = 0;
     this.travelTo(sim, a, this.post, Goal.Post);
   }
 
@@ -215,13 +222,16 @@ export class BotBrain {
         }
       }
       if (firing) c.buttons |= BTN_FIRE;
-      // movement: stand still to shoot accurately, else strafe
+      // movement, like a person on a phone: a short side step between bursts, then plant and
+      // shoot. A step keeps its direction for a moment and usually swaps next time.
       if (t >= this.strafeUntil) {
-        this.strafe = sim.rng.next() < 0.5 ? -1 : 1;
-        this.strafeUntil = t + Math.round(sim.rng.range(0.6, 1.4) * TICK_RATE);
-        if (sim.rng.next() < 0.25) this.strafe = 0; // sometimes just hold still
+        const swap = sim.rng.next() < 0.65;
+        this.strafe = this.strafe === 0 ? (sim.rng.next() < 0.5 ? -1 : 1) : swap ? -this.strafe : this.strafe;
+        if (sim.rng.next() < 0.15) this.strafe = 0; // sometimes just hold the angle
+        this.strafeUntil = t + Math.round(sim.rng.range(0.35, 0.75) * TICK_RATE);
       }
-      if (!(this.burstLeft > 0 && this.standStill)) {
+      const shooting = this.burstLeft > 0 && this.standStill;
+      if (!shooting && this.strafe !== 0) {
         mx = Math.cos(exactYaw) * this.strafe; mz = -Math.sin(exactYaw) * this.strafe; moveSpeed = s.strafePush;
         if (firing) c.buttons |= BTN_WALK;
       }
@@ -276,10 +286,23 @@ export class BotBrain {
               }
             }
             const nd2 = this.path[this.pathI];
-            const tx = nav.x[nd2] - p.pos.x, tz = nav.z[nd2] - p.pos.z, td = Math.hypot(tx, tz) || 1;
+            let tx = nav.x[nd2] - p.pos.x, tz = nav.z[nd2] - p.pos.z;
+            const tdn = Math.hypot(tx, tz);
+            // round corners: close to a node, start bending toward the one after it
+            if (tdn < 1.8 && this.pathI + 1 < this.pathLen) {
+              const n3 = this.path[this.pathI + 1];
+              const bx = nav.x[n3] - p.pos.x, bz = nav.z[n3] - p.pos.z, bl = Math.hypot(bx, bz) || 1;
+              // already closer to the next node than this one is to it: count this one as passed
+              if (bl < nav.dist(nd2, n3) - 0.2 && Math.abs(nav.y[nd2] - p.pos.y) < 1.6) { this.pathI++; this.checkDist = Infinity; }
+              const w = 1 - tdn / 1.8;
+              tx = tx / (tdn || 1) * (1 - w) + bx / bl * w; tz = tz / (tdn || 1) * (1 - w) + bz / bl * w;
+            }
+            const td = Math.hypot(tx, tz) || 1;
             mx = tx / td; mz = tz / td;
             moveSpeed = this.goal === Goal.Peek || this.goal === Goal.Search ? 0.45 : 1;
-            wantYaw = Math.atan2(-tx, -tz);
+            // ease off when coming up to the last node instead of stopping dead on it
+            if (this.pathI === this.pathLen - 1) moveSpeed *= Math.min(1, 0.35 + tdn / 2.2);
+            wantYaw = Math.atan2(-mx, -mz);
             if (this.hasLastKnown && this.goal === Goal.Search && t - this.lastSeenTick < 6 * TICK_RATE) {
               const lx = this.lastKnownX - p.pos.x, lz = this.lastKnownZ - p.pos.z;
               wantYaw = Math.atan2(-lx, -lz); // walk in, gun on the last seen spot
@@ -307,11 +330,18 @@ export class BotBrain {
     c.yaw = this.aimYaw - w.recoilY * DEG * s.recoilComp;
     c.pitch = this.aimPitch - w.recoilP * DEG * s.recoilComp;
 
-    // world move direction to stick axes relative to the view yaw
-    if (moveSpeed > 0) {
+    // the stick eases toward where the bot wants to go (about a tenth of a second), so turns
+    // at corners and changes of strafe direction look like a thumb moving, not a switch flipping
+    const ease = 1 - Math.exp(-TICK_DT * 11);
+    this.mvX += (mx * moveSpeed - this.mvX) * ease;
+    this.mvZ += (mz * moveSpeed - this.mvZ) * ease;
+    const mlen = Math.hypot(this.mvX, this.mvZ), llen = Math.hypot(this.lastMx, this.lastMz);
+    if (mlen > 0.2 && llen > 0.2 && (this.mvX * this.lastMx + this.mvZ * this.lastMz) / (mlen * llen) < 0.5) this.jerks++;
+    this.lastMx = this.mvX; this.lastMz = this.mvZ;
+    if (Math.abs(this.mvX) + Math.abs(this.mvZ) > 0.02) {
       const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-      c.moveY = (mx * -sy + mz * -cy) * moveSpeed;
-      c.moveX = (mx * cy + mz * -sy) * moveSpeed;
+      c.moveY = this.mvX * -sy + this.mvZ * -cy;
+      c.moveX = this.mvX * cy + this.mvZ * -sy;
     }
     // top up between fights
     if (!this.seen && w.mag[w.slot] < sim.defOf(a).mag * 0.5 && !w.reloading) c.buttons |= BTN_RELOAD;
@@ -386,6 +416,7 @@ export class BotBrain {
       a.s.pos.set(sim.nav.x[nd], sim.nav.y[nd] + 0.05, sim.nav.z[nd]);
       a.s.prevPos.copy(a.s.pos);
       this.stuck = 0;
+      this.rescues++;
     }
   }
 
