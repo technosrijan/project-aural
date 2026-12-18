@@ -1,4 +1,4 @@
-import { BTN_FIRE, BTN_JUMP, BTN_RELOAD, BTN_WALK, EYE_HEIGHT, TICK_DT, TICK_RATE } from './core';
+import { BTN_ACT, BTN_FIRE, BTN_JUMP, BTN_RELOAD, BTN_WALK, EYE_HEIGHT, TICK_DT, TICK_RATE } from './core';
 import { BODY } from './body';
 import type { Actor, Sim } from './sim';
 
@@ -128,7 +128,21 @@ export class BotBrain {
   jerks = 0;
   private lastMx = 0; private lastMz = 0;
 
-  constructor(readonly skill: BotSkill, readonly post: number) {}
+  /** team deathmatch / free-for-all: no post, keep moving toward the fight */
+  roam = false;
+  /** Strike attacker: takes the site rather than holding angles and pushing */
+  attacking = false;
+  /** hold the plant/defuse button when nothing is in sight (set by the match each quarter second) */
+  act = false;
+
+  constructor(readonly skill: BotSkill, public post: number) {}
+
+  /** The match moved this bot's post: head there unless it's in a fight. */
+  retarget(sim: Sim, a: Actor, node: number): void {
+    if (node < 0 || node === this.post) return;
+    this.post = node;
+    if (this.mode !== Mode.Engage && !this.seen) this.travelTo(sim, a, node, Goal.Post);
+  }
 
   reset(sim: Sim, a: Actor): void {
     this.target = -1; this.seen = false; this.hasLastKnown = false; this.lastSeenTick = -9999;
@@ -345,13 +359,22 @@ export class BotBrain {
     }
     // top up between fights
     if (!this.seen && w.mag[w.slot] < sim.defOf(a).mag * 0.5 && !w.reloading) c.buttons |= BTN_RELOAD;
+    // plant or defuse: stand still with a hand on the charge
+    if (this.act && !this.seen) { c.moveX = 0; c.moveY = 0; this.mvX = 0; this.mvZ = 0; c.buttons = (c.buttons & ~BTN_RELOAD) | BTN_ACT; }
   }
 
   private arrive(sim: Sim, a: Actor): void {
     const nav = sim.nav, n = this.node;
     const yaw = Number.isFinite(nav.holdYaw[n]) ? nav.holdYaw[n] : a.s.yaw;
     switch (this.goal) {
-      case Goal.Post: this.hold(sim, n, yaw, sim.rng.range(this.skill.holdMinS, this.skill.holdMaxS)); break;
+      case Goal.Post:
+        if (this.roam) this.hold(sim, n, a.s.yaw, sim.rng.range(0.4, 1.4));
+        else if (this.attacking) {
+          // on the site: face where defenders come from
+          const ds = sim.map.defenderSpawn;
+          this.hold(sim, n, Math.atan2(-(ds.x0 + 2 * ds.dx - a.s.pos.x), -(ds.z - a.s.pos.z)) + sim.rng.range(-0.5, 0.5), sim.rng.range(4, 8));
+        } else this.hold(sim, n, yaw, sim.rng.range(this.skill.holdMinS, this.skill.holdMaxS));
+        break;
       case Goal.Peek: this.hold(sim, n, yaw, sim.rng.range(1.2, 2.5)); this.goal = Goal.PeekBack; break;
       case Goal.PeekBack: this.hold(sim, n, yaw, sim.rng.range(this.skill.holdMinS * 0.5, this.skill.holdMaxS * 0.6)); break;
       case Goal.Search: {
@@ -374,6 +397,12 @@ export class BotBrain {
 
   private nextAfterHold(sim: Sim, a: Actor): void {
     const nav = sim.nav;
+    if (this.roam) { this.travelTo(sim, a, sim.roamNode(a), Goal.Post); return; }
+    if (this.attacking) {
+      if (this.node !== this.post) this.travelTo(sim, a, this.post, Goal.Post);
+      else this.hold(sim, this.node, this.holdYaw + sim.rng.range(-0.6, 0.6), sim.rng.range(3, 6));
+      return;
+    }
     if (this.goal === Goal.PeekBack) {
       // back to the post after a peek or a search
       if (this.node !== this.post) { this.travelTo(sim, a, this.post, Goal.Post); return; }
@@ -427,7 +456,7 @@ export class BotBrain {
     let best = -1, bestD = Infinity;
     for (let i = 0; i < sim.actors.length; i++) {
       const e = sim.actors[i];
-      if (!e.alive || e.team === a.team) continue;
+      if (!e.alive || !sim.foes(a, e) || e.guardUntil > t) continue;
       const dx = e.s.pos.x - ex, dz = e.s.pos.z - ez;
       const d = Math.hypot(dx, dz);
       const hitByThem = a.lastHitBy === i && t - a.lastHitTick < 20;

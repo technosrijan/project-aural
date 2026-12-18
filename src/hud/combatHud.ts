@@ -68,7 +68,7 @@ export class CombatHud {
     this.feed = el('c-feed', this.root);
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
     this.scopeEl = el('c-scope', this.root);
-    this.scopeEl.innerHTML = '<i class="h"></i><i class="v"></i><i class="dot"></i>';
+    this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);

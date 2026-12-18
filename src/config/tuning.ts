@@ -35,6 +35,8 @@ export interface HudOpts {
   joystickMode: JoystickMode;
   /** snap moved controls to a 2.5 mm grid */
   snap: boolean;
+  /** the sniper scopes back in on its own once the next round is chambered */
+  rescope: boolean;
   /** which of the three layout slots is being played and edited (0..2) */
   activeLayout: number;
   crosshairStyle: CrosshairStyle;
@@ -196,7 +198,7 @@ export interface Tuning {
 export const HUD_DEFAULTS: Record<string, HudItem> = PRESETS[0].items;
 
 export const HUD_OPTS_DEFAULTS: HudOpts = {
-  scale: 1, opacity: 0.85, joystickMode: 'floating', snap: true, activeLayout: 0,
+  scale: 1, opacity: 0.85, joystickMode: 'floating', snap: true, rescope: true, activeLayout: 0,
   crosshairStyle: 'cross', crosshairColor: '#6cf2a2', crosshairSize: 1,
 };
 

@@ -449,6 +449,7 @@ export class Hud implements HudLike {
           `<div class="lbl2">Gyro</div><div class="seg2"><button data-a="gyro" data-v="off">Off</button><button data-a="gyro" data-v="always">Always</button><button data-a="gyro" data-v="ads">Aiming</button></div>` +
           `<div class="gyro-msg"></div>` +
           `<label class="chk"><input type="checkbox" data-k="snap"> Snap to grid</label>` +
+          `<label class="chk"><input type="checkbox" data-k="rescope"> Sniper scopes back in after a shot</label>` +
           `<div class="lbl2">Crosshair</div><div class="seg2 xh">` +
           XH_STYLES.map(([v, n]) => `<button data-a="xh" data-v="${v}">${n}</button>`).join('') + `</div>` +
           `<div class="swatches">` + XH_COLORS.map((c) => `<button data-a="xc" data-v="${c}" style="background:${c}"></button>`).join('') + `</div>` +
@@ -467,7 +468,7 @@ export class Hud implements HudLike {
       txt('v-size', `${(it.size * o.scale).toFixed(2)} cm`);
       txt('v-opacity', `${Math.round(it.opacity * 100)}%`);
     } else {
-      set('scale', o.scale); set('gopacity', o.opacity); set('snap', o.snap); set('xsize', o.crosshairSize);
+      set('scale', o.scale); set('gopacity', o.opacity); set('snap', o.snap); set('rescope', o.rescope); set('xsize', o.crosshairSize);
       txt('v-scale', `${Math.round(o.scale * 100)}%`);
       txt('v-gopacity', `${Math.round(o.opacity * 100)}%`);
       txt('v-xsize', `${Math.round(o.crosshairSize * 100)}%`);
@@ -499,6 +500,7 @@ export class Hud implements HudLike {
       case 'scale': o.scale = v as number; break;
       case 'gopacity': o.opacity = v as number; break;
       case 'snap': o.snap = v as boolean; break;
+      case 'rescope': o.rescope = v as boolean; break;
       case 'xsize': o.crosshairSize = v as number; break;
     }
     this.changed();

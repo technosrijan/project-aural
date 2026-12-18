@@ -68,6 +68,8 @@ export class Controls {
 
   private readonly slots: Slot[] = [];
   private readonly keys = new Set<string>();
+  /** V held: plant or defuse (keyboard) */
+  get actKey(): boolean { return this.keys.has('KeyV'); }
   private joyBaseX = 0; private joyBaseY = 0;
   private joyX = 0; private joyY = 0;
   private joyActive = false;
@@ -175,7 +177,7 @@ export class Controls {
     } else if (hit) {
       s.role = Role.Button; s.button = hit;
       this.hud.setPressed(hit, true);
-      if (hit === 'ads') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (hit === 'ads') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
       else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       else if (hit !== 'jump') this.onAction(hit);
     } else if (!this.joyActive && this.joystickStarts(e.clientX, e.clientY)) {
@@ -339,7 +341,7 @@ export class Controls {
     const down = e.type === 'keydown';
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     if (down && !e.repeat) {
-      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
       if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       if (e.code === 'KeyF') { this.sprint = !this.sprint; this.updateBadge(); }
       if (e.code === 'Backquote') this.onAction('debug');
@@ -365,7 +367,7 @@ export class Controls {
   private onMouseButton = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
     if (e.button === 0) { this.mouseFire = e.type === 'mousedown'; if (this.mouseFire) this.cancelSprint(); }
-    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
     this.recompute();
   };
 
@@ -447,9 +449,20 @@ export class Controls {
   }
 
   /** Leaves aim (a sniper unscopes after each shot). */
-  dropAds(): void {
+  dropAds(rescope = false): void {
     if (!this.ads) return;
     this.ads = false;
     this.hud.setToggled('ads', false);
+    this.rescopePending = rescope;
+  }
+  /** set when a sniper shot dropped the scope and it should come back once the gun is ready */
+  rescopePending = false;
+  /** Scopes back in after a sniper shot, unless the player did something else meanwhile. */
+  rescope(): void {
+    if (!this.rescopePending) return;
+    this.rescopePending = false;
+    if (this.ads || this.sprint) return;
+    this.ads = true;
+    this.hud.setToggled('ads', true);
   }
 }

@@ -14,6 +14,8 @@ export const BTN_RELOAD = 32;
 export const BTN_SWAP = 64;
 /** press: equip the ability (smoke), press again to put it away */
 export const BTN_ABILITY = 128;
+/** held: plant or defuse the charge */
+export const BTN_ACT = 256;
 
 /**
  * One tick of player intent. This is the unit a server would receive later:

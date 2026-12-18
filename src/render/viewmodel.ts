@@ -85,22 +85,22 @@ interface Pose {
 }
 const POSES: Pose[] = [
   { // Vesper rifle
-    hipP: new Vector3(0.15, -0.17, -0.41), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.25,
+    hipP: new Vector3(0.15, -0.17, -0.41), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.19,
     sprP: new Vector3(0.13, -0.19, -0.37), sprR: new Vector3(-0.20, 0.58, 0.30),
     kick: 0.03, kickRot: 0.06, flashSize: 1, reload: 0, magDrop: 0.26, shell: 1, shellColor: 0xd9a640, ejectAt: 0,
   },
   { // Ember pistol
-    hipP: new Vector3(0.12, -0.14, -0.40), hipR: new Vector3(0.0, 0.08, 0.0), adsZ: -0.62,
+    hipP: new Vector3(0.12, -0.14, -0.40), hipR: new Vector3(0.0, 0.08, 0.0), adsZ: -0.36,
     sprP: new Vector3(0.09, -0.21, -0.28), sprR: new Vector3(-0.45, 0.25, 0.15),
     kick: 0.034, kickRot: 0.13, flashSize: 0.7, reload: 1, magDrop: 0.18, shell: 0.8, shellColor: 0xd9a640, ejectAt: 0,
   },
   { // Hornet SMG
-    hipP: new Vector3(0.14, -0.165, -0.36), hipR: new Vector3(0.0, 0.07, 0.0), adsZ: -0.46,
+    hipP: new Vector3(0.14, -0.165, -0.36), hipR: new Vector3(0.0, 0.07, 0.0), adsZ: -0.25,
     sprP: new Vector3(0.12, -0.19, -0.33), sprR: new Vector3(-0.22, 0.55, 0.3),
     kick: 0.02, kickRot: 0.04, flashSize: 0.8, reload: 0, magDrop: 0.24, shell: 0.85, shellColor: 0xd9a640, ejectAt: 0,
   },
   { // Bulwark shotgun
-    hipP: new Vector3(0.15, -0.16, -0.43), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.50, adsDy: -0.028,
+    hipP: new Vector3(0.15, -0.16, -0.43), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.34, adsDy: -0.02,
     sprP: new Vector3(0.13, -0.19, -0.38), sprR: new Vector3(-0.22, 0.6, 0.3),
     kick: 0.055, kickRot: 0.16, flashSize: 1.5, reload: 2, magDrop: 0, shell: 1.7, shellColor: 0xd94a3c, ejectAt: 0.3,
   },

@@ -22,6 +22,11 @@ export const ENEMY: SoldierPalette = {
   suit: 0x30333b, plate: 0x555b66, dark: 0x1d1f24, skin: 0x8a6a55, glow: 0xff4a36, visor: 0xffa531, gun: 0x18191c,
 };
 
+/** your squad: lighter plates and cyan lights, so a teammate never reads as a threat */
+export const ALLY: SoldierPalette = {
+  suit: 0x2e3a44, plate: 0x8a9aa6, dark: 0x1b2229, skin: 0x8a6a55, glow: 0x39d6ff, visor: 0x7fe9ff, gun: 0x18191c,
+};
+
 const HIP = BODY.legsTop;
 
 export function buildSoldier(p: SoldierPalette): BufferGeometry {

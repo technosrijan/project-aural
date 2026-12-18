@@ -10,6 +10,20 @@ export interface ShopState {
   bought: Uint8Array;
 }
 
+/** What the round bar shows: built by main from the match each frame. */
+export interface RoundView {
+  /** left and right numbers (rounds, team kills, or your kills and the leader's) */
+  sA: number; sB: number;
+  /** alive and total on your side and theirs; totalA 0 hides the pips */
+  aliveA: number; totalA: number; aliveB: number; totalB: number;
+  /** under the clock */
+  label: string;
+  /** objective line (charge), '' for none */
+  obj: string;
+  /** charge planted: the clock turns red and counts the fuse */
+  planted: boolean;
+}
+
 /**
  * Match HUD: the round bar (score, clock, who's alive), round banners, money and
  * the shop, the smoke hint, the smoke veil, and the end-of-match screen. Plain DOM
@@ -20,6 +34,7 @@ export class MatchHud {
   onBuy: (code: number) => void = () => {};
   onPlayAgain: () => void = () => {};
   onPractice: () => void = () => {};
+  onMenu: () => void = () => {};
   /** the shop opened or closed (controls should let go of held touches) */
   onShop: (open: boolean) => void = () => {};
 
@@ -46,10 +61,21 @@ export class MatchHud {
   private readonly veil: HTMLDivElement;
   private readonly shieldEl: HTMLDivElement;
   private readonly smokeEl: HTMLDivElement;
+  private readonly objEl: HTMLDivElement;
+  private readonly actBtn: HTMLButtonElement;
+  private readonly actLbl: HTMLSpanElement;
+  /** the plant/defuse button is held down */
+  actHeld = false;
+  private actPointer = -1;
+  private actMode = -1;
+  private actP = -1;
+  private obj = '';
+  private label = '';
+  private planted = false;
 
   private shown = false;
   private sA = -1; private sB = -1; private clockS = -1; private phase = -1;
-  private aliveA = -1; private aliveB = -1; private teamB = -1;
+  private aliveA = -1; private aliveB = -1; private teamA = -1; private teamB = -1;
   private credits = -1;
   private shopOpen = false;
   private bannerUntil = 0;
@@ -86,6 +112,19 @@ export class MatchHud {
 
     this.shieldEl = el('m-shield', document.body);
     this.smokeEl = el('m-smokes', document.body);
+
+    this.objEl = el('m-obj', this.root);
+    // hold to plant or defuse: its own touch, so it works alongside move and look thumbs
+    this.actBtn = el<HTMLButtonElement>('m-act', document.body, 'button');
+    this.actBtn.innerHTML = '<i class="ring"></i><i class="ico"></i>';
+    this.actLbl = el<HTMLSpanElement>('m-act-lbl', this.actBtn, 'span');
+    const up = (e: PointerEvent) => { if (e.pointerId === this.actPointer) { this.actPointer = -1; this.actHeld = false; this.actBtn.classList.remove('held'); } };
+    this.actBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      this.actPointer = e.pointerId; this.actHeld = true; this.actBtn.classList.add('held');
+    });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
 
     this.hint = el('m-hint', this.root);
     this.hint.textContent = 'Fire to throw the smoke · SMOKE again to put it away';
@@ -125,6 +164,7 @@ export class MatchHud {
       const a = (e.target as HTMLElement).dataset.a;
       if (a === 'again') this.onPlayAgain();
       if (a === 'practice') this.onPractice();
+      if (a === 'menu') this.onMenu();
     });
   }
 
@@ -144,7 +184,7 @@ export class MatchHud {
     this.shown = on;
     this.root.classList.toggle('on', on);
     document.body.classList.toggle('in-match', on);
-    if (!on) { this.setShop(false); this.hideOver(); this.phase = -1; }
+    if (!on) { this.setShop(false); this.hideOver(); this.phase = -1; this.setAct(0, 0); }
   }
 
   /** A big line in the middle of the screen for a moment. */
@@ -155,20 +195,36 @@ export class MatchHud {
     this.bannerUntil = now + ms;
   }
 
-  matchOver(won: boolean, score: readonly number[], kills: number, deaths: number): void {
+  /** outcome: 1 won, 0 lost, -1 draw. scoreLine: big line under the title; extra: a line above the stats. */
+  matchOver(outcome: number, scoreLine: string, kills: number, deaths: number, extra = ''): void {
     this.setShop(false);
+    this.setAct(0, 0);
+    const cls = outcome > 0 ? 'won' : outcome < 0 ? 'draw' : 'lost';
+    const title = outcome > 0 ? 'VICTORY' : outcome < 0 ? 'DRAW' : 'DEFEAT';
     this.over.innerHTML =
-      `<div class="m-over-card ${won ? 'won' : 'lost'}"><h1>${won ? 'VICTORY' : 'DEFEAT'}</h1>` +
-      `<p class="m-over-score">${score[0]} – ${score[1]}</p><p>${kills} kills · ${deaths} deaths</p>` +
-      '<div><button data-a="practice">Practice range</button><button data-a="again" class="primary">Play again</button></div></div>';
+      `<div class="m-over-card ${cls}"><h1>${title}</h1>` +
+      `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p>${kills} kills · ${deaths} deaths</p>` +
+      '<div><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>';
     document.body.classList.add('over-open');
     this.over.classList.add('on');
   }
 
   hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
 
+  /** The hold button: 0 hidden, 1 plant, 2 defuse; progress 0..1 fills its ring. */
+  setAct(mode: number, progress: number): void {
+    if (mode !== this.actMode) {
+      this.actMode = mode;
+      this.actBtn.className = 'm-act' + (mode ? ' on' : '') + (mode === 2 ? ' defuse' : '') + (this.actHeld ? ' held' : '');
+      this.actLbl.textContent = mode === 1 ? 'HOLD · PLANT' : mode === 2 ? 'HOLD · DEFUSE' : '';
+      if (!mode) { this.actHeld = false; this.actPointer = -1; }
+    }
+    const q = Math.round(progress * 60) / 60;
+    if (q !== this.actP) { this.actP = q; this.actBtn.style.setProperty('--p', String(q)); }
+  }
+
   /** Per frame. */
-  update(now: number, m: Match | null, tick: number, aliveA: number, aliveB: number, teamB: number, shop: ShopState): void {
+  update(now: number, m: Match | null, tick: number, v: RoundView, shop: ShopState): void {
     if (this.bannerUntil && now > this.bannerUntil) { this.bannerUntil = 0; this.banner.className = 'm-banner'; }
     if (shop.shield !== this.shieldV) {
       this.shieldV = shop.shield;
@@ -180,26 +236,28 @@ export class MatchHud {
       this.smokeEl.textContent = '● '.repeat(shop.smokes).trim() + '○ '.repeat(Math.max(0, MAX_SMOKES - shop.smokes)).trimEnd();
     }
     if (!m) return;
-    if (m.score[0] !== this.sA) { this.sA = m.score[0]; this.scoreA.textContent = String(this.sA); }
-    if (m.score[1] !== this.sB) { this.sB = m.score[1]; this.scoreB.textContent = String(this.sB); }
+    if (v.sA !== this.sA) { this.sA = v.sA; this.scoreA.textContent = String(this.sA); }
+    if (v.sB !== this.sB) { this.sB = v.sB; this.scoreB.textContent = String(this.sB); }
+    if (v.obj !== this.obj) { this.obj = v.obj; this.objEl.textContent = v.obj; this.objEl.classList.toggle('on', v.obj !== ''); }
+    if (v.planted !== this.planted) { this.planted = v.planted; this.clock.classList.toggle('planted', v.planted); this.clockS = -9; }
     const left = Math.max(0, Math.ceil((m.phaseEnd - tick) / 60));
     const showClock = m.phase === Phase.Buy || m.phase === Phase.Live ? left : -2;
     if (showClock !== this.clockS) {
       this.clockS = showClock;
       this.clock.textContent = showClock < 0 ? '' : `${Math.floor(showClock / 60)}:${String(showClock % 60).padStart(2, '0')}`;
-      this.clock.classList.toggle('low', m.phase === Phase.Live && showClock <= 10);
+      this.clock.classList.toggle('low', m.phase === Phase.Live && showClock <= 10 && !v.planted);
       this.shopClock.textContent = m.phase === Phase.Buy ? `Round starts in ${showClock}` : '';
     }
+    if (v.label !== this.label) { this.label = v.label; this.phaseLbl.textContent = v.label; }
     if (m.phase !== this.phase) {
       this.phase = m.phase;
-      this.phaseLbl.textContent = m.phase === Phase.Buy ? `ROUND ${m.round} · BUY` : m.phase === Phase.Live ? `ROUND ${m.round}` : '';
       this.money.classList.toggle('on', m.phase === Phase.Buy);
       if (m.phase !== Phase.Buy) this.setShop(false);
     }
-    if (aliveA !== this.aliveA || aliveB !== this.aliveB || teamB !== this.teamB) {
-      this.aliveA = aliveA; this.aliveB = aliveB; this.teamB = teamB;
-      this.pipsA.innerHTML = pips(1, aliveA);
-      this.pipsB.innerHTML = pips(teamB, aliveB);
+    if (v.aliveA !== this.aliveA || v.aliveB !== this.aliveB || v.totalA !== this.teamA || v.totalB !== this.teamB) {
+      this.aliveA = v.aliveA; this.aliveB = v.aliveB; this.teamA = v.totalA; this.teamB = v.totalB;
+      this.pipsA.innerHTML = pips(v.totalA, v.aliveA);
+      this.pipsB.innerHTML = pips(v.totalB, v.aliveB);
     }
     if (shop.credits !== this.credits) {
       this.credits = shop.credits;

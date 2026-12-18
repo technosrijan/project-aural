@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { Actor } from '../sim/sim';
 import { characterMaterial } from './charMat';
-import { buildSoldier, ENEMY } from './soldier';
+import { buildSoldier, ENEMY, type SoldierPalette } from './soldier';
 
 /**
  * Bots: the soldier model in render/soldier.ts, all in one instanced draw call,
@@ -18,6 +18,9 @@ const FLASH = new Color(2.2, 0.7, 0.6);
 const HEADFLASH = new Color(2.4, 2.0, 0.8);
 const tmp = new Color();
 
+/** most actors a match has (you plus nine) */
+const MAXA = 16;
+
 export type SunTest = (x: number, y: number, z: number) => boolean;
 
 export class BotView {
@@ -28,27 +31,27 @@ export class BotView {
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly p = new Vector3();
   private readonly s = new Vector3();
-  private readonly flashUntil = new Float64Array(8);
-  private readonly flashHead = new Uint8Array(8);
-  private readonly phase = new Float32Array(8);
-  private readonly stride = new Float32Array(8);
-  private readonly legYaw = new Float32Array(8);
-  private readonly lean = new Float32Array(8);
-  private readonly shade = new Float32Array(8).fill(1);
+  private readonly flashUntil = new Float64Array(MAXA);
+  private readonly flashHead = new Uint8Array(MAXA);
+  private readonly phase = new Float32Array(MAXA);
+  private readonly stride = new Float32Array(MAXA);
+  private readonly legYaw = new Float32Array(MAXA);
+  private readonly lean = new Float32Array(MAXA);
+  private readonly shade = new Float32Array(MAXA).fill(1);
   private lastNow = 0;
   /** interpolated feet positions of visible bots (x, y, z), for aim slowdown */
-  readonly xyz = new Float32Array(8 * 3);
+  readonly xyz = new Float32Array(MAXA * 3);
   /** feet position and shadow radius of every drawn bot, for the blob shadows */
-  readonly feet = new Float32Array(8 * 4);
+  readonly feet = new Float32Array(MAXA * 4);
   feetCount = 0;
   visibleCount = 0;
 
-  constructor(max = 5, private readonly sunTest: SunTest | null = null) {
-    const g = buildSoldier(ENEMY);
+  constructor(max = 5, private readonly sunTest: SunTest | null = null, palette: SoldierPalette = ENEMY, rimColor = 0xffd9c4) {
+    const g = buildSoldier(palette);
     this.anim = new InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.anim.setUsage(DynamicDrawUsage);
     g.setAttribute('aAnim', this.anim);
-    this.mesh = new InstancedMesh(g, characterMaterial({ animated: true, rim: 0.45, rimColor: 0xffd9c4 }), max);
+    this.mesh = new InstancedMesh(g, characterMaterial({ animated: true, rim: 0.45, rimColor }), max);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.mesh.instanceColor.setUsage(DynamicDrawUsage);
@@ -57,20 +60,25 @@ export class BotView {
     this.mesh.name = 'bots';
   }
 
-  flash(botSlot: number, now: number, head: boolean): void {
-    if (botSlot < 0 || botSlot >= this.flashUntil.length) return;
-    this.flashUntil[botSlot] = now + 90;
-    this.flashHead[botSlot] = head ? 1 : 0;
+  /** Hit flash on an actor (by actor index). */
+  flash(actor: number, now: number, head: boolean): void {
+    if (actor < 0 || actor >= MAXA) return;
+    this.flashUntil[actor] = now + 90;
+    this.flashHead[actor] = head ? 1 : 0;
   }
 
-  /** Draws actors 1..n, interpolated by alpha. tick: the sim tick (for death timing). */
-  update(actors: readonly Actor[], alpha: number, tick: number, now: number): void {
+  /**
+   * Draws the actors (from 1) that `want` picks, interpolated by alpha. tick: the
+   * sim tick (for death timing). Gait and shade state are kept per actor.
+   */
+  update(actors: readonly Actor[], alpha: number, tick: number, now: number, pick: (a: Actor) => boolean = () => true): void {
     const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
     this.lastNow = now;
     let n = 0, vis = 0, f = 0;
     const an = this.anim.array as Float32Array;
-    for (let i = 1; i < actors.length && n < this.mesh.instanceMatrix.count; i++) {
+    for (let i = 1; i < actors.length && i < MAXA && n < this.mesh.instanceMatrix.count; i++) {
       const a = actors[i], st = a.s;
+      if (!pick(a)) continue;
       const x = st.prevPos.x + (st.pos.x - st.prevPos.x) * alpha;
       const y = st.prevPos.y + (st.pos.y - st.prevPos.y) * alpha;
       const z = st.prevPos.z + (st.pos.z - st.prevPos.z) * alpha;
@@ -101,19 +109,19 @@ export class BotView {
         if (rel > 1.57) rel = 1.57; else if (rel < -1.57) rel = -1.57;
       }
       const ek = Math.min(1, dt * 9);
-      this.legYaw[n] += (rel - this.legYaw[n]) * ek;
-      this.phase[n] = (this.phase[n] + dir * speed * dt * 3.6 + Math.PI * 2) % (Math.PI * 2);
+      this.legYaw[i] += (rel - this.legYaw[i]) * ek;
+      this.phase[i] = (this.phase[i] + dir * speed * dt * 3.6 + Math.PI * 2) % (Math.PI * 2);
       const want = Math.min(1, speed / 5);
-      this.stride[n] += (want - this.stride[n]) * Math.min(1, dt * 10);
+      this.stride[i] += (want - this.stride[i]) * Math.min(1, dt * 10);
       // lean into forward running, slightly back when backpedalling
       const fwd = speed * Math.cos(rel) * dir;
       const wantLean = Math.max(-0.06, Math.min(0.12, fwd * 0.022));
-      this.lean[n] += (wantLean - this.lean[n]) * Math.min(1, dt * 6);
-      an[n * 4] = this.phase[n]; an[n * 4 + 1] = this.stride[n]; an[n * 4 + 2] = this.legYaw[n]; an[n * 4 + 3] = this.lean[n];
+      this.lean[i] += (wantLean - this.lean[i]) * Math.min(1, dt * 6);
+      an[n * 4] = this.phase[i]; an[n * 4 + 1] = this.stride[i]; an[n * 4 + 2] = this.legYaw[i]; an[n * 4 + 3] = this.lean[i];
       // sun or shade, eased so a bot doesn't pop when crossing a shadow edge
       if (this.sunTest && scale > 0) {
         const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0.58;
-        this.shade[n] += (lit - this.shade[n]) * Math.min(1, dt * 8);
+        this.shade[i] += (lit - this.shade[i]) * Math.min(1, dt * 8);
       }
       this.e.set(fall * 1.45, yaw, 0);
       this.q.setFromEuler(this.e);
@@ -121,9 +129,9 @@ export class BotView {
       this.s.set(scale, scale, scale);
       this.m.compose(this.p, this.q, this.s);
       this.mesh.setMatrixAt(n, this.m);
-      const fl = now < this.flashUntil[n];
-      tmp.copy(fl ? (this.flashHead[n] ? HEADFLASH : FLASH) : WHITE);
-      if (!fl) tmp.multiplyScalar(this.shade[n]);
+      const fl = now < this.flashUntil[i];
+      tmp.copy(fl ? (this.flashHead[i] ? HEADFLASH : FLASH) : WHITE);
+      if (!fl) tmp.multiplyScalar(this.shade[i]);
       this.mesh.setColorAt(n, tmp);
       if (scale > 0 && sink < 0.3) {
         this.feet[f * 4] = x; this.feet[f * 4 + 1] = y; this.feet[f * 4 + 2] = z; this.feet[f * 4 + 3] = a.alive ? 0.45 : 0.75;

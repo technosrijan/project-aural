@@ -14,6 +14,37 @@ import { Gun } from './weapons';
 
 export const enum Phase { Buy = 0, Live = 1, End = 2, Over = 3 }
 
+/**
+ * Modes. Strike: rounds of plant-and-defuse, sides swap at half. Team deathmatch:
+ * two squads, respawns, first squad to the kill target. Free-for-all: everyone
+ * against everyone, respawns, first player to the kill target.
+ */
+export type MatchKind = 'strike' | 'tdm' | 'ffa';
+
+/** why a round ended (Ev.Phase slot) */
+export const enum EndReason { Elimination = 0, Time = 1, Detonated = 2, Defused = 3 }
+
+export const enum ChargeState { Carried = 0, Dropped = 1, Planted = 2, Defused = 3, Detonated = 4 }
+
+/** The charge the attackers carry in Strike: carried, dropped, planted, then defused or gone off. */
+export class Charge {
+  state = ChargeState.Carried;
+  /** actor carrying it (Carried) */
+  carrier = -1;
+  x = 0; y = 0; z = 0;
+  /** site it was planted on: 0 A, 1 B */
+  site = -1;
+  /** who is planting or defusing now, and for how long (seconds) */
+  plantBy = -1; plantT = 0;
+  defuseBy = -1; defuseT = 0;
+  /** tick it goes off once planted */
+  detonateAt = 0;
+  reset(): void {
+    this.state = ChargeState.Carried; this.carrier = -1; this.site = -1;
+    this.plantBy = -1; this.plantT = 0; this.defuseBy = -1; this.defuseT = 0; this.detonateAt = 0;
+  }
+}
+
 export const enum Item { None = 0, Rifle = 1, LightShield = 2, HeavyShield = 3, Smoke = 4, Smg = 5, Shotgun = 6, Sniper = 7 }
 export const ITEM_COUNT = 8;
 /** OR'd onto an item in a buy command to sell it back (buy phase only, this round's buys) */
@@ -60,11 +91,21 @@ export interface MatchRules {
   /** added per consecutive loss, up to 2 */
   lossBonus: number;
   killCredits: number;
+  /** Strike: sides swap after this many rounds (0 never) */
+  swapAfter: number;
+  /** Strike: seconds to plant, to defuse, and from plant to detonation */
+  plantS: number; defuseS: number; fuseS: number;
+  /** metres from the charge that the blast kills */
+  blastR: number;
+  /** deathmatch modes: kills to win, time limit, respawn delay (seconds) */
+  killTarget: number; timeS: number; respawnS: number;
 }
 
 export const RULES_DEFAULTS: MatchRules = {
   winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 800, winCredits: 3000,
   lossCredits: 1900, lossBonus: 500, killCredits: 200,
+  swapAfter: 0, plantS: 4, defuseS: 7, fuseS: 40, blastR: 12,
+  killTarget: 40, timeS: 300, respawnS: 3,
 };
 
 
@@ -73,17 +114,23 @@ export class Match {
   round = 1;
   /** tick the current phase ends */
   phaseEnd = 0;
-  /** rounds won: [attack (you), defend (bots)] */
+  /** rounds won (Strike) or kills (team deathmatch), by squad: [yours, theirs] */
   readonly score = [0, 0];
-  /** who won the last round: 0 attack, 1 defend, -1 none yet */
+  /** squad that won the last round: 0 yours, 1 theirs, -1 none yet */
   lastWinner = -1;
-  /** why: 0 elimination, 1 time */
+  /** why: an EndReason */
   lastReason = 0;
-  /** consecutive losses per team, for the loss bonus */
+  /** consecutive losses per squad, for the loss bonus */
   readonly lossStreak = [0, 0];
+  /** winning squad (Strike, team deathmatch) or winning actor (free-for-all) */
   winner = -1;
+  readonly charge = new Charge();
+  /** Strike: the site the attacking bots go for this round (0 A, 1 B) */
+  plan = 0;
+  /** sides have swapped (Strike after half) */
+  swapped = false;
 
-  constructor(public rules: MatchRules) {}
+  constructor(public rules: MatchRules, public kind: MatchKind = 'strike') {}
 
 }
 

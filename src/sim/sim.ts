@@ -3,7 +3,7 @@ import { CollisionWorld } from './collision';
 import { MAP, type MapDef } from './map';
 import type { Tuning } from '../config/tuning';
 import {
-  BTN_ABILITY, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
+  BTN_ABILITY, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
@@ -13,8 +13,8 @@ import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import {
-  Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy,
-  type MatchRules,
+  ChargeState, EndReason, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy,
+  type MatchKind, type MatchRules,
 } from './match';
 
 export * from './core';
@@ -51,7 +51,16 @@ export class Actor {
   abilityBusy = 0;
   /** practice only: seconds until the next free smoke charge */
   smokeRecharge = 0;
-  constructor(readonly index: number, readonly team: Team, readonly name: string) {}
+  /** tick until which spawn protection holds (deathmatch modes): no damage taken */
+  guardUntil = 0;
+  /** planting or defusing this tick: can't move or shoot */
+  acting = false;
+  /**
+   * team is the side played this round (attack or defend; Strike swaps it at half);
+   * squad is who you're with for the whole match (0 yours, 1 theirs; in free-for-all
+   * every bot is its own squad). Anyone in another squad is an enemy.
+   */
+  constructor(readonly index: number, public team: Team, readonly name: string, public squad = index === 0 ? 0 : 1) {}
 }
 
 export const enum Ev {
@@ -66,6 +75,10 @@ export const enum Ev {
   Buy = 10,
   /** smoke readied or put away: flags 1 when readied */
   Ability = 11,
+  /** charge: zone = new ChargeState (or 9 picked up, 10 plant started, 11 defuse started), target = site */
+  Charge = 12,
+  /** Strike: sides swapped at half */
+  Sides = 13,
 }
 export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
 /** a shotgun's second and later pellets: draw the tracer and hit, skip the sound and kick */
@@ -174,32 +187,74 @@ export class Sim {
     this.roster(b.count, b.difficulty);
   }
 
-  private roster(n: number, difficulty: Difficulty, force = false): void {
-    const b = { difficulty };
-    const count = Math.max(0, Math.min(5, Math.round(n)));
-    if (!force && count === this.botCount && b.difficulty === this.botDifficulty) return;
-    this.botCount = count; this.botDifficulty = b.difficulty;
+  /** Enemies: anyone in another squad. */
+  foes(a: Actor, b: Actor): boolean { return a.squad !== b.squad; }
+
+  /**
+   * Builds the bots: `allies` on your squad, then `n` enemies. ffa: every enemy is
+   * its own squad. Enemies defend and you attack, until a Strike match swaps sides.
+   */
+  private roster(n: number, difficulty: Difficulty, force = false, allies = 0, ffa = false): void {
+    const count = Math.max(0, Math.min(ffa ? 9 : 5, Math.round(n)));
+    const nAllies = ffa ? 0 : Math.max(0, Math.min(4, Math.round(allies)));
+    if (!force && count === this.botCount && difficulty === this.botDifficulty && nAllies === 0) return;
+    this.botCount = count; this.botDifficulty = difficulty;
     this.actors.length = 1;
-    const posts = this.nav.posts.slice();
-    // shuffle posts so each match sets up differently (deterministic from the seed)
-    for (let i = posts.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); const t = posts[i]; posts[i] = posts[j]; posts[j] = t; }
-    for (let i = 0; i < count; i++) {
-      const a = new Actor(i + 1, Team.Defend, `Bot ${i + 1}`);
-      a.brain = new BotBrain(SKILLS[b.difficulty] ?? SKILLS.normal, posts[i % posts.length]);
+    const you = this.actors[0];
+    you.team = Team.Attack; you.squad = 0;
+    const skill = SKILLS[difficulty] ?? SKILLS.normal;
+    for (let i = 0; i < nAllies; i++) {
+      const a = new Actor(this.actors.length, Team.Attack, `Ally ${i + 1}`, 0);
+      a.brain = new BotBrain(skill, 0);
       this.actors.push(a);
-      this.respawnActor(a);
     }
+    for (let i = 0; i < count; i++) {
+      const idx = this.actors.length;
+      const a = new Actor(idx, Team.Defend, `Bot ${i + 1}`, ffa ? idx : 1);
+      a.brain = new BotBrain(skill, 0);
+      this.actors.push(a);
+    }
+    this.assignPosts();
+    for (let i = 1; i < this.actors.length; i++) this.respawnActor(this.actors[i]);
+  }
+
+  /** Gives every defending bot a post to hold (shuffled, so each round sets up differently). */
+  private assignPosts(): void {
+    const posts = this.nav.posts.slice();
+    for (let i = posts.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); const t = posts[i]; posts[i] = posts[j]; posts[j] = t; }
+    let k = 0;
+    const kind = this.match?.kind;
+    for (const a of this.actors) {
+      const b = a.brain;
+      if (!b) continue;
+      b.roam = kind === 'tdm' || kind === 'ffa';
+      b.attacking = !b.roam && a.team === Team.Attack;
+      b.act = false;
+      if (b.attacking) b.post = this.nav.nearest(this.map.attackerSpawn.x, 0, this.map.attackerSpawn.z);
+      else b.post = posts.length ? posts[k++ % posts.length] : 0;
+    }
+  }
+
+  /** How many actors before `a` play the same side: spreads a team along its spawn. */
+  private rank(a: Actor): number {
+    let k = 0;
+    for (let i = 0; i < a.index; i++) if (this.actors[i].team === a.team) k++;
+    return k;
   }
 
   respawnActor(a: Actor): void {
     const p = a.s;
-    if (a.team === Team.Attack) {
-      const sp = this.map.attackerSpawn;
-      p.pos.set(sp.x, sp.y, sp.z);
+    const kind = this.match?.kind;
+    if (kind === 'ffa') {
+      this.ffaSpawn(a);
+    } else if (a.team === Team.Attack) {
+      const sp = this.map.attackerSpawn, R = this.map.spawnRoom;
+      const k = this.rank(a), off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.6;
+      p.pos.set(Math.max(R.x0 + 0.6, Math.min(R.x1 - 0.6, sp.x + off)), sp.y, sp.z);
       p.yaw = sp.yaw;
     } else {
       // defender spawn, spread along the back so bots don't stack
-      const k = (a.index - 1) % 5;
+      const k = this.rank(a) % 5;
       const ds = this.map.defenderSpawn;
       p.pos.set(ds.x0 + k * ds.dx + this.rng.range(-0.5, 0.5), 0.1, ds.z + this.rng.range(-1, 1));
       p.yaw = 0;
@@ -212,12 +267,46 @@ export class Sim {
     p.sprinting = false;
     a.hp = 100;
     a.alive = true;
+    a.acting = false;
     a.w.refill(this.defs);
     a.prevBtn = 0;
     a.abilityOut = false; a.abilityBusy = 0;
     if (!this.match) { a.load.smokes = 2; a.load.shield = 0; }
+    a.guardUntil = kind === 'tdm' || kind === 'ffa' ? this.tick + 2 * TICK_RATE : 0;
     if (a.brain) a.brain.reset(this, a);
     this.events.push(Ev.Respawn, a.index);
+  }
+
+  /** Free-for-all: the spot, of a dozen tried, furthest from anyone alive. */
+  private ffaSpawn(a: Actor): void {
+    const nav = this.nav, n = nav.x.length, p = a.s;
+    let best = 0, bestD = -1;
+    for (let k = 0; k < 14; k++) {
+      const i = this.rng.int(n);
+      if (nav.y[i] > 0.6) continue;
+      let dmin = 1e9;
+      for (const o of this.actors) if (o !== a && o.alive) dmin = Math.min(dmin, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
+      if (dmin > bestD) { bestD = dmin; best = i; }
+    }
+    p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
+    // face the middle of the map
+    p.yaw = Math.atan2(nav.x[best], nav.z[best] - (this.map.arena.z0 + this.map.arena.z1) / 2);
+  }
+
+  /** A place for a roaming bot to go next: a few tried, the one nearest an enemy, not where it stands. */
+  roamNode(a: Actor): number {
+    const nav = this.nav, n = nav.x.length;
+    let best = this.rng.int(n), bestS = -Infinity;
+    for (let k = 0; k < 5; k++) {
+      const i = this.rng.int(n);
+      const own = Math.hypot(nav.x[i] - a.s.pos.x, nav.z[i] - a.s.pos.z);
+      if (own < 6) continue;
+      let dmin = 80;
+      for (const o of this.actors) if (o.alive && this.foes(a, o)) dmin = Math.min(dmin, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
+      const sc = -dmin + this.rng.range(0, 14);
+      if (sc > bestS) { bestS = sc; best = i; }
+    }
+    return best;
   }
 
   /** Advances the world one fixed tick using the given player command. */
@@ -228,11 +317,12 @@ export class Sim {
     const actors = this.actors, m = this.tuning.movement, match = this.match;
     if (match) this.stepMatch(match, cmd);
     const buying = match !== null && match.phase === Phase.Buy;
+    const respawns = !match || match.kind !== 'strike';
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (!a.alive) {
         a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw;
-        if (!match && this.tick >= a.respawnAt) this.respawnActor(a);
+        if (respawns && (!match || match.phase === Phase.Live) && this.tick >= a.respawnAt) this.respawnActor(a);
         continue;
       }
       // the player plays the given command; a bot plays its own (a bot with no brain stands still)
@@ -241,31 +331,56 @@ export class Sim {
         if (buying) { c.moveX = 0; c.moveY = 0; c.buttons = 0; c.yaw = a.s.yaw; c.pitch = 0; }
         else a.brain.think(this, a);
       }
+      // planting or defusing: hands on the charge, feet still
+      if (a.acting) { c.moveX = 0; c.moveY = 0; c.buttons &= ~BTN_FIRE; }
       if (!moveActor(a.s, c, m, this.world, this.tick)) this.respawnActor(a);
       if (buying) this.keepInSpawn(a);
       a.ads = (c.buttons & BTN_ADS) !== 0;
     }
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
-      if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying);
+      if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying || a.acting);
     }
     this.stepSmokes();
   }
 
   // ------------------------------------------------------------ match
 
-  /** Starts a 5-round match against bots, from round 1 with starting money. */
-  startMatch(bots: number, difficulty: Difficulty, rules: MatchRules = RULES_DEFAULTS): void {
+  /**
+   * Starts a match. Strike (default): rounds with a buy phase, plant and defuse,
+   * `allies` bots with you against `bots` defenders. Team deathmatch and
+   * free-for-all: respawns, everyone starts with `primary` and a pistol.
+   */
+  startMatch(bots: number, difficulty: Difficulty, rules: MatchRules = RULES_DEFAULTS,
+    opts: { kind?: MatchKind; allies?: number; primary?: Gun } = {}): void {
+    const kind = opts.kind ?? 'strike';
     this.mode = 'match';
-    this.match = new Match(rules);
-    this.roster(bots, difficulty, true);
+    this.match = new Match(rules, kind);
+    this.smokes.clear();
+    this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa');
+    if (kind === 'strike') {
+      for (const a of this.actors) {
+        a.kills = 0; a.deaths = 0;
+        a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
+        a.w.owned = 2;
+        a.alive = false; // everyone comes back at the buy phase with pistols
+      }
+      this.beginBuy();
+      return;
+    }
+    const mt = this.match;
+    const guns = [Gun.Rifle, Gun.Rifle, Gun.Smg, Gun.Rifle, Gun.Shotgun, Gun.Sniper];
     for (const a of this.actors) {
       a.kills = 0; a.deaths = 0;
-      a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
-      a.w.owned = 2;
-      a.alive = false; // everyone comes back at the buy phase with pistols
+      a.load.credits = 0; a.load.shield = 0; a.load.smokes = 1;
+      a.w.owned = 3;
+      a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle : guns[(a.index * 7) % guns.length];
     }
-    this.beginBuy();
+    this.assignPosts();
+    for (const a of this.actors) this.respawnActor(a);
+    mt.phase = Phase.Live;
+    mt.phaseEnd = this.tick + Math.round(rules.timeS * TICK_RATE);
+    const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Live;
   }
 
   /** Back to the practice range: respawns on, free smokes, the bots from tuning. */
@@ -291,9 +406,18 @@ export class Sim {
       L.bought.fill(0);
       L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0];
       if (L.smokes < 1) L.smokes = 1; // one free smoke every round
-      this.respawnActor(a);
     }
+    this.assignPosts();
+    for (const a of this.actors) this.respawnActor(a);
     for (const a of this.actors) if (a.brain) botBuy(this, a);
+    // the charge starts with you when you attack, else with an attacking bot
+    const ch = mt.charge;
+    ch.reset();
+    let carrier = -1;
+    for (const a of this.actors) if (a.team === Team.Attack) { carrier = a.index; break; }
+    ch.carrier = carrier;
+    if (carrier < 0) ch.state = ChargeState.Defused; // nobody to carry it (no attackers): no charge this round
+    mt.plan = this.rng.int(2);
     const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
   }
 
@@ -313,38 +437,246 @@ export class Sim {
         const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Live;
       }
     } else if (mt.phase === Phase.Live) {
-      let atk = 0, def = 0;
-      for (const a of this.actors) if (a.alive) { if (a.team === Team.Attack) atk++; else def++; }
-      if (def === 0 && this.actors.length > 1) this.endRound(mt, Team.Attack, 0);
-      else if (atk === 0) this.endRound(mt, Team.Defend, 0);
-      else if (t >= mt.phaseEnd) this.endRound(mt, Team.Defend, 1);
+      if (mt.kind !== 'strike') { this.stepDeathmatch(mt); return; }
+      this.stepCharge(mt, cmd);
+      if ((t + 7) % 15 === 0) this.botObjectives(mt);
+      let atk = 0, def = 0, defs = 0;
+      for (const a of this.actors) {
+        if (a.team === Team.Defend) defs++;
+        if (a.alive) { if (a.team === Team.Attack) atk++; else def++; }
+      }
+      const ch = mt.charge;
+      if (ch.state === ChargeState.Detonated) this.endRound(mt, Team.Attack, EndReason.Detonated);
+      else if (ch.state === ChargeState.Defused && ch.site >= 0) this.endRound(mt, Team.Defend, EndReason.Defused);
+      else if (def === 0 && defs > 0) this.endRound(mt, Team.Attack, EndReason.Elimination);
+      else if (atk === 0 && ch.state !== ChargeState.Planted) this.endRound(mt, Team.Defend, EndReason.Elimination);
+      else if (ch.state !== ChargeState.Planted && t >= mt.phaseEnd) this.endRound(mt, Team.Defend, EndReason.Time);
     } else if (mt.phase === Phase.End) {
-      if (t >= mt.phaseEnd) { mt.round++; this.beginBuy(); }
+      if (t >= mt.phaseEnd) {
+        mt.round++;
+        if (mt.rules.swapAfter > 0 && mt.round === mt.rules.swapAfter + 1) this.swapSides(mt);
+        this.beginBuy();
+      }
     }
   }
 
+  /** Half time: everyone changes side, money and guns start over. */
+  private swapSides(mt: Match): void {
+    mt.swapped = !mt.swapped;
+    mt.lossStreak[0] = mt.lossStreak[1] = 0;
+    for (const a of this.actors) {
+      a.team = a.team === Team.Attack ? Team.Defend : Team.Attack;
+      a.load.credits = mt.rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
+      a.w.owned = 2;
+      a.alive = false;
+    }
+    this.events.push(Ev.Sides, -1);
+  }
+
+  /** Team deathmatch and free-for-all: first to the kill target, or the leader when time runs out. */
+  private stepDeathmatch(mt: Match): void {
+    const r = mt.rules;
+    if ((this.tick + 7) % 15 === 0) this.botObjectives(mt);
+    let over = this.tick >= mt.phaseEnd;
+    if (mt.kind === 'tdm') {
+      if (mt.score[0] >= r.killTarget || mt.score[1] >= r.killTarget) over = true;
+      if (over) mt.winner = mt.score[0] > mt.score[1] ? 0 : mt.score[1] > mt.score[0] ? 1 : -1;
+    } else {
+      let top = 0;
+      for (const a of this.actors) { if (a.kills >= r.killTarget) over = true; if (a.kills > this.actors[top].kills) top = a.index; }
+      if (over) mt.winner = top;
+    }
+    if (!over) return;
+    mt.phase = Phase.Over;
+    const e = this.events.push(Ev.Phase, -1);
+    this.events.zone[e] = Phase.Over; this.events.target[e] = mt.winner; this.events.slot[e] = EndReason.Time;
+  }
+
+  /** winner: the side (team) that won. Score, money and the event are by squad. */
   private endRound(mt: Match, winner: Team, reason: number): void {
     const r = mt.rules;
-    mt.score[winner]++;
-    mt.lastWinner = winner; mt.lastReason = reason;
-    const loser = 1 - winner;
-    mt.lossStreak[winner] = 0;
+    const sq = winner === this.actors[0].team ? 0 : 1;
+    mt.score[sq]++;
+    mt.lastWinner = sq; mt.lastReason = reason;
+    const loser = 1 - sq;
+    mt.lossStreak[sq] = 0;
     const bonus = Math.min(2, mt.lossStreak[loser]) * r.lossBonus;
     mt.lossStreak[loser]++;
     for (const a of this.actors) {
       const L = a.load;
       L.credits = Math.min(9000, L.credits + (a.team === winner ? r.winCredits : r.lossCredits + bonus));
+      a.acting = false;
     }
-    if (mt.score[winner] >= r.winRounds) { mt.phase = Phase.Over; mt.winner = winner; }
+    if (mt.score[sq] >= r.winRounds) { mt.phase = Phase.Over; mt.winner = sq; }
     else { mt.phase = Phase.End; mt.phaseEnd = this.tick + Math.round(r.endS * TICK_RATE); }
     const e = this.events.push(Ev.Phase, -1);
-    this.events.zone[e] = mt.phase; this.events.target[e] = winner; this.events.slot[e] = reason;
+    this.events.zone[e] = mt.phase; this.events.target[e] = sq; this.events.slot[e] = reason;
   }
 
-  /** Buy phase: you can walk around the spawn room but not out of it. */
+  // ------------------------------------------------------------ charge
+
+  /** Which site a point is on: 0 A, 1 B, -1 neither. */
+  siteAt(x: number, z: number): number {
+    const L = this.map.look;
+    const A = L.siteRectA, B = L.siteRectB;
+    if (x >= Math.min(A[0], A[2]) && x <= Math.max(A[0], A[2]) && z >= Math.min(A[1], A[3]) && z <= Math.max(A[1], A[3])) return 0;
+    if (x >= Math.min(B[0], B[2]) && x <= Math.max(B[0], B[2]) && z >= Math.min(B[1], B[3]) && z <= Math.max(B[1], B[3])) return 1;
+    return -1;
+  }
+
+  private wantsAct(a: Actor, cmd: InputCommand): boolean {
+    return ((a.index === 0 ? cmd.buttons : a.cmd.buttons) & BTN_ACT) !== 0;
+  }
+
+  private chargeEv(who: number, what: number, site = -1): void {
+    const e = this.events.push(Ev.Charge, who); this.events.zone[e] = what; this.events.target[e] = site;
+  }
+
+  /** Carry, drop, pick up, plant, defuse, detonate. */
+  private stepCharge(mt: Match, cmd: InputCommand): void {
+    const ch = mt.charge, r = mt.rules, t = this.tick;
+    for (const a of this.actors) a.acting = false;
+    if (ch.state === ChargeState.Carried) {
+      const c = this.actors[ch.carrier];
+      if (!c || !c.alive) {
+        ch.state = ChargeState.Dropped; ch.plantBy = -1; ch.plantT = 0;
+        if (c) { ch.x = c.s.pos.x; ch.y = c.s.pos.y; ch.z = c.s.pos.z; }
+        this.chargeEv(ch.carrier, ChargeState.Dropped);
+        return;
+      }
+      ch.x = c.s.pos.x; ch.y = c.s.pos.y; ch.z = c.s.pos.z;
+      const site = this.siteAt(ch.x, ch.z);
+      if (site >= 0 && c.s.grounded && this.wantsAct(c, cmd)) {
+        if (ch.plantBy !== c.index) { ch.plantBy = c.index; ch.plantT = 0; this.chargeEv(c.index, 10, site); }
+        c.acting = true;
+        ch.plantT += TICK_DT;
+        if (ch.plantT >= r.plantS) {
+          ch.state = ChargeState.Planted; ch.site = site; ch.carrier = -1;
+          ch.detonateAt = t + Math.round(r.fuseS * TICK_RATE);
+          mt.phaseEnd = ch.detonateAt; // the round clock becomes the fuse
+          c.acting = false;
+          this.chargeEv(c.index, ChargeState.Planted, site);
+        }
+      } else { ch.plantBy = -1; ch.plantT = 0; }
+    } else if (ch.state === ChargeState.Dropped) {
+      for (const a of this.actors) {
+        if (!a.alive || a.team !== Team.Attack) continue;
+        if (Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.3 && Math.abs(a.s.pos.y - ch.y) < 1.5) {
+          ch.state = ChargeState.Carried; ch.carrier = a.index;
+          this.chargeEv(a.index, 9);
+          break;
+        }
+      }
+    } else if (ch.state === ChargeState.Planted) {
+      if (t >= ch.detonateAt) {
+        ch.state = ChargeState.Detonated;
+        for (const a of this.actors) {
+          if (!a.alive || Math.hypot(a.s.pos.x - ch.x, a.s.pos.y - ch.y, a.s.pos.z - ch.z) > r.blastR) continue;
+          a.hp = 0; a.alive = false; a.diedAt = t; a.deaths++; a.respawnAt = 0x7fffffff; a.s.vel.set(0, 0, 0);
+          const e = this.events.push(Ev.Kill, a.index); this.events.target[e] = a.index; // killed by the blast
+        }
+        this.chargeEv(-1, ChargeState.Detonated, ch.site);
+        return;
+      }
+      let by = -1;
+      for (const a of this.actors) {
+        if (!a.alive || a.team !== Team.Defend || !a.s.grounded) continue;
+        if (Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.6 && Math.abs(a.s.pos.y - ch.y) < 1.5 && this.wantsAct(a, cmd)) {
+          if (by < 0 || a.index === ch.defuseBy) by = a.index;
+        }
+      }
+      if (by < 0) { ch.defuseBy = -1; ch.defuseT = 0; return; }
+      if (by !== ch.defuseBy) { ch.defuseBy = by; ch.defuseT = 0; this.chargeEv(by, 11, ch.site); }
+      this.actors[by].acting = true;
+      ch.defuseT += TICK_DT;
+      if (ch.defuseT >= r.defuseS) {
+        ch.state = ChargeState.Defused;
+        this.actors[by].acting = false;
+        this.chargeEv(by, ChargeState.Defused, ch.site);
+      }
+    }
+  }
+
+  /** Can this actor plant or defuse right now (for the button)? 1 plant, 2 defuse, 0 neither. */
+  canAct(a: Actor): number {
+    const mt = this.match;
+    if (!mt || mt.kind !== 'strike' || mt.phase !== Phase.Live || !a.alive) return 0;
+    const ch = mt.charge;
+    if (ch.state === ChargeState.Carried && ch.carrier === a.index && this.siteAt(a.s.pos.x, a.s.pos.z) >= 0) return 1;
+    if (ch.state === ChargeState.Planted && a.team === Team.Defend &&
+      Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.6 && Math.abs(a.s.pos.y - ch.y) < 1.5) return 2;
+    return 0;
+  }
+
+  // ------------------------------------------------------------ bot plans
+
+  private siteNodes: number[][] | null = null;
+  private nodesOnSite(site: number): number[] {
+    if (!this.siteNodes) {
+      const nav = this.nav;
+      this.siteNodes = [[], []];
+      for (let i = 0; i < nav.x.length; i++) {
+        const s = this.siteAt(nav.x[i], nav.z[i]);
+        if (s >= 0 && nav.y[i] < 0.6) this.siteNodes[s].push(i);
+      }
+    }
+    return this.siteNodes[site];
+  }
+
+  /** Every quarter second: where each bot should be heading for the mode's objective. */
+  private botObjectives(mt: Match): void {
+    if (mt.kind !== 'strike') return; // roaming bots pick their own way
+    const ch = mt.charge, nav = this.nav;
+    // nearest attacking bot fetches a dropped charge
+    let fetcher = -1;
+    if (ch.state === ChargeState.Dropped) {
+      let bd = Infinity;
+      for (const a of this.actors) {
+        if (!a.brain || !a.alive || a.team !== Team.Attack) continue;
+        const d = Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z);
+        if (d < bd) { bd = d; fetcher = a.index; }
+      }
+    }
+    const chargeNode = nav.nearest(ch.x, ch.y, ch.z);
+    for (const a of this.actors) {
+      const b = a.brain;
+      if (!b || !a.alive) continue;
+      b.act = false;
+      if (a.team === Team.Attack) {
+        if (ch.state === ChargeState.Dropped && a.index === fetcher) {
+          b.retarget(this, a, chargeNode);
+        } else if (ch.state === ChargeState.Planted) {
+          // guard the plant from somewhere nearby
+          if (Math.hypot(nav.x[b.post] - ch.x, nav.z[b.post] - ch.z) > 12) {
+            const near = this.nodesOnSite(ch.site).filter((n) => Math.hypot(nav.x[n] - ch.x, nav.z[n] - ch.z) < 12);
+            b.retarget(this, a, near.length ? near[this.rng.int(near.length)] : chargeNode);
+          }
+        } else {
+          const site = this.nodesOnSite(mt.plan);
+          if (!site.length) continue;
+          const carrying = ch.state === ChargeState.Carried && ch.carrier === a.index;
+          if (carrying) {
+            // plant as soon as it's on the site and nobody is in sight
+            if (this.siteAt(a.s.pos.x, a.s.pos.z) === mt.plan && !b.seen) b.act = true;
+          }
+          if (this.siteAt(nav.x[b.post], nav.z[b.post]) !== mt.plan) b.retarget(this, a, site[(a.index * 5 + mt.round) % site.length]);
+        }
+      } else if (ch.state === ChargeState.Planted) {
+        // defenders go to the charge; whoever gets there defuses when it's clear
+        b.retarget(this, a, chargeNode);
+        if (Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.5 && !b.seen) b.act = true;
+      }
+    }
+  }
+
+  /** Buy phase: you can walk around your spawn but not out of it. */
   private keepInSpawn(a: Actor): void {
-    if (a.team !== Team.Attack) return;
-    const p = a.s.pos, v = a.s.vel, R = this.map.spawnRoom;
+    const p = a.s.pos, v = a.s.vel;
+    let R: { x0: number; x1: number; z0: number; z1: number } = this.map.spawnRoom;
+    if (a.team !== Team.Attack) {
+      const ds = this.map.defenderSpawn, xa = ds.x0, xb = ds.x0 + 4 * ds.dx;
+      R = { x0: Math.min(xa, xb) - 2.5, x1: Math.max(xa, xb) + 2.5, z0: ds.z - 3, z1: ds.z + 3 };
+    }
     if (p.x < R.x0) { p.x = R.x0; if (v.x < 0) v.x = 0; } else if (p.x > R.x1) { p.x = R.x1; if (v.x > 0) v.x = 0; }
     if (p.z < R.z0) { p.z = R.z0; if (v.z < 0) v.z = 0; } else if (p.z > R.z1) { p.z = R.z1; if (v.z > 0) v.z = 0; }
   }
@@ -475,7 +807,8 @@ export class Sim {
   /** Traces one bullet along sDir from sOrigin and applies its hit. */
   private resolveShot(a: Actor, def: WeaponDef, pellet: boolean): void {
     const w = a.w, ev = this.events;
-    const h = this.trace(sOrigin, sDir, a.index, a.team, 250);
+    a.guardUntil = 0; // firing ends spawn protection
+    const h = this.trace(sOrigin, sDir, a.index, a.squad, 250);
 
     const e = ev.push(Ev.Shot, a.index);
     ev.slot[e] = w.current;
@@ -520,13 +853,15 @@ export class Sim {
     victim.alive = false;
     victim.diedAt = this.tick;
     const secs = victim.team === Team.Attack ? this.tuning.game.respawnS : this.tuning.bots.respawnS;
-    victim.respawnAt = this.match ? 0x7fffffff : this.tick + Math.round(secs * TICK_RATE);
+    const mt = this.match;
+    victim.respawnAt = !mt ? this.tick + Math.round(secs * TICK_RATE)
+      : mt.kind === 'strike' ? 0x7fffffff : this.tick + Math.round(mt.rules.respawnS * TICK_RATE);
     victim.abilityOut = false;
     victim.deaths++;
     killer.kills++;
-    const mt = this.match;
-    if (mt && mt.phase === Phase.Live && killer.team !== victim.team) {
-      killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
+    if (mt && mt.phase === Phase.Live && this.foes(killer, victim)) {
+      if (mt.kind === 'strike') killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
+      else if (mt.kind === 'tdm') mt.score[killer.squad]++;
     }
     victim.s.vel.set(0, 0, 0);
     const e = this.events.push(Ev.Kill, killer.index);
@@ -535,20 +870,20 @@ export class Sim {
   }
 
   /**
-   * Hitscan from o along unit d: nearest of living enemies, range dummies and the
-   * world. Results go in this.hit (reused).
+   * Hitscan from o along unit d: nearest of living enemies (anyone outside `squad`,
+   * not spawn-protected), your range dummies and the world. Results go in this.hit (reused).
    */
-  trace(o: Vector3, d: Vector3, shooter: number, team: number, far: number): TraceHit {
+  trace(o: Vector3, d: Vector3, shooter: number, squad: number, far: number): TraceHit {
     const h = this.hit;
     h.kind = 0; h.index = -1; h.zone = Zone.None; h.dist = far;
     const actors = this.actors;
     for (let i = 0; i < actors.length; i++) {
       const t = actors[i];
-      if (i === shooter || !t.alive || t.team === team) continue;
+      if (i === shooter || !t.alive || t.squad === squad || t.guardUntil > this.tick) continue;
       const dist = rayBody(o, d, t.s.pos.x, t.s.pos.y, t.s.pos.z, zoneOut);
       if (dist < h.dist) { h.dist = dist; h.kind = 2; h.index = i; h.zone = zoneOut[0]; }
     }
-    if (team === Team.Attack) {
+    if (shooter === 0) {
       for (let i = 0; i < this.dummyCount; i++) {
         const dist = rayBody(o, d, this.dummyPos[i * 2], 0, this.dummyPos[i * 2 + 1], zoneOut);
         if (dist < h.dist) { h.dist = dist; h.kind = 3; h.index = i; h.zone = zoneOut[0]; }

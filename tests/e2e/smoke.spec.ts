@@ -20,10 +20,14 @@ test.beforeEach(async ({ page }) => {
 
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.start-btn[data-m=practice]')).toBeVisible();
+  await expect(page.locator('.mode-card[data-kind=strike]')).toBeVisible();
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
+  await page.locator('.mode-card[data-kind=tdm]').click();
+  await expect(page.locator('.gun-chip').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/start-screen-tdm.png' });
   await expect(page.locator('canvas#game')).toHaveCount(1);
-  await page.locator('.start-btn[data-m=practice]').click();
+  await page.locator('.mode-card[data-kind=practice]').click();
+  await page.locator('.start-screen .play').click();
   await expect(page.locator('.start-screen')).toHaveCount(0);
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5);
   const info = await page.evaluate(() => {
@@ -367,6 +371,8 @@ async function clearBots(page: Page) {
       if (!b.alive) continue;
       b.brain = null;
       b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
+      if (b.squad === 0) continue; // your squad stays out of it
+      b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
       b.s.pos.set(-4 + k * 2.5, 0.1, 13); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
       k++;
     }
@@ -375,13 +381,13 @@ async function clearBots(page: Page) {
     const left = await page.evaluate(() => {
       const a = (window as any).__aural;
       const p = a.sim.player;
-      const t = a.sim.actors.find((b: any, i: number) => i > 0 && b.alive);
+      const t = a.sim.actors.find((b: any, i: number) => i > 0 && b.alive && b.squad !== 0);
       if (!t) { a.controls.fireHeld = false; return 0; }
       const dx = t.s.pos.x - p.pos.x, dy = t.s.pos.y - p.pos.y, dz = t.s.pos.z - p.pos.z;
       a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
       a.sim.you.w.reserve[a.sim.you.w.slot] = 99;
       a.controls.fireHeld = !a.controls.fireHeld || a.sim.you.w.slot === 0;
-      return a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive).length;
+      return a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive && b.squad !== 0).length;
     });
     if (left === 0) break;
     await page.waitForTimeout(150);
@@ -391,7 +397,7 @@ async function clearBots(page: Page) {
 
 test('match: buy phase and shop, smoke, win a round, money carries over, match ends', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto('./?autostart=match');
+  await page.goto('./?autostart=match&size=3');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   // round 1 opens in the buy phase with the shop up and pistol-round money
   await expect(page.locator('.m-shop.on')).toHaveCount(1);
@@ -467,7 +473,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.waitForFunction(() => (window as any).__aural.match().rifle === true);
 
   // jump to match point and win it
-  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.score[0] = 2; a.sim.match.phaseEnd = a.sim.tick + 1; a.matchHud.setShop(false); });
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.score[0] = 3; a.sim.match.phaseEnd = a.sim.tick + 1; a.matchHud.setShop(false); });
   await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
   await clearBots(page);
   await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 30000 });
@@ -577,7 +583,72 @@ test('the start screen switches maps', async ({ page }) => {
   await page.locator('.map-chip[data-map=bazaar]').click();
   await page.waitForFunction(() => (window as any).__aural?.mapId === 'bazaar');
   await expect(page.locator('.map-chip.on')).toHaveText(/bazaar/i);
-  await page.locator('.start-btn[data-m=match]').click();
+  await page.locator('.mode-card[data-kind=strike]').click();
+  await page.locator('.start-screen .play').click();
   await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
+  expect(errors).toEqual([]);
+});
+
+test('strike 5 v 5: plant the charge, it shows and the clock turns into the fuse', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./?autostart=match&size=5');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const m0 = await page.evaluate(() => (window as any).__aural.match());
+  expect(m0.kind).toBe('strike');
+  expect(await page.evaluate(() => (window as any).__aural.sim.actors.length)).toBe(10);
+  // skip the buy phase, then stand on site A out of harm's way
+  await page.evaluate(() => { const a = (window as any).__aural; a.matchHud.setShop(false); a.sim.match.phaseEnd = a.sim.tick + 1; });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/screens/strike-live.png' });
+  await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim, nav = sim.nav;
+    sim.you.godMode = true;
+    for (const b of sim.actors) if (b.brain) { b.brain = null; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; }
+    let k = 0; for (; k < nav.x.length; k++) if (nav.y[k] < 0.5 && sim.siteAt(nav.x[k], nav.z[k]) === 0) break;
+    const p = sim.player; p.pos.set(nav.x[k], nav.y[k] + 0.1, nav.z[k]); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+  });
+  await expect(page.locator('.m-act.on')).toHaveCount(1, { timeout: 5000 });
+  await page.evaluate(() => (window as any).__aural.act(true));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/strike-planting.png' });
+  await page.waitForFunction(() => (window as any).__aural.match().charge === 2, null, { timeout: 10000 });
+  await page.evaluate(() => (window as any).__aural.act(false));
+  // look down at the charge
+  await page.evaluate(() => { const a = (window as any).__aural, p = a.sim.player; p.pos.z += 2.2; p.prevPos.copy(p.pos); a.setView(0, -0.6); });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/screens/strike-planted.png' });
+  const d = await page.evaluate(() => (window as any).__aural.draws());
+  console.log('strike draws', JSON.stringify(d));
+  expect(d.draws).toBeLessThanOrEqual(100);
+  expect(errors).toEqual([]);
+});
+
+test('team deathmatch and free-for-all start live, with teammates drawn apart from enemies', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./?autostart=match&mode=tdm&size=5&gun=2');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  let m = await page.evaluate(() => (window as any).__aural.match());
+  expect(m.kind).toBe('tdm');
+  expect(m.phase).toBe(1);
+  expect(await page.evaluate(() => (window as any).__aural.sim.you.w.gun[0])).toBe(2);
+  // look along your spawn at your squad
+  await page.evaluate(() => { const a = (window as any).__aural; a.setView(Math.PI / 2, 0); });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/screens/tdm-squad.png' });
+  const v = await page.evaluate(() => (window as any).__aural.bots());
+  expect(v.allies).toBeGreaterThan(0);
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: 'test-results/screens/tdm-live.png' });
+  await page.goto('./?autostart=match&mode=ffa');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  m = await page.evaluate(() => (window as any).__aural.match());
+  expect(m.kind).toBe('ffa');
+  expect(await page.evaluate(() => (window as any).__aural.sim.actors.length)).toBe(8);
+  await page.waitForTimeout(8000);
+  await page.screenshot({ path: 'test-results/screens/ffa-live.png' });
+  const d = await page.evaluate(() => (window as any).__aural.draws());
+  console.log('ffa draws', JSON.stringify(d));
+  expect(d.draws).toBeLessThanOrEqual(100);
   expect(errors).toEqual([]);
 });
