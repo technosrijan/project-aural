@@ -159,6 +159,8 @@ describe('smoke', () => {
     t.bots.count = 0;
     const sim = new Sim(t, undefined, 3);
     const you = sim.you;
+    // stand at the south end of Mid Street, facing up it
+    sim.player.pos.set(0, 0.05, 30); sim.player.prevPos.copy(sim.player.pos); sim.player.vel.set(0, 0, 0);
     // practice: two smokes
     expect(you.load.smokes).toBe(2);
     const pitch = -0.2;

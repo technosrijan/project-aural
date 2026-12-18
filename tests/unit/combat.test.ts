@@ -36,7 +36,11 @@ function shoot(sim: Sim, tx: number, ty: number, tz: number, ticks: number, butt
   return shots;
 }
 
-function settle(sim: Sim) { shoot(sim, 0, 1.6, 0, 30, 0); }
+/** Stands the player at the south end of Mid Street (a clear 20 m line north) and lets them land. */
+function settle(sim: Sim) {
+  sim.player.pos.set(0, 0.05, 30); sim.player.prevPos.copy(sim.player.pos); sim.player.vel.set(0, 0, 0);
+  shoot(sim, 0, 1.6, 0, 30, 0);
+}
 
 describe('weapons', () => {
   it('first rifle shot from rest goes where you aim: head 160, body 40, legs 34', () => {
@@ -44,15 +48,15 @@ describe('weapons', () => {
     const b = sim.actors[1];
     settle(sim);
     for (const [y, zone, dmg] of [[1.6, Zone.Head, 160], [1.15, Zone.Body, 40], [0.5, Zone.Legs, 34]] as const) {
-      parkBot(sim, b, 0, 20); b.hp = 1000; b.alive = true;
-      sim.player.pos.set(0, 0, 40); sim.player.prevPos.copy(sim.player.pos); sim.player.vel.set(0, 0, 0);
+      parkBot(sim, b, 0, 10); b.hp = 1000; b.alive = true;
+      sim.player.pos.set(0, 0, 30); sim.player.prevPos.copy(sim.player.pos); sim.player.vel.set(0, 0, 0);
       settle(sim);
-      const s = shoot(sim, 0, y, 20, 1);
+      const s = shoot(sim, 0, y, 10, 1);
       expect(s.length).toBe(1);
       expect(s[0].target).toBe(1);
       expect(s[0].zone).toBe(zone);
       expect(s[0].dmg).toBe(dmg);
-      shoot(sim, 0, y, 20, 40, 0); // let recoil and bloom recover
+      shoot(sim, 0, y, 10, 40, 0); // let recoil and bloom recover
     }
   });
 
@@ -60,13 +64,13 @@ describe('weapons', () => {
     const { sim, t } = setup(1);
     const b = sim.actors[1];
     settle(sim);
-    parkBot(sim, b, 0, 25);
-    const s = shoot(sim, 0, 1.6, 25, 1);
+    parkBot(sim, b, 0, 15);
+    const s = shoot(sim, 0, 1.6, 15, 1);
     expect(s[0].flags & EVF_KILL).toBeTruthy();
     expect(s[0].flags & EVF_HEAD).toBeTruthy();
     expect(b.alive).toBe(false);
     expect(sim.you.kills).toBe(1);
-    shoot(sim, 0, 1.6, 25, Math.round(t.bots.respawnS * TICK_RATE) + 2, 0);
+    shoot(sim, 0, 1.6, 15, Math.round(t.bots.respawnS * TICK_RATE) + 2, 0);
     expect(b.alive).toBe(true);
     expect(b.hp).toBe(100);
   });

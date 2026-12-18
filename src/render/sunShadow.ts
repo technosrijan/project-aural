@@ -1,5 +1,5 @@
 import {
-  DepthFormat, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, type Material,
+  DepthFormat, DepthTexture, DoubleSide, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, type Material,
   Object3D, OrthographicCamera, Scene, UnsignedIntType, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 
@@ -50,7 +50,7 @@ export class SunShadow {
   render(renderer: WebGLRenderer, meshes: readonly Object3D[], cutout?: { mesh: Mesh; depth: Material }): void {
     const scene = new Scene();
     const parents = meshes.map((m) => m.parent);
-    const mat = new MeshBasicMaterial({ colorWrite: false });
+    const mat = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
     scene.overrideMaterial = mat;
     for (const m of meshes) scene.add(m);
     const prev = renderer.getRenderTarget();

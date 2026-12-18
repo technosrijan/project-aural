@@ -62,19 +62,19 @@ describe('capsule movement', () => {
 
   it('slides along a wall without stopping or jittering', () => {
     const { sim } = makeSim();
-    // west of mid, push diagonally into the divider wall at x = -13 (face at x = -12.5) from the mid side
-    place(sim, -11.5, 0.05, 20);
+    // in Mid Street, push diagonally into its west wall (face at x = -4)
+    place(sim, -3, 0.05, 26);
     run(sim, 10, 0, 0, 0);
     const yaw = Math.PI / 4; // facing north-west
     const xs: number[] = [];
     for (let i = 0; i < 60; i++) { run(sim, 1, 0, 1, yaw); xs.push(sim.player.pos.x); }
     // never inside the wall
-    for (const x of xs) expect(x).toBeGreaterThan(-12.5 + 0.35 - 0.01);
+    for (const x of xs) expect(x).toBeGreaterThan(-4 + 0.35 - 0.01);
     // steady x once pressed against it (no oscillation)
     const tail = xs.slice(-20);
     expect(Math.max(...tail) - Math.min(...tail)).toBeLessThan(0.002);
     // still moving north along the wall
-    expect(sim.player.pos.z).toBeLessThan(18);
+    expect(sim.player.pos.z).toBeLessThan(24);
   });
 
   it('climbs 0.2 m and 0.3 m steps but not a 0.45 m ledge', () => {
@@ -146,6 +146,7 @@ describe('capsule movement', () => {
   it('speed tiers: light push walks, full push runs, sprint lock sprints', () => {
     const { sim, t } = makeSim();
     const speed = () => Math.hypot(sim.player.vel.x, sim.player.vel.z);
+    place(sim, 16, 0.05, 79); // the practice range: a long clear run north
     run(sim, 30, 0, 0, 0);
     run(sim, 40, 0, 0.35, 0);
     expect(speed()).toBeCloseTo(t.movement.walkSpeed, 1);

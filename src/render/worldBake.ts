@@ -31,6 +31,8 @@ export interface BakeOptions {
   hidden: (x: number, z: number) => boolean;
   /** build geometry only; light is left at 1 (lit) */
   skipLight: boolean;
+  /** leave out a box's top face (roofs of tall buildings nobody can see from the ground) */
+  skipTop: (b: Box) => boolean;
 }
 
 export const BAKE_DEFAULTS: BakeOptions = {
@@ -44,6 +46,7 @@ export const BAKE_DEFAULTS: BakeOptions = {
   inside: () => true,
   hidden: () => false,
   skipLight: false,
+  skipTop: () => false,
 };
 
 export interface BakedWorld {
@@ -211,6 +214,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
       loc[0] = 0; loc[1] = 0; loc[2] = 0; loc[a] = sg;
       const nx = loc[0], ny = loc[1] * c - loc[2] * s, nz = loc[1] * s + loc[2] * c;
       if (ny < -0.99 && b.cy - h[1] < 0.05 && b.rx === 0) continue; // underside on the ground
+      if (ny > 0.99 && b.rx === 0 && o.skipTop(b)) continue;
       // face centre and corners, to cull hidden or outward-facing faces
       loc[a] = sg * h[a]; loc[p] = 0; loc[q] = 0;
       toWorld(loc[0], loc[1], loc[2]);
@@ -295,13 +299,46 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
         }
         // outward normal = cross(dp, dq) for local axes (a, p, q) cyclic, so flip for the negative face
         const W = sp.length;
+        // quads buried inside another box (floor under buildings, walls pressed together) are dropped
+        if (!far) {
+          loc[a] = sg * h[a]; loc[p] = cp[ci]; loc[q] = cq[cj]; toWorld(loc[0], loc[1], loc[2]);
+          const ax0 = world[0], az0 = world[2];
+          loc[p] = cp[ci + 1]; loc[q] = cq[cj + 1]; toWorld(loc[0], loc[1], loc[2]);
+          set.gather(Math.min(ax0, world[0]) - 0.1, Math.min(az0, world[2]) - 0.1, Math.max(ax0, world[0]) + 0.1, Math.max(az0, world[2]) + 0.1);
+        }
         for (let j = 0; j < sq.length - 1; j++) for (let i = 0; i < W - 1; i++) {
           const v0 = base + j * W + i, v1 = v0 + 1, v2 = v0 + W + 1, v3 = v0 + W;
+          if (!far) {
+            loc[a] = sg * (h[a] + 0.01); loc[p] = (sp[i] + sp[i + 1]) / 2; loc[q] = (sq[j] + sq[j + 1]) / 2;
+            toWorld(loc[0], loc[1], loc[2]);
+            if (set.inside(world[0], world[1], world[2], 0.002)) continue;
+          }
           if (!flip) idx.push(v0, v1, v2, v0, v2, v3);
           else idx.push(v0, v2, v1, v0, v3, v2);
         }
       }
     }
+  }
+
+  // ---- drop vertices no triangle uses ----
+  {
+    const n0 = pos.length / 3, remap = new Int32Array(n0).fill(-1);
+    let n = 0;
+    for (let k = 0; k < idx.length; k++) { const v = idx[k]; if (remap[v] < 0) remap[v] = n0 + n++; }
+    // keep the original order so the geometry-only and lit passes agree
+    let m = 0;
+    for (let v = 0; v < n0; v++) if (remap[v] >= 0) remap[v] = m++;
+    const P: number[] = new Array(m * 3), N: number[] = new Array(m * 3), U: number[] = new Array(m * 2), M: number[] = new Array(m);
+    for (let v = 0; v < n0; v++) {
+      const r = remap[v];
+      if (r < 0) continue;
+      P[r * 3] = pos[v * 3]; P[r * 3 + 1] = pos[v * 3 + 1]; P[r * 3 + 2] = pos[v * 3 + 2];
+      N[r * 3] = nor[v * 3]; N[r * 3 + 1] = nor[v * 3 + 1]; N[r * 3 + 2] = nor[v * 3 + 2];
+      U[r * 2] = uv[v * 2]; U[r * 2 + 1] = uv[v * 2 + 1]; M[r] = mat[v];
+    }
+    for (let k = 0; k < idx.length; k++) idx[k] = remap[idx[k]];
+    const put = (dst: number[], src: number[]) => { dst.length = src.length; for (let k = 0; k < src.length; k++) dst[k] = src[k]; };
+    put(pos, P); put(nor, N); put(uv, U); put(mat, M);
   }
 
   // ---- bake light per vertex ----

@@ -21,7 +21,7 @@ describe('world bake', () => {
       }
       return best;
     };
-    const open = nearest(27, 0), foot = nearest(39.95, 2);
+    const open = nearest(27, -20), foot = nearest(3.95, 20); // B site; the foot of a Mid Street wall
     expect(w.light[open * 2]).toBeGreaterThan(0.9);
     expect(w.light[foot * 2]).toBeLessThan(w.light[open * 2] - 0.2);
     for (let i = 0; i < w.light.length; i++) expect(w.light[i] >= 0 && w.light[i] <= 1).toBe(true);

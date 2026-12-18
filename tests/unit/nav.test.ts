@@ -48,9 +48,9 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
       if (back > 0) bad.push(`${b}->${a} short ${back.toFixed(2)}`);
     }
     expect(bad).toEqual([]);
-    // and the check itself catches a route through a wall (mid lane to A lane across the divider)
-    if (id === 'piazza') expect(walk(sim, nav.names.indexOf('MS1'), nav.names.indexOf('LA5'))).toBeGreaterThan(1);
-    if (id === 'bazaar') expect(walk(sim, nav.names.indexOf('MW2'), nav.names.indexOf('LA1'))).toBeGreaterThan(1);
+    // and the check itself catches a route through the buildings (mid street to the A lane)
+    expect(map.id === 'piazza' || map.id === 'bazaar').toBe(true);
+    expect(walk(sim, nav.names.indexOf('MIDST'), nav.names.indexOf(map.id === 'piazza' ? 'AMAIN' : 'ALONG'))).toBeGreaterThan(1);
   });
 
   it('is connected, and A* finds routes from defender spawn to every node', () => {
@@ -65,8 +65,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
   it('platform posts sit on top of the platforms', () => {
     const { sim } = setup(map);
     const y = (n: string) => sim.nav.y[sim.nav.names.indexOf(n)];
-    if (id === 'piazza') { expect(y('APLAT')).toBeCloseTo(3, 1); expect(y('BPLAT')).toBeCloseTo(2, 1); }
-    if (id === 'bazaar') { expect(y('ATERR')).toBeCloseTo(1.5, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('ABAL')).toBeCloseTo(2.4, 1); }
+    if (id === 'piazza') { expect(y('AHEAVEN')).toBeCloseTo(1.6, 1); expect(y('BBALC')).toBeCloseTo(1.6, 1); }
+    if (id === 'bazaar') { expect(y('ATERR')).toBeCloseTo(1.5, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('AROOF')).toBeCloseTo(2.4, 1); }
   });
 
   it('push targets and posts exist', () => {

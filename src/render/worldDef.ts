@@ -11,6 +11,9 @@ export function worldBoxes(): { boxes: Box[]; lamps: Lamp[] } {
 
 export const uvMode = (m: number): 'world' | 'box' => (m === Mat.Cover ? 'box' : 'world');
 
+/** tops of buildings taller than anyone can see over: the sun shadow pass draws both sides, so no light leaks */
+const tallRoof = (b: Box): boolean => b.collide && b.mat === Mat.Wall && b.cy + b.sy / 2 >= 4.5;
+
 export function bakeMap(opts: Partial<BakeOptions> = {}): BakedWorld {
-  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, hidden: (x, z) => inRects(MAP.closed, x, z), ...opts });
+  return bakeWorld(worldBoxes().boxes, uvMode, { inside: insideArena, hidden: (x, z) => inRects(MAP.closed, x, z), skipTop: tallRoof, ...opts });
 }
