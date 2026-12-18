@@ -390,6 +390,7 @@ function frame(now: number): void {
   const cpu0 = performance.now();
 
   // 1. view: input that arrived since the last frame is applied now
+  controls.sampleGyro(now);
   const yaw0 = yaw, pitch0 = pitch;
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   eye.set(sim.player.pos.x, sim.player.pos.y + EYE_HEIGHT, sim.player.pos.z);

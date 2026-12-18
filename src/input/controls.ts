@@ -1,3 +1,4 @@
+import { GyroResampler } from './gyroResample';
 import type { Tuning } from '../config/tuning';
 import { orientationAngle, pxPerCm } from '../platform/device';
 import { gyroToLook } from './gyroMap';
@@ -75,7 +76,8 @@ export class Controls {
   private readonly sprintBadge: HTMLDivElement;
   /** thumb is past the edge in the sprint direction this instant (badge preview) */
   private sprintArmed = false;
-  private lastGyroT = 0;
+  private readonly gyroRs = new GyroResampler();
+  private readonly gyroTake = { yaw: 0, pitch: 0 };
   private mouseLocked = false;
   private mouseFire = false;
 
@@ -412,22 +414,37 @@ export class Controls {
   private onMotion = (e: DeviceMotionEvent): void => {
     const r = e.rotationRate;
     if (!r) return;
-    const t = e.timeStamp;
-    const dt = this.lastGyroT ? Math.min(0.05, (t - this.lastGyroT) / 1000) : (e.interval || 16) / 1000;
-    this.lastGyroT = t;
     const a = r.alpha ?? 0, b = r.beta ?? 0, g = r.gamma ?? 0;
     this.gyroRawA = a; this.gyroRawB = b; this.gyroRawG = g;
     const g0 = this.tuning.gyro;
-    if (g0.mode === 'off' || (g0.mode === 'ads' && !this.ads)) return;
-    gyroToLook(orientationAngle(), a, b, this.gyroOut);
-    let yawRate = this.gyroOut.yaw, pitchRate = this.gyroOut.pitch;
-    const dz = g0.deadzone;
-    yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
-    pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
-    const zs = this.ads ? Math.min(1, 1.25 / this.zoom) : 1;
-    this.gyroYaw += yawRate * dt * g0.sensitivity * zs * (g0.invertX ? -1 : 1);
-    this.gyroPitch += pitchRate * dt * g0.sensitivity * zs * g0.verticalMult * (g0.invertY ? -1 : 1);
+    let yawRate = 0, pitchRate = 0;
+    if (!(g0.mode === 'off' || (g0.mode === 'ads' && !this.ads))) {
+      gyroToLook(orientationAngle(), a, b, this.gyroOut);
+      yawRate = this.gyroOut.yaw; pitchRate = this.gyroOut.pitch;
+      const dz = g0.deadzone;
+      yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
+      pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
+      const zs = this.ads ? Math.min(1, 1.25 / this.zoom) : 1;
+      yawRate *= g0.sensitivity * zs * (g0.invertX ? -1 : 1);
+      pitchRate *= g0.sensitivity * zs * g0.verticalMult * (g0.invertY ? -1 : 1);
+    }
+    // samples are spread evenly over frames in sampleGyro(), not added as they arrive
+    // event time when it is on the page clock (it should be); otherwise the time it reached us
+    const nowT = performance.now();
+    const t = Math.abs(e.timeStamp - nowT) < 1000 ? e.timeStamp : nowT;
+    this.gyroRs.push(t, yawRate, pitchRate);
   };
+
+  /**
+   * Moves the gyro rotation up to the frame's time `t` (ms, same clock as event timestamps)
+   * into gyroYaw/gyroPitch. Call once at the start of each frame, before reading them.
+   */
+  sampleGyro(t: number): void {
+    if (!this.gyroActive) return;
+    this.gyroRs.take(t, this.gyroTake);
+    this.gyroYaw += this.gyroTake.yaw;
+    this.gyroPitch += this.gyroTake.pitch;
+  }
 
   /** Leaves aim (a sniper unscopes after each shot). */
   dropAds(): void {
