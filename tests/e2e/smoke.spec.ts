@@ -163,6 +163,8 @@ test('sprint lock: push past the top of the stick, release, and keep sprinting',
 });
 
 test('gun gallery: every gun at the hip, firing and aimed (screenshots for review)', async ({ page }) => {
+  // five guns, each with a full reload, on a slow CI GPU
+  test.setTimeout(300_000);
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   for (let g = 0; g < 5; g++) {

@@ -252,7 +252,7 @@ function cachedPart(c: AnimationClip, which: 'lower' | 'upper' | 'full'): Animat
   return p;
 }
 
-class Agent {
+export class Agent {
   readonly root = new Group();
   readonly model: Object3D;
   readonly mixer: AnimationMixer;
@@ -261,6 +261,7 @@ class Agent {
   private readonly act: AnimationAction[] = [];
   private readonly w = new Float32Array(A.N);
   private readonly spine: Bone[] = [];
+  private mixed: Quaternion[] = [];
   private gunKind = -1;
   private lastReload = 0;
   private dead = false;
@@ -276,6 +277,7 @@ class Agent {
       if (o.name === 'spine_01' || o.name === 'spine_02' || o.name === 'spine_03') this.spine.push(o as Bone);
     });
     this.spine.sort((a, b) => a.name.localeCompare(b.name));
+    this.mixed = this.spine.map((b) => b.quaternion.clone());
     const s = lib.scales[agent];
     this.model.scale.setScalar(s);
     this.model.rotation.y = Math.PI; // the bodies face +z; ours face -z
@@ -333,7 +335,8 @@ class Agent {
         }
         // upper body: aim up or down with the view
         const p = a.s.pitch;
-        const up = Math.max(0, Math.min(1, p / 0.9)), dn = Math.max(0, Math.min(1, -p / 0.9));
+        // the clips aim about 85 degrees up and 90 down at full weight
+        const up = Math.max(0, Math.min(1, p / 1.45)), dn = Math.max(0, Math.min(1, -p / 1.55));
         T[A.AimU] = up; T[A.AimD] = dn; T[A.AimN] = 1 - up - dn;
         // reload and flinch play over the aim
         const rl = a.w.reloadT > 0;
@@ -361,7 +364,11 @@ class Agent {
       if (this.w[A.Kneel] > 0.01 && i !== A.Kneel && i !== A.Death) wt *= 1 - this.w[A.Kneel];
       this.act[i].setEffectiveWeight(wt);
     }
+    // put back what the mixer wrote last frame before our twist: the mixer only writes a
+    // bone when its pose changes, so a held pose would otherwise keep our twist and stack it
+    for (let i = 0; i < this.spine.length; i++) this.spine[i].quaternion.copy(this.mixed[i]);
     this.mixer.update(dt);
+    for (let i = 0; i < this.spine.length; i++) this.mixed[i].copy(this.spine[i].quaternion);
     void deathT;
     // the spine turns back toward the aim while the legs follow the move, and kicks on a shot
     if (alive && !a.acting) this.twist(-legYaw, this.kick);
