@@ -2,7 +2,8 @@ name: Build, test and deploy
 
 on:
   push:
-    branches: [main]
+    # main deploys; ci/* branches only build and run the phone tests (their screenshots go to ci-shots-<branch>)
+    branches: [main, 'ci/**']
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +33,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -75,8 +77,9 @@ jobs:
           mkdir /tmp/shots && cp test-results/screens/*.png /tmp/shots/ 2>/dev/null || true
           [ -f test-results/perf.json ] && cp test-results/perf.json /tmp/shots/
           cd /tmp/shots
-          git init -q -b ci-shots
+          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
+          git init -q -b "$SHOTS"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "CI screenshots for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
