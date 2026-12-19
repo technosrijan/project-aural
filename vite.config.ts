@@ -19,8 +19,12 @@ export default defineConfig({
   worker: { format: 'es' },
   build: {
     target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900,
-    // each map is its own small chunk under maps/, fetched when it is picked (src/sim/mapList.ts)
-    rollupOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId && /\/src\/sim\/maps\//.test(c.facadeModuleId) ? 'maps/[name]-[hash].js' : 'assets/[name]-[hash].js') } },
+    rollupOptions: {
+      // the connection test is its own small page (no game code)
+      input: { main: 'index.html', nettest: 'net-test.html' },
+      // each map is its own small chunk under maps/, fetched when it is picked (src/sim/mapList.ts)
+      output: { chunkFileNames: (c) => (c.facadeModuleId && /\/src\/sim\/maps\//.test(c.facadeModuleId) ? 'maps/[name]-[hash].js' : 'assets/[name]-[hash].js') },
+    },
   },
   plugins: [
     VitePWA({

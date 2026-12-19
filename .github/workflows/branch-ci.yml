@@ -1,0 +1,45 @@
+name: Branch checks (no deploy)
+
+# Feature branches (net/**): unit tests, build and the WebKit phone tests,
+# without deploying. main keeps its own build-test-deploy workflow.
+on:
+  push:
+    branches: ['net/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build
+      - run: npx playwright test
+        env:
+          BENCH_SECONDS: '10'
+      # the public lookup servers: a health check, allowed to fail
+      - run: npx playwright test tests/e2e/net.spec.ts -g "public relays"
+        continue-on-error: true
+        env:
+          NET_RELAYS: '1'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: branch-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
