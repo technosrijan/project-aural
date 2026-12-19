@@ -125,6 +125,8 @@ export interface MapLook {
   floorTint: number;
   /** skyline buildings: base and two alternates */
   skyline: readonly [RGB, RGB, RGB];
+  /** callout signs: plate, lettering and rim colours (sRGB hex) */
+  signs?: { bg: number; fg: number; edge: number };
 }
 
 export interface MapDef {

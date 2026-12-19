@@ -9,6 +9,25 @@ import type { NavNodeDef, Rect } from './mapTypes';
 export type CoverDef = readonly [number, number, number, number, number]; // rect + height
 export interface PlatDef { r: Rect; h: number; }
 
+/**
+ * A landmark: one big, named, hand-made piece a map is remembered by. Its footprint
+ * blocks movement like cover; the render dresses it (src/world/landmarks.ts).
+ *  - clocktower: a tall tower, h is the top of its shaft
+ *  - fountain: a basin (1 m) with a column (3 m) in the middle
+ *  - tram: a parked tram car (h is its roof), long along x
+ *  - boat: a moored boat hull (h is the deck rail), long along z
+ */
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat';
+export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
+
+/** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
+export interface CalloutDef { text: string; x: number; z: number; }
+
+/** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
+export function blockers(L: Layout): CoverDef[] {
+  return [...L.cover, ...(L.landmarks ?? []).map((m) => [m.r[0], m.r[1], m.r[2], m.r[3], m.h] as const)];
+}
+
 export interface Layout {
   id: string;
   name: string;
@@ -26,6 +45,12 @@ export interface Layout {
   roof: readonly Rect[];
   /** covered market: canvas strips with light between them */
   canopy: readonly Rect[];
+  /** stone bridges spanning a street high overhead (deck from 4.6 to 5.6 m), dressed with an arch underneath */
+  bridges?: readonly Rect[];
+  landmarks?: readonly LandmarkDef[];
+  callouts?: readonly CalloutDef[];
+  /** town blocks whose centre is inside one of these rects get this height: [x0, z0, x1, z1, h] */
+  rise?: readonly (readonly [number, number, number, number, number])[];
   siteA: Rect; siteB: Rect;
   atk: Rect; dfn: Rect;
   /** named nav points (spawns, defender posts, push targets); the rest of the graph is generated */
@@ -63,23 +88,45 @@ export const PIAZZA_LAYOUT: Layout = {
   solid: [
     [-38, 6, -31, 9], [-33, -6, -26, -3], [-38, 16, -35, 22], [-38, -16, -33, -11],
     [28, 12, 33, 16], [31, 22, 36, 26], [31, 0, 36, 4],
-    [-1, -11, 6, -8],                          // statue plinth
+    [20, -16, 27, -10],                        // B Front: a house splitting the site's two ways in
   ],
   cover: [
-    [-28, -38, -25, -35, 1.1], [-21, -31, -18, -28, 2.0], [-18, -30, -16.5, -28.5, 1.1], [-34, -30, -31, -28.5, 1.4],
+    [-21, -31, -18, -28, 2.0], [-18, -30, -16.5, -28.5, 1.1], [-34, -30, -31, -28.5, 1.4],
     [-31.5, -27.5, -23.5, -25, 2.4], [3, -16, 7, -14, 2.4],
-    [18, -30, 35, -28, 2.4], [27, -16, 33, -14, 2.4], [-8, -39, -6.5, -30.5, 3.0], [6.5, -43, 8, -36, 3.0],
+    [-8, -39, -6.5, -30.5, 3.0], [6.5, -43, 8, -36, 3.0],
     [14, -38, 21, -36, 2.4],
-    [-2, -5, 2, -1.5, 2.2], [6, -12, 9, -10.5, 1.8], [-10, 0, -7, 2, 1.1],
+    [-2, -5, 2, -1.5, 2.2], [-10, 0, -7, 2, 1.1], [6.5, -11.5, 9, -10, 1.8],
     [-6, -34, -3, -31, 1.1], [4, -30, 6, -28, 2.0], [-2, -35, 2, -29, 2.4],
-    [22, -26, 26, -24, 1.1], [30, -30, 33, -27, 2.0], [19, -38, 22, -35, 1.4], [24, -16, 26, -14, 1.1],
+    [24, -22, 26.5, -20, 1.1], [29, -19, 31.5, -17.5, 1.1], [30.5, -24, 33, -21.5, 2.2], [31.5, -15, 34.5, -12.5, 2.2], [19, -38, 22, -35, 1.4],
     [15, -2, 17.5, 2, 1.1], [-3, 32, 3, 41, 2.6], [-20, 40, -17, 43, 1.1], [17, 40, 20, 43, 1.1],
+    // the Loggia's columns along the front of the raised arcade at the back of A
+    [-34.3, -44.6, -33.7, -44, 4.2], [-30.8, -44.6, -30.2, -44, 4.2], [-24.6, -44.6, -24, -44, 4.2],
   ],
   window: [[12, 1, 14, 4]],
-  plat: [{ r: [-40, -50, -32, -42], h: 1.6 }, { r: [32, -46, 40, -38], h: 1.6 }],
-  stairs: [[-36, -42, -32, -38], [34, -38, 38, -34]],
-  roof: [[22, 12, 27, 34], [14, 6, 27, 12], [14, -10, 19, 6]],
+  // the Loggia: a raised arcade along the back of A with a roof on columns; the Balcony over B
+  plat: [{ r: [-40, -50, -24, -44], h: 1.8 }, { r: [32, -46, 40, -38], h: 1.6 }],
+  stairs: [[-38, -44, -35, -40], [-29, -44, -26, -40], [34, -38, 38, -34]],
+  roof: [[22, 12, 27, 34], [14, 6, 27, 12], [14, -10, 19, 6], [-40, -50, -24, -44]],
   canopy: [],
+  bridges: [[-4, 13, 4, 16.5], [-31, -21.5, -26, -18.5]],
+  landmarks: [
+    { kind: 'clocktower', r: [-1, -12, 4, -7], h: 22 },   // seen from every lane: the map's compass
+    { kind: 'fountain', r: [-29, -36, -24, -31], h: 1.0 }, // the heart of A
+    { kind: 'tram', r: [19.5, -30.6, 32.5, -27.8], h: 3.0 },   // the big cover in the middle of B
+  ],
+  rise: [
+    [-41, -72, -12, -50, 11.6], [14, -72, 41, -46, 10.8], // tall backdrops behind both sites
+    [-14, -20, 14, 10, 6.0],                               // low houses round the plaza so the tower stands out
+    [-41, -44, -38, -20, 9.6], [36, -10, 41, 40, 8.6],
+  ],
+  callouts: [
+    { text: '◀ A', x: -14, z: 30.6 }, { text: 'MID ▲', x: -7, z: 30.6 }, { text: 'B ▶', x: 13, z: 30.6 },
+    { text: 'A MAIN', x: -27, z: 22 }, { text: 'A ARCH', x: -27, z: -14 }, { text: 'A LINK', x: -16, z: -10 },
+    { text: 'MID STREET', x: 3.5, z: 22 }, { text: 'PLAZA', x: -13.5, z: 3 }, { text: 'MID ARCH', x: 7.5, z: -21 },
+    { text: 'MID TOP', x: -9.5, z: -26 }, { text: 'LOGGIA', x: -38, z: -38 }, { text: 'A SITE', x: -14.5, z: -40 }, { text: 'B SITE', x: 14.5, z: -24 },
+    { text: 'B ALLEY', x: 35.5, z: 18 }, { text: 'B GATE', x: 31.5, z: -7 }, { text: 'B HALL', x: 26.5, z: 25 },
+    { text: 'TRAM', x: 39.5, z: -24 }, { text: 'BALCONY', x: 30, z: -44 }, { text: 'B FRONT', x: 19.5, z: -13 },
+  ],
   siteA: [-40, -50, -14, -22], siteB: [14, -46, 40, -10],
   atk: [-24, 30, 24, 47], dfn: [-18, -70, 18, -56],
   nodes: [

@@ -47,6 +47,9 @@ export class Radar {
     // covered passages a little darker
     g.fillStyle = 'rgba(0, 0, 0, 0.25)';
     for (const r of L?.roof ?? []) { const [x, y, w, h] = R(r); g.fillRect(x, y, w, h); }
+    // landmarks (the tower, the fountain, the tram...) as solid blocks, so the map's compass shows here too
+    g.fillStyle = 'rgba(120, 138, 160, 0.95)';
+    for (const m of L?.landmarks ?? []) { const [x, y, w, h] = R(m.r); g.fillRect(x, y, w, h); }
     // the two sites, with their letters
     const site = (r: Rect | undefined, label: string) => {
       if (!r) return;

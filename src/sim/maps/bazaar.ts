@@ -29,4 +29,6 @@ export const BAZAAR = buildMap(BAZAAR_LAYOUT, {
   deck: [-20, 32, 20, 47],
   floorTint: 0xf2e6d6,
   skyline: [[0.97, 0.90, 0.76], [0.95, 0.76, 0.55], [0.82, 0.86, 0.92]],
+  // glazed tile plaques: cobalt with cream lettering and a brass rim
+  signs: { bg: 0x1f4f9a, fg: 0xfbf1dc, edge: 0xc99a4a },
 }, 23);

@@ -50,7 +50,7 @@ function sides(b: Building, box: Box): Side[] {
   ];
 }
 
-export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: KitStyle): Kit {
+export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: KitStyle, reserved: readonly Box[] = []): Kit {
   const g = new Geo();
   const fg = new FoliageGeo();
   const planters: Planter[] = [];
@@ -59,7 +59,8 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const flat = style.roofs === 'flat';
 
   // everything a piece could run into: solid boxes (not the floor) and the market canopies
-  const solids = boxes.filter((b) => (b.collide && b.cy > 0) || b.mat === Mat.Awning);
+  // (and the space kept for callout signs)
+  const solids = [...boxes.filter((b) => (b.collide && b.cy > 0) || b.mat === Mat.Awning), ...reserved];
   const houseBox = new Map<Building, Box>();
   for (const h of geom.buildings) {
     const box = boxes.find((b) => b.mat === Mat.Wall && Math.abs(b.cx - (h.x0 + h.x1) / 2) < 0.01 && Math.abs(b.cz - (h.z0 + h.z1) / 2) < 0.01 && Math.abs(b.sy - h.h) < 0.01);

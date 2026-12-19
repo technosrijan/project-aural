@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import type { Layout } from './layouts';
+import { blockers, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -27,6 +27,7 @@ export interface LayoutGeom {
 
 const ROOF_Y = 4.2, ROOF_T = 0.3;
 const CANOPY_Y = 4.4;
+export const BRIDGE_Y = 4.6;
 
 function hash2(a: number, b: number, s: number): number {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s, 2246822519)) | 0;
@@ -74,7 +75,10 @@ function townBlocks(L: Layout, seed: number): { buildings: Building[]; solidAt: 
     const edge = x0 <= BX0 || x1 >= BX1 || z0 <= BZ0 || z1 >= BZ1;
     if (thin && edge) continue;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const h = HEIGHTS[Math.floor(hash2(Math.floor(cx / 9), Math.floor(cz / 9), seed) * HEIGHTS.length)];
+    let h = HEIGHTS[Math.floor(hash2(Math.floor(cx / 9), Math.floor(cz / 9), seed) * HEIGHTS.length)];
+    // a map can lift or lower whole quarters: tall backdrops behind sites, low houses round a landmark
+    const rz = (L.rise ?? []).find((r) => cx > r[0] && cx < r[2] && cz > r[1] && cz < r[3]);
+    if (rz) h = rz[4] + (hash2(Math.floor(cx / 5), Math.floor(cz / 5), seed + 3) - 0.5) * 1.6;
     buildings.push({ x0, z0, x1, z1, h, tone: 0 });
   }
   return { buildings, solidAt };
@@ -92,7 +96,7 @@ function generateNav(L: Layout): NavOut {
     const i = Math.floor((x - BX0) / G), j = Math.floor((z - BZ0) / G);
     return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : i * NZ + j;
   };
-  const covers: Rect[] = L.cover.map((c) => [c[0], c[1], c[2], c[3]] as const);
+  const covers: Rect[] = blockers(L).map((c) => [c[0], c[1], c[2], c[3]] as const);
   const plats = L.plat.map((p) => p.r);
   // ground level: open floor minus everything standing on it
   const walk = new Uint8Array(NX * NZ);
@@ -325,6 +329,17 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
     const h = c[4];
     b.rect(c[0], c[1], c[2], c[3], h, h < 1.6 ? Mat.Cover : h >= 3 ? Mat.Trim : Mat.Stone);
   }
+  // landmarks: their footprints block like cover; the render dresses them
+  for (const m of L.landmarks ?? []) {
+    const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (m.kind === 'fountain') {
+      b.rect(x0, z0, x1, z1, m.h, Mat.Stone);                     // the basin
+      b.rect(cx - 0.6, cz - 0.6, cx + 0.6, cz + 0.6, 3.0, Mat.Stone); // the column in the middle
+    } else if (m.kind === 'clocktower') b.rect(x0, z0, x1, z1, m.h, Mat.Stone);
+    else b.rect(x0, z0, x1, z1, m.h, Mat.Trim);
+  }
+  // bridges: a stone deck high over the street; nobody can jump to it
+  for (const r of L.bridges ?? []) b.rect(r[0], r[1], r[2], r[3], 1.0, Mat.Stone, BRIDGE_Y);
   for (const p of L.plat) {
     const inA = p.r[0] >= L.siteA[0] - 0.01 && p.r[2] <= L.siteA[2] + 0.01 && p.r[1] >= L.siteA[1] - 0.01 && p.r[3] <= L.siteA[3] + 0.01;
     const inB = p.r[0] >= L.siteB[0] - 0.01 && p.r[2] <= L.siteB[2] + 0.01 && p.r[1] >= L.siteB[1] - 0.01 && p.r[3] <= L.siteB[3] + 0.01;

@@ -6,6 +6,9 @@ import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
 import { loadWorldTextures } from '../world/worldTextures';
 import { addTrunks, buildProps } from '../world/props';
 import { buildTownKit } from '../world/townKit';
+import { buildLandmarks } from '../world/landmarks';
+import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
+import { buildSignMesh } from './signMesh';
 import { appendGeo } from '../world/geo';
 import { buildFoliage } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
@@ -453,10 +456,12 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
 
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
   const pr = buildProps(MAP_BOXES), pg = pr.geo;
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs }) : null;
+  const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs }, signBoxes(plates)) : null;
   const fol = buildFoliage(K.roofs === 'flat' ? 'palm' : 'olive', kit?.foliage);
   addTrunks(pg, fol.trunks);
   if (kit) appendGeo(pg, kit.geo);
+  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs }, pg); signBrackets(plates, pg); }
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
   gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
@@ -471,6 +476,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
   mesh.add(world, props, foliage.mesh);
+  const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy);
+  if (signs) mesh.add(signs);
   mesh.matrixAutoUpdate = false;
 
   // the sun's view of the arena (the skyline outside it is always lit)

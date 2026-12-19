@@ -29,4 +29,6 @@ export const PIAZZA = buildMap(PIAZZA_LAYOUT, {
   deck: [-24, 30, 24, 47],
   floorTint: 0xd6c8b0,
   skyline: [[0.95, 0.86, 0.70], [0.92, 0.70, 0.56], [0.70, 0.83, 0.80]],
+  // enamel street plaques: cream with teal lettering
+  signs: { bg: 0xf4efe3, fg: 0x17585a, edge: 0x17585a },
 }, 11);
