@@ -27,8 +27,8 @@ export function gunMaterial(env: Texture): GunMaterial {
       c.setHex(t[i].color);
       uPal.value[i * 4] = c.r; uPal.value[i * 4 + 1] = c.g; uPal.value[i * 4 + 2] = c.b; uPal.value[i * 4 + 3] = t[i].glow;
       uMat.value[i * 4] = t[i].rough; uMat.value[i * 4 + 1] = t[i].metal;
-      // surface kind: 0 paint, 1 bare metal, 2 grip stipple, 3 glass or glow
-      uMat.value[i * 4 + 2] = t[i].glow > 0 || i === 7 ? 3 : i === 5 ? 2 : t[i].metal > 0.8 ? 1 : 0;
+      // surface kind: 0 paint (can chip), 1 bare metal, 2 grip stipple, 3 glass or glow, 4 cloth and other (never chips)
+      uMat.value[i * 4 + 2] = t[i].glow > 0 || i === 7 ? 3 : i === 5 ? 2 : t[i].metal > 0.8 ? 1 : i <= 4 ? 0 : 4;
     }
     uWear.value = finishWear(gun, finish);
   };
@@ -71,7 +71,7 @@ float grain = gNoise(vObj * 900.0);
 float broad = gNoise(vObj * 60.0);
 // paint chipped back to metal on worn edges, in patches
 gChip = 0.0;
-if (gKind < 0.5) gChip = smoothstep(0.55, 0.75, vDetail.y * uWear * 2.2 + broad * 0.55 - 0.25);
+if (gKind < 0.5) gChip = smoothstep(0.72, 0.86, vDetail.y * uWear * 1.7 + broad * 0.4 - 0.12);
 diffuseColor.rgb = vAlbedo.rgb * (0.94 + 0.12 * grain) * vDetail.x;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.56, 0.58) * vDetail.x, gChip);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vRMK.x;
@@ -80,7 +80,7 @@ if (gKind > 0.5 && gKind < 1.5) {
   roughnessFactor *= 0.8 + 0.4 * gNoise(vec3(vObj.x * 1400.0, vObj.y * 1400.0, vObj.z * 30.0));
 } else if (gKind > 1.5 && gKind < 2.5) {
   roughnessFactor = clamp(roughnessFactor - 0.2 + 0.35 * grain, 0.3, 1.0);
-} else roughnessFactor *= 0.9 + 0.2 * grain;
+} else if (gKind < 3.5) roughnessFactor *= 0.9 + 0.2 * grain;
 roughnessFactor = mix(roughnessFactor, 0.32, gChip);`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = mix(vRMK.y, 1.0, gChip);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
