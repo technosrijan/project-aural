@@ -304,3 +304,6 @@ body.in-match .m-money { left: calc(50% + 172px); }
 .start-screen .ss-label, .start-screen .opt > span { color: var(--mute); }
 .start-screen .modes { align-self: start; }
 body.over-open .radar, body.shop-open .radar { visibility: hidden; }
+.start-screen .ss-top { z-index: 2; }
+.start-screen .menu { z-index: 1; }
+@media (max-height: 360px) { .start-screen .menu { top: calc(env(safe-area-inset-top) + 54px); } .start-screen .menu-side { gap: 6px; padding: 9px 12px; } .start-screen .start-btn.play { padding: 8px 0 7px; } }
