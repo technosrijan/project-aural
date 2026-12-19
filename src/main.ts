@@ -36,6 +36,7 @@ import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { Radar } from './ui/radar';
+import { GUN_NAMES } from './sim/weapons';
 import { showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
@@ -354,6 +355,7 @@ function handleEvents(now: number): void {
       const bx = v[o + 3], by = v[o + 4], bz = v[o + 5];
       const pellet = (ev.flags[e] & EVF_PELLET) !== 0;
       if (mine && !pellet) {
+        hud.pulse('fire'); hud.pulse('fireLeft');
         shots++;
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
         vm.fire(now);
@@ -656,6 +658,17 @@ function frame(now: number): void {
   hud.setToggled('ability', you.abilityOut);
   hud.setBadge('ability', String(you.load.smokes));
   hud.setDisabled('ability', you.load.smokes === 0 && !you.abilityOut);
+  // the smoke refilling on the range: a sweep round its button
+  hud.setRing('ability', you.smokeRecharge > 0 && you.load.smokes < 2 ? you.smokeRecharge / 10 : -1);
+  {
+    // the fire buttons' ring is the mag; the reload button fills while reloading; swap names the other gun
+    const magMax = sim.gunDef(w.current).mag;
+    const left = w.mag[w.slot] / Math.max(1, magMax), low = w.mag[w.slot] <= Math.max(2, Math.round(magMax * 0.2));
+    hud.setRing('fire', left, low); hud.setRing('fireLeft', left, low);
+    hud.setRing('reload', w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1);
+    const other = w.slot === 0 ? 1 : 0;
+    hud.setLabel('swap', you.w.has(other) ? (GUN_NAMES[w.gun[other]] ?? '').toUpperCase() : '');
+  }
   enemySteps(dtSec);
   matchTick(now);
   const hover = bench.running ? -1 : targetUnderCrosshair(eye, fwd, targets, targetCount, sim.world);
@@ -714,8 +727,10 @@ function frame(now: number): void {
   combat.scope(scoped);
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match?.kind === 'strike' ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
-  const spreadPx = tuning.game.spreadCircle && you.alive
-    ? (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2) : 0;
+  const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
+  const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
+  // the crosshair's lines sit at the edge of where shots can land, once that is wider than their gap
+  hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85);
   combat.update(now, yaw, eye.x, eye.z, spreadPx > 6 ? spreadPx : 0);
 
   const speed = speedH;

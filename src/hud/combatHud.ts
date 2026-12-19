@@ -65,6 +65,7 @@ export class CombatHud {
     this.reload.textContent = 'RELOADING';
     this.reloadFill = el('c-reload-fill', el('c-reload-bar', this.reload));
     this.marker = el('c-marker', this.root);
+    this.marker.innerHTML = '<i></i><i></i><i></i><i></i>';
     this.dmgText = el('c-dmg', this.root);
     this.arrow = el('c-arrow', this.root);
     this.spread = el('c-spread', this.root);
@@ -121,6 +122,8 @@ export class CombatHud {
 
   /** Your shot hit something. kind: 0 body, 1 head, 2 kill */
   hitMarker(now: number, kind: number, dmg: number, showDmg: boolean): void {
+    this.marker.className = 'c-marker';
+    void this.marker.offsetWidth; // restart the pop
     this.marker.className = 'c-marker on ' + (kind === 2 ? 'kill' : kind === 1 ? 'head' : '');
     this.markerUntil = now + (kind === 2 ? 320 : 160);
     if (showDmg) {

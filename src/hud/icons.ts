@@ -21,9 +21,12 @@ function gear(): string {
   return svg(`<path ${F} fill-rule="evenodd" d="M${pts.join('L')}Z${hole}"/>`);
 }
 
+// a round: tip, a groove at the case mouth, and the rim, with a light edge down one side
 const bullet = svg(
-  `<path ${F} d="M12 1.8c2.6 2.3 3.6 5 3.6 7.6v8.2H8.4V9.4c0-2.6 1-5.3 3.6-7.6z"/>` +
-  `<rect ${F} x="7.6" y="18.8" width="8.8" height="3.4" rx="0.8"/>`);
+  `<path ${F} d="M12 1.4c2.7 2.3 3.8 5.1 3.8 7.8v1.2H8.2V9.2c0-2.7 1.1-5.5 3.8-7.8z"/>` +
+  `<path ${F} d="M8.2 11.6h7.6v6.6H8.2z" opacity="0.92"/>` +
+  `<rect ${F} x="7.4" y="19.2" width="9.2" height="3.2" rx="0.6"/>` +
+  `<path fill="#000" opacity="0.25" d="M13.6 3.2c1.2 1.6 1.7 3.6 1.7 5.6v1.2h-1.4V8.6c0-1.9-.1-3.7-.3-5.4z"/>`);
 
 export const CONTROL_ICONS: Record<string, string> = {
   fire: bullet,
@@ -34,15 +37,22 @@ export const CONTROL_ICONS: Record<string, string> = {
     `<circle ${F} cx="12" cy="12" r="1.6"/>`),
   jump: svg(`<path ${S} stroke-width="2.6" d="M5.5 12.5 12 6l6.5 6.5M5.5 19 12 12.5l6.5 6.5"/>`),
   crouch: svg(`<path ${S} stroke-width="2.6" d="M5.5 5 12 11.5 18.5 5M5.5 11.5 12 18l6.5-6.5"/>`),
+  // a magazine inside a turning arrow
   reload: svg(
-    `<path ${S} d="M19.2 13.2A7.4 7.4 0 1 1 17 6.6"/>` +
-    `<path ${F} d="M20.6 2.8v6.6H14z"/>`),
+    `<path ${S} d="M20 12.6A8 8 0 1 1 17.4 6.2"/>` +
+    `<path ${F} d="M21.2 2.6v6.8h-6.8z"/>` +
+    `<path ${F} d="M10 8.2h4.4l-.4 3.2.8 4.4H9.6l.8-4.4z"/>`),
+  // two guns, one over the other, with the arrows between them
   swap: svg(
-    `<path ${S} d="M3.5 8h15"/><path ${F} d="M21 8l-5.2-4v8z"/>` +
-    `<path ${S} d="M20.5 16h-15"/><path ${F} d="M3 16l5.2-4v8z"/>`),
+    `<path ${F} d="M3 5.2h11.6l1.2-1.2h4.6v2.6H15.6l-.8 1H9.8l-1 2.6H6.4l.8-2.6H3z"/>` +
+    `<path ${F} d="M21 18.8H9.4l-1.2 1.2H3.6v-2.6h4.8l.8-1h5l1-2.6h2.4l-.8 2.6H21z"/>` +
+    `<path ${S} stroke-width="1.8" d="M18 9.4v4.2M6 14.6v-4.2"/>`),
+  // a smoke canister with its cloud rising
   ability: svg(
-    `<path ${F} d="M6.2 18.6a4.2 4.2 0 0 1-.4-8.4 5.6 5.6 0 0 1 10.8-1.4 4.9 4.9 0 0 1 1.2 9.8z"/>` +
-    `<circle ${F} cx="5" cy="21.2" r="1.3" opacity="0.7"/><circle ${F} cx="10" cy="21.6" r="1" opacity="0.55"/>`),
+    `<path ${F} d="M9.4 12.4a3.6 3.6 0 0 1-.3-7.2 4.8 4.8 0 0 1 9.2-1 4.2 4.2 0 0 1 1 8.2z" opacity="0.9"/>` +
+    `<rect ${F} x="4.4" y="13.2" width="6.2" height="8.6" rx="1.4"/>` +
+    `<rect fill="#000" opacity="0.3" x="4.4" y="15.4" width="6.2" height="1.4"/>` +
+    `<rect ${F} x="5.8" y="11.4" width="3.4" height="1.6" rx="0.4"/>`),
   walk: svg(
     `<ellipse ${F} cx="8.2" cy="8.4" rx="2.6" ry="4.2" transform="rotate(-12 8.2 8.4)"/>` +
     `<ellipse ${F} cx="7.6" cy="15" rx="1.8" ry="1.6"/>` +

@@ -13,8 +13,8 @@ interface Hit { id: string; x: number; y: number; r: number; }
 const SNAP_CM = 0.25;
 const NUDGE_CM = 0.1;
 const UNDO_MAX = 60;
-const XH_COLORS = ['#6cf2a2', '#ffffff', '#ffd166', '#4cc9f0', '#ff6ad5'];
-const XH_STYLES: [CrosshairStyle, string][] = [['cross', 'Cross'], ['dot', 'Dot'], ['circle', 'Circle'], ['cross-dot', 'Ring + dot']];
+const XH_COLORS = ['#6cf2a2', '#d4ff4a', '#4ff0ff', '#ffffff', '#ff6ad5', '#ffd166'];
+const XH_STYLES: [CrosshairStyle, string][] = [['cross', 'Classic'], ['t', 'T'], ['dot', 'Dot'], ['circle', 'Circle']];
 
 /**
  * On-screen controls, placed inside the safe area and sized in centimetres, plus
@@ -450,10 +450,16 @@ export class Hud implements HudLike {
           `<div class="gyro-msg"></div>` +
           `<label class="chk"><input type="checkbox" data-k="snap"> Snap to grid</label>` +
           `<label class="chk"><input type="checkbox" data-k="rescope"> Sniper scopes back in after a shot</label>` +
-          `<div class="lbl2">Crosshair</div><div class="seg2 xh">` +
+          `<div class="lbl2">Crosshair</div><div class="xh-stage"><i class="xh-preview"></i></div><div class="seg2 xh">` +
           XH_STYLES.map(([v, n]) => `<button data-a="xh" data-v="${v}">${n}</button>`).join('') + `</div>` +
           `<div class="swatches">` + XH_COLORS.map((c) => `<button data-a="xc" data-v="${c}" style="background:${c}"></button>`).join('') + `</div>` +
-          row('Crosshair size', `<input type="range" data-k="xsize" min="0.5" max="2" step="0.05">`, 'v-xsize');
+          row('Size', `<input type="range" data-k="xsize" min="0.5" max="2" step="0.05">`, 'v-xsize') +
+          row('Gap', `<input type="range" data-k="xgap" min="0" max="12" step="1">`, 'v-xgap') +
+          row('Length', `<input type="range" data-k="xlen" min="2" max="14" step="1">`, 'v-xlen') +
+          row('Thickness', `<input type="range" data-k="xth" min="1" max="5" step="0.5">`, 'v-xth') +
+          `<label class="chk"><input type="checkbox" data-k="xdot"> Centre dot</label>` +
+          `<label class="chk"><input type="checkbox" data-k="xol"> Outline</label>` +
+          `<label class="chk"><input type="checkbox" data-k="xdyn"> Spreads while moving and firing</label>`;
       }
     }
     const set = (k: string, v: number | boolean) => {
@@ -469,6 +475,10 @@ export class Hud implements HudLike {
       txt('v-opacity', `${Math.round(it.opacity * 100)}%`);
     } else {
       set('scale', o.scale); set('gopacity', o.opacity); set('snap', o.snap); set('rescope', o.rescope); set('xsize', o.crosshairSize);
+      set('xgap', o.crosshairGap); set('xlen', o.crosshairLength); set('xth', o.crosshairThickness);
+      set('xdot', o.crosshairDot); set('xol', o.crosshairOutline); set('xdyn', o.crosshairDynamic);
+      txt('v-xgap', `${o.crosshairGap}`); txt('v-xlen', `${o.crosshairLength}`); txt('v-xth', `${o.crosshairThickness}`);
+      const pv = this.card.querySelector<HTMLElement>('.xh-preview'); if (pv) this.paintCrosshair(pv);
       txt('v-scale', `${Math.round(o.scale * 100)}%`);
       txt('v-gopacity', `${Math.round(o.opacity * 100)}%`);
       txt('v-xsize', `${Math.round(o.crosshairSize * 100)}%`);
@@ -502,6 +512,12 @@ export class Hud implements HudLike {
       case 'snap': o.snap = v as boolean; break;
       case 'rescope': o.rescope = v as boolean; break;
       case 'xsize': o.crosshairSize = v as number; break;
+      case 'xgap': o.crosshairGap = v as number; break;
+      case 'xlen': o.crosshairLength = v as number; break;
+      case 'xth': o.crosshairThickness = v as number; break;
+      case 'xdot': o.crosshairDot = v as boolean; break;
+      case 'xol': o.crosshairOutline = v as boolean; break;
+      case 'xdyn': o.crosshairDynamic = v as boolean; break;
     }
     this.changed();
   };
@@ -573,12 +589,62 @@ export class Hud implements HudLike {
   };
 
   private applyCrosshair(): void {
-    const el = document.getElementById('crosshair');
-    if (!el) return;
+    for (const el of document.querySelectorAll<HTMLElement>('#crosshair, .xh-preview')) this.paintCrosshair(el);
+  }
+
+  /** Draws the crosshair from the settings: lines around a gap, a centre dot, a ring. */
+  paintCrosshair(el: HTMLElement): void {
+    if (!el.firstElementChild) el.innerHTML = '<i class="xl t"></i><i class="xl b"></i><i class="xl l"></i><i class="xl r"></i><i class="xr"></i><i class="xd"></i>';
     const o = this.tuning.hudOpts;
-    if (el.dataset.xh !== o.crosshairStyle) el.dataset.xh = o.crosshairStyle;
+    // the old "ring and dot" style is the circle now
+    const style = o.crosshairStyle === 'cross-dot' ? 'circle' : o.crosshairStyle;
+    if (el.dataset.xh !== style) el.dataset.xh = style;
+    el.dataset.dot = o.crosshairDot || style === 'circle' || style === 'dot' ? '1' : '0';
+    el.dataset.ol = o.crosshairOutline ? '1' : '0';
     el.style.setProperty('--xh-base', o.crosshairColor);
     el.style.setProperty('--xs', String(o.crosshairSize));
+    el.style.setProperty('--gap', String(o.crosshairGap));
+    el.style.setProperty('--len', String(o.crosshairLength));
+    el.style.setProperty('--th', String(o.crosshairThickness));
+  }
+
+  private spreadShown = -1;
+  /** The lines move apart by this many px (moving and firing), when the dynamic crosshair is on. */
+  setSpread(px: number): void {
+    const v = this.tuning.hudOpts.crosshairDynamic ? Math.round(Math.min(40, Math.max(0, px)) * 2) / 2 : 0;
+    if (v === this.spreadShown) return;
+    this.spreadShown = v;
+    document.getElementById('crosshair')?.style.setProperty('--spread', v + 'px');
+  }
+
+  /** A ring around a control, 0..1 (reload progress, smoke recharge, ammo left); -1 hides it. */
+  private readonly ringV = new Map<string, number>();
+  setRing(id: string, v: number, low = false): void {
+    const q = v < 0 ? -1 : Math.round(v * 100) / 100;
+    const key = q + (low ? 10 : 0);
+    if (this.ringV.get(id) === key) return;
+    this.ringV.set(id, key);
+    const el = this.els.get(id); if (!el) return;
+    el.classList.toggle('ring', q >= 0);
+    el.classList.toggle('ring-low', low);
+    if (q >= 0) el.style.setProperty('--p', String(q));
+  }
+
+  /** A short word under a control (the gun you'd swap to). */
+  private readonly labelText = new Map<string, string>();
+  setLabel(id: string, text: string): void {
+    if (this.labelText.get(id) === text) return;
+    this.labelText.set(id, text);
+    const el = this.els.get(id); if (!el) return;
+    let b = el.querySelector<HTMLElement>('.hud-sub');
+    if (!b) { b = document.createElement('b'); b.className = 'hud-sub'; el.appendChild(b); }
+    b.textContent = text;
+  }
+
+  /** A quick pulse on a control's icon (each shot on the fire buttons). */
+  pulse(id: string): void {
+    const ic = this.els.get(id)?.querySelector('.hud-icon') as HTMLElement | null;
+    ic?.animate?.([{ transform: 'scale(0.84)' }, { transform: 'scale(1)' }], { duration: 110, easing: 'ease-out' });
   }
 }
 

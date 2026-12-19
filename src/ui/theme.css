@@ -307,3 +307,103 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .start-screen .ss-top { z-index: 2; }
 .start-screen .menu { z-index: 1; }
 @media (max-height: 360px) { .start-screen .menu { top: calc(env(safe-area-inset-top) + 54px); } .start-screen .menu-side { gap: 6px; padding: 9px 12px; } .start-screen .start-btn.play { padding: 8px 0 7px; } }
+
+/* ============================================================================ in-match controls */
+/* glass discs: a dark fill, a thin bright rim and a soft inner edge; the icon sits a little proud */
+.hud-btn { border: 0; background: radial-gradient(circle at 50% 30%, rgba(46, 58, 78, 0.5), rgba(8, 12, 19, 0.5) 72%);
+  box-shadow: inset 0 0 0 1.5px rgba(214, 232, 255, 0.42), inset 0 0 0 4px rgba(0, 0, 0, 0.18), 0 2px 10px rgba(0, 0, 0, 0.28); color: var(--text); }
+.hud-btn > .hud-icon { transition: transform 0.08s var(--ease); }
+.hud-icon svg { width: 44%; height: 44%; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55)); }
+.hud-btn.pressed { background: radial-gradient(circle at 50% 40%, rgba(255, 214, 110, 0.55), rgba(199, 138, 18, 0.35) 75%);
+  box-shadow: inset 0 0 0 2px var(--gold), 0 0 14px rgba(255, 201, 74, 0.45); border: 0; }
+.hud-btn.pressed > .hud-icon { transform: scale(0.88); }
+.hud-btn.pressed .hud-icon svg { color: #fff; }
+/* switched on (aimed in, walking, smoke out) */
+.hud-btn.on { border: 0; color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 12px rgba(255, 201, 74, 0.25), 0 2px 10px rgba(0, 0, 0, 0.28); }
+.hud-btn.off { opacity: 0.4; }
+/* fire: a warm rim, and a ring outside it for the mag (drains as you shoot, red when low) */
+.hud-fire, .hud-fireLeft { border: 0; background: radial-gradient(circle at 50% 30%, rgba(96, 38, 34, 0.55), rgba(20, 8, 8, 0.55) 72%);
+  box-shadow: inset 0 0 0 1.8px rgba(255, 120, 100, 0.8), inset 0 0 0 5px rgba(0, 0, 0, 0.2), 0 2px 12px rgba(0, 0, 0, 0.3); }
+.hud-fire .hud-icon svg, .hud-fireLeft .hud-icon svg { width: 48%; height: 48%; color: #ffb4a6; }
+.hud-fire.pressed, .hud-fireLeft.pressed { background: radial-gradient(circle at 50% 40%, rgba(255, 110, 90, 0.6), rgba(160, 30, 30, 0.45) 75%);
+  box-shadow: inset 0 0 0 2px #ff8a75, 0 0 16px rgba(255, 90, 70, 0.5); }
+/* the ring: a conic arc outside the disc, cut to a thin band */
+.hud-btn.ring::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--rc, var(--text)) calc(var(--p, 0) * 360deg), rgba(255, 255, 255, 0.1) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+.hud-fire.ring, .hud-fireLeft.ring { --rc: #ffd2c8; }
+.hud-btn.ring.ring-low { --rc: var(--enemy); }
+.hud-reload.ring { --rc: var(--gold); }
+.hud-ability.ring { --rc: var(--ally); }
+/* a word under a control (the gun you'd swap to) */
+.hud-sub { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; pointer-events: none;
+  font: 700 8px/1 var(--display); letter-spacing: 0.18em; color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 2px #000; }
+.hud-badge { min-width: 17px; height: 17px; border-radius: 0; clip-path: var(--cut-s); background: var(--ally); color: #052b25; font: 700 10px/17px var(--display); }
+.hud-settings, .hud-debug { background: rgba(8, 12, 19, 0.35); }
+/* joystick: a ringed base with marks at the four directions and a lit nub */
+.hud-joystick { background: radial-gradient(circle, rgba(8, 12, 19, 0.0) 0 40%, rgba(8, 12, 19, 0.32) 70%);
+  box-shadow: inset 0 0 0 1.5px rgba(214, 232, 255, 0.35), inset 0 0 0 5px rgba(0, 0, 0, 0.12); }
+.hud-joystick::before { content: ''; position: absolute; inset: 7%; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 50% 0 / 2px 7% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 50% 100% / 2px 7% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 0 50% / 7% 2px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 100% 50% / 7% 2px no-repeat; }
+.hud-joystick::after { background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.5), rgba(214, 232, 255, 0.18) 70%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45); }
+.joy-base { border: 0; background: radial-gradient(circle, rgba(8, 12, 19, 0.05) 0 40%, rgba(8, 12, 19, 0.3) 72%);
+  box-shadow: inset 0 0 0 1.5px rgba(214, 232, 255, 0.4), inset 0 0 0 5px rgba(0, 0, 0, 0.12); }
+.joy-knob { background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.85), rgba(200, 225, 255, 0.45) 70%);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7), 0 0 14px rgba(120, 220, 255, 0.35); }
+/* sprint lock: a chevron above the stick, gold once locked */
+.sprint-badge { font: 700 9px/1 var(--display); letter-spacing: 0.24em; padding: 14px 10px 6px; border: 0; border-radius: 0; background: rgba(8, 12, 19, 0.45);
+  clip-path: polygon(50% 0, 100% 34%, 100% 100%, 0 100%, 0 34%); color: rgba(255, 255, 255, 0.85); }
+.sprint-badge.locked { background: rgba(255, 201, 74, 0.9); color: #1b1405; border: 0; }
+
+/* ============================================================================ crosshair */
+/* lines around a gap, a centre dot, a ring; all sized from the settings (--gap, --len, --th at size --xs);
+   --spread pushes the lines out while moving and firing */
+#crosshair { width: 0; height: 0; margin: 0; --u: calc(1px * var(--xs, 1));
+  --g: calc(var(--gap, 4) * var(--u) + var(--spread, 0px)); --l: calc(var(--len, 6) * var(--u)); --t: calc(var(--th, 2) * var(--u)); }
+#crosshair::before, #crosshair::after, #crosshair.ads.ads::before { display: none !important; }
+#crosshair i, .xh-preview i { position: absolute; display: block; background: var(--xh, #6cf2a2); }
+#crosshair[data-ol="1"] i, .xh-preview[data-ol="1"] i { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8); }
+.xl.t { left: calc(var(--t) / -2); top: calc(-1 * (var(--g) + var(--l))); width: var(--t); height: var(--l); }
+.xl.b { left: calc(var(--t) / -2); top: var(--g); width: var(--t); height: var(--l); }
+.xl.l { top: calc(var(--t) / -2); left: calc(-1 * (var(--g) + var(--l))); width: var(--l); height: var(--t); }
+.xl.r { top: calc(var(--t) / -2); left: var(--g); width: var(--l); height: var(--t); }
+#crosshair .xd, .xh-preview .xd { display: none; width: calc(var(--t) * 1.25 + 1px); height: calc(var(--t) * 1.25 + 1px); border-radius: 0;
+  left: calc((var(--t) * 1.25 + 1px) / -2); top: calc((var(--t) * 1.25 + 1px) / -2); }
+#crosshair .xr, .xh-preview .xr { display: none; background: none !important; border-radius: 50%; width: calc(var(--g) * 2 + var(--l) * 1.4); height: calc(var(--g) * 2 + var(--l) * 1.4);
+  left: calc(var(--g) * -1 - var(--l) * 0.7); top: calc(var(--g) * -1 - var(--l) * 0.7); box-shadow: inset 0 0 0 var(--t) var(--xh) !important; }
+#crosshair[data-ol="1"] .xr, .xh-preview[data-ol="1"] .xr { box-shadow: inset 0 0 0 var(--t) var(--xh), 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 0 calc(var(--t) + 1px) rgba(0, 0, 0, 0.7) !important; }
+[data-dot="1"] > .xd { display: block !important; }
+[data-xh="dot"] > .xl, [data-xh="circle"] > .xl, [data-xh="t"] > .xl.t { display: none; }
+[data-xh="circle"] > .xr { display: block !important; }
+#crosshair.moving { --xh: var(--xh-base, #6cf2a2); }
+#crosshair.on-target i { filter: drop-shadow(0 0 3px rgba(255, 77, 90, 0.95)); }
+/* aimed in: the sight does the work, with a crisp red dot over it */
+#crosshair.ads .xl, #crosshair.ads .xr { display: none !important; }
+#crosshair.ads .xd { display: block !important; width: 5px; height: 5px; left: -2.5px; top: -2.5px; border-radius: 50%; background: #ff3b2f;
+  box-shadow: 0 0 4px rgba(255, 59, 47, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.35); }
+/* the preview in the controls settings */
+.xh-stage { position: relative; height: 70px; margin: 2px 0 6px; background: linear-gradient(135deg, #7a8a9c, #c9b79b 45%, #4e5b6a); clip-path: var(--cut-s); }
+.xh-preview { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --u: calc(1px * var(--xs, 1));
+  --g: calc(var(--gap, 4) * var(--u)); --l: calc(var(--len, 6) * var(--u)); --t: calc(var(--th, 2) * var(--u)); --xh: var(--xh-base); }
+.hud-card .swatches button { border-radius: 0; clip-path: var(--cut-s); }
+
+/* ============================================================================ hit markers */
+/* four tapered strokes on the diagonals; gold for a head, red and bigger for a kill, each with a short pop */
+.c-marker::before, .c-marker::after { display: none !important; }
+.c-marker { width: 0; height: 0; margin: 0; }
+.c-marker i { position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 9px; background: #fff; transform-origin: 50% 0;
+  clip-path: polygon(35% 0, 65% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)); }
+.c-marker i:nth-child(1) { transform: rotate(45deg) translateY(6px); }
+.c-marker i:nth-child(2) { transform: rotate(135deg) translateY(6px); }
+.c-marker i:nth-child(3) { transform: rotate(225deg) translateY(6px); }
+.c-marker i:nth-child(4) { transform: rotate(315deg) translateY(6px); }
+.c-marker.on { animation: hm-pop 0.16s var(--ease) both; }
+.c-marker.head i { background: var(--gold); }
+.c-marker.kill i { background: var(--enemy); height: 12px; width: 4px; left: -2px; }
+.c-marker.kill.on { animation: hm-pop 0.3s var(--ease) both; }
+@keyframes hm-pop { from { transform: scale(1.6); } to { transform: scale(1); } }

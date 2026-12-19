@@ -16,7 +16,7 @@ export interface HudItem {
 }
 
 export type JoystickMode = 'floating' | 'fixed';
-export type CrosshairStyle = 'cross' | 'dot' | 'circle' | 'cross-dot';
+export type CrosshairStyle = 'cross' | 'dot' | 'circle' | 'cross-dot' | 't';
 
 /** A whole control layout, as saved in one of the three layout slots. */
 export interface SavedLayout {
@@ -41,8 +41,18 @@ export interface HudOpts {
   activeLayout: number;
   crosshairStyle: CrosshairStyle;
   crosshairColor: string;
-  /** crosshair arm length scale (1 = 22 px) */
+  /** scales the whole crosshair */
   crosshairSize: number;
+  /** gap from the centre to each line, line length and thickness, in px at size 1 */
+  crosshairGap: number;
+  crosshairLength: number;
+  crosshairThickness: number;
+  /** a thin dark edge so the lines read on any background */
+  crosshairOutline: boolean;
+  /** a dot in the centre (Classic and T styles) */
+  crosshairDot: boolean;
+  /** the lines spread apart while moving and firing, as the shots do */
+  crosshairDynamic: boolean;
 }
 
 export interface Tuning {
@@ -202,6 +212,7 @@ export const HUD_DEFAULTS: Record<string, HudItem> = PRESETS[0].items;
 export const HUD_OPTS_DEFAULTS: HudOpts = {
   scale: 1, opacity: 0.85, joystickMode: 'floating', snap: true, rescope: true, activeLayout: 0,
   crosshairStyle: 'cross', crosshairColor: '#6cf2a2', crosshairSize: 1,
+  crosshairGap: 4, crosshairLength: 6, crosshairThickness: 2, crosshairOutline: true, crosshairDot: false, crosshairDynamic: true,
 };
 
 export function defaultTuning(): Tuning {
