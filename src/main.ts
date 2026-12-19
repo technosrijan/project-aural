@@ -210,6 +210,7 @@ let botsInView = 0;
 let lastClock = -1;
 // the menu hid the characters and props; they come back when play starts
 let menuHidden = false;
+let menuFrames = 0;
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
   menuHidden = false;
@@ -857,6 +858,7 @@ function begin(c: MenuChoice): void {
   act: (on: boolean) => { matchHud.actHeld = on; },
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
+  menuFrames: () => menuFrames,
   bots: () => {
     return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };
   },
@@ -898,4 +900,5 @@ function menuFrame(now: number): void {
   world.tick(t);
   gfx.render(null);
   menuHidden = true;
+  menuFrames++;
 }

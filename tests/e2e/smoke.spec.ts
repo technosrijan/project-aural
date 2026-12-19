@@ -21,6 +21,9 @@ test.beforeEach(async ({ page }) => {
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.mode-card[data-kind=strike]')).toBeVisible();
+  // the map drifts behind the menu: wait for a few of its frames and the textures
+  await page.waitForFunction(() => (window as any).__aural.menuFrames() > 3 && (window as any).__aural.texturesReady(), null, { timeout: 60000 });
+  await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
   await page.locator('.mode-card[data-kind=tdm]').click();
   await expect(page.locator('.gun-chip').first()).toBeVisible();

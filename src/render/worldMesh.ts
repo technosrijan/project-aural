@@ -109,21 +109,25 @@ function groundGlsl(): string {
 /** patterned tile runners: cream tiles with a teal four-point star and a copper ring, a copper band around the edge */
 function rugGlsl(): string {
   if (!K.rugs.length) return '';
-  const copper = v3(hexRGB(K.inlay)), cream = v3(hexRGB(0xe9dcc4)), teal = v3(hexRGB(0x2e8682)), grout = v3(hexRGB(0xcbbba2));
+  const copper = v3(hexRGB(K.inlay)), cream = v3(hexRGB(0xf3dcb4)), teal = v3(hexRGB(0x2a8a84)), grout = v3(hexRGB(0xd4b68e));
   return K.rugs.map((r) => `    {
       float rd = rect(vPos.xz, vec2(${f1(r[0])}, ${f1(r[1])}), vec2(${f1(r[2])}, ${f1(r[3])}));
       float fwR = max(fwidth(rd), 0.002);
       if (rd < fwR) {
         vec2 f = fract((vPos.xz - vec2(${f1(r[0] + 0.2)}, ${f1(r[1] + 0.2)})) / 0.8) - 0.5;
         float ax = abs(f.x), ay = abs(f.y);
-        float star = max((ax + ay - 0.4) * 0.7071, min(min(ax, ay) - 0.065, (ax + ay - 0.2) * 0.7071)) * 0.8;
-        float fs = max(fwidth(star), 0.001);
+        // a four-point star with curved sides, and a small cream diamond in its heart
+        float star = sqrt(ax) + sqrt(ay) - 0.62;
+        float fs = clamp(fwidth(star), 0.002, 0.03);
+        float heart = ax + ay - 0.07;
+        float fh = max(fwidth(heart), 0.002);
         float ring = abs(max(ax, ay) - 0.43) * 0.8 - 0.018;
         float gl = (0.5 - max(ax, ay)) * 0.8 - 0.005;
+        float fr = max(fwidth(ring), 0.001);
         vec3 rc = ${cream} * (0.94 + 0.1 * tex(uv, ${L.Tile}.0, false).a);
-        rc = mix(rc, ${copper} * 0.95, smoothstep(fs, -fs, ring));
-        rc = mix(rc, ${teal}, smoothstep(fs, -fs, star));
-        rc = mix(rc, ${grout}, smoothstep(fs, -fs, gl));
+        rc = mix(rc, ${copper} * 0.95, smoothstep(fr, -fr, ring));
+        rc = mix(rc, ${teal}, smoothstep(fs, -fs, star) * smoothstep(-fh, fh, heart));
+        rc = mix(rc, ${grout}, smoothstep(fr, -fr, gl));
         rc = mix(rc, ${copper} * (0.9 + 0.2 * tex(vPos.xz * 0.5, ${L.Metal}.0, true).r), smoothstep(-0.2 - fwR, -0.2 + fwR, rd));
         albedo = mix(albedo, rc, smoothstep(fwR, -fwR, rd));
       }

@@ -15,7 +15,7 @@ export const BAZAAR = buildMap(BAZAAR_LAYOUT, {
   mats: { 8: 0xe9d0a2, 19: 0x8a5a3a, 16: 0xe0a040, 14: 0x9a6a44, 2: 0xc98d58, 10: 0xd8bf94, 20: 0xd8bf94, 11: 0xffb04a, 22: 0xe07a34, 24: 0xffa040 },
   floor: 'terracotta', inlay: 0xc0794a, cladding: 0x9a8b7c,
   // dusty market ground in the B market and the lower A long; patterned runners down Mid Street, in the Souk and the Square
-  ground: [[24, -2, 38, 38], [-38, 6, -30, 38]], groundTint: [1.06, 0.98, 0.88], groundGrass: 0,
+  ground: [[24, -2, 38, 38], [-38, 6, -30, 38]], groundTint: [1.22, 1.1, 0.94], groundGrass: 0,
   menuView: [0, 2.3, 31.5, 0, 0.03],
   rugs: [[-1.4, 17, 1.4, 31], [-5.6, -11.2, 3.6, 1.2], [-4.2, -40.2, 4.2, -31.8]],
   wallUnder: 'stone',
