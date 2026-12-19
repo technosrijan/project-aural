@@ -6,11 +6,15 @@ import type { Tuning } from '../config/tuning';
  * Purely visual: it offsets the render camera, never the sim, so aim and hit
  * detection are unaffected (shots trace from the un-bobbed eye).
  */
-/** per gun: view punch up (degrees, peak), zoom punch (degrees of FOV) */
-const SHAKE: [number, number][] = [[0.55, 0.9], [0.9, 1.4], [0.35, 0.7], [1.8, 2.6], [2.2, 3]];
+/**
+ * per gun: view punch up (degrees, peak), zoom punch (degrees of FOV), roll punch (degrees).
+ * This is the visual kick only: it springs back, while the aim's own climb (the recoil
+ * pattern) stays until you pull it down or stop firing.
+ */
+const SHAKE: [number, number, number][] = [[0.95, 1.3, 0.9], [1.4, 1.7, 1.2], [0.65, 0.95, 0.7], [2.8, 3.4, 2.2], [3.4, 4.0, 1.6]];
 /** view punch spring: stiffness and damping ratio (a touch under critical: one soft overshoot) */
-const PUNCH_K = 520;
-const PUNCH_ZETA = 0.82;
+const PUNCH_K = 620;
+const PUNCH_ZETA = 0.72;
 
 export class CameraFeel {
   /** camera offsets for this frame, metres / radians / degrees */
@@ -37,6 +41,7 @@ export class CameraFeel {
   /** view punch (rad): pitch and yaw springs, value and velocity */
   private vpP = 0; private vpPV = 0;
   private vpY = 0; private vpYV = 0;
+  private vpR = 0; private vpRV = 0;
   private lean = 0;
   private seed = 1;
 
@@ -50,16 +55,27 @@ export class CameraFeel {
     // a directed punch: the view snaps up (and a little to one side) and springs back.
     // An impulse of v gives a peak of about v / (w e) on a near-critical spring.
     const w = Math.sqrt(PUNCH_K);
-    const peak = sh[0] * k * (ads ? 0.6 : 1) * Math.PI / 180;
+    // aimed in the punch stays strong: the sight has to visibly jump for a shot to feel like one
+    const peak = sh[0] * k * (ads ? 0.85 : 1) * Math.PI / 180;
     this.vpPV += peak * w * Math.E;
-    this.vpYV += peak * w * Math.E * 0.3 * this.rnd();
-    this.punch = Math.min(3.5, this.punch + sh[1] * k * (ads ? 0.45 : 1));
+    this.vpYV += peak * w * Math.E * 0.35 * this.rnd();
+    this.vpRV += sh[2] * k * (ads ? 0.6 : 1) * Math.PI / 180 * w * Math.E * this.rnd();
+    this.punch = Math.min(4.5, this.punch + sh[1] * k * (ads ? 0.6 : 1));
   }
 
-  /** You were hit: a harder jolt. */
-  hurt(): void {
+  /**
+   * You were hit: the head snaps back and turns away from the shot, with a jolt.
+   * side: -1..1, where the shooter is (negative left, positive right); heavy: 0..1 by damage.
+   */
+  hurt(side = 0, heavy = 0.5): void {
     const k = this.tuning.feel.shake;
-    if (k > 0) this.shakeA = Math.min(0.02, this.shakeA + 0.012 * k);
+    if (k <= 0) return;
+    const w = Math.sqrt(PUNCH_K) * Math.E * Math.PI / 180 * k;
+    this.vpPV += (1.2 + 1.6 * heavy) * w;
+    this.vpYV += side * (1.0 + 1.4 * heavy) * w;
+    this.vpRV += (side * 2.2 + this.rnd() * 0.8) * (0.6 + heavy) * w;
+    this.shakeA = Math.min(0.022, this.shakeA + (0.008 + 0.01 * heavy) * k);
+    this.punch = Math.min(4.5, this.punch + 1.5 * heavy * k);
   }
   private sprintW = 0;
   private landSound = 0;
@@ -128,10 +144,12 @@ export class CameraFeel {
       const h = Math.min(left, 1 / 240);
       this.vpPV += (-PUNCH_K * this.vpP - D * this.vpPV) * h; this.vpP += this.vpPV * h;
       this.vpYV += (-PUNCH_K * this.vpY - D * this.vpYV) * h; this.vpY += this.vpYV * h;
+      this.vpRV += (-PUNCH_K * this.vpR - D * this.vpRV) * h; this.vpR += this.vpRV * h;
     }
     this.shakePitch += this.vpP;
     this.shakeYaw += this.vpY;
-    this.punch *= Math.exp(-18 * dt);
+    this.roll += this.vpR;
+    this.punch *= Math.exp(-16 * dt);
 
     this.sprintW += ((sprinting ? 1 : 0) - this.sprintW) * (1 - Math.exp(-7 * dt));
     this.fovAdd = f.sprintFov * this.sprintW - this.punch;

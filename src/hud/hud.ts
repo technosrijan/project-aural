@@ -609,12 +609,30 @@ export class Hud implements HudLike {
   }
 
   private spreadShown = -1;
-  /** The lines move apart by this many px (moving and firing), when the dynamic crosshair is on. */
-  setSpread(px: number): void {
-    const v = this.tuning.hudOpts.crosshairDynamic ? Math.round(Math.min(40, Math.max(0, px)) * 2) / 2 : 0;
+  private spreadX = 0; private spreadV = 0;
+  /**
+   * The lines move apart toward where shots can land (moving, jumping, firing), on a spring:
+   * they open fast and close a little slower, never snapping. dt in seconds.
+   */
+  setSpread(px: number, dt = 1 / 60): void {
+    const target = this.tuning.hudOpts.crosshairDynamic ? Math.min(40, Math.max(0, px)) : 0;
+    const k = target > this.spreadX ? 900 : 260, d = 2 * Math.sqrt(k) * 0.9;
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 240) {
+      const h = Math.min(left, 1 / 240);
+      this.spreadV += (k * (target - this.spreadX) - d * this.spreadV) * h;
+      this.spreadX += this.spreadV * h;
+    }
+    if (this.spreadX < 0) { this.spreadX = 0; this.spreadV = Math.max(0, this.spreadV); }
+    const v = Math.round(this.spreadX * 4) / 4;
     if (v === this.spreadShown) return;
     this.spreadShown = v;
     document.getElementById('crosshair')?.style.setProperty('--spread', v + 'px');
+  }
+
+  /** A shot: the lines jump out by about px and spring back in. */
+  crosshairKick(px: number): void {
+    if (!this.tuning.hudOpts.crosshairDynamic) return;
+    this.spreadV += px * 34;
   }
 
   /** A ring around a control, 0..1 (reload progress, smoke recharge, ammo left); -1 hides it. */

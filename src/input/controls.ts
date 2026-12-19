@@ -261,7 +261,7 @@ export class Controls {
       gain = Math.pow(speed / t.curveRefSpeed, t.curveExponent - 1);
       gain = Math.min(t.curveMaxGain, Math.max(t.curveMinGain, gain));
     }
-    const k = t.sensitivity * gain * mult * (this.ads ? t.adsMult * Math.min(1, 1.25 / this.zoom) : 1);
+    const k = t.sensitivity * gain * mult * this.scopeK(t.adsMult, t.scopeMult);
     this.lookYaw -= dxCm * k;
     this.lookPitch -= dyCm * k * t.verticalMult * (t.invertY ? -1 : 1);
     this.lastLookEventT = performance.now();
@@ -358,7 +358,7 @@ export class Controls {
 
   private onMouseMove = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
-    const k = this.tuning.look.mouseSens * (this.ads ? this.tuning.look.adsMult * Math.min(1, 1.25 / this.zoom) : 1);
+    const k = this.tuning.look.mouseSens * this.scopeK(this.tuning.look.adsMult, this.tuning.look.scopeMult);
     this.lookYaw -= e.movementX * k;
     this.lookPitch -= e.movementY * k * (this.tuning.look.invertY ? -1 : 1);
     this.lastLookEventT = performance.now();
@@ -426,7 +426,7 @@ export class Controls {
       const dz = g0.deadzone;
       yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
       pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
-      const zs = this.ads ? Math.min(1, 1.25 / this.zoom) : 1;
+      const zs = this.scopeK(g0.adsMult, g0.scopeMult);
       yawRate *= g0.sensitivity * zs * (g0.invertX ? -1 : 1);
       pitchRate *= g0.sensitivity * zs * g0.verticalMult * (g0.invertY ? -1 : 1);
     }
@@ -446,6 +446,11 @@ export class Controls {
     this.gyroRs.take(t, this.gyroTake);
     this.gyroYaw += this.gyroTake.yaw;
     this.gyroPitch += this.gyroTake.pitch;
+  }
+
+  /** Sensitivity factor for the sight in use: 1 at the hip, the aimed-in or the scope setting when aimed (sniper zooms over 2x). */
+  private scopeK(ads: number, scope: number): number {
+    return this.ads ? (this.zoom > 2 ? scope : ads) : 1;
   }
 
   /** Leaves aim (a sniper unscopes after each shot). */

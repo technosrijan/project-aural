@@ -60,7 +60,10 @@ export interface Tuning {
     /** degrees of camera turn per centimetre of thumb travel */
     sensitivity: number;
     verticalMult: number;
+    /** aimed in through an iron sight or red dot, times the hip sensitivity */
     adsMult: number;
+    /** through the sniper scope, times the hip sensitivity */
+    scopeMult: number;
     /** 1 = linear. >1 makes fast swipes turn proportionally more. */
     curveExponent: number;
     /** thumb speed (cm/s) at which the curve's gain is 1 */
@@ -91,6 +94,9 @@ export interface Tuning {
     mode: 'off' | 'always' | 'ads';
     /** camera degrees per degree of phone rotation */
     sensitivity: number;
+    /** aimed in and through the sniper scope, times the gyro's hip sensitivity */
+    adsMult: number;
+    scopeMult: number;
     verticalMult: number;
     /** deg/s below which gyro input is ignored */
     deadzone: number;
@@ -220,7 +226,7 @@ export function defaultTuning(): Tuning {
     look: {
       sensitivity: 22,
       verticalMult: 0.85,
-      adsMult: 0.6,
+      adsMult: 0.7, scopeMult: 0.3,
       curveExponent: 1,
       curveRefSpeed: 12,
       curveMinGain: 0.5,
@@ -230,7 +236,7 @@ export function defaultTuning(): Tuning {
     },
     fire: { dragMult: 1, sprintToFireMs: 180 },
     joystick: { deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
-    gyro: { mode: 'off', sensitivity: 1, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
+    gyro: { mode: 'off', sensitivity: 1, adsMult: 0.75, scopeMult: 0.35, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
     aimAssist: { enabled: true, strength: 0.45, innerScale: 1.0, outerScale: 2.5, maxDistance: 45 },
     camera: { hfov: 100, adsZoom: 1.25 },
     movement: {

@@ -45,6 +45,16 @@ export class TuningPanel {
     gui.add(actions, 'match').name('New match (5 rounds vs bots)');
     gui.add(actions, 'practice').name('Practice range');
 
+    // sensitivity per sight, like BGMI's: hip, aimed in (iron sight and red dot), sniper scope; touch and gyro apart
+    const sens = gui.addFolder('Sensitivity');
+    sens.add(t.look, 'sensitivity', 2, 80, 0.5).name('Touch · hip (deg/cm)');
+    sens.add(t.look, 'adsMult', 0.1, 1.5, 0.01).name('Touch · aimed in (× hip)');
+    sens.add(t.look, 'scopeMult', 0.05, 1.2, 0.01).name('Touch · sniper scope (× hip)');
+    sens.add(t.gyro, 'sensitivity', 0.2, 4, 0.05).name('Gyro · hip');
+    sens.add(t.gyro, 'adsMult', 0.1, 1.5, 0.01).name('Gyro · aimed in (× hip)');
+    sens.add(t.gyro, 'scopeMult', 0.05, 1.2, 0.01).name('Gyro · sniper scope (× hip)');
+    sens.onFinishChange(() => saveTuningSoon(t));
+
     const mf = gui.addFolder('Match vs bots');
     mf.add(t.match, 'bots', 1, 5, 1).name('enemy bots');
     mf.add(t.match, 'difficulty', ['easy', 'normal', 'hard']).name('bot difficulty');
@@ -86,7 +96,6 @@ export class TuningPanel {
     const look = gui.addFolder('Look');
     look.add(t.look, 'sensitivity', 2, 80, 0.5).name('sensitivity (deg/cm)');
     look.add(t.look, 'verticalMult', 0.3, 1.5, 0.01).name('vertical multiplier');
-    look.add(t.look, 'adsMult', 0.2, 1.5, 0.01).name('aiming multiplier');
     look.add(t.look, 'curveExponent', 1, 2, 0.01).name('curve (1 = linear)');
     look.add(t.look, 'curveRefSpeed', 2, 40, 0.5).name('curve 1x speed (cm/s)');
     look.add(t.look, 'curveMinGain', 0.2, 1, 0.01).name('curve min gain');

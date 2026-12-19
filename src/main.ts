@@ -174,6 +174,13 @@ const radar = new Radar(MAP);
 const radarDots = new Float32Array(16 * 3);
 const spottedUntil = new Float64Array(16);
 let streak = 0, streakAt = 0;
+// a red flash over the picture when you're hit; fades in the frame loop
+let hurtFlash = 0;
+let firingPrev = false;
+// the latest muzzle flash lighting the map: where, and how bright (fades in a few frames)
+let flashI = 0;
+const flashP = new Vector3();
+let heartAt = 0;
 controls.onAction = (id) => {
   if (id === 'ability') pendingButtons |= BTN_ABILITY;
   if (id === 'shop' && sim.match?.phase === Phase.Buy) matchHud.setShop(!matchHud.shopShowing);
@@ -360,7 +367,8 @@ function handleEvents(now: number): void {
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
         vm.fire(now);
         feel.shot(ev.slot[e], controls.ads);
-        crosshair.animate(KICK, 90);
+        hud.crosshairKick(sim.gunDef(ev.slot[e]).zoom > 2 ? 10 : 5 + sim.gunDef(ev.slot[e]).recoilScale * 3);
+        flashI = 1.7; flashP.copy(eye).addScaledVector(fwd, 0.9); flashP.y -= 0.1;
         if (sim.gunDef(ev.slot[e]).zoom > 2) controls.dropAds(tuning.hudOpts.rescope);
         // tracer from roughly where the muzzle is on screen
         muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
@@ -374,6 +382,9 @@ function handleEvents(now: number): void {
           const yw = a.s.yaw;
           muzzle.set(v[o] - Math.sin(yw) * 0.55 + Math.cos(yw) * 0.1, v[o + 1] - 0.3, v[o + 2] - Math.cos(yw) * 0.55 - Math.sin(yw) * 0.1);
           fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          // a bot's flash lights its surroundings too, if it's near and brighter than what's lit now
+          const fd = Math.hypot(muzzle.x - eye.x, muzzle.z - eye.z);
+          if (fd < 35 && flashI < 0.9) { flashI = 1.1; flashP.copy(muzzle); }
           if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]));
         }
       }
@@ -400,7 +411,14 @@ function handleEvents(now: number): void {
           const a = sim.actors[who];
           if (a) {
             combat.hurt(now, a.s.pos.x, a.s.pos.z);
-            feel.hurt();
+            // where the shot came from, relative to where you look: -1 left .. 1 right
+            const bearing = Math.atan2(-(a.s.pos.x - eye.x), -(a.s.pos.z - eye.z)) - yaw;
+            const side = Math.max(-1, Math.min(1, -Math.sin(bearing)));
+            const heavy = Math.min(1, ev.dmg[e] / 60);
+            feel.hurt(side, heavy);
+            // the hit knocks your aim a little (up, and away from the shooter), as a flinch does
+            if (!bench.running && tuning.feel.shake > 0) { pitch += (0.35 + 0.5 * heavy) * DEG; yaw += side * 0.25 * DEG; }
+            hurtFlash = Math.min(1, hurtFlash + 0.45 + heavy * 0.5);
             if (!bench.running) audio.hurt(panOf(a.s.pos.x, a.s.pos.z));
           }
         }
@@ -535,7 +553,6 @@ function onCharge(now: number, who: number, what: number, site: number): void {
   }
 }
 
-const KICK: Keyframe[] = [{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }];
 
 // ---------------------------------------------------------------- frame
 function frame(now: number): void {
@@ -582,7 +599,16 @@ function frame(now: number): void {
     ticks++;
   }
   if (ticks === 4 && acc > TICK_DT) acc = TICK_DT * 0.5; // can't keep up: drop time rather than spiral
-  const alpha = acc / TICK_DT;
+  // a fresh trigger pull never waits a frame for the clock: run the next tick now and let the
+  // following frame make up the time, so the shot shows on the frame your thumb lands
+  if (ticks === 0 && firing && !firingPrev && acc > -TICK_DT * 0.5) {
+    const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
+    pendingButtons = 0; pendingBuy = 0;
+    sim.step(cmd);
+    acc -= TICK_DT;
+  }
+  firingPrev = firing;
+  const alpha = Math.max(0, acc / TICK_DT);
 
   // 3. interpolate positions; the camera uses this frame's view angles directly
   const p = sim.player;
@@ -730,8 +756,16 @@ function frame(now: number): void {
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
   const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
   // the crosshair's lines sit at the edge of where shots can land, once that is wider than their gap
-  hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85);
+  hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85, dtSec);
+  flashI *= Math.exp(-38 * dtSec);
+  world.flash(flashP.x, flashP.y, flashP.z, flashI > 0.02 ? flashI : 0);
   combat.update(now, yaw, eye.x, eye.z, spreadPx > 6 ? spreadPx : 0);
+  // hit flash fades fast; low health drains the colour and a heartbeat comes in, quicker the lower you are
+  hurtFlash *= Math.exp(-5.5 * dtSec);
+  gfx.hurt = you.alive ? hurtFlash : 0;
+  const lowHp = you.alive && you.hp <= 35 ? 0.35 + 0.65 * (35 - you.hp) / 35 : 0;
+  gfx.lowHealth += (lowHp - gfx.lowHealth) * (1 - Math.exp(-4 * dtSec));
+  if (lowHp > 0 && !bench.running && now - heartAt > 1100 - 450 * lowHp) { heartAt = now; audio.heartbeat(0.35 + 0.4 * lowHp); }
 
   const speed = speedH;
   const accurate = p.grounded && speed <= tuning.movement.accurateBelow;

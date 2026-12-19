@@ -40,6 +40,12 @@ export class GameRenderer {
   private msaa: boolean;
   private readonly sharpU = { value: 0 };
   private readonly texelU = { value: new Vector2(1, 1) };
+  private readonly hurtU = { value: 0 };
+  private readonly lowU = { value: 0 };
+  private readonly resU = { value: new Vector2(1, 1) };
+  /** 0..1: the red flash of a hit, and how low your health is (the picture drains toward grey) */
+  hurt = 0;
+  lowHealth = 0;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
@@ -83,12 +89,24 @@ export class GameRenderer {
     this.blitMat.onBeforeCompile = (sh) => {
       sh.uniforms.uSharp = this.sharpU;
       sh.uniforms.uTexel = this.texelU;
-      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.uniforms.uHurt = this.hurtU;
+      sh.uniforms.uLow = this.lowU;
+      sh.uniforms.uRes = this.resU;
+      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
         vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
         vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
         vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
         sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        // taking damage: a red bloom in from the edges; low health: the colour drains and the edges darken
+        vec2 sq = (gl_FragCoord.xy / uRes - 0.5) * vec2(1.0, 0.75);
+        float edge = smoothstep(0.22, 0.62, length(sq));
+        vec3 c0 = sampledDiffuseColor.rgb;
+        float lum = dot(c0, vec3(0.299, 0.587, 0.114));
+        c0 = mix(c0, vec3(lum) * vec3(1.05, 0.92, 0.9), uLow * 0.55);
+        c0 *= 1.0 - uLow * 0.45 * edge;
+        c0 = mix(c0, c0 * vec3(1.0, 0.35, 0.3) + vec3(0.22, 0.0, 0.0), clamp(uHurt * (0.25 + 0.75 * edge), 0.0, 1.0));
+        sampledDiffuseColor.rgb = c0;
         diffuseColor *= sampledDiffuseColor;`);
     };
     const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
@@ -118,6 +136,7 @@ export class GameRenderer {
     });
     this.blitMat.map = this.rt.texture;
     this.texelU.value.set(1 / this.width, 1 / this.height);
+    this.resU.value.set(this.width, this.height);
     this.rt.texture.matrixAutoUpdate = true;
     this.blitMat.needsUpdate = true;
     this.updateProjection(false);
@@ -148,6 +167,8 @@ export class GameRenderer {
     const s = this.scale;
     const sharpen = this.tuning.render.sharpen ?? 0;
     this.sharpU.value = sharpen * 1.6;
+    this.hurtU.value = this.hurt;
+    this.lowU.value = this.lowHealth;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);

@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Vector3, type WebGLRenderer,
+  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
 import { Mat } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
@@ -140,6 +140,8 @@ precision highp sampler2DShadow;
 uniform sampler2DArray uTex;
 uniform sampler2DShadow uShadow;
 uniform float uShadowOn, uShTexel, uShBias;
+// a muzzle flash lighting the walls and floor around it for a frame or two
+uniform vec4 uFlash;
 varying vec3 vSh;
 uniform vec3 uTint[${N_MATS}];
 uniform float uLayer[${N_MATS}];
@@ -353,6 +355,11 @@ ${rugGlsl()}
   float sunVis = uShadowOn > 0.5 ? (ndl > 0.0 ? sunShadow() : 0.0) : mix(1.0, vLight.y, uBaked);
   vec3 skyL = mix(uGround, uSky, N.y * 0.5 + 0.5) * (ao * (0.45 + 0.55 * ao));
   vec3 light = uSun * (ndl * sunVis) + skyL + uBounce * (1.0 - abs(N.y)) * ao;
+  if (uFlash.w > 0.001) {
+    vec3 fl = uFlash.xyz - vPos;
+    float fd = dot(fl, fl);
+    light += vec3(1.0, 0.72, 0.38) * uFlash.w * max(0.25, dot(N, fl * inversesqrt(fd + 1e-4))) / (1.0 + fd * 0.6);
+  }
   vec3 col = albedo * light + tint * uGlow[m];
 
   float dist = length(vPos - cameraPosition);
@@ -370,6 +377,8 @@ export interface WorldMesh {
   textures: Promise<boolean>;
   /** wind: seconds since start */
   tick(t: number): void;
+  /** a muzzle flash at (x, y, z) lighting the map; intensity 0 turns it off */
+  flash(x: number, y: number, z: number, intensity: number): void;
   triangles: number;
 }
 
@@ -428,6 +437,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       uShadowOn: { value: 0 },
       uShTexel: { value: 0 },
       uShBias: { value: 0 },
+      uFlash: { value: new Vector4(0, 0, 0, 0) },
     },
   });
   const textures = loadWorldTextures(maxAnisotropy).then((t) => {
@@ -503,5 +513,6 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       onMain();
     }
   });
-  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; } };
+  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; },
+    flash: (x: number, y: number, z: number, k: number) => { (mat.uniforms.uFlash.value as Vector4).set(x, y, z, k); } };
 }

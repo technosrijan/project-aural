@@ -112,6 +112,7 @@ export class Audio {
   private uiConfirm: AudioBuffer | null = null;
   private uiWhoosh: AudioBuffer | null = null;
   private multiBuf: AudioBuffer | null = null;
+  private heartBuf: AudioBuffer | null = null;
   private stepIdx = 0;
   private readonly rifleBufs: AudioBuffer[] = [];
   /** one sound per gun id beyond the rifle and pistol: smg, shotgun, sniper */
@@ -183,6 +184,7 @@ export class Audio {
       this.uiConfirm = this.makeChord(this.ctx, [659.25, 987.77, 1318.5], 0.05, 0.25);
       this.uiWhoosh = this.makeNoise(this.ctx, 0.45, 0.12, 0.3, 0.2, 13);
       this.multiBuf = this.makeChord(this.ctx, [1046.5, 1318.5, 1568, 2093], 0.04, 0.3);
+      this.heartBuf = this.makeHeart(this.ctx);
     }
     // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
     const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
@@ -288,6 +290,8 @@ export class Audio {
     else if (kind === 'confirm') this.play(this.uiConfirm, 0.3);
     else this.play(this.uiWhoosh, 0.25);
   }
+  /** one heartbeat (low health) */
+  heartbeat(gain: number): void { this.play(this.heartBuf, gain); }
   /** a kill streak callout: higher for each kill in the streak */
   streak(n: number): void { this.play(this.multiBuf, 0.35, 0, 1 + Math.min(4, n - 2) * 0.12); }
   roundEnd(won: boolean): void { this.play(won ? this.winBuf : this.loseBuf, 0.5); }
@@ -298,6 +302,17 @@ export class Audio {
   smokePop(dist: number, pan: number): void { this.play(this.hissBuf, 0.7 / (1 + dist / 12), pan * 0.7, 0.9); }
   /** your shot hit a shield */
   shield(): void { this.play(this.shieldBuf, 0.3, 0, 1.2); }
+
+  /** A heartbeat: two low thumps, the second softer. */
+  private makeHeart(c: AudioContext): AudioBuffer {
+    const len = Math.floor(c.sampleRate * 0.5), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    const thump = (t: number, at: number, amp: number) => {
+      const u = t - at;
+      return u < 0 ? 0 : amp * Math.sin(2 * Math.PI * (48 + 30 * Math.exp(-u * 30)) * u) * Math.exp(-u * 18) * Math.min(1, u / 0.004);
+    };
+    for (let i = 0; i < len; i++) { const t = i / c.sampleRate; d[i] = thump(t, 0, 0.9) + thump(t, 0.17, 0.6); }
+    return buf;
+  }
 
   /** Sine chord, notes stepped in one after another, with a soft tail. */
   private makeChord(c: AudioContext, hz: number[], stepS: number, tail: number): AudioBuffer {

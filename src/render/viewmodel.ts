@@ -134,6 +134,7 @@ export class ViewModel {
   private kickRot = 0; private kickRotV = 0;
   private kickYaw = 0; private kickYawV = 0;
   private kickRoll = 0; private kickRollV = 0;
+  private kickRise = 0; private kickRiseV = 0;
   private flashUntil = 0;
   private flashGlow = 0;
   private strafeTilt = 0;
@@ -251,13 +252,15 @@ export class ViewModel {
   /** A shot: kick back and up, cycle the action, and show the flash for a couple of frames. */
   fire(now: number): void {
     const ps = POSES[this.slot];
-    const ads = 1 - this.adsW * 0.55;
-    // kicks go into springs, so the gun snaps back with a little overshoot.
-    // Aimed, the camera carries the punch, so the sight barely moves toward the eye.
-    this.kickV += ps.kick * 26 * (1 - this.adsW * 0.8);
-    this.kickRotV += ps.kickRot * 24 * (1 - this.adsW * 0.7);
-    this.kickYawV += (this.rnd() - 0.5) * 0.9 * ads;
-    this.kickRollV += (this.rnd() - 0.3) * 1.6 * ads;
+    const ads = 1 - this.adsW * 0.4;
+    // kicks go into stiff springs, so the gun snaps back with a little overshoot.
+    // Aimed in, the gun still punches back toward the eye and the muzzle lifts inside
+    // the sight picture, so every shot reads; it just settles faster.
+    this.kickV += ps.kick * 34 * (1 - this.adsW * 0.35);
+    this.kickRotV += ps.kickRot * 32 * (1 - this.adsW * 0.45);
+    this.kickYawV += (this.rnd() - 0.5) * 1.2 * ads;
+    this.kickRollV += (this.rnd() - 0.3) * 2.2 * ads;
+    this.kickRiseV += ps.kickRot * 0.5 * (0.4 + this.adsW * 0.6);
     this.flashUntil = now + 40;
     this.flashGlow = 1;
     this.flash.rotation.z = this.rnd() * Math.PI * 2;
@@ -346,7 +349,7 @@ export class ViewModel {
       for (let i = 0; i < this.guns.length; i++) this.guns[i].group.visible = i === slot;
       this.flash.position.set(...this.guns[slot].model.muzzle);
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
-      this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0;
+      this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
     }
     const g = this.guns[slot];
@@ -440,16 +443,20 @@ export class ViewModel {
     r.z -= 0.07 * this.strafeTilt; p.x -= 0.008 * this.strafeTilt;
 
     // recoil: stiff springs, slightly under-damped, so each shot punches and settles
-    const h = Math.min(dt, 1 / 30);
-    const K = 420, D = 30 + 12 * this.adsW;
-    this.kickV += (-K * this.kick - D * this.kickV) * h; this.kick += this.kickV * h;
-    this.kickRotV += (-K * this.kickRot - D * this.kickRotV) * h; this.kickRot += this.kickRotV * h;
-    this.kickYawV += (-K * this.kickYaw - D * this.kickYawV) * h; this.kickYaw += this.kickYawV * h;
-    this.kickRollV += (-K * this.kickRoll - D * this.kickRollV) * h; this.kickRoll += this.kickRollV * h;
-    if (this.kick > 0.08) this.kick = 0.08;
-    if (this.kickRot > 0.3) this.kickRot = 0.3;
+    // stiff and a little under-damped, stepped in small substeps so a slow frame can't blow it up
+    const K = 700, D = 34 + 14 * this.adsW;
+    for (let left = Math.min(dt, 1 / 20); left > 1e-6; left -= 1 / 240) {
+      const h = Math.min(left, 1 / 240);
+      this.kickV += (-K * this.kick - D * this.kickV) * h; this.kick += this.kickV * h;
+      this.kickRotV += (-K * this.kickRot - D * this.kickRotV) * h; this.kickRot += this.kickRotV * h;
+      this.kickYawV += (-K * this.kickYaw - D * this.kickYawV) * h; this.kickYaw += this.kickYawV * h;
+      this.kickRollV += (-K * this.kickRoll - D * this.kickRollV) * h; this.kickRoll += this.kickRollV * h;
+      this.kickRiseV += (-K * this.kickRise - D * this.kickRiseV) * h; this.kickRise += this.kickRiseV * h;
+    }
+    if (this.kick > 0.1) this.kick = 0.1;
+    if (this.kickRot > 0.38) this.kickRot = 0.38;
     p.z += this.kick;
-    p.y += this.kick * 0.25;
+    p.y += this.kick * 0.25 + this.kickRise * 0.05;
     r.x += this.kickRot;
     r.y += this.kickYaw * 0.04;
     r.z += this.kickRoll * 0.05;
