@@ -17,7 +17,7 @@ import {
   type Item, type MatchKind, type MatchRules,
 } from './match';
 
-import { LOADOUT_CARDS } from './modes';
+import { DUEL_CARDS, DUEL_PAD, LOADOUT_CARDS } from './modes';
 
 export * from './core';
 
@@ -243,10 +243,11 @@ export class Sim {
     for (const a of this.actors) {
       const b = a.brain;
       if (!b) continue;
-      b.roam = kind === 'tdm' || kind === 'ffa';
+      b.roam = kind === 'tdm' || kind === 'ffa' || kind === 'duel';
       b.attacking = !b.roam && a.team === Team.Attack;
       b.act = false;
-      if (b.attacking) b.post = this.nav.nearest(this.map.attackerSpawn.x, 0, this.map.attackerSpawn.z);
+      if (kind === 'duel' && this.arenaNodes.length) b.post = this.arenaNodes[this.rng.int(this.arenaNodes.length)];
+      else if (b.attacking) b.post = this.nav.nearest(this.map.attackerSpawn.x, 0, this.map.attackerSpawn.z);
       else b.post = posts.length ? posts[k++ % posts.length] : 0;
     }
   }
@@ -265,6 +266,8 @@ export class Sim {
       this.ffaSpawn(a);
     } else if (kind === 'retake' && a.team === Team.Attack) {
       this.guardSpawn(a);
+    } else if (kind === 'duel') {
+      this.duelSpawn(a);
     } else if (a.team === Team.Attack) {
       const sp = this.map.attackerSpawn, R = this.map.spawnRoom;
       // a loose wedge: you at the point, the squad fanned out behind
@@ -352,9 +355,12 @@ export class Sim {
   /** A place for a roaming bot to go next: a few tried, the one nearest an enemy, not where it stands. */
   roamNode(a: Actor): number {
     const nav = this.nav, n = nav.x.length;
-    let best = this.rng.int(n), bestS = -Infinity;
+    // Duel: only places inside the fence
+    const fenced = this.match?.kind === 'duel' && this.arenaNodes.length > 0 ? this.arenaNodes : null;
+    const pick = (): number => fenced ? fenced[this.rng.int(fenced.length)] : this.rng.int(n);
+    let best = pick(), bestS = -Infinity;
     for (let k = 0; k < 5; k++) {
-      const i = this.rng.int(n);
+      const i = pick();
       const own = Math.hypot(nav.x[i] - a.s.pos.x, nav.z[i] - a.s.pos.z);
       if (own < 6) continue;
       let dmin = 80;
@@ -391,6 +397,7 @@ export class Sim {
       if (a.acting) { c.moveX = 0; c.moveY = 0; c.buttons &= ~BTN_FIRE; }
       if (!moveActor(a.s, c, m, this.world, this.tick)) this.respawnActor(a);
       if (buying) this.keepInSpawn(a);
+      else if (match && match.kind === 'duel') this.keepInArena(a, match);
       a.ads = (c.buttons & BTN_ADS) !== 0;
     }
     for (let i = 0; i < actors.length; i++) {
@@ -421,6 +428,7 @@ export class Sim {
         a.w.owned = 2;
         a.alive = false; // everyone comes back at the buy phase with pistols
       }
+      if (kind === 'duel') this.setupArena(this.match);
       this.beginBuy();
       return;
     }
@@ -469,6 +477,7 @@ export class Sim {
       for (const a of this.actors) a.load.credits = Math.max(a.load.credits, mt.rules.deciderCredits);
     }
     if (mt.kind === 'retake') { this.beginRetakeRound(mt); return; }
+    if (mt.kind === 'duel') { this.beginDuelRound(mt); return; }
     this.assignPosts();
     for (const a of this.actors) this.respawnActor(a);
     for (const a of this.actors) if (a.brain) botBuy(this, a);
@@ -509,13 +518,99 @@ export class Sim {
   /** Retake: take loadout card i (0 or 1) of the two on offer. */
   pickCard(a: Actor, i: number, announce = true): void {
     const mt = this.match;
-    if (!mt || mt.kind !== 'retake') return;
-    const card = LOADOUT_CARDS[mt.cards[i & 1]];
+    if (!mt || (mt.kind !== 'retake' && mt.kind !== 'duel')) return;
+    const card = (mt.kind === 'duel' ? DUEL_CARDS : LOADOUT_CARDS)[mt.cards[i & 1]];
     a.card = i & 1;
-    a.w.owned = 3; a.w.gun[0] = card.gun;
+    if (card.gun === Gun.Pistol) a.w.owned = 2;
+    else { a.w.owned = 3; a.w.gun[0] = card.gun; }
     a.load.shield = card.shield; a.load.smokes = card.smokes;
     a.w.refill(this.defs);
     if (announce) { const e = this.events.push(Ev.Buy, a.index); this.events.slot[e] = CARD_PICK | a.card; }
+  }
+
+  // ------------------------------------------------------------ duel
+
+  /** Duel: ground-level nav points inside the fence, sorted along its long side */
+  private arenaNodes: number[] = [];
+
+  /** Duel: fence a random site in, DUEL_PAD metres out from it, inside the map. */
+  private setupArena(mt: Match): void {
+    const L = this.map.look, A = this.map.arena, nav = this.nav;
+    mt.arenaSite = this.rng.int(2);
+    const r = mt.arenaSite === 0 ? L.siteRectA : L.siteRectB;
+    const x0 = Math.max(A.x0 + 0.5, Math.min(r[0], r[2]) - DUEL_PAD), x1 = Math.min(A.x1 - 0.5, Math.max(r[0], r[2]) + DUEL_PAD);
+    const z0 = Math.max(A.z0 + 0.5, Math.min(r[1], r[3]) - DUEL_PAD), z1 = Math.min(A.z1 - 0.5, Math.max(r[1], r[3]) + DUEL_PAD);
+    mt.arena[0] = x0; mt.arena[1] = z0; mt.arena[2] = x1; mt.arena[3] = z1;
+    const alongX = x1 - x0 >= z1 - z0;
+    const nodes: number[] = [];
+    for (let i = 0; i < nav.x.length; i++) {
+      if (nav.y[i] < 0.6 && nav.x[i] > x0 + 1 && nav.x[i] < x1 - 1 && nav.z[i] > z0 + 1 && nav.z[i] < z1 - 1) nodes.push(i);
+    }
+    nodes.sort((a, b) => alongX ? nav.x[a] - nav.x[b] : nav.z[a] - nav.z[b]);
+    this.arenaNodes = nodes;
+  }
+
+  /** Duel: everyone gets the same random card; the sides start at opposite ends of the fence. */
+  private beginDuelRound(mt: Match): void {
+    mt.charge.reset();
+    mt.charge.state = ChargeState.Defused; // no charge in a duel
+    const c = this.rng.int(DUEL_CARDS.length);
+    mt.cards[0] = c; mt.cards[1] = c;
+    this.assignPosts();
+    for (const a of this.actors) this.respawnActor(a);
+    for (const a of this.actors) this.pickCard(a, 0, false);
+    const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
+  }
+
+  /** Duel spawn: your side's end of the fence (attack the low end, defend the high end), a few metres apart. */
+  private duelSpawn(a: Actor): void {
+    const nodes = this.arenaNodes, nav = this.nav, p = a.s, mt = this.match!;
+    if (!nodes.length) return;
+    const end = Math.max(1, Math.floor(nodes.length * 0.15));
+    const from = a.team === Team.Attack ? 0 : nodes.length - end;
+    let best = nodes[from], bestS = -Infinity;
+    for (let k = 0; k < 16; k++) {
+      const i = nodes[from + this.rng.int(end)];
+      let near = 6;
+      for (const o of this.actors) if (o !== a && o.alive) near = Math.min(near, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
+      if (near > bestS) { bestS = near; best = i; }
+    }
+    p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
+    // face the middle of the fence
+    const cx = (mt.arena[0] + mt.arena[2]) / 2, cz = (mt.arena[1] + mt.arena[3]) / 2;
+    p.yaw = Math.atan2(p.pos.x - cx, p.pos.z - cz);
+  }
+
+  /** Duel: nobody leaves the fence. */
+  private keepInArena(a: Actor, mt: Match): void {
+    const p = a.s.pos, v = a.s.vel, r = mt.arena;
+    if (p.x < r[0]) { p.x = r[0]; if (v.x < 0) v.x = 0; } else if (p.x > r[2]) { p.x = r[2]; if (v.x > 0) v.x = 0; }
+    if (p.z < r[1]) { p.z = r[1]; if (v.z < 0) v.z = 0; } else if (p.z > r[3]) { p.z = r[3]; if (v.z > 0) v.z = 0; }
+  }
+
+  /** Duel, live: last side standing; at time, the side with more health left; level health draws the round. */
+  private stepDuel(mt: Match): void {
+    let atk = 0, def = 0, hpA = 0, hpD = 0;
+    for (const a of this.actors) {
+      if (!a.alive) continue;
+      if (a.team === Team.Attack) { atk++; hpA += a.hp + a.load.shield; } else { def++; hpD += a.hp + a.load.shield; }
+    }
+    if (atk === 0 && def === 0) this.drawRound(mt);
+    else if (def === 0) this.endRound(mt, Team.Attack, EndReason.Elimination);
+    else if (atk === 0) this.endRound(mt, Team.Defend, EndReason.Elimination);
+    else if (this.tick >= mt.phaseEnd) {
+      if (hpA === hpD) this.drawRound(mt);
+      else this.endRound(mt, hpA > hpD ? Team.Attack : Team.Defend, EndReason.Health);
+    }
+  }
+
+  /** A round nobody wins (Duel): no point, play the next one. */
+  private drawRound(mt: Match): void {
+    mt.lastWinner = -1; mt.lastReason = EndReason.Draw;
+    for (const a of this.actors) a.acting = false;
+    mt.phase = Phase.End; mt.phaseEnd = this.tick + Math.round(mt.rules.endS * TICK_RATE);
+    const e = this.events.push(Ev.Phase, -1);
+    this.events.zone[e] = mt.phase; this.events.target[e] = -1; this.events.slot[e] = EndReason.Draw;
   }
 
   /** Retake guards: a spot near the charge, a few metres from it and from each other. */
@@ -545,6 +640,7 @@ export class Sim {
       const you = this.actors[0];
       if (cmd.buy === READY) { if (mt.phaseEnd > t + 3 * TICK_RATE) mt.phaseEnd = t + 3 * TICK_RATE; }
       else if (mt.kind === 'retake') { if ((cmd.buy & 0xfe) === CARD_PICK && you.alive) this.pickCard(you, cmd.buy & 1); }
+      else if (mt.kind === 'duel') { /* no shop: the round's card is everyone's */ }
       else if (cmd.buy && you.alive && applyBuy(this, you, cmd.buy)) {
         const e = this.events.push(Ev.Buy, 0); this.events.slot[e] = cmd.buy & 0x7f;
         if (cmd.buy & 0x80) this.events.flags[e] |= EVF_SELL;
@@ -562,6 +658,7 @@ export class Sim {
         this.stepDeathmatch(mt);
         return;
       }
+      if (mt.kind === 'duel') { this.stepDuel(mt); return; }
       this.stepCharge(mt, cmd);
       if ((t + 7) % 15 === 0) this.botObjectives(mt);
       let atk = 0, def = 0, defs = 0;
@@ -811,7 +908,7 @@ export class Sim {
   /** Buy phase: you can walk around your spawn but not out of it. */
   private keepInSpawn(a: Actor): void {
     const p = a.s.pos, v = a.s.vel;
-    if (this.match?.kind === 'retake') {
+    if (this.match?.kind === 'retake' || this.match?.kind === 'duel') {
       // guards hold their spot on site, retakers theirs: a couple of metres of room
       const dx = p.x - a.holdX, dz = p.z - a.holdZ, d = Math.hypot(dx, dz);
       if (d > 2) { p.x = a.holdX + (dx / d) * 2; p.z = a.holdZ + (dz / d) * 2; v.x = 0; v.z = 0; }

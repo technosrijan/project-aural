@@ -29,6 +29,8 @@ export interface MenuChoice {
   size: number;
   /** Strike: Quick (first to 4) or Full (first to 7) */
   length: StrikeLength;
+  /** Duel: 1 v 1 or 2 v 2 */
+  duelSize: number;
 }
 
 const MENU_KEY = 'aural.menu';
@@ -48,12 +50,13 @@ const GUNS: { id: number; name: string }[] = [
 export let menuOpen = false;
 
 export function loadChoice(): MenuChoice {
-  const c: MenuChoice = { kind: 'strike', primary: 0, size: 5, length: 'quick' };
+  const c: MenuChoice = { kind: 'strike', primary: 0, size: 5, length: 'quick', duelSize: 1 };
   try { Object.assign(c, JSON.parse(localStorage.getItem(MENU_KEY) || '{}')); } catch { /* none saved */ }
   if (!MODES.some((m) => m.kind === c.kind)) c.kind = 'strike';
   if (!GUNS.some((g) => g.id === c.primary)) c.primary = 0;
   if (c.size !== 3 && c.size !== 5) c.size = 5;
   if (c.length !== 'quick' && c.length !== 'full') c.length = 'quick';
+  if (c.duelSize !== 1 && c.duelSize !== 2) c.duelSize = 1;
   return c;
 }
 
@@ -95,7 +98,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       `<button class="map-chip map-card${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}"><i class="map-art art-${m.id}"></i>` +
       `<b>${m.name}</b><small>${MAP_LINES[m.id] ?? ''}</small></button>`).join('') + '</div>' +
     '<div class="opt opt-size"><span>Teams</span><div class="chips">' +
-      [3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
+      [1, 2, 3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
     '<div class="opt opt-len"><span>Length</span><div class="chips">' + LENGTHS.map((l) =>
       `<button class="len-chip" data-len="${l.id}">${l.name}</button>`).join('') + '</div></div>' +
     '<div class="opt opt-gun"><span>Gun</span><div class="chips">' + GUNS.map((g) =>
@@ -104,10 +107,15 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   const sub = el.querySelector('.play-sub') as HTMLElement;
   const sync = () => {
     el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => b.classList.toggle('on', b.dataset.kind === c.kind));
-    el.querySelectorAll<HTMLElement>('.size-chip').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === c.size));
+    const mode = MODES.find((m) => m.kind === c.kind)!;
+    const size = c.kind === 'duel' ? c.duelSize : c.size;
+    el.querySelectorAll<HTMLElement>('.size-chip').forEach((b) => {
+      const n = Number(b.dataset.size);
+      b.classList.toggle('on', n === size);
+      b.style.display = mode.sizes.includes(n) ? '' : 'none';
+    });
     el.querySelectorAll<HTMLElement>('.gun-chip').forEach((b) => b.classList.toggle('on', Number(b.dataset.gun) === c.primary));
     el.querySelectorAll<HTMLElement>('.len-chip').forEach((b) => b.classList.toggle('on', b.dataset.len === c.length));
-    const mode = MODES.find((m) => m.kind === c.kind)!;
     el.classList.toggle('show-size', mode.sizes.length > 0);
     el.classList.toggle('show-gun', mode.gun);
     el.classList.toggle('show-len', mode.lengths);
@@ -116,7 +124,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       const info = MODE_INFO.find((m) => m.id === b.dataset.kind);
       (b.querySelector('.mode-len') as HTMLElement).textContent = info ? modeMinutes(info, c.length) : '';
     });
-    const extra = mode.sizes.length ? ` · ${c.size} v ${c.size}` : c.kind === 'ffa' ? ' · 8 players' : '';
+    const extra = mode.sizes.length ? ` · ${size} v ${size}` : c.kind === 'ffa' ? ' · 8 players' : '';
     const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
     sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
@@ -153,7 +161,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const card = t.closest('.mode-card') as HTMLElement | null;
     if (card) { e.preventDefault(); if (c.kind !== card.dataset.kind) sfx('select'); c.kind = card.dataset.kind as ModeKind; sync(); return; }
     const size = t.closest('.size-chip') as HTMLElement | null;
-    if (size) { e.preventDefault(); sfx('tap'); c.size = Number(size.dataset.size); sync(); return; }
+    if (size) {
+      e.preventDefault(); sfx('tap');
+      const n = Number(size.dataset.size);
+      if (n <= 2) c.duelSize = n; else c.size = n;
+      sync(); return;
+    }
     const len = t.closest('.len-chip') as HTMLElement | null;
     if (len) { e.preventDefault(); sfx('tap'); c.length = len.dataset.len as StrikeLength; sync(); return; }
     const gun = t.closest('.gun-chip') as HTMLElement | null;

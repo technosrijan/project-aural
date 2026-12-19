@@ -9,7 +9,7 @@ import { Gun } from './weapons';
  */
 
 /** what the menu offers (practice is the menu's own) */
-export type ModeId = 'strike' | 'retake' | 'tdm' | 'ffa';
+export type ModeId = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa';
 export type StrikeLength = 'quick' | 'full';
 
 export interface ModeInfo {
@@ -34,6 +34,8 @@ export const MODE_INFO: readonly ModeInfo[] = [
     ico: 'strike', minutes: { quick: '8–10 min', full: '15–20 min' }, sizes: [3, 5], gun: false, lengths: true },
   { id: 'retake', name: 'Retake', line: 'The charge is already down. Guard it or take the site back.', tag: 'Clutch',
     ico: 'retake', minutes: '5–7 min', sizes: [3, 5], gun: false, lengths: false },
+  { id: 'duel', name: 'Duel', line: '1 v 1 or 2 v 2 in a fenced arena, same guns for both. First to 7.', tag: 'Gunfight',
+    ico: 'duel', minutes: '5–7 min', sizes: [1, 2], gun: false, lengths: false },
   { id: 'tdm', name: 'Team Deathmatch', line: 'Respawns on, pick your gun each life. First team to 50.', tag: 'Warm up',
     ico: 'tdm', minutes: '6 min', sizes: [3, 5], gun: true, lengths: false },
   { id: 'ffa', name: 'Deathmatch', line: 'Eight players, everyone for themselves. First to 25.', tag: 'Aim duel',
@@ -91,6 +93,23 @@ export const LOADOUT_CARDS: readonly LoadoutCard[] = [
   { name: 'Light rifle', gun: Gun.Rifle, shield: 25, smokes: 2 },
 ];
 
+/**
+ * Duel: short elimination rounds inside a fence around one site. Everyone gets the
+ * same random loadout each round, the two sides swap ends every round. When time
+ * runs out the side with more health left takes the round. First to 7.
+ */
+export const DUEL_RULES: Partial<MatchRules> = {
+  winRounds: 7, swapEvery: 1, buyS: 4, endS: 3, roundS: 60,
+  startCredits: 0, winCredits: 0, lossCredits: 0, lossBonus: 0, killCredits: 0,
+};
+export const DUEL_CARDS: readonly LoadoutCard[] = [
+  ...LOADOUT_CARDS,
+  { name: 'Sidearm', gun: Gun.Pistol, shield: 25, smokes: 0 },
+  { name: 'Sidearm', gun: Gun.Pistol, shield: 0, smokes: 1 },
+];
+/** metres the Duel fence sits outside the site it's built around */
+export const DUEL_PAD = 10;
+
 export const TDM_RULES: Partial<MatchRules> = { killTarget: 50, timeS: 360, respawnS: 3 };
 export const FFA_RULES: Partial<MatchRules> = { killTarget: 25, timeS: 360, respawnS: 3 };
 export const FFA_PLAYERS = 8;
@@ -102,6 +121,10 @@ export function setupMode(id: ModeId, o: ModeOptions): ModeSetup {
       return { kind: 'tdm', rules: { ...RULES_DEFAULTS, ...TDM_RULES }, bots: n, allies: n - 1, primary: o.primary as Gun };
     case 'retake':
       return { kind: 'retake', rules: { ...RULES_DEFAULTS, ...RETAKE_RULES }, bots: n, allies: n - 1 };
+    case 'duel': {
+      const d = Math.max(1, Math.min(2, n));
+      return { kind: 'duel', rules: { ...RULES_DEFAULTS, ...DUEL_RULES }, bots: d, allies: d - 1 };
+    }
     case 'ffa':
       return { kind: 'ffa', rules: { ...RULES_DEFAULTS, ...FFA_RULES }, bots: FFA_PLAYERS - 1, allies: 0, primary: o.primary as Gun };
     default:

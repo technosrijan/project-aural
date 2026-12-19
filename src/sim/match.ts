@@ -19,14 +19,14 @@ export const enum Phase { Buy = 0, Live = 1, End = 2, Over = 3 }
  * two squads, respawns, first squad to the kill target. Free-for-all: everyone
  * against everyone, respawns, first player to the kill target.
  */
-export type MatchKind = 'strike' | 'retake' | 'tdm' | 'ffa';
-/** played in rounds with no respawns (Strike, Retake) */
-export const isRoundMode = (k: MatchKind): boolean => k === 'strike' || k === 'retake';
+export type MatchKind = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa';
+/** played in rounds with no respawns (Strike, Retake, Duel) */
+export const isRoundMode = (k: MatchKind): boolean => k === 'strike' || k === 'retake' || k === 'duel';
 /** has the charge: Strike (carried and planted) and Retake (planted at the start) */
 export const hasCharge = (k: MatchKind): boolean => k === 'strike' || k === 'retake';
 
 /** why a round ended (Ev.Phase slot) */
-export const enum EndReason { Elimination = 0, Time = 1, Detonated = 2, Defused = 3 }
+export const enum EndReason { Elimination = 0, Time = 1, Detonated = 2, Defused = 3, Health = 4, Draw = 5 }
 
 export const enum ChargeState { Carried = 0, Dropped = 1, Planted = 2, Defused = 3, Detonated = 4 }
 
@@ -139,8 +139,12 @@ export class Match {
   plan = 0;
   /** sides have swapped (Strike after half) */
   swapped = false;
-  /** Retake: the two loadout cards on offer this round (indexes into LOADOUT_CARDS) */
+  /** Retake: the two loadout cards on offer this round (indexes into LOADOUT_CARDS); Duel: the one card, twice */
   readonly cards = [0, 1];
+  /** Duel: the fenced part of the map, x0, z0, x1, z1 (all zero otherwise) */
+  readonly arena = [0, 0, 0, 0];
+  /** Duel: the site the arena is built around (0 A, 1 B) */
+  arenaSite = 0;
 
   constructor(public rules: MatchRules, public kind: MatchKind = 'strike') {}
 

@@ -755,3 +755,35 @@ test('retake: the charge is down at the start, pick a loadout card, then retake'
   await page.screenshot({ path: 'test-results/screens/retake-live.png' });
   expect(errors).toEqual([]);
 });
+
+test('duel: 1 v 1 inside the fence, and the menu fits all six modes', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./');
+  await expect(page.locator('.mode-card')).toHaveCount(6);
+  await page.locator('.mode-card[data-kind=duel]').click();
+  await expect(page.locator('.size-chip[data-size="2"]')).toBeVisible();
+  await expect(page.locator('.size-chip[data-size="5"]')).toBeHidden();
+  await page.screenshot({ path: 'test-results/screens/start-screen-duel.png' });
+  // every card's name is on screen (the list fits a phone held sideways)
+  for (const k of ['strike', 'retake', 'duel', 'tdm', 'ffa', 'practice']) await expect(page.locator(`.mode-card[data-kind=${k}] b`)).toBeInViewport();
+
+  await page.goto('./?autostart=match&mode=duel&size=1');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const m0 = await page.evaluate(() => (window as any).__aural.match());
+  expect(m0.kind).toBe('duel');
+  expect(await page.evaluate(() => (window as any).__aural.sim.actors.length)).toBe(2);
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.phaseEnd = a.sim.tick + 1; });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 30000 });
+  // walk to the fence and look along it
+  await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim, r = sim.match.arena, p = sim.player;
+    for (const b of sim.actors) if (b.brain) { b.brain = null; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; }
+    sim.you.godMode = true;
+    p.pos.x = r[0] + 2; p.prevPos.copy(p.pos); a.setView(Math.PI / 2 + 0.5, 0);
+  });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'test-results/screens/duel-fence.png' });
+  const d = await page.evaluate(() => (window as any).__aural.draws());
+  console.log('duel draws', JSON.stringify(d));
+  expect(errors).toEqual([]);
+});

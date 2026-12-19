@@ -9,7 +9,8 @@ import {
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, type Actor,
 } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item } from './sim/match';
-import { LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
+import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
+import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
 import { ChargeView } from './render/charge';
 import { ALLY } from './render/soldier';
@@ -110,6 +111,8 @@ const isFoe = (a: Actor) => a.squad !== sim.you.squad;
 const isAlly = (a: Actor) => a.squad === sim.you.squad;
 const chargeView = new ChargeView();
 gfx.scene.add(chargeView.mesh, chargeView.blast);
+const fence = new ArenaFence();
+gfx.scene.add(fence.mesh);
 const shadows = new BlobShadows(16);
 gfx.scene.add(shadows.mesh);
 const fx = new Effects();
@@ -259,7 +262,7 @@ function startMatch(): void {
   // a new match: everyone may play a different agent
   enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
   const m = tuning.match;
-  const setup = setupMode(choice.kind as ModeId, { size: choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
+  const setup = setupMode(choice.kind as ModeId, { size: choice.kind === 'duel' ? choice.duelSize : choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const kind = setup.kind;
   sim.startMatch(setup.bots, m.difficulty, setup.rules, { kind, allies: setup.allies, primary: setup.primary });
   matchHud.economy = kind === 'strike';
@@ -272,7 +275,8 @@ function startMatch(): void {
     agent: a.index === 0 ? 'Your agent' : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
   showIntro({
     mode: matchName(kind, setup.rules), map: MAP.name,
-    side: kind === 'retake' ? `${sim.you.team === Team.Attack ? 'You guard the charge first' : 'You retake first'} · first to ${setup.rules.winRounds}`
+    side: kind === 'duel' ? `Arena around ${sim.match!.arenaSite === 0 ? 'A' : 'B'} · same guns for both · first to ${setup.rules.winRounds}`
+      : kind === 'retake' ? `${sim.you.team === Team.Attack ? 'You guard the charge first' : 'You retake first'} · first to ${setup.rules.winRounds}`
       : kind === 'strike' ? `${sim.you.team === Team.Attack ? 'You attack first' : 'You defend first'} · first to ${setup.rules.winRounds}`
       : kind === 'ffa' ? `Everyone for themselves · first to ${setup.rules.killTarget}` : `First team to ${setup.rules.killTarget}`,
     allies: kind === 'ffa' ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
@@ -466,7 +470,15 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
   const m = sim.match;
   if (!m) return;
   const you = sim.you, attacking = you.team === Team.Attack;
-  if (phase === Phase.Buy && m.kind === 'retake') {
+  if (phase === Phase.Buy && m.kind === 'duel') {
+    streak = 0;
+    const card = DUEL_CARDS[m.cards[0]], last = m.rules.winRounds * 2 - 1;
+    const level = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1;
+    matchHud.showBanner(now, m.round === last ? 'FINAL ROUND' : `ROUND ${m.round}`,
+      `${level ? 'Last round decides it · ' : ''}Everyone has the ${GUN_NAMES[card.gun]}`, 'round', 2200);
+    killedBy = '';
+    if (!bench.running) audio.buy(false);
+  } else if (phase === Phase.Buy && m.kind === 'retake') {
     streak = 0;
     const site = m.charge.site === 0 ? 'A' : 'B', last = m.rules.winRounds * 2 - 1;
     const level = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1;
@@ -487,7 +499,8 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     // the shop opens itself at the start of each buy phase
     matchHud.setShop(true);
   } else if (phase === Phase.Live) {
-    if (m.kind === 'retake') matchHud.showBanner(now, 'GO', attacking ? 'Hold the site until it goes off' : `Retake ${m.charge.site === 0 ? 'A' : 'B'} · defuse it`, 'go', 1400);
+    if (m.kind === 'duel') matchHud.showBanner(now, 'FIGHT', 'Last one standing takes the round', 'go', 1200);
+    else if (m.kind === 'retake') matchHud.showBanner(now, 'GO', attacking ? 'Hold the site until it goes off' : `Retake ${m.charge.site === 0 ? 'A' : 'B'} · defuse it`, 'go', 1400);
     else if (m.kind === 'strike') matchHud.showBanner(now, 'GO', attacking ? 'Plant the charge on A or B' : 'Hold A and B · defuse if they plant', 'go', 1400);
     else matchHud.showBanner(now, matchName(m.kind).toUpperCase(),
       m.kind === 'tdm' ? `First team to ${m.rules.killTarget} kills` : `First to ${m.rules.killTarget} kills`, 'go', 2000);
@@ -500,9 +513,12 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
       draw ? 'round' : won ? 'won' : 'lost', 1800);
     if (!bench.running) audio.roundEnd(won);
     setTimeout(() => { if (sim.match === m) showResults(); }, 1800);
+  } else if (reason === EndReason.Draw) {
+    matchHud.showBanner(now, 'ROUND DRAWN', 'Level on health · nobody scores', 'round', 3000);
   } else {
     const won = winner === 0;
-    const why = reason === EndReason.Detonated ? 'The charge went off'
+    const why = reason === EndReason.Health ? (won ? 'Time: your side had more health left' : 'Time: their side had more health left')
+      : reason === EndReason.Detonated ? 'The charge went off'
       : reason === EndReason.Defused ? 'The charge was defused'
         : reason === EndReason.Time ? (won ? 'Time ran out: sites held' : 'Time ran out')
           : won ? 'Enemy team eliminated' : 'Your team was eliminated';
@@ -717,6 +733,7 @@ function frame(now: number): void {
   {
     const mt = sim.match, ch = mt?.charge;
     const show = !!mt && !!ch && hasCharge(mt.kind) && (mt.phase !== Phase.Buy || mt.kind === 'retake') && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
+    fence.update(now, !!mt && mt.kind === 'duel', mt?.arena ?? [0, 0, 0, 0], eye.x, eye.y, eye.z);
     chargeView.update(now, show, ch?.x ?? 0, ch?.y ?? 0, ch?.z ?? 0, ch && ch.state === ChargeState.Planted ? (ch.detonateAt - simT) / TICK_RATE : -1);
   }
   shadows.end();
@@ -860,6 +877,9 @@ function matchTick(now: number): void {
     act = sim.canAct(you);
     if (act === 1 && ch.plantBy === 0) actP = ch.plantT / m.rules.plantS;
     if (act === 2 && ch.defuseBy === 0) actP = ch.defuseT / m.rules.defuseS;
+  } else if (m && m.kind === 'duel') {
+    v.sA = m.score[0]; v.sB = m.score[1];
+    v.label = m.phase === Phase.Buy ? `ROUND ${m.round} · GET READY` : m.phase === Phase.Live ? `ROUND ${m.round} · DUEL` : '';
   } else if (m) {
     v.label = `${m.kind === 'tdm' ? 'TEAM DM' : 'DEATHMATCH'} · FIRST TO ${m.rules.killTarget}`;
     if (m.kind === 'tdm') { v.sA = m.score[0]; v.sB = m.score[1]; }
@@ -944,8 +964,9 @@ if (params.get('bench') === 'auto') {
   // ?autostart (practice), ?autostart=match (Strike) or ?autostart=match&mode=tdm|ffa, &size=3|5, &gun=0..4, &len=quick|full
   const c = loadChoice();
   const mode = params.get('mode') as ModeKind | null;
-  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
+  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'duel', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
   if (params.has('size')) c.size = Math.max(1, Math.min(5, Number(params.get('size')) || 5));
+  if (c.kind === 'duel') c.duelSize = c.size <= 1 ? 1 : 2;
   if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;
   if (params.get('len') === 'full' || params.get('len') === 'quick') c.length = params.get('len') as 'quick' | 'full';
   begin(c);
