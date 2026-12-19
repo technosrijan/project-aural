@@ -146,6 +146,8 @@ export interface Tuning {
     minScale: number;
     maxDpr: number;
     msaa: boolean;
+    /** sharpening on the final picture, 0 off to 1 strong */
+    sharpen: number;
   };
   device: {
     /** 0 = auto-detect from the iPhone model table */
@@ -235,7 +237,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true },
+    render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
       rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, smg: { ...SMG_DEFAULTS },

@@ -44,7 +44,7 @@ export const enum L {
 export const LAYER_COUNT = 24;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5, 4, 6, 2, 1, 1, 2.4, 1, 1];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5, 4, 4, 2, 1, 1, 2.4, 1, 1];
 
 // ---------------------------------------------------------------- noise
 
@@ -384,20 +384,25 @@ function dirt(): Layer {
   const L = new Layer();
   const w = new Float32Array(3), w2 = new Float32Array(3);
   L.each((u, v, i) => {
-    // packed earth with flat painted patches, a few chunky stones and fine grit
-    const n = poster(fbm(u, v, 4, 4, 82), 5, 0.25);
-    worley(u, v, 12, 81, w);
-    const stone = w[2] > 0.86 ? sstep(0.26, 0.12, w[0] + (fbm(u, v, 48, 2, 86) - 0.5) * 0.12) : 0;
-    worley(u, v, 60, 84, w2);
-    const grit = w2[2] > 0.6 ? sstep(0.22, 0.1, w2[0]) : 0;
-    L.h[i] = n * 0.4 + stone * 0.35 + grit * 0.06;
-    const base = lerp3(hex(0x7f5d3e), hex(0xab8660), n);
-    let c = lerp3(base, hex(0x9a8a74), stone * 0.8);
-    c = lerp3(c, hex(0x6a4c34), grit * 0.35);
+    // packed earth: broad tonal patches, fine sandy grain, scattered pebbles of a few sizes
+    const n = fbm(u, v, 3, 4, 82);
+    const fine = fbm(u, v, 64, 2, 87);
+    worley(u, v, 9, 81, w);
+    const peb = w[2] > 0.78 ? sstep(0.16, 0.06, w[0] + (fbm(u, v, 40, 2, 86) - 0.5) * 0.1) : 0;
+    worley(u, v, 34, 84, w2);
+    const grit = w2[2] > 0.55 ? sstep(0.16, 0.06, w2[0]) : 0;
+    const damp = sstep(0.62, 0.78, fbm(u, v, 5, 3, 88));
+    L.h[i] = n * 0.25 + fine * 0.05 + peb * 0.3;
+    let c = lerp3(hex(0x8f6a49), hex(0xb38d66), sstep(0.25, 0.75, n));
+    c = lerp3(c, hex(0x7a5a3f), damp * 0.4);
+    c = [c[0] * (0.95 + fine * 0.1), c[1] * (0.95 + fine * 0.1), c[2] * (0.95 + fine * 0.1)];
+    const pc = lerp3(hex(0xa89c8a), hex(0x7d7266), w[2]);
+    c = lerp3(c, pc, peb * 0.9);
+    c = lerp3(c, lerp3(hex(0xc2a98a), hex(0x6e5642), w2[2]), grit * 0.5);
     L.set(i, c);
   });
-  L.shade(0.6, 0.15, 0.12);
-  L.mottle(3, 0.92, 1.05, 85, 0.05);
+  L.shade(0.4, 0.05, 0.1);
+  L.mottle(3, 0.95, 1.04, 85, 0.04);
   return L;
 }
 
@@ -556,33 +561,30 @@ function concrete(): Layer {
   return L;
 }
 
-/** terracotta floor: 0.75 m tiles in 8 by 8, the last row and column an inlay band of cream and teal star tiles */
+/** terracotta floor: flat 0.4 m clay tiles, 10 by 10, sun-faded, thin pale grout; the patterned runners are drawn by the floor shader */
 function terracotta(): Layer {
   const L = new Layer();
-  const n = 8;
+  const n = 10;
   L.each((u, v, i) => {
     const X = u * n, Y = v * n, cx = Math.floor(X), cy = Math.floor(Y), fx = X - cx, fy = Y - cy;
-    const e = Math.min(fx, 1 - fx, fy, 1 - fy) * 0.5;
-    const grout = sstep(0.004, 0.012, e);
-    const id = hash(cx, cy, 171);
-    const band = cx === n - 1 || cy === n - 1;
-    let c: [number, number, number];
-    if (band) {
-      // a four-point star in each band tile
-      const px = fx - 0.5, py = fy - 0.5, ax = Math.abs(px), ay = Math.abs(py);
-      const star = ax + ay < 0.42 && (ax < 0.09 || ay < 0.09 || ax + ay < 0.24);
-      const ring = Math.abs(Math.max(ax, ay) - 0.42) < 0.035;
-      c = star ? hex(0x2f8c8a) : ring ? hex(0xb86a3a) : hex(0xeadcc2);
-    } else {
-      const base = lerp3(hex(0xc77a4f), hex(0xa95f3b), id);
-      const glaze = (fbm(u, v, 16, 3, 172) - 0.5) * 0.1;
-      c = [base[0] * (1 + glaze), base[1] * (1 + glaze), base[2] * (1 + glaze)];
-    }
-    L.h[i] = grout * (0.7 + 0.3 * sstep(0.012, 0.04, e));
-    L.set(i, lerp3([0.72, 0.66, 0.57], c, grout));
+    const e = Math.min(fx, 1 - fx, fy, 1 - fy) * 0.4; // metres from the grout line
+    const grout = sstep(0.004, 0.009, e);
+    const id = hash(cx % n, cy % n, 171), id2 = hash(cx % n, cy % n, 174);
+    // each tile its own fired shade, all within a calm dusty range
+    const base = lerp3(lerp3(hex(0xbf8660), hex(0xd2a37c), id), hex(0xc9a07a), id2 * 0.5);
+    const faded = sstep(0.55, 0.85, fbm(u, v, 3, 3, 175)) * 0.35;
+    const glaze = (fbm(u + id2, v, 40, 2, 172) - 0.5) * 0.05;
+    const speck = hash(Math.floor(u * 512), Math.floor(v * 512), 176) > 0.992 ? 0.07 : 0;
+    let c = lerp3(base, hex(0xd9c3aa), faded);
+    c = [c[0] * (1 + glaze - speck), c[1] * (1 + glaze - speck), c[2] * (1 + glaze - speck)];
+    // a soft worn corner on some tiles
+    const chip = id2 > 0.8 ? sstep(0.16, 0.08, Math.hypot(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy))) : 0;
+    c = lerp3(c, hex(0xb98d70), chip * 0.6);
+    L.h[i] = 0.9 + 0.1 * grout;
+    L.set(i, lerp3([0.86, 0.80, 0.72], c, grout));
   });
-  L.shade(0.35, 0.02, 0.14);
-  L.mottle(3, 0.94, 1.04, 173, 0.03);
+  L.shade(0.08, 0.0, 0.0);
+  L.mottle(3, 0.97, 1.03, 173, 0.02);
   return L;
 }
 

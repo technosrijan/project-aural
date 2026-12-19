@@ -97,6 +97,13 @@ export interface MapLook {
   inlay: number;
   /** the metal cladding along the foot of the walls (sRGB hex) */
   cladding: number;
+  /** patches of bare ground where the paving gives way (x0, z0, x1, z1) */
+  ground: readonly (readonly [number, number, number, number])[];
+  /** tint on the earth, and how much grass grows in it (0..1) */
+  groundTint: RGB;
+  groundGrass: number;
+  /** patterned tile runners laid into the floor (x0, z0, x1, z1) */
+  rugs: readonly (readonly [number, number, number, number])[];
   /** what shows where the wall paint has chipped */
   wallUnder: 'brick' | 'stone';
   /** walls south of this z are attacker side, north of defendZ defender side */

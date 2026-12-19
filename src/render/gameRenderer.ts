@@ -1,7 +1,7 @@
 import {
   Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
-  WebGLRenderTarget,
+  Vector2, WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
 import { LOOK } from './look';
@@ -38,6 +38,8 @@ export class GameRenderer {
   private readonly blitMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
   private tuning: Tuning;
   private msaa: boolean;
+  private readonly sharpU = { value: 0 };
+  private readonly texelU = { value: new Vector2(1, 1) };
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
@@ -76,6 +78,18 @@ export class GameRenderer {
     sun.position.copy(LOOK.sunDir);
     this.scene.add(sun);
 
+    // the final copy sharpens: each pixel pushed away from its four neighbours, held inside their range so no edge rings
+    this.blitMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSharp = this.sharpU;
+      sh.uniforms.uTexel = this.texelU;
+      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+        vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
+        vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
+        vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
+        sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        diffuseColor *= sampledDiffuseColor;`);
+    };
     const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
     quad.frustumCulled = false;
     this.blitScene.add(quad);
@@ -102,6 +116,7 @@ export class GameRenderer {
       generateMipmaps: false,
     });
     this.blitMat.map = this.rt.texture;
+    this.texelU.value.set(1 / this.width, 1 / this.height);
     this.rt.texture.matrixAutoUpdate = true;
     this.blitMat.needsUpdate = true;
     this.updateProjection(false);
@@ -130,7 +145,9 @@ export class GameRenderer {
     const r = this.renderer;
     r.info.reset();
     const s = this.scale;
-    if (s >= 0.999 || !this.rt) {
+    const sharpen = this.tuning.render.sharpen ?? 0;
+    this.sharpU.value = sharpen * 1.6;
+    if ((s >= 0.999 && sharpen <= 0) || !this.rt) {
       r.setRenderTarget(null);
       r.render(this.scene, this.camera);
     } else {

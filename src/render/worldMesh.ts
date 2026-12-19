@@ -82,6 +82,54 @@ const f1 = (x: number) => x.toFixed(2);
 const hexRGB = (h: number) => { const c = new Color(h); return [c.r, c.g, c.b]; };
 const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
 
+/** bare earth where the paving gives way: whole tiles drop out along a ragged edge, earth (and grass) beyond */
+function groundGlsl(): string {
+  if (!K.ground.length) return '';
+  const dists = K.ground.map((r) => `gin = max(gin, -rect(vPos.xz, vec2(${f1(r[0])}, ${f1(r[1])}), vec2(${f1(r[2])}, ${f1(r[3])})));`).join('\n      ');
+  const cell = K.floor === 'terracotta' ? '0.4' : '0.5';
+  return `    {
+      float gin = -1e3;
+      ${dists}
+      if (gin > -1.0) {
+        float n = texture(uTex, vec3(vPos.xz * 0.09, ${L.Plaster}.0)).a;
+        float keep = hash12(floor(vPos.xz / ${cell}) + 17.0);
+        float gW = step(keep * 1.5, gin + (n - 0.5) * 1.6);
+        vec3 earth = tex(uv, ${L.Dirt}.0, false).rgb * ${v3(K.groundTint)};
+        ${K.groundGrass > 0 ? `float gn = texture(uTex, vec3(vPos.xz * 0.05, ${L.Siding}.0)).a;
+        vec3 grass = tex(uv, ${L.Grass}.0, false).rgb;
+        grass = mix(vec3(dot(grass, vec3(0.33))), grass, 0.7) * vec3(0.9, 0.95, 0.78);
+        earth = mix(earth, grass, smoothstep(0.42, 0.62, gn) * smoothstep(0.6, 2.0, gin) * ${f1(K.groundGrass)});` : ''}
+        // a packed, lighter track down the middle of each patch
+        earth *= 1.0 + 0.07 * smoothstep(1.6, 3.4, gin);
+        albedo = mix(albedo, earth, gW);
+      }
+    }`;
+}
+
+/** patterned tile runners: cream tiles with a teal four-point star and a copper ring, a copper band around the edge */
+function rugGlsl(): string {
+  if (!K.rugs.length) return '';
+  const copper = v3(hexRGB(K.inlay)), cream = v3(hexRGB(0xe9dcc4)), teal = v3(hexRGB(0x2e8682)), grout = v3(hexRGB(0xcbbba2));
+  return K.rugs.map((r) => `    {
+      float rd = rect(vPos.xz, vec2(${f1(r[0])}, ${f1(r[1])}), vec2(${f1(r[2])}, ${f1(r[3])}));
+      float fwR = max(fwidth(rd), 0.002);
+      if (rd < fwR) {
+        vec2 f = fract((vPos.xz - vec2(${f1(r[0] + 0.2)}, ${f1(r[1] + 0.2)})) / 0.8) - 0.5;
+        float ax = abs(f.x), ay = abs(f.y);
+        float star = max((ax + ay - 0.4) * 0.7071, min(min(ax, ay) - 0.065, (ax + ay - 0.2) * 0.7071)) * 0.8;
+        float fs = max(fwidth(star), 0.001);
+        float ring = abs(max(ax, ay) - 0.43) * 0.8 - 0.018;
+        float gl = (0.5 - max(ax, ay)) * 0.8 - 0.005;
+        vec3 rc = ${cream} * (0.94 + 0.1 * tex(uv, ${L.Tile}.0, false).a);
+        rc = mix(rc, ${copper} * 0.95, smoothstep(fs, -fs, ring));
+        rc = mix(rc, ${teal}, smoothstep(fs, -fs, star));
+        rc = mix(rc, ${grout}, smoothstep(fs, -fs, gl));
+        rc = mix(rc, ${copper} * (0.9 + 0.2 * tex(vPos.xz * 0.5, ${L.Metal}.0, true).r), smoothstep(-0.2 - fwR, -0.2 + fwR, rd));
+        albedo = mix(albedo, rc, smoothstep(fwR, -fwR, rd));
+      }
+    }`).join('\n');
+}
+
 const frag = /* glsl */ `
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
@@ -110,10 +158,9 @@ float rect(vec2 p, vec2 a, vec2 b) {
   return max(d.x, d.y);
 }
 float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-// stencil letters in a -1..1 box, 1 inside the stroke
+// stencil letters in a -1..1 box: distance to the stroke's centre line
 float glyphA(vec2 q) {
-  float d = min(min(seg(q, vec2(-0.62, -0.95), vec2(0.0, 0.95)), seg(q, vec2(0.62, -0.95), vec2(0.0, 0.95))), seg(q, vec2(-0.33, -0.2), vec2(0.33, -0.2)));
-  return smoothstep(0.17, 0.15, d);
+  return min(min(seg(q, vec2(-0.62, -0.95), vec2(0.0, 0.95)), seg(q, vec2(0.62, -0.95), vec2(0.0, 0.95))), seg(q, vec2(-0.33, -0.2), vec2(0.33, -0.2)));
 }
 float glyphB(vec2 q) {
   float d = seg(q, vec2(-0.5, -0.95), vec2(-0.5, 0.95));
@@ -122,7 +169,7 @@ float glyphB(vec2 q) {
   d = min(d, seg(q, vec2(-0.5, -0.95), vec2(0.2, -0.95)));
   vec2 u = q - vec2(0.15, 0.475); if (u.x > 0.0) d = min(d, abs(length(u) - 0.475));
   vec2 l = q - vec2(0.2, -0.475); if (l.x > 0.0) d = min(d, abs(length(l) - 0.475));
-  return smoothstep(0.17, 0.15, d);
+  return d;
 }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float sunShadow() {
@@ -166,7 +213,7 @@ void main() {
   float layer = uLayer[m], under = uUnder[m];
   bool box = m == ${Mat.Cover} || m == ${Mat.Window} || m == ${Mat.Shutter} || m == ${Mat.Awning} || m == ${Mat.Case} || m == ${Mat.Vent} || m == ${Mat.Sign} || m == ${Mat.Solar} || m == ${Mat.Hazard};
   // the floor inlays and the site letters, painted over the floor below
-  float inlay = 0.0, grateK = 0.0, letter = 0.0;
+  float inlay = 0.0, grateK = 0.0;
   vec2 grateUv = vec2(0.0);
   bool vertical = abs(N.y) < 0.5;
   vec2 uv = vUv;
@@ -193,32 +240,16 @@ void main() {
       }
     }
   }
-  if (m == ${Mat.Floor} && N.y > 0.5) {
-    // streets: inlay strips every 8 m both ways, a grate where two cross
-    // (the terracotta floor has its own inlay bands in the tiles)
+  bool street = m == ${Mat.Floor} && N.y > 0.5;
+  float fwInlay = 0.0;
+  if (street) {
+    // streets: inlay strips every 8 m both ways, a grate where two cross (concrete maps only)
     ${K.floor === 'concrete' ? `vec2 g8 = vPos.xz / 8.0, c8 = abs(fract(g8 + 0.5) - 0.5) * 8.0;
-    inlay = smoothstep(0.075, 0.055, min(c8.x, c8.y));
+    float ci = min(c8.x, c8.y); fwInlay = max(fwidth(ci), 0.004);
+    inlay = smoothstep(0.065 + fwInlay, 0.065 - fwInlay, ci);
     if (max(c8.x, c8.y) < 0.38) { grateK = 1.0; grateUv = (fract(g8 + 0.5) - 0.5) * 8.0 / 0.76 + 0.5; }` : ''}
-    // bomb sites: clean tiles in the site colour, a hazard border and a big painted letter
-    float dA = rect(vPos.xz, vec2(${f1(K.siteRectA[0])}, ${f1(K.siteRectA[1])}), vec2(${f1(K.siteRectA[2])}, ${f1(K.siteRectA[3])}));
-    float dB = rect(vPos.xz, vec2(${f1(K.siteRectB[0])}, ${f1(K.siteRectB[1])}), vec2(${f1(K.siteRectB[2])}, ${f1(K.siteRectB[3])}));
-    float d = min(dA, dB);
-    if (d < 0.0) {
-      layer = ${L.Tile}.0; under = -1.0; inlay = 0.0; grateK = 0.0;
-      tint = dA < 0.0 ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)};
-      if (d > -0.45) { tint = vec3(1.0); layer = ${L.Hazard}.0; }
-      else if (d > -0.6) { tint = dA < 0.0 ? ${v3(K.borderA)} : ${v3(K.borderB)}; layer = ${L.Metal}.0; }
-      else {
-        // the letter, 6 m tall, in the middle of the site
-        vec2 c = dA < 0.0 ? vec2(${f1((K.siteRectA[0] + K.siteRectA[2]) / 2)}, ${f1((K.siteRectA[1] + K.siteRectA[3]) / 2)})
-                         : vec2(${f1((K.siteRectB[0] + K.siteRectB[2]) / 2)}, ${f1((K.siteRectB[1] + K.siteRectB[3]) / 2)});
-        // read from the attackers' side (south), so up the letter is -z
-        vec2 q = vec2(vPos.x - c.x, c.y - vPos.z) / 3.0;
-        letter = dA < 0.0 ? glyphA(q) : glyphB(q);
-      }
-    }
     // spawn rooms: wooden decking
-    if (vPos.z > ${f1(K.deck[1])} && vPos.z < ${f1(K.deck[3])} && vPos.x > ${f1(K.deck[0])} && vPos.x < ${f1(K.deck[2])}) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
+    if (vPos.z > ${f1(K.deck[1])} && vPos.z < ${f1(K.deck[3])} && vPos.x > ${f1(K.deck[0])} && vPos.x < ${f1(K.deck[2])}) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; inlay = 0.0; grateK = 0.0; }
   }
 
   vec4 t = tex(uv, layer, box);
@@ -264,17 +295,46 @@ void main() {
     }
   }
 
-  if (m == ${Mat.Floor} && N.y > 0.5) {
+  if (street) {
     vec3 metal = ${v3(hexRGB(K.inlay))} * (0.9 + 0.25 * tex(vPos.xz * 0.5, ${L.Metal}.0, true).r);
     albedo = mix(albedo, metal, inlay);
     if (grateK > 0.0) albedo = tex(grateUv, ${L.Grate}.0, true).rgb * ${v3(hexRGB(K.inlay))} * 1.2;
-    albedo = mix(albedo, vec3(0.95, 0.94, 0.9) * (0.85 + 0.15 * t.a), letter * 0.85);
+${groundGlsl()}
+${rugGlsl()}
+    // bomb sites: clean tiles in the site colour, a hazard border and a big painted letter,
+    // every edge blended over a pixel so none of them steps
+    float dA = rect(vPos.xz, vec2(${f1(K.siteRectA[0])}, ${f1(K.siteRectA[1])}), vec2(${f1(K.siteRectA[2])}, ${f1(K.siteRectA[3])}));
+    float dB = rect(vPos.xz, vec2(${f1(K.siteRectB[0])}, ${f1(K.siteRectB[1])}), vec2(${f1(K.siteRectB[2])}, ${f1(K.siteRectB[3])}));
+    float d = min(dA, dB);
+    float fw = max(fwidth(d), 0.002);
+    if (d < fw) {
+      bool isA = dA < dB;
+      vec3 site = tex(uv, ${L.Tile}.0, false).rgb * (isA ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)});
+      vec2 c = isA ? vec2(${f1((K.siteRectA[0] + K.siteRectA[2]) / 2)}, ${f1((K.siteRectA[1] + K.siteRectA[3]) / 2)})
+                   : vec2(${f1((K.siteRectB[0] + K.siteRectB[2]) / 2)}, ${f1((K.siteRectB[1] + K.siteRectB[3]) / 2)});
+      // read from the attackers' side (south), so up the letter is -z
+      vec2 q = vec2(vPos.x - c.x, c.y - vPos.z) / 3.0;
+      float gd = isA ? glyphA(q) : glyphB(q);
+      float gw = max(fwidth(gd), 0.002);
+      float letterW = smoothstep(0.16 + gw, 0.16 - gw, gd) * 0.85;
+      site = mix(site, vec3(0.95, 0.94, 0.9) * (0.88 + 0.12 * tex(uv, ${L.Tile}.0, false).a), letterW);
+      float borderW = smoothstep(-0.6 - fw, -0.6 + fw, d);
+      float hazW = smoothstep(-0.45 - fw, -0.45 + fw, d);
+      site = mix(site, (isA ? ${v3(K.borderA)} : ${v3(K.borderB)}) * (0.9 + 0.2 * tex(uv, ${L.Metal}.0, false).r), borderW);
+      site = mix(site, tex(uv, ${L.Hazard}.0, false).rgb, hazW);
+      albedo = mix(albedo, site, smoothstep(fw, -fw, d));
+    }
   }
   // walls: metal cladding along the foot, with a trim on top
   if (vertical && m == ${Mat.Wall} && vPos.y < 1.12) {
     vec2 pu = vec2(dot(vPos.xz, vec2(-N.z, N.x)), vPos.y) * 0.5;
     vec3 clad = tex(pu, ${L.Panel}.0, true).rgb * ${v3(hexRGB(K.cladding))};
     albedo = vPos.y > 1.04 ? ${v3(hexRGB(K.inlay))} * 1.05 : clad;
+  }
+  // fine grain up close: the surface's own texture again at a finer scale, so it stays crisp at arm's length
+  if (!box) {
+    float nearK = 1.0 - smoothstep(3.0, 12.0, length(vPos - cameraPosition));
+    if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.16 * nearK;
   }
   // painted gradient: walls a little darker toward the ground, as a painter would
   if (vertical) albedo *= mix(0.84, 1.03, smoothstep(0.0, 3.2, vPos.y));

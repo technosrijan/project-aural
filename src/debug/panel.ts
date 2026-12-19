@@ -160,6 +160,7 @@ export class TuningPanel {
     rd.add(t.render, 'minScale', 0.4, 1, 0.01).name('lowest scale');
     rd.add(t.render, 'maxDpr', 1, 3, 0.25).name('max pixel ratio').onChange(() => hooks.renderChanged());
     rd.add(t.render, 'msaa').name('MSAA (after reload)');
+    rd.add(t.render, 'sharpen', 0, 1, 0.05).name('Sharpen');
     rd.close();
 
     const hud = gui.addFolder('HUD');
