@@ -27,6 +27,8 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps webkit
       - run: npm run build
+      # the multiplayer tests first: they're quick and this branch is about them
+      - run: npx playwright test tests/e2e/net.spec.ts
       - run: npx playwright test
         env:
           BENCH_SECONDS: '10'

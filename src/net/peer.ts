@@ -37,6 +37,8 @@ export class PeerLink {
   onOpen: () => void = () => {};
   onClose: (why: string) => void = () => {};
   onData: (chan: Chan, data: ArrayBuffer | string) => void = () => {};
+  /** setup steps, for the connection test's log */
+  static onLog: (s: string) => void = () => {};
   private pending: RTCIceCandidateInit[] = [];
   private haveRemote = false;
   private timer: ReturnType<typeof setTimeout>;
@@ -53,10 +55,15 @@ export class PeerLink {
       ch.onmessage = (e) => this.onData(k, e.data as ArrayBuffer | string);
     }
     this.pc.onicecandidate = (e) => {
-      if (e.candidate) this.sig.send({ t: 'ice', to: remoteId, d: e.candidate.toJSON() });
+      if (e.candidate) {
+        PeerLink.onLog(`candidate ${e.candidate.type ?? '?'} ${e.candidate.protocol ?? ''} ${e.candidate.address ?? ''}`);
+        this.sig.send({ t: 'ice', to: remoteId, d: e.candidate.toJSON() });
+      } else PeerLink.onLog('candidates done');
     };
+    this.pc.oniceconnectionstatechange = () => PeerLink.onLog(`ice ${this.pc.iceConnectionState}`);
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
+      PeerLink.onLog(`connection ${s}`);
       if (s === 'failed' || s === 'closed') this.close('connection ' + s);
     };
     this.timer = setTimeout(() => { if (this.state === 'connecting') this.close('timed out'); }, timeoutMs);
@@ -74,6 +81,7 @@ export class PeerLink {
   /** Feed a signalling message from the remote side. */
   async handle(m: SignalMsg): Promise<void> {
     if (this.state === 'closed') return;
+    if (m.t !== 'ice') PeerLink.onLog(`got ${m.t}`);
     try {
       if (m.t === 'offer' && !this.initiator) {
         const d = m.d as { sdp: RTCSessionDescriptionInit };
@@ -88,6 +96,7 @@ export class PeerLink {
         await this.flushIce();
       } else if (m.t === 'ice') {
         const c = m.d as RTCIceCandidateInit;
+        PeerLink.onLog(`remote candidate ${String(c.candidate ?? '').split(' ').slice(4, 8).join(' ')}`);
         if (this.haveRemote) await this.pc.addIceCandidate(c).catch(() => {});
         else this.pending.push(c);
       }

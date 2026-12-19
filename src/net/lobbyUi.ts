@@ -1,0 +1,272 @@
+import qrcode from 'qrcode-generator';
+import type { Sim } from '../sim/sim';
+import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
+import { NetController, type HostStartConfig, type LobbyState } from './controller';
+import { cleanCode } from './signal';
+import type { MatchKind } from '../sim/match';
+
+/**
+ * Play with friends: host a room (a code and a QR to scan) or join one by code,
+ * then a lobby with everyone in it, the mode, sides and bots. The host starts.
+ * This file loads only when someone opens Play with friends.
+ */
+
+export interface FriendsDeps {
+  sim: Sim;
+  mapId: string;
+  mapName: string;
+  sfx(k: 'tap' | 'select' | 'confirm' | 'whoosh'): void;
+  /** host: set up the match on this phone */
+  hostStart(cfg: HostStartConfig): void;
+  /** guest: the host's match began here */
+  guestStart(kind: MatchKind): void;
+  /** the match on this phone ended because the room ended or the host left */
+  matchGone(why: string): void;
+  stall(on: boolean): void;
+  /** main keeps the controller for its frame hooks */
+  setNet(n: NetController | null): void;
+  /** close everything and show the main menu */
+  toMenu(): void;
+}
+
+const NAME_KEY = 'aural.name';
+export function savedName(): string {
+  try { const n = localStorage.getItem(NAME_KEY); if (n) return n; } catch { /* private mode */ }
+  return 'Player ' + (10 + Math.floor(Math.random() * 90));
+}
+
+const css = `
+.fr { position: fixed; inset: 0; z-index: 60; background: rgba(6, 9, 14, 0.94); color: var(--text, #eef2f7); font: 13px/1.35 -apple-system, system-ui, sans-serif;
+  padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 22px);
+  display: flex; flex-direction: column; gap: 10px; overflow: auto; -webkit-overflow-scrolling: touch; }
+.fr * { box-sizing: border-box; }
+.fr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fr-top h2 { margin: 0; font: 700 18px/1 var(--display, system-ui); letter-spacing: 0.24em; text-transform: uppercase; }
+.fr-top small { color: var(--ally, #3fe0c8); font: 600 9.5px/1 var(--display, system-ui); letter-spacing: 0.28em; text-transform: uppercase; display: block; margin-top: 4px; }
+.fr button { font: 600 12px/1 var(--display, system-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text, #eef2f7);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line, rgba(214,232,255,0.14)); padding: 10px 14px; clip-path: var(--cut-s, none); }
+.fr button:active { transform: scale(0.97); }
+.fr button.go { background: var(--gold, #ffc94a); color: #1a1305; border-color: var(--gold, #ffc94a); font-size: 14px; padding: 13px 22px; }
+.fr button.on { background: rgba(255, 201, 74, 0.22); border-color: rgba(255, 201, 74, 0.6); color: var(--gold, #ffc94a); }
+.fr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; }
+.fr-card { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line, rgba(214,232,255,0.14)); padding: 12px 14px; clip-path: var(--cut, none); min-height: 0; }
+.fr-label { font: 600 9.5px/1 var(--display, system-ui); letter-spacing: 0.3em; text-transform: uppercase; color: var(--faint, #5d6878); margin: 0 0 8px; }
+.fr-code { font: 700 40px/1 var(--display, ui-monospace); letter-spacing: 0.3em; color: var(--gold, #ffc94a); }
+.fr-qr { width: 112px; height: 112px; background: #fff; padding: 6px; flex: none; }
+.fr-qr svg { width: 100%; height: 100%; display: block; }
+.fr-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fr-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.fr-chips button { padding: 8px 10px; font-size: 11px; }
+.fr input { font: 700 22px/1 var(--display, ui-monospace); letter-spacing: 0.32em; width: 7em; padding: 9px 10px; text-transform: uppercase; color: #fff;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line-hi, rgba(214,232,255,0.32)); }
+.fr input.name { font: 600 15px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0; text-transform: none; width: 11em; }
+.fr-status { color: var(--mute, #8f9bad); font-size: 12px; }
+.fr-status.ok { color: var(--ally, #3fe0c8); }
+.fr-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fr-side h4 { margin: 0 0 6px; font: 700 11px/1 var(--display, system-ui); letter-spacing: 0.2em; text-transform: uppercase; }
+.fr-side.a h4 { color: var(--ally, #3fe0c8); } .fr-side.b h4 { color: var(--enemy, #ff4d5a); }
+.fr-p { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 8px; margin-bottom: 4px; background: rgba(255, 255, 255, 0.05); font-weight: 600; }
+.fr-p.bot { color: var(--faint, #5d6878); font-weight: 500; background: rgba(255, 255, 255, 0.02); }
+.fr-p.me { outline: 1px solid rgba(255, 201, 74, 0.5); }
+.fr-p button { padding: 5px 7px; font-size: 9.5px; }
+.fr-big { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 16px 18px !important; width: 100%; }
+.fr-big b { font: 700 17px/1.1 var(--display, system-ui); letter-spacing: 0.1em; }
+.fr-big small { text-transform: none; letter-spacing: 0; font: 500 12px/1.3 -apple-system, system-ui, sans-serif; color: var(--mute, #8f9bad); }
+.fr-note { color: var(--mute, #8f9bad); font-size: 11.5px; margin: 6px 0 0; }
+@media (max-height: 380px) { .fr-code { font-size: 32px; } .fr-qr { width: 92px; height: 92px; } }
+`;
+
+export class FriendsScreen {
+  private el: HTMLDivElement;
+  private net: NetController | null = null;
+  private status = '';
+  private statusOk = false;
+  private stateNow: LobbyState | null = null;
+  private name = savedName();
+
+  constructor(private d: FriendsDeps) {
+    if (!document.getElementById('fr-css')) {
+      const st = document.createElement('style'); st.id = 'fr-css'; st.textContent = css; document.head.appendChild(st);
+    }
+    this.el = document.createElement('div');
+    this.el.className = 'fr start-screen';
+    this.el.addEventListener('click', (e) => this.onClick(e));
+  }
+
+  get controller(): NetController | null { return this.net; }
+
+  /** Show the screen: the lobby if you're in a room, else host or join. */
+  show(joinCode?: string): void {
+    if (!this.el.isConnected) document.body.appendChild(this.el);
+    this.el.style.display = '';
+    if (joinCode && !this.net) { void this.join(joinCode); return; }
+    this.render();
+  }
+
+  hide(): void { this.el.style.display = 'none'; }
+  get showing(): boolean { return this.el.isConnected && this.el.style.display !== 'none'; }
+
+  private hooks() {
+    return {
+      mapId: this.d.mapId,
+      hostStart: (cfg: HostStartConfig) => { this.hide(); this.d.hostStart(cfg); },
+      onStart: (kind: MatchKind) => { this.hide(); this.d.guestStart(kind); },
+      onLeave: (why: string) => { this.d.matchGone(why); this.status = why; this.show(); },
+      onStall: (on: boolean) => this.d.stall(on),
+      onLobby: (s: LobbyState) => { this.stateNow = s; if (this.showing) this.render(); },
+      switchMap: (map: string, code: string) => {
+        this.status = 'The host is on another map: switching…'; this.render();
+        const u = new URL(location.href);
+        u.searchParams.set('map', map); u.searchParams.set('join', code);
+        setTimeout(() => location.replace(u.toString()), 400);
+      },
+      onStatus: (text: string, ok: boolean) => { this.status = text; this.statusOk = ok; const s = this.el.querySelector('.fr-status'); if (s) { s.textContent = text; s.classList.toggle('ok', ok); } },
+    };
+  }
+
+  private async host(): Promise<void> {
+    this.status = 'Opening a room…'; this.render();
+    this.net = await NetController.host(this.d.sim, this.hooks(), this.name);
+    this.d.setNet(this.net);
+    this.render();
+  }
+
+  private async join(code: string): Promise<void> {
+    code = cleanCode(code);
+    if (code.length !== 4) return;
+    this.status = `Joining ${code}…`; this.render();
+    this.net = await NetController.join(this.d.sim, this.hooks(), this.name, code);
+    this.d.setNet(this.net);
+    const u = new URL(location.href);
+    if (u.searchParams.has('join')) { u.searchParams.delete('join'); history.replaceState(null, '', u.toString()); }
+    this.render();
+  }
+
+  leave(): void {
+    this.net?.leave();
+    this.net = null; this.stateNow = null; this.status = '';
+    this.d.setNet(null);
+  }
+
+  private render(): void {
+    if (!this.net) { this.renderStart(); return; }
+    this.renderLobby();
+  }
+
+  private top(sub: string): string {
+    return `<header class="fr-top"><div><h2>Play with friends</h2><small>${sub}</small></div>
+      <div class="fr-row">${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">Menu</button></div></header>`;
+  }
+
+  private renderStart(): void {
+    this.el.innerHTML = this.top('Phones together, over Wi-Fi or the internet') + `
+      <div class="fr-cols">
+        <div class="fr-card">
+          <div class="fr-label">Your name</div>
+          <input class="name" maxlength="16" value="${esc(this.name)}" autocomplete="off" spellcheck="false">
+          <div style="height:12px"></div>
+          <button class="fr-big go" data-a="host"><b>Host a match</b><small>Get a code your friends join with. Your phone runs the match.</small></button>
+        </div>
+        <div class="fr-card">
+          <div class="fr-label">Join a friend</div>
+          <div class="fr-row"><input class="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="go" data-a="join">Join</button></div>
+          <p class="fr-note">Ask the host for the four-letter code on their screen, or scan their QR code with the iPhone camera.</p>
+          <p class="fr-note">Phones find each other through the internet in a few seconds; the match itself runs phone to phone, fastest on the same Wi-Fi.</p>
+        </div>
+      </div>
+      <div class="fr-status${this.statusOk ? ' ok' : ''}">${esc(this.status)}</div>`;
+    const nameIn = this.el.querySelector('input.name') as HTMLInputElement;
+    nameIn.addEventListener('input', () => {
+      this.name = nameIn.value.trim().slice(0, 16) || 'Player';
+      try { localStorage.setItem(NAME_KEY, this.name); } catch { /* private mode */ }
+    });
+    const codeIn = this.el.querySelector('input.code') as HTMLInputElement;
+    codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
+    codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') void this.join(codeIn.value); });
+  }
+
+  private renderLobby(): void {
+    const n = this.net!, s = this.stateNow ?? n.state, host = n.role === 'host';
+    const info = modeInfo(s.kind) ?? MODE_INFO[0];
+    const ffa = s.kind === 'ffa';
+    const joinUrl = new URL(location.href);
+    joinUrl.search = ''; joinUrl.hash = '';
+    joinUrl.searchParams.set('map', s.map); joinUrl.searchParams.set('join', s.code);
+    const qr = qrcode(0, 'M');
+    qr.addData(joinUrl.toString());
+    qr.make();
+    const svg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+    const me = n.myId;
+    const row = (p: { id: string; name: string; squad: number }) => {
+      const mine = p.id === me;
+      const can = !ffa && !s.playing && (host || mine);
+      return `<div class="fr-p${mine ? ' me' : ''}"><span>${esc(p.name)}${p.id === 'host' ? ' · host' : ''}</span>${can ? `<button data-a="side" data-id="${p.id}">Switch</button>` : ''}</div>`;
+    };
+    const size = ffa ? 8 : s.kind === 'duel' ? Math.min(2, s.size) : s.size;
+    const bots = (have: number, slots: number) => (s.fill ? Array.from({ length: Math.max(0, slots - have) }, () => '<div class="fr-p bot"><span>Bot</span></div>').join('') : '');
+    let sides: string;
+    if (ffa) {
+      sides = `<div class="fr-side a"><h4>Everyone</h4>${s.players.map(row).join('')}${bots(s.players.length, size)}</div>`;
+    } else {
+      const a = s.players.filter((p) => p.squad === 0), b = s.players.filter((p) => p.squad === 1);
+      sides = `<div class="fr-sides"><div class="fr-side a"><h4>Host's team</h4>${a.map(row).join('')}${bots(a.length, size)}</div>` +
+        `<div class="fr-side b"><h4>Other team</h4>${b.map(row).join('')}${bots(b.length, size)}</div></div>`;
+    }
+    const chip = (a: string, v: string | number, label: string, on: boolean) => `<button data-a="${a}" data-v="${v}" class="${on ? 'on' : ''}"${host ? '' : ' disabled'}>${label}</button>`;
+    const settings = `
+      <div class="fr-label">Mode</div>
+      <div class="fr-chips">${MODE_INFO.map((m) => chip('mode', m.id, m.name, m.id === s.kind)).join('')}</div>
+      ${info.sizes.length ? `<div class="fr-label">Players a side</div><div class="fr-chips">${info.sizes.map((k) => chip('size', k, `${k} v ${k}`, k === size)).join('')}</div>` : ''}
+      ${info.lengths ? `<div class="fr-label">Length</div><div class="fr-chips">${chip('length', 'quick', 'Quick', s.length === 'quick')}${chip('length', 'full', 'Full', s.length === 'full')}</div>` : ''}
+      <div class="fr-label">Bots</div>
+      <div class="fr-chips">${chip('fill', 1, 'Fill empty places', s.fill)}${chip('fill', 0, 'No bots', !s.fill)}
+        ${s.fill ? ['easy', 'normal', 'hard'].map((k) => chip('diff', k, k, s.difficulty === k)).join('') : ''}</div>`;
+    this.el.innerHTML = this.top(`${info.name} · ${esc(this.mapLabel(s.map))}`) + `
+      <div class="fr-cols">
+        <div class="fr-card">
+          <div class="fr-row" style="align-items:flex-start;gap:14px">
+            <div><div class="fr-label">Room code</div><div class="fr-code">${s.code}</div>
+              <p class="fr-note">${host ? 'Friends tap Play with friends, then Join, and type this.' : 'You are in. The host starts the match.'}</p></div>
+            ${host ? `<div class="fr-qr">${svg}</div>` : ''}
+          </div>
+          <div style="height:8px"></div>${sides}
+          ${s.playing ? `<p class="fr-note">${host ? 'A match is on.' : 'A match is on: you join the next one.'}</p>` : ''}
+        </div>
+        <div class="fr-card">${settings}
+          <div class="fr-row" style="margin-top:6px">${host
+            ? `<button class="go" data-a="start">${s.playing ? 'Restart match' : 'Start match'}</button>${s.playing ? '<button data-a="stop">Back to lobby</button>' : ''}`
+            : '<span class="fr-note">Waiting for the host to start…</span>'}</div>
+          <p class="fr-note">Map: ${esc(this.mapLabel(s.map))}${host ? ' · pick another map in the main menu before hosting' : ''}</p>
+        </div>
+      </div>
+      <div class="fr-status${this.statusOk ? ' ok' : ''}">${esc(this.status)}</div>`;
+  }
+
+  private mapLabel(id: string): string { return id === this.d.mapId ? this.d.mapName : id; }
+
+  private onClick(e: Event): void {
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    const a = b.dataset.a, v = b.dataset.v ?? '';
+    this.d.sfx(a === 'start' || a === 'host' || a === 'join' ? 'confirm' : 'tap');
+    const n = this.net;
+    if (a === 'menu') { this.hide(); this.d.toMenu(); return; }
+    if (a === 'leave') { this.leave(); this.render(); return; }
+    if (a === 'host') { void this.host(); return; }
+    if (a === 'join') { void this.join((this.el.querySelector('input.code') as HTMLInputElement).value); return; }
+    if (!n) return;
+    if (a === 'side') n.switchSide(b.dataset.id!);
+    else if (a === 'mode') n.set({ kind: v as ModeId });
+    else if (a === 'size') n.set({ size: Number(v) });
+    else if (a === 'length') n.set({ length: v as 'quick' | 'full' });
+    else if (a === 'fill') n.set({ fill: v === '1' });
+    else if (a === 'diff') n.set({ difficulty: v as 'easy' | 'normal' | 'hard' });
+    else if (a === 'start') n.start();
+    else if (a === 'stop') n.stopMatch();
+  }
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}

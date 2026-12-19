@@ -68,9 +68,12 @@ export interface MenuHooks {
   settings?: () => void;
   /** go to the range with the controls editor open */
   controls?: () => void;
+  /** Play with friends: host or join a match with other phones */
+  friends?: () => void;
 }
 
 const GEAR = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
+const FRIENDS = '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4 0 4 1.3 4.5 4"/></g></svg>';
 const PAD = '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="2.5"/><path d="M14 6h6M17 3v6"/></g></svg>';
 
 /**
@@ -92,7 +95,8 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       Array.from({ length: 16 }, (_, i) => `<b class="mote" style="--x:${(i * 37) % 100}%;--y:${(i * 53) % 90 + 5}%;--d:${7 + (i % 5) * 1.7}s;--w:${(i % 6) * -1.3}s;--s:${1 + (i % 3)}px"></b>`).join('') +
       '<i class="ss-vig"></i></div>' +
     `<header class="ss-top"><div class="brand">${logoMark('brand-mark')}<h1>AURAL</h1><p class="tag">Tactical shooter</p></div>` +
-    `<div class="ss-actions"><button class="ss-act" data-a="controls">${PAD}<span>Controls</span></button>` +
+    `<div class="ss-actions"><button class="ss-act" data-a="friends">${FRIENDS}<span>Friends</span></button>` +
+    `<button class="ss-act" data-a="controls">${PAD}<span>Controls</span></button>` +
     `<button class="ss-act" data-a="settings">${GEAR}<span>Settings</span></button></div></header>` +
     '<div class="menu">' +
     '<section class="modes"><div class="ss-label">Mode</div>' + MODES.map((m, i) =>
@@ -148,6 +152,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       e.preventDefault(); sfx('tap');
       if (act.dataset.a === 'settings') hooks.settings?.();
       if (act.dataset.a === 'controls' && hooks.controls && !done) { done = true; close(); hooks.controls(); }
+      if (act.dataset.a === 'friends' && hooks.friends && !done) { done = true; close(); hooks.friends(); }
       return;
     }
     // a map is built once per page, so picking another one saves it and reloads

@@ -1,6 +1,6 @@
 import type { Difficulty } from '../sim/bots';
-import type { MatchKind } from '../sim/match';
 import { Phase } from '../sim/match';
+import type { ModeId, StrikeLength } from '../sim/modes';
 import type { HumanSlot, InputCommand, Sim } from '../sim/sim';
 import { Chan, type PeerLink } from './peer';
 import { Room } from './room';
@@ -17,9 +17,11 @@ export interface LobbyPlayer { id: string; name: string; squad: number }
 export interface LobbyState {
   code: string;
   map: string;
-  kind: MatchKind;
+  kind: ModeId;
   /** players a side (team modes) */
   size: number;
+  /** Strike: quick or full */
+  length: StrikeLength;
   /** bots fill the empty places */
   fill: boolean;
   difficulty: Difficulty;
@@ -30,12 +32,14 @@ export interface LobbyState {
 }
 
 export interface HostStartConfig {
-  kind: MatchKind;
-  humans: HumanSlot[];
-  /** bots on the host's side, and against */
-  allies: number;
-  enemies: number;
+  mode: ModeId;
+  size: number;
+  length: StrikeLength;
+  /** bots take the places nobody plays */
+  fill: boolean;
   difficulty: Difficulty;
+  /** the people on other phones, in actor order (right after the host) */
+  humans: HumanSlot[];
 }
 
 export interface NetMainHooks extends NetHooks {
@@ -60,7 +64,7 @@ export class NetController {
   private room!: Room;
 
   private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string) {
-    this.state = { code, map: hooks.mapId, kind: 'tdm', size: 3, fill: true, difficulty: 'normal', players: [], playing: false };
+    this.state = { code, map: hooks.mapId, kind: 'tdm', size: 3, length: 'quick', fill: true, difficulty: 'normal', players: [], playing: false };
   }
 
   static async host(sim: Sim, hooks: NetMainHooks, name: string, code = makeCode()): Promise<NetController> {
@@ -198,7 +202,7 @@ export class NetController {
     this.broadcastJson({ t: 'lobby', state: this.state });
   }
 
-  set(patch: Partial<Pick<LobbyState, 'kind' | 'size' | 'fill' | 'difficulty'>>): void {
+  set(patch: Partial<Pick<LobbyState, 'kind' | 'size' | 'length' | 'fill' | 'difficulty'>>): void {
     if (this.role !== 'host') return;
     Object.assign(this.state, patch);
     this.pushLobby();
@@ -221,15 +225,18 @@ export class NetController {
   start(): void {
     if (this.role !== 'host') return;
     const st = this.state, ffa = st.kind === 'ffa';
-    const guests = st.players.slice(1).filter((p) => this.room.links.get(p.id)?.state === 'open');
+    // linked guests, at most a full side each (two in Duel); anyone past that waits in the lobby
+    const cap = st.kind === 'duel' ? 2 : 5;
+    const taken = [1, 0];
+    const guests = st.players.slice(1).filter((p) => {
+      if (this.room.links.get(p.id)?.state !== 'open') return false;
+      if (ffa) return taken[0]++ < 9;
+      const side = p.squad ? 1 : 0;
+      return taken[side]++ < cap;
+    });
     const humans: HumanSlot[] = guests.map((p) => ({ name: p.name, squad: ffa ? 1 : p.squad }));
-    const mine = ffa ? 0 : 1 + guests.filter((p) => p.squad === 0).length;
-    const theirs = ffa ? 0 : guests.filter((p) => p.squad === 1).length;
-    const size = Math.max(1, Math.min(5, st.size));
-    const allies = ffa || !st.fill ? 0 : Math.max(0, size - mine);
-    const enemies = ffa ? (st.fill ? Math.max(0, 8 - guests.length) : 0) : st.fill ? Math.max(0, size - theirs) : 0;
     this.host?.close();
-    this.hooks.hostStart({ kind: st.kind, humans, allies, enemies, difficulty: st.difficulty });
+    this.hooks.hostStart({ mode: st.kind, size: st.size, length: st.length, fill: st.fill, difficulty: st.difficulty, humans });
     // humans sit right after the host, in this order
     this.host = new HostSession(this.room, this.sim, guests.map((p, k) => ({ id: p.id, name: p.name, actor: 1 + k })));
     st.playing = true;
@@ -283,9 +290,9 @@ function loadSettings(): Partial<LobbyState> | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (!s) return null;
-    return { kind: s.kind, size: s.size, fill: s.fill, difficulty: s.difficulty };
+    return { kind: s.kind, size: s.size, length: s.length ?? 'quick', fill: s.fill, difficulty: s.difficulty };
   } catch { return null; }
 }
 function saveSettings(s: LobbyState): void {
-  try { localStorage.setItem(KEY, JSON.stringify({ kind: s.kind, size: s.size, fill: s.fill, difficulty: s.difficulty })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ kind: s.kind, size: s.size, length: s.length, fill: s.fill, difficulty: s.difficulty })); } catch { /* private mode */ }
 }

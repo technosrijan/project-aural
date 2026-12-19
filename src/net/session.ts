@@ -159,7 +159,8 @@ export class HostSession {
       while (g.queue.length > 4) { const c = g.queue.shift()!; g.ack = c.tick; this.carryEdges(g, c); }
       let c: NetInput;
       if (g.queue.length) { c = g.queue.shift()!; g.last = c; g.ack = c.tick; }
-      else c = { ...g.last, buy: 0 }; // nothing new: keep doing what they were doing
+      else if (this.clock() - g.heardAt > 250) c = { ...g.last, moveX: 0, moveY: 0, buttons: 0, buy: 0 }; // gone quiet (app in the background): stand still
+      else c = { ...g.last, buy: 0 }; // nothing new yet: keep doing what they were doing
       const cmd = a.cmd as InputCommand;
       cmd.tick = sim.tick + 1; cmd.moveX = c.moveX; cmd.moveY = c.moveY; cmd.yaw = c.yaw; cmd.pitch = c.pitch;
       cmd.buttons = c.buttons; cmd.buy = c.buy;
@@ -238,6 +239,7 @@ export class HostSession {
       const c = m.charge;
       w.u8(c.state); w.i8(c.carrier); w.f32(c.x); w.f32(c.y); w.f32(c.z); w.i8(c.site);
       w.i8(c.plantBy); w.f32(c.plantT); w.i8(c.defuseBy); w.f32(c.defuseT); w.i32(c.detonateAt - t);
+      w.u8(m.cards[0]); w.u8(m.cards[1]); for (let k = 0; k < 4; k++) w.f32(m.arena[k]); w.i8(m.arenaSite);
     }
     this.room.send(g.id, Chan.U, w.bytes());
   }
@@ -469,6 +471,7 @@ export class ClientSession {
       const pb = r.i8(); c.plantBy = pb < 0 ? pb : this.idx(pb); c.plantT = r.f32();
       const db = r.i8(); c.defuseBy = db < 0 ? db : this.idx(db); c.defuseT = r.f32();
       c.detonateAt = sim.tick + r.i32();
+      m.cards[0] = r.u8(); m.cards[1] = r.u8(); for (let k = 0; k < 4; k++) m.arena[k] = r.f32(); m.arenaSite = r.i8();
     }
     this.frames.push(f);
     if (this.frames.length > 40) this.frames.shift();

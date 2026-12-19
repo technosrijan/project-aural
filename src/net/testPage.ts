@@ -1,4 +1,4 @@
-import { Chan, type PeerLink, type RouteInfo } from './peer';
+import { Chan, PeerLink, type RouteInfo } from './peer';
 import { PingStats } from './pingStats';
 import { Room } from './room';
 import { cleanCode, makeCode } from './signal';
@@ -193,4 +193,6 @@ async function copyResults(role: string, code: string): Promise<void> {
   }
 }
 
+PeerLink.onLog = (s) => note(s);
+note(`WebRTC: ${typeof RTCPeerConnection === 'function' ? 'yes' : 'NO'}`);
 home();

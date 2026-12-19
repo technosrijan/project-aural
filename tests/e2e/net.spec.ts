@@ -18,7 +18,12 @@ test('connection test: two pages link and measure ping (local signalling)', asyn
   const host = await ctx.newPage(), guest = await ctx.newPage();
   host.on('console', (m) => console.log('host>', m.text()));
   await hostAndJoin(host, guest, '?sig=local');
-  await expect(guest.locator('.state').first()).toHaveText(/Connected/, { timeout: 30000 });
+  try {
+    await expect(guest.locator('.state').first()).toHaveText(/Connected/, { timeout: 30000 });
+  } finally {
+    console.log('HOST LOG\n' + await host.locator('#log').innerText().catch(() => '?'));
+    console.log('GUEST LOG\n' + await guest.locator('#log').innerText().catch(() => '?'));
+  }
   await expect(host.locator('.state').first()).toHaveText(/Connected/, { timeout: 30000 });
   await expect(guest.locator('.ping .big').first()).toContainText('ms', { timeout: 15000 });
   console.log('NET local:', await guest.locator('#links').innerText());

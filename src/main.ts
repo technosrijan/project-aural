@@ -6,9 +6,9 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
@@ -46,6 +46,9 @@ import { showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { loadChoice, menuOpen, rotateOverlay, startScreen, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+
+import type { NetController, HostStartConfig } from './net/controller';
+import type { FriendsScreen } from './net/lobbyUi';
 
 registerSW({ immediate: true });
 
@@ -191,9 +194,16 @@ const modeUi = new ModeUi();
 modeUi.onPick = (code) => { pendingBuy = code; };
 modeUi.onReady = () => { pendingBuy = READY; };
 matchHud.onShop = () => controls.releaseAll();
-matchHud.onPlayAgain = () => startMatch();
-matchHud.onPractice = () => startPractice();
-matchHud.onMenu = () => { startPractice(); showMenu(); };
+matchHud.onPlayAgain = () => {
+  if (net) {
+    if (net.role === 'host') net.start();
+    else matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'The host starts the next match', 'info');
+    return;
+  }
+  startMatch();
+};
+matchHud.onPractice = () => { if (!net) startPractice(); };
+matchHud.onMenu = () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); };
 matchHud.onBoard = () => {
   const m = sim.match;
   if (!m) return;
@@ -320,6 +330,12 @@ function startMatch(): void {
   const setup = setupMode(choice.kind as ModeId, { size: choice.kind === 'duel' ? choice.duelSize : choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const kind = setup.kind;
   sim.startMatch(setup.bots, m.difficulty, setup.rules, { kind, allies: setup.allies, primary: setup.primary });
+  afterMatchStart(kind, setup.rules);
+}
+
+/** What every match start shows, on your own or with friends: HUD, intro, sounds. */
+function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
+  const setup = { rules };
   matchHud.economy = kind === 'strike';
   matchHud.setMatch(true);
   vm.want(sim.you.w.gun[0]);
@@ -425,7 +441,9 @@ function handleEvents(now: number): void {
       const mine = who === 0;
       const bx = v[o + 3], by = v[o + 4], bz = v[o + 5];
       const pellet = (ev.flags[e] & EVF_PELLET) !== 0;
-      if (mine && !pellet) {
+      // with friends: the host saying what your shot (already drawn) hit
+      const confirm = (ev.flags[e] & EVF_CONFIRM) !== 0;
+      if (confirm) { /* only the hit below */ } else if (mine && !pellet) {
         hud.pulse('fire'); hud.pulse('fireLeft');
         shots++;
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
@@ -651,7 +669,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
-  if (!started || menuOpen) { menuFrame(now); return; }
+  if (!started || menuOpen || (friends?.showing && !net?.inMatch)) { menuFrame(now); return; }
   const cpu0 = performance.now();
 
   // 1. view: input that arrived since the last frame is applied now
@@ -688,7 +706,9 @@ function frame(now: number): void {
   while (acc >= TICK_DT && ticks < 4) {
     const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
     pendingButtons = 0; pendingBuy = 0;
+    net?.preTick();
     sim.step(cmd);
+    net?.postTick(cmd);
     acc -= TICK_DT;
     ticks++;
   }
@@ -698,12 +718,16 @@ function frame(now: number): void {
   if (ticks === 0 && firing && !firingPrev && acc > -TICK_DT * 0.5) {
     const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
     pendingButtons = 0; pendingBuy = 0;
+    net?.preTick();
     sim.step(cmd);
+    net?.postTick(cmd);
     acc -= TICK_DT;
   }
   firingPrev = firing;
   const alpha = Math.max(0, acc / TICK_DT);
 
+  // with friends: the other players between the host's last two updates
+  net?.beforeRender(now);
   // 3. interpolate positions; the camera uses this frame's view angles directly
   const p = sim.player;
   const you = sim.you;
@@ -1026,7 +1050,65 @@ const menuHooks: MenuHooks = {
   sfx: (k) => { audio.unlock(); audio.ui(k); },
   settings: () => { panel.toggle(); },
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
+  friends: () => { void openFriends(); },
 };
+
+// ---------------------------------------------------------------- play with friends
+// the room and match (null when not in a room), and its screen; both load on first use
+let net: NetController | null = null;
+let friends: FriendsScreen | null = null;
+
+async function openFriends(join?: string): Promise<void> {
+  audio.unlock();
+  controls.releaseAll();
+  if (!friends) {
+    const mod = await import('./net/lobbyUi');
+    friends = new mod.FriendsScreen({
+      sim, mapId: MAP.id, mapName: MAP.name,
+      sfx: (k) => audio.ui(k),
+      hostStart: (cfg) => hostNetMatch(cfg),
+      guestStart: (kind) => {
+        enterPlay();
+        afterMatchStart(kind, sim.match!.rules);
+      },
+      matchGone: (why) => {
+        sim.net = null;
+        startPractice();
+        matchHud.showBanner(performance.now(), 'MATCH OVER', why, 'info');
+      },
+      stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'Their phone went quiet (app closed or out of range)', 'info'); },
+      setNet: (n) => { net = n; },
+      toMenu: () => { friends?.leave(); net = null; if (sim.net) { sim.net = null; startPractice(); } showMenu(); },
+    });
+  }
+  friends.show(join);
+}
+
+/** Leave the menu and play (the friends screen hides itself). */
+function enterPlay(): void {
+  restoreAfterMenu();
+  started = true;
+  lastFrame = 0;
+  hud.layout();
+  if (tuning.gyro.mode !== 'off') void controls.requestGyro();
+}
+
+/** Host: the lobby's match on this phone, people on other phones in bots' seats. */
+function hostNetMatch(cfg: HostStartConfig): void {
+  enterPlay();
+  controls.releaseAll();
+  matchHud.hideOver();
+  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
+  const m = tuning.match;
+  const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
+  const mine = cfg.humans.filter((h) => h.squad === 0).length, theirs = cfg.humans.length - mine;
+  let allies = setup.allies, bots = setup.bots;
+  if (setup.kind === 'ffa') bots = Math.max(0, bots - cfg.humans.length);
+  else { allies = Math.max(0, allies - mine); bots = Math.max(0, bots - theirs); }
+  if (!cfg.fill) { allies = 0; bots = 0; }
+  sim.startMatch(bots, cfg.difficulty, setup.rules, { kind: setup.kind, allies, primary: setup.primary, humans: cfg.humans });
+  afterMatchStart(setup.kind, setup.rules);
+}
 
 function begin(c: MenuChoice): void {
   bootDone();
@@ -1086,8 +1168,11 @@ if (params.get('bench') === 'auto') {
   if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;
   if (params.get('len') === 'full' || params.get('len') === 'quick') c.length = params.get('len') as 'quick' | 'full';
   begin(c);
+} else if (params.get('join')) {
+  // a friend's link or QR: straight to their room
+  void openFriends(params.get('join')!);
 } else {
-  startScreen(begin);
+  startScreen(begin, menuHooks);
 }
 
 /** Back to the main menu (the map drifts behind it; play is paused). */
