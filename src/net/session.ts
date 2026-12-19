@@ -1,0 +1,583 @@
+import { Vector3 } from 'three';
+import {
+  Ev, EVF_CONFIRM, TICK_RATE, Team, type Actor, type InputCommand, type Sim,
+} from '../sim/sim';
+import { Match, Phase, type MatchKind, type MatchRules } from '../sim/match';
+import { Chan } from './peer';
+import { INPUT_REDUNDANCY, Msg, Reader, Writer, decodeInputs, encodeInputs, type NetInput } from './protocol';
+import type { Room } from './room';
+import { PingStats } from './pingStats';
+
+/**
+ * A multiplayer match in progress.
+ *
+ * The host's phone runs the real match (its Sim, bots and all). Each person on another
+ * phone is an actor there whose command comes from their inputs. The host sends each
+ * guest a world update 30 times a second; the guest's own Sim (net = 'client') predicts
+ * only that guest's own movement and gun, so they answer at once, and corrects them
+ * when the host disagrees. Everyone else is drawn a few tens of milliseconds in the
+ * past, between two updates, so they move smoothly; the host checks a guest's shots
+ * against where targets were on that guest's screen.
+ */
+
+const TMS = 1000 / TICK_RATE;
+const MAX_ACTORS = 16;
+const HIST = 64;
+/** a world update every this many ticks (60 / 2 = 30 per second) */
+const SNAP_EVERY = 2;
+/** the furthest back a guest's shot can be checked (ticks): keeps very laggy shots fair */
+const MAX_REWIND = 15;
+
+export interface RosterEntry { name: string; team: Team; squad: number; remote: boolean }
+
+export interface StartMsg {
+  t: 'start';
+  /** your actor index on the host */
+  you: number;
+  kind: MatchKind;
+  rules: MatchRules;
+  map: string;
+  /** in host order */
+  list: RosterEntry[];
+}
+
+export interface NetHooks {
+  /** a guest's match is set up (roster built): show the intro and HUD */
+  onStart(kind: MatchKind): void;
+  /** the host ended or left, or the link dropped for good */
+  onLeave(why: string): void;
+  /** the host went quiet (backgrounded, out of range): show or hide a notice */
+  onStall(stalled: boolean): void;
+}
+
+// ---------------------------------------------------------------- per-actor flags in a world update
+const F_ALIVE = 1, F_ADS = 2, F_SPRINT = 4, F_GROUND = 8, F_ACT = 16, F_ABIL = 32, F_DEF = 64, F_GUARD = 128;
+
+function packFlags(a: Actor, tick: number): number {
+  return (a.alive ? F_ALIVE : 0) | (a.ads ? F_ADS : 0) | (a.s.sprinting ? F_SPRINT : 0) | (a.s.grounded ? F_GROUND : 0) |
+    (a.acting ? F_ACT : 0) | (a.abilityOut ? F_ABIL : 0) | (a.team === Team.Defend ? F_DEF : 0) | (a.guardUntil > tick ? F_GUARD : 0);
+}
+
+// =============================================================== host
+
+interface Guest {
+  id: string;
+  name: string;
+  actor: number;
+  queue: NetInput[];
+  lastTick: number;
+  last: NetInput;
+  ack: number;
+  viewTick: number;
+  /** viewTick of the input played this tick (for lag compensation) */
+  curView: number;
+  heardAt: number;
+  ping: PingStats;
+  /** the last events index forwarded */
+  sent: number;
+}
+
+export class HostSession {
+  readonly role = 'host';
+  clock: () => number = () => performance.now();
+  readonly guests = new Map<string, Guest>();
+  private byActor: (Guest | null)[] = [];
+  private hist = new Float32Array(HIST * MAX_ACTORS * 3);
+  private histTick = new Int32Array(HIST).fill(-1);
+  private w = new Writer();
+  private ew = new Writer();
+  private lastEvent: number;
+
+  constructor(readonly room: Room, readonly sim: Sim, players: { id: string; name: string; actor: number }[]) {
+    for (const p of players) {
+      const g: Guest = {
+        id: p.id, name: p.name, actor: p.actor, queue: [], lastTick: -1,
+        last: { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 }, ack: 0, viewTick: 0, curView: 0,
+        heardAt: 0, ping: new PingStats(), sent: 0,
+      };
+      g.last.yaw = sim.actors[p.actor]?.s.yaw ?? 0;
+      this.guests.set(p.id, g);
+      this.byActor[p.actor] = g;
+    }
+    this.lastEvent = sim.events.written;
+    sim.rewind = (shooter, target, out) => this.rewindPos(shooter, target, out);
+  }
+
+  /** a guest dropped: a bot-free actor that stands still (it can still be shot) */
+  drop(id: string): void {
+    const g = this.guests.get(id);
+    if (!g) return;
+    g.queue.length = 0;
+    g.last = { ...g.last, moveX: 0, moveY: 0, buttons: 0, buy: 0 };
+  }
+
+  /** someone who dropped out of this match, by name (they came back with a new link) */
+  findDropped(name: string, linked: (id: string) => boolean): Guest | null {
+    for (const g of this.guests.values()) if (g.name === name && !linked(g.id)) return g;
+    return null;
+  }
+
+  /** their actor carries on under their new link */
+  rebind(oldId: string, newId: string): void {
+    const g = this.guests.get(oldId);
+    if (!g) return;
+    this.guests.delete(oldId);
+    g.id = newId; g.queue.length = 0; g.lastTick = -1;
+    this.guests.set(newId, g);
+  }
+
+  onData(from: string, data: ArrayBuffer): void {
+    const g = this.guests.get(from);
+    if (!g) return;
+    const kind = new DataView(data).getUint8(0);
+    if (kind === Msg.Input) {
+      const d = decodeInputs(data);
+      if (!d) return;
+      g.heardAt = this.clock();
+      g.viewTick = d.viewTick;
+      for (const c of d.list) {
+        if (c.tick <= g.lastTick) continue;
+        g.lastTick = c.tick;
+        g.queue.push(c);
+      }
+    } else if (kind === Msg.Ping) {
+      const r = new Uint8Array(data.slice(0));
+      r[0] = Msg.Pong;
+      this.room.send(from, Chan.U, r.buffer);
+    } else if (kind === Msg.Pong) {
+      g.ping.echo(new DataView(data).getUint32(4), this.clock());
+    }
+  }
+
+  /** Before each sim tick: every guest's next input becomes their actor's command. */
+  preTick(): void {
+    const sim = this.sim;
+    for (const g of this.guests.values()) {
+      const a = sim.actors[g.actor];
+      if (!a) continue;
+      // a backlog means their packets came in a bunch: play at most a few ticks behind
+      while (g.queue.length > 4) { const c = g.queue.shift()!; g.ack = c.tick; this.carryEdges(g, c); }
+      let c: NetInput;
+      if (g.queue.length) { c = g.queue.shift()!; g.last = c; g.ack = c.tick; }
+      else c = { ...g.last, buy: 0 }; // nothing new: keep doing what they were doing
+      const cmd = a.cmd as InputCommand;
+      cmd.tick = sim.tick + 1; cmd.moveX = c.moveX; cmd.moveY = c.moveY; cmd.yaw = c.yaw; cmd.pitch = c.pitch;
+      cmd.buttons = c.buttons; cmd.buy = c.buy;
+      g.curView = g.viewTick;
+    }
+  }
+
+  /** inputs skipped from a backlog still count for one-tick presses and buys */
+  private carryEdges(g: Guest, c: NetInput): void {
+    g.last = { ...c };
+  }
+
+  /** After each sim tick: remember where everyone is, pass on events, send world updates. */
+  postTick(): void {
+    const sim = this.sim, t = sim.tick;
+    const slot = t % HIST;
+    this.histTick[slot] = t;
+    const n = Math.min(sim.actors.length, MAX_ACTORS);
+    for (let i = 0; i < n; i++) {
+      const p = sim.actors[i].s.pos, o = (slot * MAX_ACTORS + i) * 3;
+      this.hist[o] = p.x; this.hist[o + 1] = p.y; this.hist[o + 2] = p.z;
+    }
+    this.sendEvents();
+    if (t % SNAP_EVERY === 0) for (const g of this.guests.values()) this.sendSnap(g);
+    if (t % 30 === 0) {
+      const now = this.clock();
+      const b = new ArrayBuffer(8), v = new DataView(b);
+      for (const g of this.guests.values()) {
+        v.setUint8(0, Msg.Ping); v.setUint32(4, g.ping.sendNow(now));
+        this.room.send(g.id, Chan.U, b);
+      }
+    }
+  }
+
+  private rewindPos(shooter: number, target: number, out: Vector3): boolean {
+    const g = this.byActor[shooter];
+    if (!g || target >= MAX_ACTORS) return false;
+    const t = this.sim.tick;
+    const vt = Math.max(t - MAX_REWIND, Math.min(t, g.curView));
+    const t0 = Math.floor(vt), f = vt - t0;
+    const s0 = t0 % HIST, s1 = (t0 + 1) % HIST;
+    if (this.histTick[s0] !== t0) return false;
+    const o0 = (s0 * MAX_ACTORS + target) * 3;
+    if (this.histTick[s1] !== t0 + 1 || f <= 0) { out.set(this.hist[o0], this.hist[o0 + 1], this.hist[o0 + 2]); return true; }
+    const o1 = (s1 * MAX_ACTORS + target) * 3, h = this.hist;
+    out.set(h[o0] + (h[o1] - h[o0]) * f, h[o0 + 1] + (h[o1 + 1] - h[o0 + 1]) * f, h[o0 + 2] + (h[o1 + 2] - h[o0 + 2]) * f);
+    // a teleport between the two (respawn): don't blend across it
+    if (Math.abs(h[o1] - h[o0]) + Math.abs(h[o1 + 2] - h[o0 + 2]) > 3) out.set(h[o0], h[o0 + 1], h[o0 + 2]);
+    return true;
+  }
+
+  private sendSnap(g: Guest): void {
+    const sim = this.sim, t = sim.tick, w = this.w.reset();
+    const n = Math.min(sim.actors.length, MAX_ACTORS);
+    w.u8(Msg.Snap); w.u32(t); w.u32(g.ack); w.u8(g.actor); w.u8(n);
+    for (let i = 0; i < n; i++) {
+      const a = sim.actors[i], p = a.s;
+      w.u8(packFlags(a, t));
+      w.f32(p.pos.x); w.f32(p.pos.y); w.f32(p.pos.z);
+      w.ang(p.yaw); w.i16(Math.round(p.pitch * 10000));
+      w.u8(Math.max(0, a.hp)); w.u8(a.load.shield); w.u8(a.w.current); w.u8(a.w.slot);
+      w.u8(a.kills); w.u8(a.deaths); w.u8(a.squad);
+    }
+    // the guest's own character in full, for their prediction and HUD
+    const me = sim.actors[g.actor], mw = me.w;
+    w.f32(me.s.vel.x); w.f32(me.s.vel.y); w.f32(me.s.vel.z);
+    w.i16(mw.mag[0]); w.i16(mw.mag[1]); w.i16(mw.reserve[0]); w.i16(mw.reserve[1]);
+    w.u8(mw.owned); w.u8(mw.gun[0]); w.u8(mw.gun[1]);
+    w.u16(me.load.credits); w.u8(me.load.smokes); w.u8(Math.round(me.abilityBusy * 20));
+    for (let k = 0; k < me.load.bought.length; k++) w.u8(me.load.bought[k]);
+    const m = sim.match;
+    w.u8(m ? 1 : 0);
+    if (m) {
+      w.u8(m.phase); w.u8(m.round); w.u16(m.score[0]); w.u16(m.score[1]); w.i32(m.phaseEnd - t);
+      w.i8(m.winner); w.i8(m.lastWinner); w.u8(m.lastReason); w.u8(m.swapped ? 1 : 0);
+      const c = m.charge;
+      w.u8(c.state); w.i8(c.carrier); w.f32(c.x); w.f32(c.y); w.f32(c.z); w.i8(c.site);
+      w.i8(c.plantBy); w.f32(c.plantT); w.i8(c.defuseBy); w.f32(c.defuseT); w.i32(c.detonateAt - t);
+    }
+    this.room.send(g.id, Chan.U, w.bytes());
+  }
+
+  /** New sim events go to every guest, minus what their own phone already showed. */
+  private sendEvents(): void {
+    const ev = this.sim.events;
+    if (ev.written === this.lastEvent) return;
+    const from = Math.max(this.lastEvent, ev.written - ev.cap);
+    const sm = this.sim.smokes;
+    for (const g of this.guests.values()) {
+      const w = this.ew.reset();
+      w.u8(Msg.Events); w.u32(this.sim.tick);
+      const countAt = w.o; w.u8(0);
+      let count = 0;
+      for (let i = from; i < ev.written && count < 250; i++) {
+        const e = i % ev.cap, type = ev.type[e], who = ev.actor[e];
+        let flags = ev.flags[e];
+        const own = who === g.actor;
+        // their own shots, reloads and swaps already played on their phone; only what a shot hit is news
+        if (own && (type === Ev.Reload || type === Ev.Swap || type === Ev.Dry)) continue;
+        if (own && type === Ev.Shot) { if (ev.target[e] < 0) continue; flags |= EVF_CONFIRM; }
+        // smokes land on the guest's own clock; respawns come with the world update
+        if (type === Ev.Land || (type === Ev.Respawn && own)) continue;
+        w.u8(type); w.i8(who); w.i16(ev.target[e]); w.u8(ev.zone[e]); w.i16(ev.dmg[e]); w.u8(flags); w.u8(ev.slot[e]);
+        if (type === Ev.Shot) for (let k = 0; k < 9; k++) w.f32(ev.v[e * 9 + k]);
+        else if (type === Ev.Cast) {
+          const s = ev.target[e];
+          w.f32(sm.ox[s]); w.f32(sm.oy[s]); w.f32(sm.oz[s]); w.f32(sm.x[s]); w.f32(sm.y[s]); w.f32(sm.z[s]);
+        }
+        count++;
+      }
+      if (!count) continue;
+      w.v.setUint8(countAt, count);
+      this.room.send(g.id, Chan.R, w.bytes());
+    }
+    this.lastEvent = ev.written;
+  }
+
+  /** ping to each guest (ms, median of the last 10 s), for the scoreboard */
+  pings(): Map<number, number> {
+    const now = this.clock(), out = new Map<number, number>();
+    for (const g of this.guests.values()) out.set(g.actor, g.ping.summary(now).p50);
+    return out;
+  }
+
+  close(): void { this.sim.rewind = null; }
+}
+
+// =============================================================== guest
+
+interface SnapFrame { tick: number; pos: Float32Array; yaw: Float32Array; pitch: Float32Array; at: number }
+
+export class ClientSession {
+  readonly role = 'client';
+  clock: () => number = () => performance.now();
+  /** your actor index on the host */
+  hostIndex = 0;
+  started = false;
+  private kind: MatchKind = 'tdm';
+  /** team modes: you play the host's squad 1, so squads are swapped to keep you at 0 */
+  private swapSquads = false;
+  private frames: SnapFrame[] = [];
+  private offsetMs = -Infinity;
+  private lastSnapAt = 0;
+  private stalled = false;
+  private jitterMs = 8;
+  private lastGap = 0;
+  private predicted = new Float32Array(128 * 3);
+  private sentInputs: NetInput[] = [];
+  private forceSnap = true;
+  private wasAlive = true;
+  private renderTick = 0;
+  readonly ping = new PingStats();
+  /** smoke slots: host slot -> ours */
+  private smokeMap = new Int8Array(16).fill(-1);
+  private vtmp = new Vector3();
+
+  constructor(readonly room: Room, readonly sim: Sim, readonly hooks: NetHooks) {
+    sim.net = 'client';
+  }
+
+  // index and squad turned so you are actor 0 and squad 0, as in a game on your own
+  private idx(h: number): number { return h === this.hostIndex ? 0 : h === 0 ? this.hostIndex : h; }
+  private sq(s: number): number {
+    if (this.kind === 'ffa') return this.idx(s);
+    return this.swapSquads && (s === 0 || s === 1) ? 1 - s : s;
+  }
+
+  start(m: StartMsg): void {
+    const sim = this.sim;
+    this.hostIndex = m.you;
+    this.kind = m.kind;
+    this.swapSquads = m.kind !== 'ffa' && m.list[m.you].squad === 1;
+    const list: RosterEntry[] = new Array(m.list.length);
+    for (let h = 0; h < m.list.length; h++) {
+      const r = m.list[h];
+      list[this.idx(h)] = { name: r.name, team: r.team, squad: this.sq(r.squad), remote: h !== m.you && (h === 0 || r.remote) };
+    }
+    sim.mode = 'match';
+    sim.match = new Match(m.rules, m.kind);
+    sim.smokes.clear();
+    sim.setRoster(list);
+    const you = sim.actors[0];
+    you.kills = 0; you.deaths = 0; you.alive = false;
+    this.frames.length = 0;
+    this.forceSnap = true;
+    this.wasAlive = false;
+    this.started = true;
+    this.smokeMap.fill(-1);
+    this.hooks.onStart(m.kind);
+  }
+
+  /** After each of your ticks: remember where prediction put you, send your latest inputs. */
+  postTick(cmd: InputCommand): void {
+    if (!this.started) return;
+    const p = this.sim.actors[0].s.pos, o = (this.sim.tick % 128) * 3;
+    this.predicted[o] = p.x; this.predicted[o + 1] = p.y; this.predicted[o + 2] = p.z;
+    this.sentInputs.push({ tick: cmd.tick, moveX: cmd.moveX, moveY: cmd.moveY, yaw: cmd.yaw, pitch: cmd.pitch, buttons: cmd.buttons, buy: cmd.buy });
+    if (this.sentInputs.length > INPUT_REDUNDANCY) this.sentInputs.shift();
+    const hl = this.room.hostLink();
+    if (hl) hl.send(Chan.U, encodeInputs(this.sentInputs, this.renderTick));
+    if (cmd.tick % 30 === 0 && hl) {
+      const b = new ArrayBuffer(8), v = new DataView(b);
+      v.setUint8(0, Msg.Ping); v.setUint32(4, this.ping.sendNow(this.clock()));
+      hl.send(Chan.U, b);
+    }
+  }
+
+  onData(data: ArrayBuffer): void {
+    const kind = new DataView(data).getUint8(0);
+    const r = new Reader(data);
+    r.o = 1; // past the message type
+    if (kind === Msg.Snap) this.onSnap(r);
+    else if (kind === Msg.Events) this.onEvents(r);
+    else if (kind === Msg.Ping) {
+      const r = new Uint8Array(data.slice(0)); r[0] = Msg.Pong;
+      this.room.hostLink()?.send(Chan.U, r.buffer);
+    } else if (kind === Msg.Pong) this.ping.echo(new DataView(data).getUint32(4), this.clock());
+  }
+
+  private onSnap(r: Reader): void {
+    if (!this.started) return;
+    const sim = this.sim, now = this.clock();
+    const tick = r.u32(), ack = r.u32(), me = r.u8(), n = r.u8();
+    if (me !== this.hostIndex) return;
+    if (this.frames.length && tick <= this.frames[this.frames.length - 1].tick) return; // late, out of order
+    // clock: the fastest-arriving updates set the host's clock; a slow drift lets it creep back
+    const cand = tick * TMS - now;
+    this.offsetMs = cand > this.offsetMs ? cand : this.offsetMs + (cand - this.offsetMs) * 0.02;
+    if (this.lastSnapAt) {
+      const gap = now - this.lastSnapAt;
+      this.jitterMs += (Math.abs(gap - this.lastGap) - this.jitterMs) * 0.05;
+      this.lastGap = gap;
+    }
+    this.lastSnapAt = now;
+    if (this.stalled) { this.stalled = false; this.hooks.onStall(false); }
+
+    const f: SnapFrame = { tick, pos: new Float32Array(MAX_ACTORS * 3), yaw: new Float32Array(MAX_ACTORS), pitch: new Float32Array(MAX_ACTORS), at: now };
+    let myX = 0, myY = 0, myZ = 0, myYaw = 0, myFlags = 0;
+    for (let h = 0; h < n; h++) {
+      const flags = r.u8();
+      const x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.ang(), pitch = r.i16() / 10000;
+      const hp = r.u8(), shield = r.u8(), gun = r.u8(), slot = r.u8(), kills = r.u8(), deaths = r.u8(), squad = r.u8();
+      const i = this.idx(h);
+      const a = sim.actors[i];
+      if (!a) continue;
+      a.hp = hp; a.load.shield = shield; a.kills = kills; a.deaths = deaths;
+      a.team = flags & F_DEF ? Team.Defend : Team.Attack;
+      a.squad = this.sq(squad);
+      a.guardUntil = flags & F_GUARD ? sim.tick + 2 : 0;
+      if (i === 0) { myX = x; myY = y; myZ = z; myYaw = yaw; myFlags = flags; continue; }
+      a.alive = (flags & F_ALIVE) !== 0;
+      a.ads = (flags & F_ADS) !== 0;
+      a.s.sprinting = (flags & F_SPRINT) !== 0;
+      a.s.grounded = (flags & F_GROUND) !== 0;
+      a.acting = (flags & F_ACT) !== 0;
+      a.abilityOut = (flags & F_ABIL) !== 0;
+      a.w.slot = slot & 1; a.w.gun[a.w.slot] = gun;
+      f.pos[i * 3] = x; f.pos[i * 3 + 1] = y; f.pos[i * 3 + 2] = z; f.yaw[i] = yaw; f.pitch[i] = pitch;
+    }
+    // you
+    const you = sim.actors[0], w = you.w;
+    const vx = r.f32(), vy = r.f32(), vz = r.f32();
+    const mag0 = r.i16(), mag1 = r.i16(), res0 = r.i16(), res1 = r.i16();
+    const owned = r.u8(), g0 = r.u8(), g1 = r.u8();
+    you.load.credits = r.u16(); you.load.smokes = r.u8(); you.abilityBusy = r.u8() / 20;
+    for (let k = 0; k < you.load.bought.length; k++) you.load.bought[k] = r.u8();
+    const alive = (myFlags & F_ALIVE) !== 0;
+    you.acting = (myFlags & F_ACT) !== 0;
+    you.abilityOut = (myFlags & F_ABIL) !== 0;
+    const invChanged = w.owned !== owned || w.gun[0] !== g0 || w.gun[1] !== g1;
+    if (invChanged) {
+      w.owned = owned; w.gun[0] = g0; w.gun[1] = g1;
+      if (!(owned & (1 << w.slot))) w.slot = owned & 1 ? 0 : 1;
+    }
+    // ammo: the host's count, unless your gun is mid-string or reloading (then yours is newer)
+    if (invChanged || (w.reloadT === 0 && w.equipT === 0 && w.sinceShot > 0.35)) {
+      w.mag[0] = mag0; w.mag[1] = mag1; w.reserve[0] = res0; w.reserve[1] = res1;
+    }
+    if (alive && !this.wasAlive) {
+      // back in: start from where the host put you
+      you.alive = true; you.s.pos.set(myX, myY, myZ); you.s.prevPos.copy(you.s.pos);
+      you.s.vel.set(vx, vy, vz); you.s.yaw = myYaw; you.s.prevYaw = myYaw; you.s.pitch = 0;
+      w.reloadT = 0; w.equipT = 0; w.recoilP = w.recoilY = w.pendP = w.pendY = 0; w.bloom = 0;
+      sim.events.push(Ev.Respawn, 0);
+      this.forceSnap = false;
+      this.fillPredicted(ack);
+    } else if (!alive && you.alive) {
+      you.alive = false; you.s.vel.set(0, 0, 0);
+    } else if (alive) {
+      this.reconcile(ack, myX, myY, myZ, vx, vy, vz, (myFlags & F_GROUND) !== 0);
+    }
+    this.wasAlive = alive;
+    // the match
+    if (r.u8()) {
+      const m = sim.match!;
+      m.phase = r.u8() as Phase; m.round = r.u8();
+      const s0 = r.u16(), s1 = r.u16();
+      if (this.kind !== 'ffa' && this.swapSquads) { m.score[0] = s1; m.score[1] = s0; } else { m.score[0] = s0; m.score[1] = s1; }
+      m.phaseEnd = sim.tick + r.i32();
+      const win = r.i8(), lastWin = r.i8();
+      m.winner = win < 0 ? win : this.kind === 'ffa' ? this.idx(win) : this.sq(win);
+      m.lastWinner = lastWin < 0 ? lastWin : this.sq(lastWin);
+      m.lastReason = r.u8(); m.swapped = r.u8() === 1;
+      const c = m.charge;
+      c.state = r.u8(); const car = r.i8(); c.carrier = car < 0 ? car : this.idx(car);
+      c.x = r.f32(); c.y = r.f32(); c.z = r.f32(); c.site = r.i8();
+      const pb = r.i8(); c.plantBy = pb < 0 ? pb : this.idx(pb); c.plantT = r.f32();
+      const db = r.i8(); c.defuseBy = db < 0 ? db : this.idx(db); c.defuseT = r.f32();
+      c.detonateAt = sim.tick + r.i32();
+    }
+    this.frames.push(f);
+    if (this.frames.length > 40) this.frames.shift();
+  }
+
+  private fillPredicted(ack: number): void {
+    const p = this.sim.actors[0].s.pos;
+    for (let t = ack; t <= this.sim.tick; t++) {
+      const o = (t % 128) * 3;
+      this.predicted[o] = p.x; this.predicted[o + 1] = p.y; this.predicted[o + 2] = p.z;
+    }
+  }
+
+  /** The host's word on where you were after input `ack`: if prediction drifted, take it and replay since. */
+  private reconcile(ack: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, grounded: boolean): void {
+    const sim = this.sim, s = sim.actors[0].s;
+    if (ack > sim.tick || sim.tick - ack > 100) return;
+    const o = (ack % 128) * 3;
+    const err = Math.hypot(this.predicted[o] - x, this.predicted[o + 1] - y, this.predicted[o + 2] - z);
+    if (err < 0.03 && !this.forceSnap) return;
+    const before = this.vtmp.copy(s.pos);
+    s.pos.set(x, y, z); s.vel.set(vx, vy, vz); s.grounded = grounded;
+    for (let t = ack + 1; t <= sim.tick; t++) {
+      const c = sim.commands.get(t);
+      if (c) sim.replayMove(c, t);
+      const k = (t % 128) * 3;
+      this.predicted[k] = s.pos.x; this.predicted[k + 1] = s.pos.y; this.predicted[k + 2] = s.pos.z;
+    }
+    // small corrections ease in over the next frame; big ones (teleports) snap
+    if (s.pos.distanceTo(before) > 2 || this.forceSnap) s.prevPos.copy(s.pos);
+    else s.prevPos.add(this.vtmp.subVectors(s.pos, before));
+    this.forceSnap = false;
+  }
+
+  private onEvents(r: Reader): void {
+    if (!this.started) return;
+    const sim = this.sim, ev = sim.events;
+    r.u32(); // host tick
+    const n = r.u8();
+    for (let k = 0; k < n; k++) {
+      const type = r.u8(), who = r.i8(), target = r.i16(), zone = r.u8(), dmg = r.i16(), flags = r.u8(), slot = r.u8();
+      const v: number[] = [];
+      if (type === Ev.Shot) for (let j = 0; j < 9; j++) v.push(r.f32());
+      else if (type === Ev.Cast) for (let j = 0; j < 6; j++) v.push(r.f32());
+      const actor = who < 0 ? who : this.idx(who);
+      let tgt = target;
+      if (type === Ev.Shot || type === Ev.Kill) tgt = target < 0 ? target : this.idx(target);
+      else if (type === Ev.Phase) tgt = target < 0 ? target : this.kind === 'ffa' ? this.idx(target) : this.sq(target);
+      if (type === Ev.Cast) {
+        const s = sim.smokes.cast(actor, sim.tick, v[0], v[1], v[2], v[3], v[4], v[5]);
+        if (target >= 0 && target < this.smokeMap.length) this.smokeMap[target] = s;
+        tgt = s;
+      }
+      if (type === Ev.Kill && tgt === 0) { sim.actors[0].alive = false; }
+      const e = ev.push(type, actor);
+      ev.target[e] = tgt; ev.zone[e] = zone; ev.dmg[e] = dmg; ev.flags[e] = flags; ev.slot[e] = slot;
+      if (type === Ev.Shot) for (let j = 0; j < 9; j++) ev.v[e * 9 + j] = v[j];
+    }
+  }
+
+  /**
+   * Before drawing: everyone else between the two world updates around "now minus a
+   * little" on the host's clock. Also notices when the host has gone quiet.
+   */
+  beforeRender(now: number): void {
+    if (!this.started) return;
+    if (this.lastSnapAt && now - this.lastSnapAt > 1500 && !this.stalled) { this.stalled = true; this.hooks.onStall(true); }
+    const fr = this.frames;
+    if (!fr.length) return;
+    const delay = Math.max(45, Math.min(150, 2 * SNAP_EVERY * TMS * 0.5 + 25 + this.jitterMs * 2));
+    let rt = (now + this.offsetMs - delay) / TMS;
+    const newest = fr[fr.length - 1].tick;
+    if (rt > newest) rt = newest; // never guess ahead
+    if (rt < fr[0].tick) rt = fr[0].tick;
+    this.renderTick = rt;
+    let a0 = fr[0], a1 = fr[0];
+    for (let i = fr.length - 1; i >= 0; i--) { if (fr[i].tick <= rt) { a0 = fr[i]; a1 = fr[Math.min(fr.length - 1, i + 1)]; break; } }
+    const span = a1.tick - a0.tick, f = span > 0 ? (rt - a0.tick) / span : 0;
+    const actors = this.sim.actors;
+    for (let i = 1; i < actors.length && i < MAX_ACTORS; i++) {
+      const a = actors[i], s = a.s, o = i * 3;
+      const x = a0.pos[o] + (a1.pos[o] - a0.pos[o]) * f;
+      const y = a0.pos[o + 1] + (a1.pos[o + 1] - a0.pos[o + 1]) * f;
+      const z = a0.pos[o + 2] + (a1.pos[o + 2] - a0.pos[o + 2]) * f;
+      const jump = Math.abs(a1.pos[o] - a0.pos[o]) + Math.abs(a1.pos[o + 2] - a0.pos[o + 2]) > 3;
+      const nx = jump ? a1.pos[o] : x, ny = jump ? a1.pos[o + 1] : y, nz = jump ? a1.pos[o + 2] : z;
+      // speed for walk cycles and footsteps, from the two updates
+      if (span > 0 && !jump) s.vel.set((a1.pos[o] - a0.pos[o]) / (span * (1 / TICK_RATE)), (a1.pos[o + 1] - a0.pos[o + 1]) / (span / TICK_RATE), (a1.pos[o + 2] - a0.pos[o + 2]) / (span / TICK_RATE));
+      s.pos.set(nx, ny, nz); s.prevPos.copy(s.pos);
+      let dy = a1.yaw[i] - a0.yaw[i];
+      if (dy > Math.PI) dy -= Math.PI * 2; else if (dy < -Math.PI) dy += Math.PI * 2;
+      s.yaw = a0.yaw[i] + dy * f; s.prevYaw = s.yaw;
+      s.pitch = a0.pitch[i] + (a1.pitch[i] - a0.pitch[i]) * f;
+    }
+  }
+
+  /** ping to the host (ms) */
+  pingMs(): number { return this.ping.summary(this.clock()).p50; }
+
+  close(): void { this.sim.net = null; this.started = false; }
+}
+
+/** The start message for the person playing actor `you` in the host's match. */
+export function makeStart(sim: Sim, you: number, map: string, hostName = 'Host'): StartMsg {
+  const m = sim.match!;
+  return {
+    t: 'start', you, kind: m.kind, rules: m.rules, map,
+    list: sim.actors.map((a) => ({ name: a.index === 0 ? hostName : a.name, team: a.team, squad: a.squad, remote: a.remote })),
+  };
+}
+
+export function isLive(sim: Sim): boolean { return !!sim.match && sim.match.phase !== Phase.Over; }

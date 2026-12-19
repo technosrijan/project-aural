@@ -74,6 +74,10 @@ export class Actor {
   acting = false;
   /** where it last stood on the ground: a fall out of the map leaves its body (and anything it drops) here */
   readonly safe = new Vector3();
+  /** a person on another phone (multiplayer): plays `cmd`, which the host fills from their input each tick */
+  remote = false;
+  /** buy phase: said they're done buying */
+  ready = false;
   /**
    * team is the side played this round (attack or defend; Strike swaps it at half);
    * squad is who you're with for the whole match (0 yours, 1 theirs; in free-for-all
@@ -108,6 +112,8 @@ export const PICK_AMMO = 1, PICK_SWAP = 2;
 export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
 /** a shotgun's second and later pellets: draw the tracer and hit, skip the sound and kick */
 export const EVF_PELLET = 32;
+/** multiplayer: the host confirming what your own (already drawn) shot hit: show the hit, not the shot */
+export const EVF_CONFIRM = 64;
 /** target ids at or above this are range dummies (id - DUMMY_BASE) */
 export const DUMMY_BASE = 100;
 
@@ -154,8 +160,12 @@ const sDir = new Vector3();
 const losO = new Vector3();
 const losD = new Vector3();
 const smokeAt = new Vector3();
+const rwPos = new Vector3();
 
 export type Mode = 'practice' | 'match';
+
+/** A person on another phone in a multiplayer match. squad 0 plays with the host, 1 against. */
+export interface HumanSlot { name: string; squad: number; primary?: Gun }
 
 export class Sim {
   tick = 0;
@@ -178,6 +188,17 @@ export class Sim {
   readonly drops = new Drops();
   mode: Mode = 'practice';
   match: Match | null = null;
+  /**
+   * Multiplayer. 'client': this phone shows a match run on the host: it predicts only its own
+   * movement and gun (actor 0), deals no damage and runs no bots or rounds; everything else
+   * comes from the host. null: the normal local game (also the host).
+   */
+  net: 'client' | null = null;
+  /**
+   * Host: where a target stood when a remote shooter saw it (lag compensation). Writes the
+   * position into out and returns true, or false to use where it stands now.
+   */
+  rewind: ((shooter: number, target: number, out: Vector3) => boolean) | null = null;
   private botCount = -1;
   private botDifficulty: Difficulty = 'normal';
   private defs: WeaponDef[];
@@ -227,7 +248,7 @@ export class Sim {
    * Builds the bots: `allies` on your squad, then `n` enemies. ffa: every enemy is
    * its own squad. Enemies defend and you attack, until a Strike match swaps sides.
    */
-  private roster(n: number, difficulty: Difficulty, force = false, allies = 0, ffa = false): void {
+  private roster(n: number, difficulty: Difficulty, force = false, allies = 0, ffa = false, humans: readonly HumanSlot[] = []): void {
     const count = Math.max(0, Math.min(ffa ? 9 : 5, Math.round(n)));
     const nAllies = ffa ? 0 : Math.max(0, Math.min(4, Math.round(allies)));
     if (!force && count === this.botCount && difficulty === this.botDifficulty && nAllies === 0) return;
@@ -235,6 +256,15 @@ export class Sim {
     this.actors.length = 1;
     const you = this.actors[0];
     you.team = Team.Attack; you.squad = 0;
+    // people on other phones come right after you, then the bots
+    for (const h of humans) {
+      const idx = this.actors.length;
+      const sq = ffa ? idx : h.squad ? 1 : 0;
+      const a = new Actor(idx, sq === 0 || ffa ? Team.Attack : Team.Defend, h.name, sq);
+      if (ffa) a.team = Team.Defend;
+      a.remote = true;
+      this.actors.push(a);
+    }
     const skill = SKILLS[difficulty] ?? SKILLS.normal;
     for (let i = 0; i < nAllies; i++) {
       const a = new Actor(this.actors.length, Team.Attack, ALLY_NAMES[i % ALLY_NAMES.length], 0);
@@ -391,6 +421,7 @@ export class Sim {
 
   /** Advances the world one fixed tick using the given player command. */
   step(cmd: InputCommand): void {
+    if (this.net === 'client') { this.stepClient(cmd); return; }
     this.dummyPrev.set(this.dummyPos);
     this.tick++;
     this.updateDummies();
@@ -436,6 +467,50 @@ export class Sim {
     this.stepSmokes();
   }
 
+  /**
+   * Multiplayer client tick: only your own movement and gun run here, so they answer your
+   * thumbs at once. The host runs the real match; its world updates set everyone else.
+   */
+  private stepClient(cmd: InputCommand): void {
+    this.tick++;
+    const a = this.actors[0], match = this.match;
+    const buying = match !== null && match.phase === Phase.Buy;
+    if (!a.alive) { a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw; this.stepSmokes(); return; }
+    if (a.acting) { cmd.moveX = 0; cmd.moveY = 0; cmd.buttons &= ~BTN_FIRE; }
+    moveActor(a.s, cmd, this.tuning.movement, this.world, this.tick);
+    if (buying) this.keepInSpawn(a);
+    a.ads = (cmd.buttons & BTN_ADS) !== 0;
+    this.stepWeapon(a, cmd, buying || a.acting);
+    this.stepSmokes();
+  }
+
+  /** Multiplayer client: moves your character one tick without the gun (replaying inputs after a correction). */
+  replayMove(cmd: InputCommand, tick: number): void {
+    const a = this.actors[0];
+    if (!a.alive) return;
+    const c = a.acting ? { ...cmd, moveX: 0, moveY: 0 } : cmd;
+    moveActor(a.s, c, this.tuning.movement, this.world, tick);
+    if (this.match?.phase === Phase.Buy) this.keepInSpawn(a);
+  }
+
+  /**
+   * Multiplayer client: builds the roster the host sent (already turned so you are 0).
+   * Nobody here has a brain; the host's updates move them.
+   */
+  setRoster(list: readonly { name: string; team: Team; squad: number; remote: boolean }[]): void {
+    this.actors.length = 1;
+    const you = this.actors[0];
+    you.team = list[0].team; you.squad = list[0].squad;
+    for (let i = 1; i < list.length; i++) {
+      const r = list[i];
+      const a = new Actor(i, r.team, r.name, r.squad);
+      a.remote = r.remote;
+      a.w.refill(this.defs);
+      this.actors.push(a);
+    }
+    this.botCount = -1;
+  }
+
   // ------------------------------------------------------------ match
 
   /**
@@ -444,13 +519,14 @@ export class Sim {
    * free-for-all: respawns, everyone starts with `primary` and a pistol.
    */
   startMatch(bots: number, difficulty: Difficulty, rules: MatchRules = RULES_DEFAULTS,
-    opts: { kind?: MatchKind; allies?: number; primary?: Gun } = {}): void {
+    opts: { kind?: MatchKind; allies?: number; primary?: Gun; humans?: readonly HumanSlot[] } = {}): void {
     const kind = opts.kind ?? 'strike';
     this.mode = 'match';
     this.match = new Match(rules, kind);
     this.smokes.clear();
     this.drops.clear();
-    this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa');
+    const humans = opts.humans ?? [];
+    this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa', humans);
     if (isRoundMode(kind)) {
       for (const a of this.actors) {
         a.kills = 0; a.deaths = 0;
@@ -468,7 +544,8 @@ export class Sim {
       a.kills = 0; a.deaths = 0;
       a.load.credits = 0; a.load.shield = 0; a.load.smokes = 1;
       a.w.owned = 3;
-      a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle : guns[(a.index * 7) % guns.length];
+      a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle
+        : a.remote ? humans[a.index - 1]?.primary ?? Gun.Rifle : guns[(a.index * 7) % guns.length];
     }
     this.assignPosts();
     for (const a of this.actors) this.respawnActor(a);
@@ -500,6 +577,7 @@ export class Sim {
       const L = a.load;
       if (!a.alive) { a.w.owned = 2; L.shield = 0; } // died: back to a pistol, no shield
       L.bought.fill(0);
+      a.ready = false;
       L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0];
       if (L.smokes < 1) L.smokes = 1; // one free smoke every round
     }
@@ -669,14 +747,22 @@ export class Sim {
   private stepMatch(mt: Match, cmd: InputCommand): void {
     const t = this.tick;
     if (mt.phase === Phase.Buy) {
-      const you = this.actors[0];
-      if (cmd.buy === READY) { if (mt.phaseEnd > t + 3 * TICK_RATE) mt.phaseEnd = t + 3 * TICK_RATE; }
-      else if (mt.kind === 'retake') { if ((cmd.buy & 0xfe) === CARD_PICK && you.alive) this.pickCard(you, cmd.buy & 1); }
-      else if (mt.kind === 'duel') { /* no shop: the round's card is everyone's */ }
-      else if (cmd.buy && you.alive && applyBuy(this, you, cmd.buy)) {
-        const e = this.events.push(Ev.Buy, 0); this.events.slot[e] = cmd.buy & 0x7f;
-        if (cmd.buy & 0x80) this.events.flags[e] |= EVF_SELL;
+      // you, and anyone playing on another phone: buys, sells, card picks and "ready"
+      let humans = 0, ready = 0;
+      for (const a of this.actors) {
+        if (a.index !== 0 && !a.remote) continue;
+        const buy = a.index === 0 ? cmd.buy : a.cmd.buy;
+        if (buy === READY) a.ready = true;
+        else if (mt.kind === 'retake') { if ((buy & 0xfe) === CARD_PICK && a.alive) this.pickCard(a, buy & 1); }
+        else if (mt.kind === 'duel') { /* no shop: the round's card is everyone's */ }
+        else if (buy && a.alive && applyBuy(this, a, buy)) {
+          const e = this.events.push(Ev.Buy, a.index); this.events.slot[e] = buy & 0x7f;
+          if (buy & 0x80) this.events.flags[e] |= EVF_SELL;
+        }
+        humans++; if (a.ready) ready++;
       }
+      // everyone (people, not bots) is done buying: start the round in 3 seconds
+      if (humans > 0 && ready === humans && mt.phaseEnd > t + 3 * TICK_RATE) mt.phaseEnd = t + 3 * TICK_RATE;
       if (t >= mt.phaseEnd) {
         mt.phase = Phase.Live;
         mt.phaseEnd = t + Math.round(mt.rules.roundS * TICK_RATE);
@@ -687,6 +773,7 @@ export class Sim {
     } else if (mt.phase === Phase.Live) {
       if (!isRoundMode(mt.kind)) {
         if (cmd.buy) this.pickNextGun(this.actors[0], cmd.buy);
+        for (const a of this.actors) if (a.remote && a.cmd.buy) this.pickNextGun(a, a.cmd.buy);
         this.stepDeathmatch(mt);
         return;
       }
@@ -1063,6 +1150,8 @@ export class Sim {
    * While ready, a fire press throws it at what you're aiming at.
    */
   private stepAbility(a: Actor, c: InputCommand, pressed: number, blocked: boolean): boolean {
+    // multiplayer client: the host readies and throws smokes; its updates say when the smoke is out
+    if (this.net === 'client') return a.abilityOut || a.abilityBusy > 0;
     if (a.abilityBusy > 0) { a.abilityBusy -= TICK_DT; if (a.abilityBusy < 0) a.abilityBusy = 0; }
     if (pressed & BTN_ABILITY) {
       if (a.abilityOut) { a.abilityOut = false; this.abilityEv(a, false); }
@@ -1193,6 +1282,8 @@ export class Sim {
     v[o + 3] = sOrigin.x + sDir.x * end; v[o + 4] = sOrigin.y + sDir.y * end; v[o + 5] = sOrigin.z + sDir.z * end;
     v[o + 6] = h.normal.x; v[o + 7] = h.normal.y; v[o + 8] = h.normal.z;
     if (h.kind === 1) ev.flags[e] |= EVF_WORLD;
+    // multiplayer client: draw your shot now; the host decides what it hit and says so
+    if (this.net === 'client') return;
     if (h.kind === 2 || h.kind === 3) {
       ev.zone[e] = h.zone;
       const mult = h.zone === Zone.Head ? def.headMult : h.zone === Zone.Legs ? def.legMult : 1;
@@ -1254,10 +1345,13 @@ export class Sim {
     const h = this.hit;
     h.kind = 0; h.index = -1; h.zone = Zone.None; h.dist = far;
     const actors = this.actors;
+    const rw = this.rewind && actors[shooter]?.remote ? this.rewind : null;
     for (let i = 0; i < actors.length; i++) {
       const t = actors[i];
       if (i === shooter || !t.alive || t.squad === squad || t.guardUntil > this.tick) continue;
-      const dist = rayBody(o, d, t.s.pos.x, t.s.pos.y, t.s.pos.z, zoneOut);
+      // a shooter on another phone saw targets a moment in the past: hit them where they were seen
+      const tp = rw && rw(shooter, i, rwPos) ? rwPos : t.s.pos;
+      const dist = rayBody(o, d, tp.x, tp.y, tp.z, zoneOut);
       if (dist < h.dist) { h.dist = dist; h.kind = 2; h.index = i; h.zone = zoneOut[0]; }
     }
     if (shooter === 0) {
