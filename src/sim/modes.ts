@@ -1,0 +1,92 @@
+import { RULES_DEFAULTS, type MatchKind, type MatchRules } from './match';
+import { Gun } from './weapons';
+
+/**
+ * The game modes as data: what the menu shows for each and the rules a match of it
+ * starts with. Everything about a mode that isn't the tick-by-tick sim lives here, so
+ * the menu, the intro and local multiplayer all read the same table. A human player
+ * takes a bot's seat; the rules don't change.
+ */
+
+/** what the menu offers (practice is the menu's own) */
+export type ModeId = 'strike' | 'tdm' | 'ffa';
+export type StrikeLength = 'quick' | 'full';
+
+export interface ModeInfo {
+  id: ModeId;
+  name: string;
+  /** one line under the name */
+  line: string;
+  tag: string;
+  ico: string;
+  /** rough length of a match, per strike length where that applies */
+  minutes: string | Record<StrikeLength, string>;
+  /** players per side the menu offers; empty: fixed */
+  sizes: number[];
+  /** you pick a starting gun */
+  gun: boolean;
+  /** has a Quick and a Full length */
+  lengths: boolean;
+}
+
+export const MODE_INFO: readonly ModeInfo[] = [
+  { id: 'strike', name: 'Strike', line: 'Plant the charge or stop it. Sides swap at half.', tag: 'Tactical',
+    ico: 'strike', minutes: { quick: '8–10 min', full: '15–20 min' }, sizes: [3, 5], gun: false, lengths: true },
+  { id: 'tdm', name: 'Team Deathmatch', line: 'Respawns on, pick your gun each life. First team to 50.', tag: 'Warm up',
+    ico: 'tdm', minutes: '6 min', sizes: [3, 5], gun: true, lengths: false },
+  { id: 'ffa', name: 'Deathmatch', line: 'Eight players, everyone for themselves. First to 25.', tag: 'Aim duel',
+    ico: 'ffa', minutes: '6 min', sizes: [], gun: true, lengths: false },
+];
+
+export const modeInfo = (id: string): ModeInfo | undefined => MODE_INFO.find((m) => m.id === id);
+
+export function modeMinutes(m: ModeInfo, length: StrikeLength): string {
+  return typeof m.minutes === 'string' ? m.minutes : m.minutes[length];
+}
+
+/** What the menu picked, plus the round timers from settings. */
+export interface ModeOptions {
+  size: number;
+  length: StrikeLength;
+  primary: number;
+  /** Strike buy phase and round length (seconds), from settings */
+  buyS: number;
+  roundS: number;
+}
+
+export interface ModeSetup {
+  kind: MatchKind;
+  rules: MatchRules;
+  /** enemy bots (every other player in free-for-all) */
+  bots: number;
+  /** bots on your side */
+  allies: number;
+  primary?: Gun;
+}
+
+/** Strike lengths. Quick pays more after a loss so nobody has to save in a 7-round game. */
+export const STRIKE: Record<StrikeLength, Partial<MatchRules>> = {
+  quick: { winRounds: 4, swapAfter: 3, lossCredits: 2400, deciderCredits: 4500 },
+  full: { winRounds: 7, swapAfter: 6, lossCredits: 1900, deciderCredits: 5000 },
+};
+export const TDM_RULES: Partial<MatchRules> = { killTarget: 50, timeS: 360, respawnS: 3 };
+export const FFA_RULES: Partial<MatchRules> = { killTarget: 25, timeS: 360, respawnS: 3 };
+export const FFA_PLAYERS = 8;
+
+export function setupMode(id: ModeId, o: ModeOptions): ModeSetup {
+  const n = Math.max(1, Math.min(5, o.size | 0));
+  switch (id) {
+    case 'tdm':
+      return { kind: 'tdm', rules: { ...RULES_DEFAULTS, ...TDM_RULES }, bots: n, allies: n - 1, primary: o.primary as Gun };
+    case 'ffa':
+      return { kind: 'ffa', rules: { ...RULES_DEFAULTS, ...FFA_RULES }, bots: FFA_PLAYERS - 1, allies: 0, primary: o.primary as Gun };
+    default:
+      return { kind: 'strike', rules: { ...RULES_DEFAULTS, buyS: o.buyS, roundS: o.roundS, ...STRIKE[o.length] }, bots: n, allies: n - 1 };
+  }
+}
+
+/** The name players see for a running match. */
+export function matchName(kind: MatchKind, rules?: MatchRules): string {
+  if (kind === 'strike') return rules && rules.winRounds >= STRIKE.full.winRounds! ? 'Strike · Full' : 'Strike';
+  return modeInfo(kind)?.name ?? kind;
+}

@@ -1,5 +1,6 @@
 import { MAP, MAPS, MAP_KEY } from '../sim/map';
 import { isIOS, isStandalone } from './device';
+import { MODE_INFO, modeMinutes, type StrikeLength } from '../sim/modes';
 
 /**
  * Stops iOS from treating game touches as page gestures: scroll, bounce, pinch
@@ -26,15 +27,17 @@ export interface MenuChoice {
   primary: number;
   /** players per side in Strike and team deathmatch */
   size: number;
+  /** Strike: Quick (first to 4) or Full (first to 7) */
+  length: StrikeLength;
 }
 
 const MENU_KEY = 'aural.menu';
-const MODES: { kind: ModeKind; name: string; line: string; ico: string; tag: string }[] = [
-  { kind: 'strike', name: 'Strike', line: 'Plant the charge or stop it. Sides swap at half, first to 4.', ico: 'strike', tag: 'Ranked rules' },
-  { kind: 'tdm', name: 'Team Deathmatch', line: 'Respawns on. First team to 40 kills.', ico: 'tdm', tag: 'Warm up' },
-  { kind: 'ffa', name: 'Free-for-all', line: 'Eight players, everyone for themselves. First to 20.', ico: 'ffa', tag: 'Aim duel' },
-  { kind: 'practice', name: 'Practice', line: 'Range with dummies, bots out on the map.', ico: 'range', tag: 'Solo' },
+interface MenuMode { kind: ModeKind; name: string; line: string; ico: string; tag: string; sizes: number[]; gun: boolean; lengths: boolean }
+const MODES: MenuMode[] = [
+  ...MODE_INFO.map((m) => ({ kind: m.id, name: m.name, line: m.line, ico: m.ico, tag: m.tag, sizes: m.sizes, gun: m.gun, lengths: m.lengths })),
+  { kind: 'practice', name: 'Practice', line: 'Range with dummies, bots out on the map.', ico: 'range', tag: 'Solo', sizes: [], gun: false, lengths: false },
 ];
+const LENGTHS: { id: StrikeLength; name: string }[] = [{ id: 'quick', name: 'Quick · to 4' }, { id: 'full', name: 'Full · to 7' }];
 const MAP_LINES: Record<string, string> = { piazza: 'Hill town · morning', bazaar: 'Desert market · golden hour' };
 // gun ids match sim/weapons Gun
 const GUNS: { id: number; name: string }[] = [
@@ -45,11 +48,12 @@ const GUNS: { id: number; name: string }[] = [
 export let menuOpen = false;
 
 export function loadChoice(): MenuChoice {
-  const c: MenuChoice = { kind: 'strike', primary: 0, size: 5 };
+  const c: MenuChoice = { kind: 'strike', primary: 0, size: 5, length: 'quick' };
   try { Object.assign(c, JSON.parse(localStorage.getItem(MENU_KEY) || '{}')); } catch { /* none saved */ }
   if (!MODES.some((m) => m.kind === c.kind)) c.kind = 'strike';
   if (!GUNS.some((g) => g.id === c.primary)) c.primary = 0;
   if (c.size !== 3 && c.size !== 5) c.size = 5;
+  if (c.length !== 'quick' && c.length !== 'full') c.length = 'quick';
   return c;
 }
 
@@ -86,12 +90,14 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     '<div class="menu">' +
     '<section class="modes"><div class="ss-label">Mode</div>' + MODES.map((m, i) =>
       `<button class="mode-card" data-kind="${m.kind}" style="--i:${i}"><i class="mode-ico ico-${m.ico}"></i>` +
-      `<b>${m.name}</b><small>${m.line}</small><em>${m.tag}</em></button>`).join('') + '</section>' +
+      `<b>${m.name}</b><small>${m.line}</small><em>${m.tag}</em><u class="mode-len"></u></button>`).join('') + '</section>' +
     '<section class="menu-side"><div class="ss-label">Map</div><div class="maps">' + MAPS.map((m, i) =>
       `<button class="map-chip map-card${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}"><i class="map-art art-${m.id}"></i>` +
       `<b>${m.name}</b><small>${MAP_LINES[m.id] ?? ''}</small></button>`).join('') + '</div>' +
     '<div class="opt opt-size"><span>Teams</span><div class="chips">' +
       [3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
+    '<div class="opt opt-len"><span>Length</span><div class="chips">' + LENGTHS.map((l) =>
+      `<button class="len-chip" data-len="${l.id}">${l.name}</button>`).join('') + '</div></div>' +
     '<div class="opt opt-gun"><span>Gun</span><div class="chips">' + GUNS.map((g) =>
       `<button class="gun-chip" data-gun="${g.id}">${g.name}</button>`).join('') + '</div></div>' +
     '<button class="start-btn primary play"><b>Play</b><small class="play-sub"></small></button>' + hint + '</section></div>';
@@ -100,11 +106,19 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => b.classList.toggle('on', b.dataset.kind === c.kind));
     el.querySelectorAll<HTMLElement>('.size-chip').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === c.size));
     el.querySelectorAll<HTMLElement>('.gun-chip').forEach((b) => b.classList.toggle('on', Number(b.dataset.gun) === c.primary));
-    el.classList.toggle('show-size', c.kind === 'strike' || c.kind === 'tdm');
-    el.classList.toggle('show-gun', c.kind === 'tdm' || c.kind === 'ffa');
+    el.querySelectorAll<HTMLElement>('.len-chip').forEach((b) => b.classList.toggle('on', b.dataset.len === c.length));
     const mode = MODES.find((m) => m.kind === c.kind)!;
-    const extra = c.kind === 'strike' || c.kind === 'tdm' ? ` · ${c.size} v ${c.size}` : c.kind === 'ffa' ? ' · 8 players' : '';
-    sub.textContent = `${mode.name} · ${MAP.name}${extra}`;
+    el.classList.toggle('show-size', mode.sizes.length > 0);
+    el.classList.toggle('show-gun', mode.gun);
+    el.classList.toggle('show-len', mode.lengths);
+    // each card says how long a match of it runs
+    el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => {
+      const info = MODE_INFO.find((m) => m.id === b.dataset.kind);
+      (b.querySelector('.mode-len') as HTMLElement).textContent = info ? modeMinutes(info, c.length) : '';
+    });
+    const extra = mode.sizes.length ? ` · ${c.size} v ${c.size}` : c.kind === 'ffa' ? ' · 8 players' : '';
+    const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
+    sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
   };
   sync();
@@ -140,6 +154,8 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     if (card) { e.preventDefault(); if (c.kind !== card.dataset.kind) sfx('select'); c.kind = card.dataset.kind as ModeKind; sync(); return; }
     const size = t.closest('.size-chip') as HTMLElement | null;
     if (size) { e.preventDefault(); sfx('tap'); c.size = Number(size.dataset.size); sync(); return; }
+    const len = t.closest('.len-chip') as HTMLElement | null;
+    if (len) { e.preventDefault(); sfx('tap'); c.length = len.dataset.len as StrikeLength; sync(); return; }
     const gun = t.closest('.gun-chip') as HTMLElement | null;
     if (gun) { e.preventDefault(); sfx('tap'); c.primary = Number(gun.dataset.gun); sync(); return; }
     if (!t.closest('.play') || done) return;

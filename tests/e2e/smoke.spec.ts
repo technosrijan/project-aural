@@ -700,3 +700,32 @@ test('team deathmatch and free-for-all start live, with teammates drawn apart fr
   expect(d.draws).toBeLessThanOrEqual(100);
   expect(errors).toEqual([]);
 });
+
+test('modes: Strike length chips, and the gun picker on the death screen in team deathmatch', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./');
+  await page.locator('.mode-card[data-kind=strike]').click();
+  await expect(page.locator('.len-chip[data-len=full]')).toBeVisible();
+  await page.locator('.len-chip[data-len=full]').click();
+  await expect(page.locator('.play-sub')).toHaveText(/Full/);
+  await expect(page.locator('.mode-card[data-kind=strike] .mode-len')).toHaveText(/15/);
+  await page.screenshot({ path: 'test-results/screens/start-screen-strike-full.png' });
+  await page.locator('.start-screen .play').click();
+  await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
+  expect(await page.evaluate(() => (window as any).__aural.sim.match.rules.winRounds)).toBe(7);
+
+  await page.goto('./?autostart=match&mode=tdm&size=3');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim;
+    sim.match.rules.respawnS = 30; // stay down long enough to look at the picker
+    const foe = sim.actors.find((b: any) => b.squad === 1);
+    sim.kill(sim.you, foe, false);
+  });
+  await expect(page.locator('.mu-pick.on')).toHaveCount(1, { timeout: 10000 });
+  await page.locator('.mu-gun[data-item="6"]').dispatchEvent('pointerdown');
+  await page.waitForFunction(() => (window as any).__aural.sim.you.nextGun === 3, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/tdm-death-picker.png' });
+  expect(errors).toEqual([]);
+});

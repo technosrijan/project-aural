@@ -13,13 +13,17 @@ import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import {
-  ChargeState, EndReason, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy,
-  type MatchKind, type MatchRules,
+  ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, isGunItem,
+  type Item, type MatchKind, type MatchRules,
 } from './match';
 
 export * from './core';
 
 const DEG = Math.PI / 180;
+/** team deathmatch: an enemy closer than this (metres) to your spawn moves you elsewhere */
+const TDM_SAFE = 16;
+/** guns bots pick from when they change between lives in deathmatch modes */
+const DM_BOT_GUNS = [Gun.Rifle, Gun.Rifle, Gun.Smg, Gun.Shotgun, Gun.Sniper];
 
 export const enum Team { Attack = 0, Defend = 1 }
 
@@ -57,6 +61,8 @@ export class Actor {
   smokeRecharge = 0;
   /** tick until which spawn protection holds (deathmatch modes): no damage taken */
   guardUntil = 0;
+  /** deathmatch modes: the primary to come back with, -1 keep the current one */
+  nextGun = -1;
   /** planting or defusing this tick: can't move or shoot */
   acting = false;
   /**
@@ -265,6 +271,12 @@ export class Sim {
       p.pos.set(ds.x0 + k * ds.dx + this.rng.range(-0.5, 0.5), 0.1, ds.z + this.rng.range(-1, 1));
       p.yaw = 0;
     }
+    if (kind === 'tdm') this.tdmSpawn(a);
+    if (kind === 'tdm' || kind === 'ffa') {
+      // bots change guns now and then; you come back with what you picked
+      if (a.brain && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length)];
+      if (a.nextGun >= 0) a.w.gun[0] = a.nextGun;
+    }
     p.prevPos.copy(p.pos);
     p.prevYaw = p.yaw;
     p.vel.set(0, 0, 0);
@@ -281,6 +293,35 @@ export class Sim {
     a.guardUntil = kind === 'tdm' || kind === 'ffa' ? this.tick + 2 * TICK_RATE : 0;
     if (a.brain) a.brain.reset(this, a);
     this.events.push(Ev.Respawn, a.index);
+  }
+
+  /**
+   * Team deathmatch: the team spawn, unless an enemy is close to it. Then a spot on
+   * your own half of the map, of a dozen and a half tried, furthest from any enemy.
+   */
+  private tdmSpawn(a: Actor): void {
+    const p = a.s, nav = this.nav, n = nav.x.length;
+    const foeDist = (x: number, z: number): number => {
+      let d = 1e9;
+      for (const o of this.actors) if (o.alive && this.foes(a, o)) d = Math.min(d, Math.hypot(o.s.pos.x - x, o.s.pos.z - z));
+      return d;
+    };
+    if (foeDist(p.pos.x, p.pos.z) >= TDM_SAFE) return;
+    const as = this.map.attackerSpawn, ds = this.map.defenderSpawn;
+    const ownX = a.team === Team.Attack ? as.x : ds.x0 + 2 * ds.dx, ownZ = a.team === Team.Attack ? as.z : ds.z;
+    const othX = a.team === Team.Attack ? ds.x0 + 2 * ds.dx : as.x, othZ = a.team === Team.Attack ? ds.z : as.z;
+    let best = -1, bestD = foeDist(p.pos.x, p.pos.z);
+    for (let k = 0; k < 18; k++) {
+      const i = this.rng.int(n);
+      if (nav.y[i] > 0.6) continue;
+      if (Math.hypot(nav.x[i] - ownX, nav.z[i] - ownZ) > Math.hypot(nav.x[i] - othX, nav.z[i] - othZ)) continue;
+      const d = foeDist(nav.x[i], nav.z[i]);
+      if (d > bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
+    // face the enemy half
+    p.yaw = Math.atan2(nav.x[best] - othX, nav.z[best] - othZ);
   }
 
   /** Free-for-all: the spot, of a dozen tried, furthest from anyone alive. */
@@ -413,6 +454,11 @@ export class Sim {
       L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0];
       if (L.smokes < 1) L.smokes = 1; // one free smoke every round
     }
+    // the round that decides a level match: everyone can buy a full kit
+    const w = mt.rules.winRounds;
+    if (mt.rules.deciderCredits > 0 && mt.score[0] === w - 1 && mt.score[1] === w - 1) {
+      for (const a of this.actors) a.load.credits = Math.max(a.load.credits, mt.rules.deciderCredits);
+    }
     this.assignPosts();
     for (const a of this.actors) this.respawnActor(a);
     for (const a of this.actors) if (a.brain) botBuy(this, a);
@@ -443,7 +489,11 @@ export class Sim {
         const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Live;
       }
     } else if (mt.phase === Phase.Live) {
-      if (mt.kind !== 'strike') { this.stepDeathmatch(mt); return; }
+      if (mt.kind !== 'strike') {
+        if (cmd.buy) this.pickNextGun(this.actors[0], cmd.buy);
+        this.stepDeathmatch(mt);
+        return;
+      }
       this.stepCharge(mt, cmd);
       if ((t + 7) % 15 === 0) this.botObjectives(mt);
       let atk = 0, def = 0, defs = 0;
@@ -477,6 +527,20 @@ export class Sim {
       a.alive = false;
     }
     this.events.push(Ev.Sides, -1);
+  }
+
+  /**
+   * Deathmatch modes: a buy command with a gun item picks the primary for your next
+   * life. Takes effect at once while you're dead and still in spawn protection.
+   */
+  pickNextGun(a: Actor, code: number): void {
+    const id = (code & 0x7f) as Item;
+    if (!isGunItem(id)) return;
+    a.nextGun = GUN_OF[id];
+    if (!a.alive || this.tick < a.guardUntil) {
+      if (a.alive && a.w.gun[0] !== a.nextGun) { a.w.gun[0] = a.nextGun; a.w.refill(this.defs); }
+    }
+    const e = this.events.push(Ev.Buy, a.index); this.events.slot[e] = id;
   }
 
   /** Team deathmatch and free-for-all: first to the kill target, or the leader when time runs out. */

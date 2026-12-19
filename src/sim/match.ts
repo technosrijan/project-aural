@@ -99,13 +99,15 @@ export interface MatchRules {
   blastR: number;
   /** deathmatch modes: kills to win, time limit, respawn delay (seconds) */
   killTarget: number; timeS: number; respawnS: number;
+  /** Strike: in the round that decides a level match, everyone has at least this much (0 off) */
+  deciderCredits: number;
 }
 
 export const RULES_DEFAULTS: MatchRules = {
   winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 800, winCredits: 3000,
   lossCredits: 1900, lossBonus: 500, killCredits: 200,
   swapAfter: 0, plantS: 4, defuseS: 7, fuseS: 40, blastR: 12,
-  killTarget: 40, timeS: 300, respawnS: 3,
+  killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0,
 };
 
 

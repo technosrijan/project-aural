@@ -8,7 +8,9 @@ import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, type Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, RULES_DEFAULTS, itemDef, type Item, type MatchKind } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, itemDef, type Item } from './sim/match';
+import { matchName, setupMode, type ModeId } from './sim/modes';
+import { ModeUi } from './ui/modeUi';
 import { ChargeView } from './render/charge';
 import { ALLY } from './render/soldier';
 import type { RoundView } from './hud/matchHud';
@@ -159,6 +161,8 @@ const panel = new TuningPanel(tuning, {
 let pendingButtons = 0;
 let pendingBuy = 0;
 matchHud.onBuy = (code) => { pendingBuy = code; };
+const modeUi = new ModeUi();
+modeUi.onPick = (code) => { pendingBuy = code; };
 matchHud.onShop = () => controls.releaseAll();
 matchHud.onPlayAgain = () => startMatch();
 matchHud.onPractice = () => startPractice();
@@ -253,15 +257,10 @@ function startMatch(): void {
   matchHud.hideOver();
   // a new match: everyone may play a different agent
   enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
-  const m = tuning.match, n = choice.size;
-  const kind = choice.kind as MatchKind;
-  if (kind === 'strike') {
-    sim.startMatch(n, m.difficulty, { ...RULES_DEFAULTS, buyS: m.buyS, roundS: m.roundS, winRounds: 4, swapAfter: 3 }, { allies: n - 1 });
-  } else if (kind === 'tdm') {
-    sim.startMatch(n, m.difficulty, { ...RULES_DEFAULTS, killTarget: 40, timeS: 300, respawnS: 3 }, { kind, allies: n - 1, primary: choice.primary });
-  } else {
-    sim.startMatch(7, m.difficulty, { ...RULES_DEFAULTS, killTarget: 20, timeS: 300, respawnS: 3 }, { kind, primary: choice.primary });
-  }
+  const m = tuning.match;
+  const setup = setupMode(choice.kind as ModeId, { size: choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
+  const kind = setup.kind;
+  sim.startMatch(setup.bots, m.difficulty, setup.rules, { kind, allies: setup.allies, primary: setup.primary });
   matchHud.setMatch(true);
   yaw = sim.player.yaw; pitch = 0;
   killedBy = '';
@@ -269,10 +268,10 @@ function startMatch(): void {
   streak = 0;
   const who = (a: Actor) => ({ name: a.index === 0 ? 'You' : a.name, you: a.index === 0,
     agent: a.index === 0 ? 'Your agent' : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
-  const MODE_NAMES: Record<string, string> = { strike: 'Strike', tdm: 'Team Deathmatch', ffa: 'Free-for-all' };
   showIntro({
-    mode: MODE_NAMES[kind] ?? kind, map: MAP.name,
-    side: kind === 'strike' ? (sim.you.team === Team.Attack ? 'You attack first' : 'You defend first') : kind === 'ffa' ? 'Everyone for themselves' : 'First team to 40',
+    mode: matchName(kind, setup.rules), map: MAP.name,
+    side: kind === 'strike' ? `${sim.you.team === Team.Attack ? 'You attack first' : 'You defend first'} · first to ${setup.rules.winRounds}`
+      : kind === 'ffa' ? `Everyone for themselves · first to ${setup.rules.killTarget}` : `First team to ${setup.rules.killTarget}`,
     allies: kind === 'ffa' ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
     foes: sim.actors.filter((a) => isFoe(a)).map(who),
   });
@@ -478,7 +477,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     matchHud.setShop(true);
   } else if (phase === Phase.Live) {
     if (m.kind === 'strike') matchHud.showBanner(now, 'GO', attacking ? 'Plant the charge on A or B' : 'Hold A and B · defuse if they plant', 'go', 1400);
-    else matchHud.showBanner(now, m.kind === 'tdm' ? 'TEAM DEATHMATCH' : 'FREE-FOR-ALL',
+    else matchHud.showBanner(now, matchName(m.kind).toUpperCase(),
       m.kind === 'tdm' ? `First team to ${m.rules.killTarget} kills` : `First to ${m.rules.killTarget} kills`, 'go', 2000);
     if (!bench.running) audio.roundStart();
   } else if (m.kind !== 'strike') {
@@ -753,6 +752,8 @@ function frame(now: number): void {
   combat.scope(scoped);
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match?.kind === 'strike' ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
+  const dm = !!sim.match && sim.match.kind !== 'strike' && sim.match.phase === Phase.Live;
+  modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
   const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
   // the crosshair's lines sit at the edge of where shots can land, once that is wider than their gap
@@ -847,7 +848,7 @@ function matchTick(now: number): void {
     if (act === 1 && ch.plantBy === 0) actP = ch.plantT / m.rules.plantS;
     if (act === 2 && ch.defuseBy === 0) actP = ch.defuseT / m.rules.defuseS;
   } else if (m) {
-    v.label = `${m.kind === 'tdm' ? 'TEAM DM' : 'FREE-FOR-ALL'} · FIRST TO ${m.rules.killTarget}`;
+    v.label = `${m.kind === 'tdm' ? 'TEAM DM' : 'DEATHMATCH'} · FIRST TO ${m.rules.killTarget}`;
     if (m.kind === 'tdm') { v.sA = m.score[0]; v.sB = m.score[1]; }
     else {
       v.sA = you.kills; v.sB = 0;
@@ -922,12 +923,13 @@ if (params.get('bench') === 'auto') {
   overlay.setVisible(true);
   startBench(Number(params.get('seconds')) || 60);
 } else if (params.has('autostart')) {
-  // ?autostart (practice), ?autostart=match (Strike) or ?autostart=match&mode=tdm|ffa, &size=3|5, &gun=0..4
+  // ?autostart (practice), ?autostart=match (Strike) or ?autostart=match&mode=tdm|ffa, &size=3|5, &gun=0..4, &len=quick|full
   const c = loadChoice();
   const mode = params.get('mode') as ModeKind | null;
   c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
   if (params.has('size')) c.size = Math.max(1, Math.min(5, Number(params.get('size')) || 5));
   if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;
+  if (params.get('len') === 'full' || params.get('len') === 'quick') c.length = params.get('len') as 'quick' | 'full';
   begin(c);
 } else {
   startScreen(begin);
