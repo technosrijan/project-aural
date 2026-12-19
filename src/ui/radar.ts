@@ -67,6 +67,28 @@ export class Radar {
   resize(): void {
     const px = Math.round(this.el.clientWidth * Math.min(2, window.devicePixelRatio || 1)) || 168;
     this.cv.width = this.cv.height = px;
+    this.place();
+  }
+
+  /** Keeps clear of the on-screen buttons: slides right past any it would cover. */
+  place(): void {
+    this.el.style.left = '';
+    const size = this.el.offsetWidth || 78;
+    let left = this.el.getBoundingClientRect().left;
+    const top = this.el.getBoundingClientRect().top;
+    const maxLeft = window.innerWidth / 2 - size - 150;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      document.querySelectorAll<HTMLElement>('.hud-btn').forEach((b) => {
+        const r = b.getBoundingClientRect();
+        if (!r.width || r.bottom < top || r.top > top + size) return;
+        const cx = left + size / 2, cy = top + size / 2;
+        const bx = r.left + r.width / 2, by = r.top + r.height / 2;
+        if (Math.hypot(cx - bx, cy - by) < size / 2 + r.width / 2 + 4 && r.right + 6 > left) { left = r.right + 6; moved = true; }
+      });
+      if (!moved) break;
+    }
+    if (left <= maxLeft) this.el.style.left = `${left}px`;
   }
 
   show(on: boolean): void {

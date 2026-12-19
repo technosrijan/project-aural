@@ -184,6 +184,8 @@ controls.onAction = (id) => {
 };
 
 const onResize = () => { gfx.resize(); hud.layout(); radar.resize(); };
+// the controls can move (layout editor, presets): keep the minimap clear of them
+setInterval(() => { if (!hud.editing) radar.place(); }, 2000);
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 

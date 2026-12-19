@@ -298,3 +298,9 @@ body.in-match .m-money { left: calc(50% + 172px); }
 .start-screen .mode-card.on { background: linear-gradient(90deg, rgba(255, 201, 74, 0.2), rgba(255, 201, 74, 0.04) 70%) !important; color: var(--text) !important; }
 .start-screen .map-card.on { background: #1a2230 !important; color: #fff !important; }
 .start-screen .size-chip.on, .start-screen .gun-chip.on { background: var(--text) !important; color: #121620 !important; }
+
+/* the right column sits on its own ink panel so the map behind never fights the text */
+.start-screen .menu-side { align-self: end; padding: 12px 14px 12px; background: linear-gradient(180deg, rgba(8, 12, 18, 0.72), rgba(8, 12, 18, 0.88)); clip-path: var(--cut); }
+.start-screen .ss-label, .start-screen .opt > span { color: var(--mute); }
+.start-screen .modes { align-self: start; }
+body.over-open .radar, body.shop-open .radar { visibility: hidden; }
