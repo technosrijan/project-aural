@@ -47,7 +47,8 @@ export class GameRenderer {
     this.msaa = tuning.render.msaa;
     this.renderer = new WebGLRenderer({
       canvas,
-      antialias: this.msaa,
+      // the picture is drawn into a multisampled target and copied out with sharpening, so the canvas itself needs none
+      antialias: false,
       powerPreference: 'high-performance',
       stencil: false,
       alpha: false,
@@ -147,22 +148,26 @@ export class GameRenderer {
     const s = this.scale;
     const sharpen = this.tuning.render.sharpen ?? 0;
     this.sharpU.value = sharpen * 1.6;
-    if ((s >= 0.999 && sharpen <= 0) || !this.rt) {
-      r.setRenderTarget(null);
-      r.render(this.scene, this.camera);
-    } else {
-      const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
-      const rt = this.rt;
-      rt.viewport.set(0, 0, w, h);
-      rt.scissor.set(0, 0, w, h);
-      rt.scissorTest = true;
-      r.setRenderTarget(rt);
-      r.render(this.scene, this.camera);
-      rt.texture.repeat.set(w / this.width, h / this.height);
-      r.setRenderTarget(null);
-      r.render(this.blitScene, this.blitCamera);
+    const rt = this.rt!;
+    const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
+    rt.viewport.set(0, 0, w, h);
+    rt.scissor.set(0, 0, w, h);
+    rt.scissorTest = true;
+    r.setRenderTarget(rt);
+    r.render(this.scene, this.camera);
+    // at full resolution the gun goes into the same picture (one antialiased pass, sharpened with the rest);
+    // when the resolution drops it is drawn after the copy, still at full resolution
+    const gunInside = overlay && s >= 0.999;
+    if (gunInside) {
+      r.autoClear = false;
+      r.clearDepth();
+      r.render(overlay.scene, overlay.camera);
+      r.autoClear = true;
     }
-    if (overlay) {
+    rt.texture.repeat.set(w / this.width, h / this.height);
+    r.setRenderTarget(null);
+    r.render(this.blitScene, this.blitCamera);
+    if (overlay && !gunInside) {
       r.autoClear = false;
       r.clearDepth();
       r.render(overlay.scene, overlay.camera);
