@@ -1,10 +1,13 @@
 import {
-  AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler,
+  AdditiveBlending, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler,
   Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator,
-  PerspectiveCamera, PlaneGeometry, Quaternion, SRGBColorSpace, Scene, Texture, Vector3, WebGLRenderer,
+  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Action, buildGuns, type GunModel } from './guns';
+import { CATALOG } from '../arsenal/catalog';
+import { Action } from '../arsenal/models/types';
+import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
+import { gunMaterial, type GunMaterial } from './gunMaterial';
 import type { Tuning } from '../config/tuning';
 
 /** A star-shaped flash with a hot core, drawn once into a small canvas. */
@@ -44,32 +47,6 @@ function flashTexture(): CanvasTexture {
  * gun in hand, plus a muzzle flash that only draws for a few frames after a shot.
  */
 
-/** Physically based with per-vertex roughness, metalness and glow, a soft rim light, and a room reflection for the metal. */
-function gunMaterial(env: Texture): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: env, envMapIntensity: 0.75 });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute vec3 aMat;
-varying vec3 vMat;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-vMat = aMat;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vMat;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * vMat.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vMat.y;')
-      .replace('#include <opaque_fragment>', `
-{
-  float rim = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-  outgoingLight += vec3(1.0, 0.95, 0.86) * (rim * rim * rim) * 0.22 * (1.0 - vMat.y * 0.6);
-  outgoingLight = mix(outgoingLight, diffuseColor.rgb * 2.2, vMat.z);
-}
-#include <opaque_fragment>`);
-  };
-  return m;
-}
-
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
 interface Pose {
   hipP: Vector3; hipR: Vector3; adsZ: number; /** drops the gun under the line of sight when aiming */ adsDy?: number; sprP: Vector3; sprR: Vector3;
@@ -83,45 +60,27 @@ interface Pose {
   /** seconds after the shot the casing comes out (pump or bolt guns) */
   ejectAt: number;
 }
-const POSES: Pose[] = [
-  { // Vesper rifle
-    hipP: new Vector3(0.15, -0.17, -0.41), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.19,
-    sprP: new Vector3(0.13, -0.19, -0.37), sprR: new Vector3(-0.20, 0.58, 0.30),
-    kick: 0.03, kickRot: 0.06, flashSize: 1, reload: 0, magDrop: 0.26, shell: 1, shellColor: 0xd9a640, ejectAt: 0,
-  },
-  { // Ember pistol
-    hipP: new Vector3(0.12, -0.14, -0.40), hipR: new Vector3(0.0, 0.08, 0.0), adsZ: -0.36,
-    sprP: new Vector3(0.09, -0.21, -0.28), sprR: new Vector3(-0.45, 0.25, 0.15),
-    kick: 0.034, kickRot: 0.13, flashSize: 0.7, reload: 1, magDrop: 0.18, shell: 0.8, shellColor: 0xd9a640, ejectAt: 0,
-  },
-  { // Hornet SMG
-    hipP: new Vector3(0.14, -0.165, -0.36), hipR: new Vector3(0.0, 0.07, 0.0), adsZ: -0.25,
-    sprP: new Vector3(0.12, -0.19, -0.33), sprR: new Vector3(-0.22, 0.55, 0.3),
-    kick: 0.02, kickRot: 0.04, flashSize: 0.8, reload: 0, magDrop: 0.24, shell: 0.85, shellColor: 0xd9a640, ejectAt: 0,
-  },
-  { // Bulwark shotgun
-    hipP: new Vector3(0.15, -0.16, -0.43), hipR: new Vector3(0.0, 0.06, 0.0), adsZ: -0.34, adsDy: -0.02,
-    sprP: new Vector3(0.13, -0.19, -0.38), sprR: new Vector3(-0.22, 0.6, 0.3),
-    kick: 0.055, kickRot: 0.16, flashSize: 1.5, reload: 2, magDrop: 0, shell: 1.7, shellColor: 0xd94a3c, ejectAt: 0.3,
-  },
-  { // Longshot sniper
-    hipP: new Vector3(0.15, -0.175, -0.43), hipR: new Vector3(0.0, 0.05, 0.0), adsZ: -0.2,
-    sprP: new Vector3(0.13, -0.2, -0.38), sprR: new Vector3(-0.2, 0.6, 0.3),
-    kick: 0.06, kickRot: 0.17, flashSize: 1.6, reload: 0, magDrop: 0.22, shell: 1.3, shellColor: 0xd9a640, ejectAt: 0.5,
-  },
-];
+/** Per-gun poses, from the arsenal table (arsenal/catalog.ts), by gun id. */
+const POSES: Pose[] = CATALOG.map((g) => ({
+  ...g.pose,
+  hipP: new Vector3(...g.pose.hipP), hipR: new Vector3(...g.pose.hipR),
+  sprP: new Vector3(...g.pose.sprP), sprR: new Vector3(...g.pose.sprR),
+}));
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-interface GunView { group: Group; model: GunModel; mag: Mesh | null; action: Mesh | null; lhand: Mesh | null; }
+interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; lhand: Object3D | null; }
 
 export class ViewModel {
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;
   private readonly gun = new Group();
   private readonly flash: Mesh;
-  private readonly guns: GunView[] = [];
-  private readonly mat: MeshStandardMaterial;
+  /** guns by id, filled in as their files arrive (gunLibrary) */
+  private readonly guns: (GunView | undefined)[] = [];
+  private readonly mat: GunMaterial;
+  private readonly renderer: WebGLRenderer;
+  private compiled = false;
   private slot = 0;
   private adsW = 0;
   private adsT = 0;
@@ -189,31 +148,14 @@ export class ViewModel {
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
     this.mat = gunMaterial(env);
-    for (const model of buildGuns()) {
-      const group = new Group();
-      const mk = (g: BufferGeometry | undefined): Mesh | null => {
-        if (!g) return null;
-        const mesh = new Mesh(g, this.mat);
-        mesh.frustumCulled = false;
-        group.add(mesh);
-        return mesh;
-      };
-      mk(model.parts.get('body'));
-      const mag = mk(model.parts.get('mag'));
-      const ag = model.parts.get('action');
-      if (ag) ag.translate(-model.pivot[0], -model.pivot[1], -model.pivot[2]);
-      const action = mk(ag);
-      action?.position.set(...model.pivot);
-      const lhand = mk(model.parts.get('lhand'));
-      group.visible = this.guns.length === 0;
-      this.gun.add(group);
-      this.guns.push({ group, model, mag, action, lhand });
-    }
+    this.renderer = renderer;
+    // the guns you start with arrive first; the rest come when needed (gunLibrary)
+    this.want(0);
     this.gun.rotation.order = 'YXZ';
 
     const fm = new MeshBasicMaterial({ map: flashTexture(), color: 0xffe2a0, transparent: true, blending: AdditiveBlending, depthWrite: false });
     this.flash = new Mesh(new PlaneGeometry(0.16, 0.16), fm);
-    this.flash.position.set(...this.guns[0].model.muzzle);
+    this.flash.position.set(0, 0, -0.6);
     this.flash.visible = false;
     this.flash.frustumCulled = false;
     this.gun.add(this.flash);
@@ -232,13 +174,49 @@ export class ViewModel {
 
   /** Everything this scene can ever draw, made visible for a moment so the shaders compile at load, not on the first shot. */
   warm(fn: () => void): void {
-    for (const g of this.guns) g.group.visible = true;
+    for (const g of this.guns) if (g) g.group.visible = true;
     this.flash.visible = true;
     this.shells.count = 1;
     fn();
     this.shells.count = 0;
     this.flash.visible = false;
-    this.guns.forEach((g, i) => { g.group.visible = i === this.slot; });
+    this.guns.forEach((g, i) => { if (g) g.group.visible = i === this.slot; });
+  }
+
+  /** Makes sure a gun's file is on its way; it appears in the hands once it has arrived. */
+  want(id: number): void {
+    if (this.guns[id] || id < 0 || id >= CATALOG.length) return;
+    void gunLibrary.load(id).then((a) => this.attach(a)).catch(() => undefined);
+  }
+
+  /** True once the gun can be drawn. */
+  has(id: number): boolean { return !!this.guns[id]; }
+
+  private attach(model: GunAsset): void {
+    if (this.guns[model.id]) return;
+    const group = new Group();
+    const mk = (name: string, pivot?: Vector3): Object3D | null => {
+      const part = model.parts.get(name);
+      if (!part) return null;
+      const { holder, mesh } = partMesh(part, this.mat);
+      // a part that turns (a bolt, a cylinder) turns about its pivot
+      if (pivot) { mesh.position.sub(pivot); holder.position.copy(pivot); }
+      group.add(holder);
+      return holder;
+    };
+    mk('body'); mk('rhand');
+    const mag = mk('mag');
+    const action = mk('action', new Vector3(...model.pivot));
+    const lhand = mk('lhand');
+    group.visible = model.id === this.slot;
+    this.gun.add(group);
+    this.guns[model.id] = { group, model, mag, action, lhand };
+    if (model.id === this.slot) { this.mat.setFinish(model.id); this.flash.position.set(...model.muzzle); }
+    if (!this.compiled) {
+      // the gun shader compiles with the first gun, not on the first frame it shows
+      this.compiled = true;
+      try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw instead */ }
+    }
   }
 
   setAspect(aspect: number): void {
@@ -275,7 +253,9 @@ export class ViewModel {
     const i = this.shellNext; this.shellNext = (i + 1) % ViewModel.SHELLS;
     const ps = POSES[this.slot];
     this.gun.updateMatrix();
-    const v = this.v4.set(...this.guns[this.slot].model.port).applyMatrix4(this.gun.matrix);
+    const gv = this.guns[this.slot];
+    if (!gv) return;
+    const v = this.v4.set(...gv.model.port).applyMatrix4(this.gun.matrix);
     this.shellP[i * 3] = v.x; this.shellP[i * 3 + 1] = v.y; this.shellP[i * 3 + 2] = v.z;
     this.shellV[i * 3] = 0.9 + this.rnd() * 0.5;
     this.shellV[i * 3 + 1] = 0.7 + this.rnd() * 0.5;
@@ -343,16 +323,19 @@ export class ViewModel {
   update(now: number, dt: number, ads: boolean, sprintW: number, lookYaw: number, lookPitch: number,
     stepPhase: number, bobWeight: number, landDip: number, gun = 0, reload = -1, equip = 0, strafe = 0): void {
     this.t += dt;
-    const slot = Math.min(gun, this.guns.length - 1);
+    const slot = Math.max(0, Math.min(gun, CATALOG.length - 1));
     if (slot !== this.slot) {
       this.slot = slot;
-      for (let i = 0; i < this.guns.length; i++) this.guns[i].group.visible = i === slot;
-      this.flash.position.set(...this.guns[slot].model.muzzle);
+      this.want(slot);
+      for (let i = 0; i < this.guns.length; i++) { const v = this.guns[i]; if (v) v.group.visible = i === slot; }
+      const now = this.guns[slot];
+      if (now) { this.flash.position.set(...now.model.muzzle); this.mat.setFinish(slot); }
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
     }
     const g = this.guns[slot];
+    if (!g) { this.flash.visible = false; return; }
     const busy = reload >= 0 || equip > 0;
     // aim in over a fixed time on an S-curve: starts and lands softly, like a hand bringing it up
     const want = ads && !busy ? 1 : 0;

@@ -20,6 +20,7 @@ import { SmokeView } from './render/smoke';
 import { MatchHud } from './hud/matchHud';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
+import { gunLibrary } from './render/gunLibrary';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
@@ -140,6 +141,8 @@ for (const t of fx.textures) gfx.renderer.initTexture(t);
 gfx.renderer.initTexture(shadows.texture);
 const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning, gfx.renderer);
+// the sidearm and your chosen primary come down with the game; the rest once a match is under way
+vm.want(1);
 const vmPass = { scene: vm.scene, camera: vm.camera };
 vm.warm(() => gfx.renderer.compile(vm.scene, vm.camera));
 
@@ -310,6 +313,8 @@ function startMatch(): void {
   sim.startMatch(setup.bots, m.difficulty, setup.rules, { kind, allies: setup.allies, primary: setup.primary });
   matchHud.economy = kind === 'strike';
   matchHud.setMatch(true);
+  vm.want(sim.you.w.gun[0]);
+  setTimeout(() => gunLibrary.prefetchAll(), 6000);
   yaw = sim.player.yaw; pitch = 0;
   killedBy = '';
   lastClock = -1;
@@ -489,7 +494,7 @@ function handleEvents(now: number): void {
       }
       if (victim === 0) { killedBy = blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; streak = 0; }
     } else if (who === 0 && !bench.running) {
-      if (type === Ev.Reload) audio.reload(sim.gunDef(ev.slot[e]).reloadMs / 1000);
+      if (type === Ev.Reload) audio.reload(ev.slot[e], sim.gunDef(ev.slot[e]).reloadMs / 1000);
       else if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
     }
@@ -980,6 +985,7 @@ function begin(c: MenuChoice): void {
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
   startMatch, startPractice, matchHud,
+  vm, guns: gunLibrary,
   buy: (code: number) => { pendingBuy = code; },
   ability: () => { pendingButtons |= BTN_ABILITY; },
   match: () => {

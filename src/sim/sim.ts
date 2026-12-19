@@ -180,7 +180,7 @@ export class Sim {
     this.dummyCount = map.dummies.length;
     this.dummyPos = new Float32Array(this.dummyCount * 2);
     this.dummyPrev = new Float32Array(this.dummyCount * 2);
-    this.defs = GUN_KEYS.map((k) => tuning.weapons[k]);
+    this.defs = GUN_KEYS.map((k) => tuning.weapons[k] as WeaponDef);
     const pl = new Actor(0, Team.Attack, 'You');
     this.actors.push(pl);
     this.player = pl.s;

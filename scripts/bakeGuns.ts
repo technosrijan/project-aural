@@ -1,0 +1,69 @@
+/**
+ * Bakes every gun model (src/arsenal/models) into a small file the game loads on
+ * demand: public/guns/<key>.glb. Each file holds one mesh per moving part (body,
+ * mag, action, rhand, lhand) with welded vertices, a material slot and baked
+ * occlusion and wear per vertex (scripts/gunBake.ts), meshopt-compressed; the
+ * scene's extras carry the sight height, muzzle, port, action and the grip frames.
+ *
+ * Run after changing a model:  npx vite-node scripts/bakeGuns.ts
+ * (tests/unit/guns.test.ts fails while the files are older than the models)
+ */
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { hashSources } from './gunHash';
+import { join } from 'node:path';
+import { Document, NodeIO } from '@gltf-transform/core';
+import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { meshopt } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+import type { BufferGeometry } from 'three';
+import { CATALOG } from '../src/arsenal/catalog';
+import { MODELS } from '../src/arsenal/models';
+import { weldAndBake } from './gunBake';
+
+async function bakeOne(key: string): Promise<Uint8Array> {
+  const model = MODELS[key]();
+  const parts = weldAndBake(model.parts);
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const scene = doc.createScene(key);
+  const acc = (arr: ArrayLike<number> & { buffer: ArrayBufferLike }, type: 'SCALAR' | 'VEC2' | 'VEC3', normalized = false) =>
+    doc.createAccessor().setArray(arr as never).setType(type).setNormalized(normalized).setBuffer(buffer);
+  const order = ['body', 'rhand', 'lhand', 'mag', 'action'];
+  for (const name of order) {
+    const g: BufferGeometry | undefined = parts.get(name);
+    if (!g) continue;
+    const prim = doc.createPrimitive()
+      .setAttribute('POSITION', acc(g.getAttribute('position').array as Float32Array, 'VEC3'))
+      .setAttribute('NORMAL', acc(g.getAttribute('normal').array as Float32Array, 'VEC3'))
+      .setAttribute('_SLOT', acc(g.getAttribute('aSlot').array as Uint8Array, 'SCALAR'))
+      .setAttribute('_DETAIL', acc(g.getAttribute('aDetail').array as Uint8Array, 'VEC2', true));
+    const idx = g.getIndex()!.array;
+    prim.setIndices(acc(idx.length > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 'SCALAR'));
+    const mesh = doc.createMesh(name).addPrimitive(prim);
+    scene.addChild(doc.createNode(name).setMesh(mesh));
+  }
+  const { parts: _p, ...meta } = model;
+  scene.setExtras({ ...meta, key });
+  await MeshoptEncoder.ready;
+  doc.createExtension(KHRMeshQuantization);
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 8, quantizePosition: 14 }));
+  doc.getRoot().listExtensionsUsed().forEach((e) => { if (e.extensionName === EXTMeshoptCompression.EXTENSION_NAME) e.setRequired(true); });
+  return new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }).writeBinary(doc);
+}
+
+{
+  const out = 'public/guns';
+  mkdirSync(out, { recursive: true });
+  let total = 0;
+  for (const spec of CATALOG) {
+    if (!MODELS[spec.key]) { console.warn('no model for', spec.key); continue; }
+    const bin = await bakeOne(spec.key);
+    writeFileSync(join(out, spec.key + '.glb'), bin);
+    total += bin.length;
+    console.log(spec.key.padEnd(10), (bin.length / 1024).toFixed(1), 'KB');
+  }
+  const models = readdirSync('src/arsenal/models').filter((f) => f.endsWith('.ts')).map((f) => 'src/arsenal/models/' + f);
+  const hash = hashSources([...models, 'src/arsenal/kit.ts', 'scripts/gunBake.ts'].map((f) => [f, readFileSync(f, 'utf8')] as [string, string]));
+  writeFileSync(join(out, 'bake.json'), JSON.stringify({ hash, guns: CATALOG.filter((g) => MODELS[g.key]).map((g) => g.key) }, null, 1) + '\n');
+  console.log('total', (total / 1024).toFixed(1), 'KB');
+}

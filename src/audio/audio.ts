@@ -1,97 +1,15 @@
+import { CATALOG, type ReloadSfx } from '../arsenal/catalog';
+import { makeCrack, makeHandling, makeShot, type HandlingSfx } from './gunVoice';
+
 /**
  * Raw Web Audio. iOS only lets audio start inside a tap, so unlock() runs from
  * the start screen's tap handler. audioSession "playback" makes sound play with
  * the ring/silent switch on (iOS 17+); the trade-off is that it pauses the
  * player's own music, which a shooter wants anyway.
  */
-interface ShotDef {
-  dur: number; level: number; drive: number;
-  crack: number; crackS: number;
-  body: number; bodyHz: number; bodyS: number;
-  thump: number; thumpHi: number; thumpLo: number; thumpS: number;
-  mech: number; mechAt: number;
-  tail: number; tailS: number; tailLp: number;
-  echo1: number; echo2: number; echoGain: number;
-}
-
-const RIFLE_SHOT: ShotDef = {
-  dur: 0.55, level: 0.95, drive: 2.2,
-  crack: 0.9, crackS: 0.0025,
-  body: 1.6, bodyHz: 1150, bodyS: 0.03,
-  thump: 1.1, thumpHi: 170, thumpLo: 48, thumpS: 0.06,
-  mech: 0.18, mechAt: 0.045,
-  tail: 1.1, tailS: 0.16, tailLp: 0.12,
-  echo1: 0.071, echo2: 0.123, echoGain: 0.28,
-};
-const PISTOL_SHOT: ShotDef = {
-  dur: 0.42, level: 0.85, drive: 2,
-  crack: 1.1, crackS: 0.002,
-  body: 1.3, bodyHz: 1700, bodyS: 0.022,
-  thump: 0.7, thumpHi: 230, thumpLo: 80, thumpS: 0.04,
-  mech: 0.25, mechAt: 0.03,
-  tail: 0.8, tailS: 0.12, tailLp: 0.16,
-  echo1: 0.064, echo2: 0.11, echoGain: 0.25,
-};
-const SMG_SHOT: ShotDef = {
-  dur: 0.4, level: 0.8, drive: 2.4,
-  crack: 0.8, crackS: 0.002,
-  body: 1.4, bodyHz: 1500, bodyS: 0.02,
-  thump: 0.7, thumpHi: 200, thumpLo: 70, thumpS: 0.04,
-  mech: 0.22, mechAt: 0.028,
-  tail: 0.8, tailS: 0.11, tailLp: 0.15,
-  echo1: 0.06, echo2: 0.1, echoGain: 0.22,
-};
-const SHOTGUN_SHOT: ShotDef = {
-  dur: 0.85, level: 1, drive: 2.6,
-  crack: 0.7, crackS: 0.004,
-  body: 1.9, bodyHz: 700, bodyS: 0.05,
-  thump: 1.7, thumpHi: 120, thumpLo: 36, thumpS: 0.1,
-  mech: 0.32, mechAt: 0.32,
-  tail: 1.4, tailS: 0.24, tailLp: 0.09,
-  echo1: 0.085, echo2: 0.15, echoGain: 0.32,
-};
-const SNIPER_SHOT: ShotDef = {
-  dur: 1.1, level: 1, drive: 2.8,
-  crack: 1.4, crackS: 0.003,
-  body: 1.8, bodyHz: 900, bodyS: 0.05,
-  thump: 1.8, thumpHi: 140, thumpLo: 32, thumpS: 0.12,
-  mech: 0.3, mechAt: 0.55,
-  tail: 1.6, tailS: 0.36, tailLp: 0.07,
-  echo1: 0.11, echo2: 0.2, echoGain: 0.38,
-};
-/** someone else's shot far away: no crack, a dull boom and a long tail */
-const FAR_SHOT: ShotDef = {
-  dur: 0.9, level: 0.8, drive: 1.5,
-  crack: 0, crackS: 0.002,
-  body: 0.7, bodyHz: 420, bodyS: 0.05,
-  thump: 0.9, thumpHi: 110, thumpLo: 40, thumpS: 0.09,
-  mech: 0, mechAt: 0,
-  tail: 1.3, tailS: 0.3, tailLp: 0.05,
-  echo1: 0.19, echo2: 0.34, echoGain: 0.35,
-};
-
-/** A take of a shot with its tones nudged, so repeated shots differ like real ones do. */
-function varyShot(o: ShotDef, seed: number): ShotDef {
-  let sd = seed * 7 + 3;
-  const r = () => { sd = (sd * 16807) % 2147483647; return (sd / 2147483647) * 2 - 1; };
-  return {
-    ...o,
-    bodyHz: o.bodyHz * (1 + r() * 0.07),
-    thumpHi: o.thumpHi * (1 + r() * 0.08),
-    thumpLo: o.thumpLo * (1 + r() * 0.05),
-    crack: o.crack * (1 + r() * 0.12),
-    body: o.body * (1 + r() * 0.1),
-    mechAt: o.mechAt * (1 + r() * 0.1),
-    echo1: o.echo1 * (1 + r() * 0.1),
-    echo2: o.echo2 * (1 + r() * 0.1),
-  };
-}
-
 export class Audio {
   ctx: AudioContext | null = null;
   private shotBuf: AudioBuffer | null = null;
-  private pistolBuf: AudioBuffer | null = null;
-  private farBuf: AudioBuffer | null = null;
   private hitBuf: AudioBuffer | null = null;
   private headBuf: AudioBuffer | null = null;
   private killBuf: AudioBuffer | null = null;
@@ -114,10 +32,12 @@ export class Audio {
   private multiBuf: AudioBuffer | null = null;
   private heartBuf: AudioBuffer | null = null;
   private stepIdx = 0;
-  private readonly rifleBufs: AudioBuffer[] = [];
-  /** one sound per gun id beyond the rifle and pistol: smg, shotgun, sniper */
-  private readonly gunBufs: (AudioBuffer | null)[] = [];
+  /** per gun id: three takes of your own shot, each a little different, and one far take */
   private readonly gunTakes: AudioBuffer[][] = [];
+  private readonly farTakes: AudioBuffer[] = [];
+  private crackBuf: AudioBuffer | null = null;
+  private readonly handling = new Map<HandlingSfx, AudioBuffer>();
+  private prepQueue: number[] = [];
   private lastTake = -1;
   private verb: ConvolverNode | null = null;
   private verbSend: GainNode | null = null;
@@ -148,21 +68,15 @@ export class Audio {
       this.verbSend = this.ctx.createGain();
       this.verbSend.gain.value = 0.32;
       this.verbSend.connect(this.verb); this.verb.connect(this.master);
-      for (let i = 0; i < 3; i++) this.rifleBufs.push(this.makeGunshot(this.ctx, RIFLE_SHOT, 101 + i * 31));
-      this.shotBuf = this.rifleBufs[0];
-      this.pistolBuf = this.makeGunshot(this.ctx, PISTOL_SHOT, 7);
-      this.farBuf = this.makeGunshot(this.ctx, FAR_SHOT, 31);
-      this.gunBufs[0] = this.shotBuf; this.gunBufs[1] = this.pistolBuf;
-      this.gunBufs[2] = this.makeGunshot(this.ctx, SMG_SHOT, 53);
-      this.gunBufs[3] = this.makeGunshot(this.ctx, SHOTGUN_SHOT, 67);
-      this.gunBufs[4] = this.makeGunshot(this.ctx, SNIPER_SHOT, 89);
-      // four takes of each gun, each a little different, so a spray never sounds like a loop
-      const defs = [RIFLE_SHOT, PISTOL_SHOT, SMG_SHOT, SHOTGUN_SHOT, SNIPER_SHOT];
-      for (let g = 0; g < defs.length; g++) {
-        const takes: AudioBuffer[] = [];
-        for (let k = 0; k < 4; k++) takes.push(this.makeGunshot(this.ctx, varyShot(defs[g], g * 13 + k), 211 + g * 97 + k * 31));
-        this.gunTakes[g] = takes;
+      // the guns you start with now; the rest a gun at a time in the background
+      this.prepareGun(0); this.prepareGun(1);
+      this.shotBuf = this.gunTakes[0][0];
+      this.crackBuf = makeCrack(this.ctx, 77);
+      for (const k of ['magOut', 'magIn', 'tap', 'boltBack', 'boltFwd', 'rack', 'slide', 'pumpBack', 'pumpFwd', 'shellIn', 'dry', 'equip'] as HandlingSfx[]) {
+        this.handling.set(k, makeHandling(this.ctx, k, 900 + k.length * 37 + k.charCodeAt(0)));
       }
+      this.prepQueue = CATALOG.map((_, i) => i).filter((i) => !this.gunTakes[i]);
+      this.prepNext();
       this.hitBuf = this.makeHit(this.ctx);
       this.headBuf = this.makeTone(this.ctx, [3150, 4725, 6300], 0.22, 0.06);
       this.killBuf = this.makeTone(this.ctx, [880, 1320, 1760], 0.22, 0.07);
@@ -227,37 +141,78 @@ export class Audio {
     s.start(at > 0 ? c.currentTime + at : 0);
   }
 
-  /** Your own shot. slot 0 rifle, 1 pistol. */
-  /** Your own shot. gun: gun id (0 rifle, 1 pistol, 2 SMG, 3 shotgun, 4 sniper). */
-  gun(gun: number): void {
-    const takes = this.gunTakes[gun];
-    let buf = this.gunBufs[gun] ?? this.pistolBuf;
-    if (takes && takes.length) {
-      // a random take, never the same one twice in a row
-      let k = Math.floor(Math.random() * takes.length);
-      if (k === this.lastTake) k = (k + 1) % takes.length;
-      this.lastTake = k; buf = takes[k];
-    }
-    this.play(buf, gun === 1 ? 0.85 : 0.95, (Math.random() - 0.5) * 0.06, 0.98 + Math.random() * 0.04, 0, 1);
+  /** Builds a gun's sounds if they aren't built yet. */
+  prepareGun(id: number): void {
+    const c = this.ctx;
+    if (!c || this.gunTakes[id] || !CATALOG[id]) return;
+    const snd = CATALOG[id].sound;
+    this.gunTakes[id] = [0, 1, 2].map((k) => makeShot(c, snd, 211 + id * 97 + k * 31));
+    this.farTakes[id] = makeShot(c, snd, 503 + id * 13, true);
   }
 
-  gunAt(slot: number, dist: number, pan: number): void {
+  private worker: Worker | null = null;
+  /** Builds the remaining guns' sounds in a worker, one gun at a time; nothing waits on it. */
+  private prepNext(): void {
+    const c = this.ctx;
+    const id = this.prepQueue.shift();
+    if (id === undefined || !c) { this.worker?.terminate(); this.worker = null; return; }
+    if (this.gunTakes[id]) { this.prepNext(); return; }
+    try {
+      this.worker ??= new Worker(new URL('./gunVoiceWorker.ts', import.meta.url), { type: 'module', name: 'gun-sounds' });
+    } catch { setTimeout(() => { this.prepareGun(id); this.prepNext(); }, 150); return; }
+    const toBuf = (chans: Float32Array[]): AudioBuffer => {
+      const b = c.createBuffer(chans.length, chans[0].length, c.sampleRate);
+      chans.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
+      return b;
+    };
+    this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] }>) => {
+      if (!this.gunTakes[e.data.id]) {
+        this.gunTakes[e.data.id] = e.data.near.map(toBuf);
+        this.farTakes[e.data.id] = toBuf(e.data.far);
+      }
+      this.prepNext();
+    };
+    this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.prepareGun(id); setTimeout(() => this.prepNext(), 150); };
+    this.worker.postMessage({ id, sound: CATALOG[id].sound, sampleRate: c.sampleRate });
+  }
+
+  /** Your own shot. gun: gun id (arsenal/catalog.ts). */
+  gun(gun: number): void {
+    this.prepareGun(gun);
+    const takes = this.gunTakes[gun] ?? this.gunTakes[0];
+    if (!takes) return;
+    // a random take, never the same one twice in a row
+    let k = Math.floor(Math.random() * takes.length);
+    if (k === this.lastTake) k = (k + 1) % takes.length;
+    this.lastTake = k;
+    const spec = CATALOG[gun];
+    this.play(takes[k], spec?.slot === 1 ? 0.85 : 0.95, (Math.random() - 0.5) * 0.06, 0.98 + Math.random() * 0.04, 0, spec?.sound.quiet ? 0.5 : 1);
+  }
+
+  /**
+   * Someone else's shot, dist metres away, pan -1..1. Close by you hear the gun itself;
+   * further out the boom arrives late (sound travels 343 m/s) and, for supersonic guns,
+   * the bullet's crack comes first.
+   */
+  gunAt(gun: number, dist: number, pan: number): void {
+    const spec = CATALOG[gun], snd = spec?.sound;
+    const quiet = snd?.quiet ? 0.45 : 1;
     const near = 1 / (1 + dist / 10);
-    if (dist < 25) this.play(this.gunBufs[slot] ?? this.pistolBuf, 0.9 * near, pan * 0.8, 0.9);
-    this.play(this.farBuf, Math.min(0.6, 0.25 + dist / 120), pan * 0.6, 1);
+    if (dist < 25) this.play(this.gunTakes[gun]?.[0] ?? null, 0.9 * near * quiet, pan * 0.8, 0.9);
+    if (snd && snd.crack > 0 && !snd.quiet && dist > 12) this.play(this.crackBuf, Math.min(0.5, 0.2 + dist / 150), pan * 0.5, 1);
+    this.play(this.farTakes[gun] ?? null, Math.min(0.65, 0.25 + dist / 110) * quiet, pan * 0.6, 1, dist > 12 ? dist / 343 : 0);
   }
 
   /** Hit confirmation for your own shot. */
   hit(head: boolean): void { this.play(head ? this.headBuf : this.hitBuf, head ? 0.55 : 0.4); }
   kill(): void { this.play(this.killBuf, 0.5); }
-  dry(): void { this.play(this.clickBuf, 0.6, 0, 1.4); }
-  /** Magazine out, then in, timed to the reload. */
-  reload(seconds: number): void {
-    this.play(this.clickBuf, 0.5, 0.2, 0.8);
-    this.play(this.clackBuf, 0.6, 0.2, 1, seconds * 0.55);
-    this.play(this.clickBuf, 0.5, 0.2, 1.2, seconds * 0.9);
+  dry(): void { this.play(this.handling.get('dry') ?? this.clickBuf, 0.6, 0, 1); }
+  /** The gun's own reload sounds (magazine out and in, bolt, pump), timed to the reload. */
+  reload(gun: number, seconds: number): void {
+    const list: [number, ReloadSfx][] = CATALOG[gun]?.sound.reload ?? [];
+    for (const [at, kind] of list) this.play(this.handling.get(kind) ?? this.clackBuf, 0.6, 0.15, 0.97 + Math.random() * 0.06, Math.max(0, at * seconds));
   }
-  swap(): void { this.play(this.clackBuf, 0.35, 0.1, 1.5); }
+  swap(): void { this.play(this.handling.get('equip') ?? this.clackBuf, 0.45, 0.1, 1); }
   /** You were hit, pan toward the shooter. */
   hurt(pan: number): void { this.play(this.hurtBuf, 0.7, pan * 0.7, 1); }
 
@@ -417,55 +372,6 @@ export class Audio {
       const t = i / c.sampleRate;
       const ring = Math.sin(t * 2 * Math.PI * hz) * 0.6;
       d[i] = (hp * 0.6 + ring) * Math.exp(-t / (dur * 0.25));
-    }
-    return buf;
-  }
-
-  /**
-   * A layered, stereo gunshot: a sharp crack, a band-passed body, a falling low
-   * thump (soft-clipped), the action's metallic clack, then a short room tail
-   * with two slap-back echoes off nearby walls. Generated, so no asset.
-   */
-  private makeGunshot(c: AudioContext, o: ShotDef, seed: number): AudioBuffer {
-    const sr = c.sampleRate, len = Math.floor(sr * o.dur);
-    const buf = c.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      let sd = seed + ch * 7919;
-      let b1 = 0, b2 = 0, tl = 0, tl2 = 0, hp = 0, prev = 0, phase = 0;
-      // band-pass coefficients (state variable filter)
-      const f = 2 * Math.sin(Math.PI * o.bodyHz / sr), q = 1 / 1.6;
-      for (let i = 0; i < len; i++) {
-        const t = i / sr;
-        sd = (sd * 1664525 + 1013904223) >>> 0;
-        const n = (sd / 4294967296) * 2 - 1;
-        // crack: high-passed noise, a few ms
-        hp = 0.85 * (hp + n - prev); prev = n;
-        const crack = hp * Math.exp(-t / o.crackS) * o.crack;
-        // body: band-passed noise
-        b2 += f * b1; const hi = n - b2 - q * b1; b1 += f * hi;
-        const body = b1 * Math.min(1, t / 0.0008) * Math.exp(-t / o.bodyS) * o.body;
-        // thump: a sine falling from thumpHi to thumpLo
-        const hz = o.thumpLo + (o.thumpHi - o.thumpLo) * Math.exp(-t / 0.018);
-        phase += 2 * Math.PI * hz / sr;
-        const thump = Math.sin(phase) * Math.min(1, t / 0.0015) * Math.exp(-t / o.thumpS) * o.thump;
-        // the action cycling, a beat after the shot
-        const mt = t - o.mechAt;
-        const mech = mt > 0 ? Math.sin(mt * 2 * Math.PI * 3300) * Math.sin(mt * 2 * Math.PI * 5150) * Math.exp(-mt / 0.008) * o.mech : 0;
-        // room tail: low-passed noise, plus two delayed copies of the body (slap-back)
-        tl += (n - tl) * o.tailLp; tl2 += (tl - tl2) * o.tailLp;
-        const tail = tl2 * Math.min(1, t / 0.01) * Math.exp(-t / o.tailS) * o.tail;
-        d[i] = crack + body + thump + mech + tail;
-      }
-      // slap-back echoes, different per ear
-      const e1 = Math.floor(sr * (o.echo1 + ch * 0.007)), e2 = Math.floor(sr * (o.echo2 - ch * 0.009));
-      for (let i = len - 1; i >= 0; i--) {
-        let v = d[i];
-        if (i >= e1) v += d[i - e1] * o.echoGain;
-        if (i >= e2) v += d[i - e2] * o.echoGain * 0.6;
-        d[i] = v;
-      }
-      for (let i = 0; i < len; i++) d[i] = Math.tanh(d[i] * o.drive) / Math.tanh(o.drive) * o.level;
     }
     return buf;
   }

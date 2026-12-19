@@ -1,3 +1,7 @@
+import { CATALOG, type GunClass } from '../arsenal/catalog';
+
+const CLASS_NAMES: Record<GunClass, string> = { sidearm: 'Pistol', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Rifle', sniper: 'Sniper', heavy: 'Machine gun' };
+
 /**
  * Weapons, simulated on the fixed tick. Everything here is deterministic: the
  * same commands and the same seed give the same shots, so netcode and replays
@@ -13,18 +17,18 @@
  *    and recovers back down when you stop firing.
  */
 
-/** Slot 0 holds the primary gun (rifle, SMG, shotgun or sniper), slot 1 the sidearm. */
+/** Slot 0 holds the primary gun (rifle, SMG, shotgun, sniper or heavy), slot 1 the sidearm. */
 export const enum Slot { Rifle = 0, Pistol = 1 }
 
-/** Every gun in the game. A gun's id is what weapon events carry. */
+/** Gun ids for the guns code refers to by name. Every gun is an entry in CATALOG (arsenal/catalog.ts). */
 export const enum Gun { Rifle = 0, Pistol = 1, Smg = 2, Shotgun = 3, Sniper = 4 }
-export const GUN_COUNT = 5;
-export const GUN_KEYS = ['rifle', 'pistol', 'smg', 'shotgun', 'sniper'] as const;
-export type GunKey = typeof GUN_KEYS[number];
+export const GUN_COUNT = CATALOG.length;
+export const GUN_KEYS: readonly string[] = CATALOG.map((g) => g.key);
+export type GunKey = string;
 /** Display names, by gun id. */
-export const GUN_NAMES = ['Tempest', 'Ember', 'Hornet', 'Bulwark', 'Longshot'];
+export const GUN_NAMES: readonly string[] = CATALOG.map((g) => g.name);
 /** What kind of gun each is, by gun id. */
-export const GUN_KINDS = ['Rifle', 'Pistol', 'SMG', 'Shotgun', 'Sniper'];
+export const GUN_KINDS: readonly string[] = CATALOG.map((g) => CLASS_NAMES[g.cls]);
 
 export interface WeaponDef {
   name: string;
@@ -73,67 +77,14 @@ export function falloff(def: WeaponDef, d: number): number {
   return 1 - (1 - def.falloffMin) * (d - def.falloffStart) / (def.falloffEnd - def.falloffStart);
 }
 
-export const RIFLE_DEFAULTS: WeaponDef = {
-  name: 'Rifle', auto: true, rpm: 600, mag: 25, reserve: 75, reloadMs: 2200, equipMs: 650,
-  damage: 40, headMult: 4, legMult: 0.85,
-  baseSpread: 0.1, moveSpread: 1.7, airSpread: 5, bloomPerShot: 0.12, bloomMax: 1.3, bloomRecovery: 6,
-  adsSpreadMult: 0.6, adsRecoilMult: 0.75, recoilScale: 0.8, recoilRecovery: 6, patternResetMs: 380,
-  falloffStart: 20, falloffEnd: 45, falloffMin: 0.78, pellets: 1, zoom: 1.25,
-};
+export const RIFLE_DEFAULTS: WeaponDef = CATALOG[Gun.Rifle].stats;
+export const PISTOL_DEFAULTS: WeaponDef = CATALOG[Gun.Pistol].stats;
+export const SMG_DEFAULTS: WeaponDef = CATALOG[Gun.Smg].stats;
+export const SHOTGUN_DEFAULTS: WeaponDef = CATALOG[Gun.Shotgun].stats;
+export const SNIPER_DEFAULTS: WeaponDef = CATALOG[Gun.Sniper].stats;
 
-export const PISTOL_DEFAULTS: WeaponDef = {
-  name: 'Pistol', auto: false, rpm: 400, mag: 12, reserve: 36, reloadMs: 1500, equipMs: 450,
-  damage: 26, headMult: 3, legMult: 0.85,
-  baseSpread: 0.25, moveSpread: 1.2, airSpread: 3.5, bloomPerShot: 0.35, bloomMax: 2, bloomRecovery: 7,
-  adsSpreadMult: 0.7, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 9, patternResetMs: 300,
-  falloffStart: 12, falloffEnd: 32, falloffMin: 0.65, pellets: 1, zoom: 1.15,
-};
-
-/** Fast, forgiving on the move, falls off quickly. */
-export const SMG_DEFAULTS: WeaponDef = {
-  name: 'SMG', auto: true, rpm: 820, mag: 30, reserve: 90, reloadMs: 1900, equipMs: 500,
-  damage: 26, headMult: 2.75, legMult: 0.85,
-  baseSpread: 0.35, moveSpread: 0.6, airSpread: 3, bloomPerShot: 0.1, bloomMax: 1.6, bloomRecovery: 7,
-  adsSpreadMult: 0.75, adsRecoilMult: 0.8, recoilScale: 0.6, recoilRecovery: 8, patternResetMs: 300,
-  falloffStart: 12, falloffEnd: 30, falloffMin: 0.7, pellets: 1, zoom: 1.15,
-};
-
-/** Pump action: ten pellets, deadly up close, nothing at range. */
-export const SHOTGUN_DEFAULTS: WeaponDef = {
-  name: 'Shotgun', auto: false, rpm: 68, mag: 6, reserve: 24, reloadMs: 2600, equipMs: 700,
-  damage: 17, headMult: 2, legMult: 0.85,
-  baseSpread: 3.0, moveSpread: 0.6, airSpread: 1.5, bloomPerShot: 0.4, bloomMax: 0.8, bloomRecovery: 2,
-  adsSpreadMult: 0.85, adsRecoilMult: 0.9, recoilScale: 1, recoilRecovery: 5, patternResetMs: 900,
-  falloffStart: 6, falloffEnd: 16, falloffMin: 0.35, pellets: 10, zoom: 1.1,
-};
-
-/** Bolt action: one body shot through light armour, wild unless scoped and still. */
-export const SNIPER_DEFAULTS: WeaponDef = {
-  name: 'Sniper', auto: false, rpm: 42, mag: 5, reserve: 10, reloadMs: 3600, equipMs: 900,
-  damage: 150, headMult: 1.7, legMult: 0.85,
-  baseSpread: 4, moveSpread: 6, airSpread: 10, bloomPerShot: 0, bloomMax: 0, bloomRecovery: 10,
-  adsSpreadMult: 0.005, adsRecoilMult: 1, recoilScale: 1, recoilRecovery: 4, patternResetMs: 1400,
-  falloffStart: 200, falloffEnd: 250, falloffMin: 1, pellets: 1, zoom: 3.2,
-};
-
-/**
- * Recoil kicks (pitch up, yaw left) applied after shot i. The rifle climbs for
- * about ten shots, then drifts right, then left: a shape you can learn to pull.
- * Past the end the last eight repeat.
- */
-const RIFLE_PATTERN = new Float32Array([
-  0.32, 0.00,  0.42, 0.03,  0.52, -0.02,  0.60, 0.04,  0.66, -0.06,  0.66, 0.08,  0.58, 0.10,  0.46, 0.06,
-  0.34, -0.18,  0.24, -0.28,  0.16, -0.32,  0.12, -0.30,  0.10, -0.22,  0.10, 0.20,  0.10, 0.32,  0.10, 0.36,
-  0.10, 0.30,  0.10, 0.18,  0.10, -0.24,  0.10, -0.34,  0.10, -0.34,  0.10, -0.20,  0.10, 0.24,  0.10, 0.34,
-]);
-const PISTOL_PATTERN = new Float32Array([0.9, 0.0, 1.0, 0.12, 1.0, -0.14, 1.1, 0.1]);
-const SMG_PATTERN = new Float32Array([
-  0.22, 0.00,  0.28, 0.04,  0.32, -0.04,  0.34, 0.08,  0.30, -0.10,  0.24, 0.16,  0.18, 0.20,  0.12, -0.16,
-  0.10, -0.24,  0.08, 0.22,  0.08, 0.26,  0.08, -0.20,  0.08, -0.26,  0.08, 0.20,  0.08, 0.24,  0.08, -0.22,
-]);
-const SHOTGUN_PATTERN = new Float32Array([3.2, 0.2, 3.2, -0.3, 3.2, 0.3, 3.2, -0.2, 3.2, 0.25, 3.2, -0.25, 3.2, 0.2, 3.2, -0.2]);
-const SNIPER_PATTERN = new Float32Array([4.5, 0.3, 4.5, -0.3, 4.5, 0.2, 4.5, -0.2, 4.5, 0.3, 4.5, -0.3, 4.5, 0.2, 4.5, -0.2]);
-const PATTERNS = [RIFLE_PATTERN, PISTOL_PATTERN, SMG_PATTERN, SHOTGUN_PATTERN, SNIPER_PATTERN];
+/** Recoil kicks per gun id (pitch up, yaw left) applied after shot i. Past the end the last eight repeat. */
+const PATTERNS = CATALOG.map((g) => new Float32Array(g.pattern));
 /** recoil never climbs past this (degrees) */
 const RECOIL_MAX_PITCH = 9;
 /** how fast a shot's kick is delivered (1/s, exponential): ~85% within 3 ticks */
@@ -286,7 +237,7 @@ export class WeaponState {
     const pat = PATTERNS[this.gun[this.slot]];
     const n = pat.length / 2;
     let i = this.shotIdx;
-    if (i >= n) i = n - 8 + ((i - n) % 8);
+    if (i >= n) { const loop = Math.min(8, n); i = n - loop + ((i - n) % loop); }
     if (i < 0) i = 0;
     const m = def.recoilScale * (ads ? def.adsRecoilMult : 1);
     this.pendP += pat[i * 2] * m;

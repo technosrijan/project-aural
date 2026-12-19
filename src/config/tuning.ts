@@ -1,5 +1,6 @@
 import { PRESETS } from '../hud/presets';
-import { PISTOL_DEFAULTS, RIFLE_DEFAULTS, SHOTGUN_DEFAULTS, SMG_DEFAULTS, SNIPER_DEFAULTS, type WeaponDef } from '../sim/weapons';
+import type { WeaponDef } from '../sim/weapons';
+import { CATALOG } from '../arsenal/catalog';
 import type { Difficulty } from '../sim/bots';
 // Every feel number lives here. The tuning panel edits this object in place,
 // the game reads it every frame, and it round-trips through JSON export/import.
@@ -169,12 +170,10 @@ export interface Tuning {
     /** 0 = auto-detect from the iPhone model table */
     pxPerCmOverride: number;
   };
+  /** every gun's numbers, by catalog key (arsenal/catalog.ts) */
   weapons: {
+    [key: string]: WeaponDef | number;
     rifle: WeaponDef;
-    pistol: WeaponDef;
-    smg: WeaponDef;
-    shotgun: WeaponDef;
-    sniper: WeaponDef;
     /** how much of the recoil moves your view: 1 = the crosshair climbs with the bullets (BGMI-style), 0 = only the bullets climb */
     viewKick: number;
   };
@@ -257,9 +256,8 @@ export function defaultTuning(): Tuning {
     render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
-      rifle: { ...RIFLE_DEFAULTS }, pistol: { ...PISTOL_DEFAULTS }, smg: { ...SMG_DEFAULTS },
-      shotgun: { ...SHOTGUN_DEFAULTS }, sniper: { ...SNIPER_DEFAULTS }, viewKick: 1,
-    },
+      ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,
+    } as Tuning['weapons'],
     bots: { count: 3, difficulty: 'normal', respawnS: 6 },
     match: { bots: 3, difficulty: 'normal', buyS: 20, roundS: 100 },
     game: { respawnS: 3, godMode: false, damageNumbers: true, spreadCircle: true },

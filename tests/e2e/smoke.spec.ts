@@ -172,12 +172,15 @@ test('gun gallery: every gun at the hip, firing and aimed (screenshots for revie
   test.setTimeout(300_000);
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
-  for (let g = 0; g < 5; g++) {
+  const count = await page.evaluate(() => (window as any).__aural.sim.defs.length);
+  for (let g = 0; g < count; g++) {
     await page.evaluate((g) => {
       const a = (window as any).__aural, p = a.sim.you;
       a.controls.ads = false; a.controls.fireHeld = false;
       p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
     }, g);
+    // gun files arrive on demand
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
     await page.waitForTimeout(700);
     await page.screenshot({ path: `test-results/screens/gallery-${g}-hip.png` });
     await page.evaluate(() => { (window as any).__aural.controls.fireHeld = true; });

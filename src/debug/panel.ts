@@ -1,3 +1,5 @@
+import { CATALOG } from '../arsenal/catalog';
+import type { WeaponDef } from '../sim/weapons';
 import GUI from 'lil-gui';
 import { defaultTuning, mergeKnown, resetStoredTuning, saveTuningSoon, type Tuning } from '../config/tuning';
 
@@ -71,8 +73,8 @@ export class TuningPanel {
     game.add(t.game, 'spreadCircle').name('spread circle');
     game.add(t.weapons, 'viewKick', 0, 1.5, 0.05).name('recoil moves view (1 = crosshair follows bullets)');
 
-    for (const [key, label] of [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['smg', 'SMG'], ['shotgun', 'Shotgun'], ['sniper', 'Sniper']] as const) {
-      const w = t.weapons[key];
+    for (const spec of CATALOG) {
+      const w = t.weapons[spec.key] as WeaponDef, label = spec.name;
       const f = gui.addFolder(label);
       f.add(w, 'rpm', 60, 1200, 10).name('fire rate (rpm)');
       f.add(w, 'damage', 5, 150, 1).name('body damage');
