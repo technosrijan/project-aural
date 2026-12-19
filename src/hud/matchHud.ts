@@ -1,4 +1,5 @@
 import { ITEMS, Item, MAX_SMOKES, Phase, SHIELD_OF, isGunItem, type Match } from '../sim/match';
+import { mvp, scoreTables, type ScoreRow } from '../ui/scoreboard';
 
 export interface ShopState {
   credits: number;
@@ -35,6 +36,8 @@ export class MatchHud {
   onPlayAgain: () => void = () => {};
   onPractice: () => void = () => {};
   onMenu: () => void = () => {};
+  /** the score bar was tapped: show the scoreboard */
+  onBoard: () => void = () => {};
   /** the shop opened or closed (controls should let go of held touches) */
   onShop: (open: boolean) => void = () => {};
 
@@ -57,6 +60,9 @@ export class MatchHud {
   private readonly shopClock: HTMLSpanElement;
   private readonly cards = new Map<Item, HTMLButtonElement>();
   private readonly over: HTMLDivElement;
+  private readonly board: HTMLDivElement;
+  private boardUntil = 0;
+  private objUntil = 0;
   private readonly hint: HTMLDivElement;
   private readonly veil: HTMLDivElement;
   private readonly shieldEl: HTMLDivElement;
@@ -99,6 +105,9 @@ export class MatchHud {
     this.phaseLbl = el<HTMLSpanElement>('m-phase', mid, 'span');
     this.scoreB = el<HTMLSpanElement>('m-score b', this.bar, 'span');
     this.pipsB = el('m-pips b', this.bar);
+    this.bar.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.onBoard(); });
+    this.board = el('m-board', document.body);
+    this.board.addEventListener('pointerdown', (e) => { e.preventDefault(); this.hideBoard(); });
 
     this.banner = el('m-banner', this.root);
     this.bannerTitle = el('m-banner-title', this.banner);
@@ -133,7 +142,7 @@ export class MatchHud {
     this.shop = el('m-shop', document.body);
     const head = el('m-shop-head', this.shop);
     const title = el<HTMLSpanElement>('m-shop-title', head, 'span');
-    title.textContent = 'Shop';
+    title.textContent = 'Armory';
     this.shopClock = el<HTMLSpanElement>('m-shop-clock', head, 'span');
     this.shopCredits = el<HTMLSpanElement>('m-shop-credits', head, 'span');
     const grid = el('m-shop-grid', this.shop);
@@ -191,23 +200,41 @@ export class MatchHud {
   showBanner(now: number, title: string, sub: string, kind: string, ms = 2200): void {
     this.bannerTitle.textContent = title;
     this.bannerSub.textContent = sub;
+    this.banner.className = 'm-banner';
+    void this.banner.offsetWidth; // restart the entrance
     this.banner.className = 'm-banner on ' + kind;
     this.bannerUntil = now + ms;
   }
 
   /** outcome: 1 won, 0 lost, -1 draw. scoreLine: big line under the title; extra: a line above the stats. */
-  matchOver(outcome: number, scoreLine: string, kills: number, deaths: number, extra = ''): void {
+  matchOver(outcome: number, scoreLine: string, kills: number, deaths: number, extra = '', rows: ScoreRow[] = [], ffa = false): void {
     this.setShop(false);
     this.setAct(0, 0);
+    this.hideBoard();
     const cls = outcome > 0 ? 'won' : outcome < 0 ? 'draw' : 'lost';
-    const title = outcome > 0 ? 'VICTORY' : outcome < 0 ? 'DRAW' : 'DEFEAT';
+    const title = outcome > 0 ? 'Victory' : outcome < 0 ? 'Draw' : 'Defeat';
+    const best = mvp(rows);
+    const mvpCard = best
+      ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><span class="m-mvp-tag">MVP</span><b>${best.name}</b><small>${best.agent}</small>` +
+        `<div class="m-mvp-stats"><span><i>${best.kills}</i>Kills</span><span><i>${best.deaths}</i>Deaths</span></div></div>`
+      : '';
     this.over.innerHTML =
-      `<div class="m-over-card ${cls}"><h1>${title}</h1>` +
-      `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p>${kills} kills · ${deaths} deaths</p>` +
-      '<div><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>';
+      `<div class="m-over-card ${cls}"><div class="m-over-head"><h1>${title}</h1>` +
+      `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p class="m-over-you">You · ${kills} kills · ${deaths} deaths</p></div>` +
+      `<div class="m-over-body">${mvpCard}${rows.length ? scoreTables(rows, ffa) : ''}</div>` +
+      '<div class="m-over-btns"><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>';
     document.body.classList.add('over-open');
     this.over.classList.add('on');
   }
+
+  /** The scoreboard over the match for a few seconds (tap it to close). */
+  showBoard(now: number, rows: ScoreRow[], ffa: boolean, title: string): void {
+    this.board.innerHTML = `<div class="m-board-card"><div class="m-board-head">${title}</div>${scoreTables(rows, ffa)}<small>Tap to close</small></div>`;
+    this.board.classList.add('on');
+    this.boardUntil = now + 5000;
+  }
+
+  hideBoard(): void { this.board.classList.remove('on'); this.boardUntil = 0; }
 
   hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
 
@@ -226,6 +253,7 @@ export class MatchHud {
   /** Per frame. */
   update(now: number, m: Match | null, tick: number, v: RoundView, shop: ShopState): void {
     if (this.bannerUntil && now > this.bannerUntil) { this.bannerUntil = 0; this.banner.className = 'm-banner'; }
+    if (this.boardUntil && now > this.boardUntil) this.hideBoard();
     if (shop.shield !== this.shieldV) {
       this.shieldV = shop.shield;
       this.shieldEl.textContent = shop.shield > 0 ? `◈ ${shop.shield}` : '';
@@ -238,7 +266,8 @@ export class MatchHud {
     if (!m) return;
     if (v.sA !== this.sA) { this.sA = v.sA; this.scoreA.textContent = String(this.sA); }
     if (v.sB !== this.sB) { this.sB = v.sB; this.scoreB.textContent = String(this.sB); }
-    if (v.obj !== this.obj) { this.obj = v.obj; this.objEl.textContent = v.obj; this.objEl.classList.toggle('on', v.obj !== ''); }
+    if (v.obj !== this.obj) { this.obj = v.obj; this.objEl.textContent = v.obj; this.objEl.classList.toggle('on', v.obj !== ''); this.objUntil = now + 5000; }
+    if (this.objUntil && now > this.objUntil) { this.objUntil = 0; this.objEl.classList.remove('on'); }
     if (v.planted !== this.planted) { this.planted = v.planted; this.clock.classList.toggle('planted', v.planted); this.clockS = -9; }
     const left = Math.max(0, Math.ceil((m.phaseEnd - tick) / 60));
     const showClock = m.phase === Phase.Buy || m.phase === Phase.Live ? left : -2;

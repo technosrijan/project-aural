@@ -23,6 +23,10 @@ const DEG = Math.PI / 180;
 
 export const enum Team { Attack = 0, Defend = 1 }
 
+/** callsigns for your squad and for the other side, so the feed and scoreboard read like a real lobby */
+export const ALLY_NAMES = ['Juno', 'Rook', 'Mako', 'Sable'];
+export const FOE_NAMES = ['Nyx', 'Flint', 'Echo', 'Vale', 'Dax', 'Kestrel', 'Onyx', 'Pike', 'Rhee'];
+
 /** One character in the world: the player (index 0) or a bot. */
 export class Actor {
   readonly s = new PlayerState();
@@ -204,13 +208,13 @@ export class Sim {
     you.team = Team.Attack; you.squad = 0;
     const skill = SKILLS[difficulty] ?? SKILLS.normal;
     for (let i = 0; i < nAllies; i++) {
-      const a = new Actor(this.actors.length, Team.Attack, `Ally ${i + 1}`, 0);
+      const a = new Actor(this.actors.length, Team.Attack, ALLY_NAMES[i % ALLY_NAMES.length], 0);
       a.brain = new BotBrain(skill, 0);
       this.actors.push(a);
     }
     for (let i = 0; i < count; i++) {
       const idx = this.actors.length;
-      const a = new Actor(idx, Team.Defend, `Bot ${i + 1}`, ffa ? idx : 1);
+      const a = new Actor(idx, Team.Defend, FOE_NAMES[i % FOE_NAMES.length], ffa ? idx : 1);
       a.brain = new BotBrain(skill, 0);
       this.actors.push(a);
     }

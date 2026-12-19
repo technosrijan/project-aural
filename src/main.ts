@@ -1,5 +1,6 @@
 import { MAP } from './sim/map';
 import './style.css';
+import './ui/theme.css';
 import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
@@ -34,7 +35,11 @@ import { Benchmark } from './game/bench';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
-import { loadChoice, rotateOverlay, startScreen, suppressGestures, type MenuChoice, type ModeKind } from './platform/shell';
+import { Radar } from './ui/radar';
+import { showIntro } from './ui/intro';
+import type { ScoreRow } from './ui/scoreboard';
+import { AGENTS } from './render/agentDefs';
+import { loadChoice, menuOpen, rotateOverlay, startScreen, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
 
 registerSW({ immediate: true });
 
@@ -157,6 +162,17 @@ matchHud.onShop = () => controls.releaseAll();
 matchHud.onPlayAgain = () => startMatch();
 matchHud.onPractice = () => startPractice();
 matchHud.onMenu = () => { startPractice(); showMenu(); };
+matchHud.onBoard = () => {
+  const m = sim.match;
+  if (!m) return;
+  audio.ui('tap');
+  matchHud.showBoard(performance.now(), scoreRows(), m.kind === 'ffa', m.kind === 'strike' ? `Round ${m.round + 1}` : 'Scoreboard');
+};
+// the minimap, and what it shows this frame
+const radar = new Radar(MAP);
+const radarDots = new Float32Array(16 * 3);
+const spottedUntil = new Float64Array(16);
+let streak = 0, streakAt = 0;
 controls.onAction = (id) => {
   if (id === 'ability') pendingButtons |= BTN_ABILITY;
   if (id === 'shop' && sim.match?.phase === Phase.Buy) matchHud.setShop(!matchHud.shopShowing);
@@ -167,7 +183,7 @@ controls.onAction = (id) => {
   if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
 };
 
-const onResize = () => { gfx.resize(); hud.layout(); };
+const onResize = () => { gfx.resize(); hud.layout(); radar.resize(); };
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
@@ -192,6 +208,15 @@ let killedByHead = false;
 let deathEye = 0;
 let botsInView = 0;
 let lastClock = -1;
+// the menu hid the characters and props; they come back when play starts
+let menuHidden = false;
+function restoreAfterMenu(): void {
+  if (!menuHidden) return;
+  menuHidden = false;
+  dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true;
+  bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
+  enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
+}
 // per bot: distance walked since its last footstep, and last position
 const stepDist = new Float32Array(16);
 // what the menu picked: Play again repeats it
@@ -230,6 +255,17 @@ function startMatch(): void {
   yaw = sim.player.yaw; pitch = 0;
   killedBy = '';
   lastClock = -1;
+  streak = 0;
+  const who = (a: Actor) => ({ name: a.index === 0 ? 'You' : a.name, you: a.index === 0,
+    agent: a.index === 0 ? 'Your agent' : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
+  const MODE_NAMES: Record<string, string> = { strike: 'Strike', tdm: 'Team Deathmatch', ffa: 'Free-for-all' };
+  showIntro({
+    mode: MODE_NAMES[kind] ?? kind, map: MAP.name,
+    side: kind === 'strike' ? (sim.you.team === Team.Attack ? 'You attack first' : 'You defend first') : kind === 'ffa' ? 'Everyone for themselves' : 'First team to 40',
+    allies: kind === 'ffa' ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
+    foes: sim.actors.filter((a) => isFoe(a)).map(who),
+  });
+  audio.ui('whoosh');
 }
 
 function startPractice(): void {
@@ -370,9 +406,16 @@ function handleEvents(now: number): void {
       const head = (ev.flags[e] & EVF_HEAD) !== 0;
       const k = sim.actors[who], vi = sim.actors[victim];
       const blast = who === victim; // the charge went off
-      if (k && vi) combat.kill(now, blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0);
-      if (who === 0 && !blast) { if (!bench.running) audio.kill(); else bench.kills++; }
-      if (victim === 0) { killedBy = blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; }
+      if (k && vi) combat.kill(now, blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi));
+      if (who === 0 && !blast) {
+        if (!bench.running) audio.kill(); else bench.kills++;
+        // kill streaks: within 4 s of each other, or all in one Strike round
+        streak = now - streakAt < 4000 || (sim.match?.kind === 'strike' && streak > 0) ? streak + 1 : 1;
+        streakAt = now;
+        combat.callout(now, streak, head);
+        if (streak >= 2 && !bench.running) audio.streak(streak);
+      }
+      if (victim === 0) { killedBy = blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; streak = 0; }
     } else if (who === 0 && !bench.running) {
       if (type === Ev.Reload) audio.reload(sim.gunDef(ev.slot[e]).reloadMs / 1000);
       else if (type === Ev.Swap) audio.swap();
@@ -399,6 +442,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
   if (!m) return;
   const you = sim.you, attacking = you.team === Team.Attack;
   if (phase === Phase.Buy) {
+    streak = 0;
     const r = m.round, last = m.rules.winRounds * 2 - 1;
     const swapNow = m.rules.swapAfter > 0 && r === m.rules.swapAfter + 1;
     const sub = swapNow ? `You ${attacking ? 'attack' : 'defend'} now · money resets`
@@ -438,14 +482,25 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
 function showResults(): void {
   const m = sim.match, you = sim.you;
   if (!m) return;
-  if (m.kind === 'strike') matchHud.matchOver(m.winner === 0 ? 1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths);
-  else if (m.kind === 'tdm') matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths);
+  const rows = scoreRows(), ffa = m.kind === 'ffa';
+  if (m.kind === 'strike') matchHud.matchOver(m.winner === 0 ? 1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
+  else if (m.kind === 'tdm') matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
   else {
     const order = [...sim.actors].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const rank = order.indexOf(you) + 1, top = order[0];
     matchHud.matchOver(m.winner === 0 ? 1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
-      m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`);
+      m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`, rows, ffa);
   }
+  audio.ui('whoosh');
+}
+
+/** Everyone in the match, for the scoreboard: callsign, agent, kills, deaths. */
+function scoreRows(): ScoreRow[] {
+  return sim.actors.map((a) => ({
+    name: a.index === 0 ? 'You' : a.name,
+    agent: a.index === 0 ? 'Your agent' : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index)].name,
+    kills: a.kills, deaths: a.deaths, alive: a.alive, squad: a.index === 0 ? 0 : a.squad === sim.you.squad ? 0 : 1, you: a.index === 0,
+  }));
 }
 
 /** The charge: banners and sounds. what: ChargeState, or 9 picked up, 10 plant started, 11 defuse started. */
@@ -482,7 +537,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
-  if (!started) return;
+  if (!started || menuOpen) { menuFrame(now); return; }
   const cpu0 = performance.now();
 
   // 1. view: input that arrived since the last frame is applied now
@@ -617,7 +672,31 @@ function frame(now: number): void {
     const a = sim.actors[i];
     if (!a.alive || !isFoe(a)) continue;
     toPoint.set(a.s.pos.x - eye.x, a.s.pos.y + 1 - eye.y, a.s.pos.z - eye.z);
-    if (toPoint.dot(fwd) > toPoint.length() * Math.cos((gfx.camera.fov * gfx.camera.aspect * DEG) / 2)) botsInView++;
+    if (toPoint.dot(fwd) > toPoint.length() * Math.cos((gfx.camera.fov * gfx.camera.aspect * DEG) / 2)) {
+      botsInView++;
+      // in view and nothing in the way: they show on the minimap for a moment
+      const dist = toPoint.length();
+      if (i < 16 && dist < 70 && sim.world.raycast(eye, toPoint.normalize(), dist) >= dist - 0.3) spottedUntil[i] = now + 1500;
+    }
+  }
+  {
+    let n = 0;
+    const mt = sim.match;
+    for (let i = 1; i < sim.actors.length && n < 15; i++) {
+      const a = sim.actors[i];
+      if (!a.alive) continue;
+      // a foe that just fired shows faintly too, the way a shot gives away a position
+      const heard = isFoe(a) && simT - a.lastShotTick < 40;
+      const kind = isAlly(a) ? 0 : spottedUntil[i] > now ? 1 : heard ? 3 : -1;
+      if (kind < 0) continue;
+      radarDots[n * 3] = a.s.pos.x; radarDots[n * 3 + 1] = a.s.pos.z; radarDots[n * 3 + 2] = kind; n++;
+    }
+    const ch = mt?.charge;
+    if (mt && ch && mt.kind === 'strike' && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted)) {
+      radarDots[n * 3] = ch.x; radarDots[n * 3 + 1] = ch.z; radarDots[n * 3 + 2] = 2; n++;
+    }
+    radar.show(you.alive && !matchHud.shopShowing);
+    radar.update(now, eye.x, eye.z, yaw, radarDots, n);
   }
   if (bench.running && botsInView > bench.maxBotsInView) bench.maxBotsInView = botsInView;
 
@@ -738,8 +817,17 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); }
 });
 
+// the menu's sounds start on its first tap (that tap is also what lets iOS play audio)
+const menuHooks: MenuHooks = {
+  sfx: (k) => { audio.unlock(); audio.ui(k); },
+  settings: () => { panel.toggle(); },
+  controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
+};
+
 function begin(c: MenuChoice): void {
   audio.unlock();
+  audio.ui('confirm');
+  restoreAfterMenu();
   started = true;
   lastFrame = 0;
   hud.layout();
@@ -792,9 +880,22 @@ if (params.get('bench') === 'auto') {
   startScreen(begin);
 }
 
-/** Back to the main menu (the practice range runs behind it). */
+/** Back to the main menu (the map drifts behind it; play is paused). */
 function showMenu(): void {
   controls.releaseAll();
   matchHud.hideOver();
-  startScreen(begin);
+  startScreen(begin, menuHooks);
+}
+
+/** The main menu's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
+function menuFrame(now: number): void {
+  const v = MAP.look.menuView, t = now / 1000;
+  gfx.camera.position.set(v[0] + Math.sin(t * 0.05) * 0.6, v[1] + Math.sin(t * 0.07) * 0.08, v[2]);
+  gfx.camera.rotation.set(v[4] + Math.sin(t * 0.11) * 0.015, v[3] + Math.sin(t * 0.06) * 0.2, 0);
+  gfx.updateProjection(false);
+  for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh]) o.visible = false;
+  sky.update(gfx.camera.position, t);
+  world.tick(t);
+  gfx.render(null);
+  menuHidden = true;
 }

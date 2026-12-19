@@ -102,6 +102,8 @@ export interface MapLook {
   /** tint on the earth, and how much grass grows in it (0..1) */
   groundTint: RGB;
   groundGrass: number;
+  /** where the main menu looks at the map from: x, eye y, z, yaw, pitch */
+  menuView: readonly [number, number, number, number, number];
   /** patterned tile runners laid into the floor (x0, z0, x1, z1) */
   rugs: readonly (readonly [number, number, number, number])[];
   /** what shows where the wall paint has chipped */

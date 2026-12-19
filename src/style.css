@@ -317,7 +317,7 @@ body.in-match .m-shield { top: calc(env(safe-area-inset-top) + 72px); }
 .m-over-card.lost h1 { color: #ff6a5a; }
 .m-over-score { font-size: 28px; font-weight: 800; margin: 4px 0; }
 .m-over-card p { color: #c8ced8; margin: 2px 0 14px; }
-.m-over-card div { display: flex; gap: 12px; justify-content: center; }
+
 /* the shop and the match-over screen sit inside the match layer, so hide what would show through them */
 body.shop-open #debug, body.shop-open #hud, body.shop-open #crosshair, body.shop-open .combat,
 body.over-open #debug, body.over-open #hud, body.over-open #crosshair, body.over-open .combat { visibility: hidden; }

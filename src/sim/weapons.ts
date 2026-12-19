@@ -22,7 +22,7 @@ export const GUN_COUNT = 5;
 export const GUN_KEYS = ['rifle', 'pistol', 'smg', 'shotgun', 'sniper'] as const;
 export type GunKey = typeof GUN_KEYS[number];
 /** Display names, by gun id. */
-export const GUN_NAMES = ['Vesper', 'Ember', 'Hornet', 'Bulwark', 'Longshot'];
+export const GUN_NAMES = ['Tempest', 'Ember', 'Hornet', 'Bulwark', 'Longshot'];
 /** What kind of gun each is, by gun id. */
 export const GUN_KINDS = ['Rifle', 'Pistol', 'SMG', 'Shotgun', 'Sniper'];
 

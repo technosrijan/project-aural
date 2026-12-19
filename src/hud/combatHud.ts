@@ -25,6 +25,8 @@ export class CombatHud {
   private readonly deathCount: HTMLDivElement;
   readonly spread: HTMLDivElement;
   private readonly scopeEl: HTMLDivElement;
+  private readonly calloutEl: HTMLDivElement;
+  private calloutUntil = 0;
   private scoped = false;
 
   private hp = -1; private mag = -1; private res = -1; private slot = -1; private k = -1; private d = -1;
@@ -50,6 +52,7 @@ export class CombatHud {
     this.vignette = el('c-vignette', this.root);
     const status = el('c-status', this.root);
     const hp = el('c-hp', status);
+    el('c-hp-ico', hp, 'i');
     this.hpText = el('c-hp-num', hp, 'span');
     const bar = el('c-hp-bar', hp);
     this.hpFill = el('c-hp-fill', bar);
@@ -67,11 +70,23 @@ export class CombatHud {
     this.spread = el('c-spread', this.root);
     this.feed = el('c-feed', this.root);
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
+    this.calloutEl = el('c-callout', this.root);
     this.scopeEl = el('c-scope', this.root);
     this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
+  }
+
+  /** A kill of yours: a confirm mark, and the streak named from the second kill on. */
+  callout(now: number, streak: number, head: boolean): void {
+    const names = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Ace'];
+    const name = streak >= 2 ? names[Math.min(5, streak)] : head ? 'Headshot' : 'Eliminated';
+    this.calloutEl.innerHTML = `<i class="c-co-mark${head ? ' head' : ''}"></i><b>${name}</b>${streak >= 2 ? `<small>×${streak}</small>` : ''}`;
+    this.calloutEl.className = 'c-callout';
+    void this.calloutEl.offsetWidth; // restart the pop
+    this.calloutEl.className = 'c-callout on' + (streak >= 2 ? ' streak' : '');
+    this.calloutUntil = now + (streak >= 2 ? 1800 : 1100);
   }
 
   setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
@@ -121,15 +136,16 @@ export class CombatHud {
   }
 
   /** Kill feed: four reused rows, newest on top, each fading after 4 s (no elements made per kill). */
-  kill(now: number, killer: string, victim: string, head: boolean, mine: boolean): void {
+  kill(now: number, killer: string, victim: string, head: boolean, mine: boolean, killerAlly = false, victimAlly = false): void {
     for (let i = this.feedRows.length - 1; i > 0; i--) {
       this.feedText[i] = this.feedText[i - 1]; this.feedMine[i] = this.feedMine[i - 1]; this.feedAt[i] = this.feedAt[i - 1];
     }
-    this.feedText[0] = `${killer}  ${head ? '◎' : '›'}  ${victim}`;
+    const tag = (n: string, ally: boolean) => `<b class="${ally ? 'al' : 'en'}">${n.replace(/[<>&]/g, '')}</b>`;
+    this.feedText[0] = `${tag(killer, killerAlly)}<i class="${head ? 'hs' : 'gun'}"></i>${tag(victim, victimAlly)}`;
     this.feedMine[0] = mine; this.feedAt[0] = now;
     for (let i = 0; i < this.feedRows.length; i++) {
       const r = this.feedRows[i];
-      r.textContent = this.feedText[i];
+      r.innerHTML = this.feedText[i];
       r.className = 'c-feed-row' + (this.feedMine[i] ? ' mine' : '') + (this.feedText[i] ? '' : ' gone');
     }
   }
@@ -152,6 +168,7 @@ export class CombatHud {
    * spread circle in CSS px (0 hides it).
    */
   update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
+    if (this.calloutUntil && now > this.calloutUntil) { this.calloutUntil = 0; this.calloutEl.classList.remove('on'); }
     for (let i = 0; i < 4; i++) {
       if (this.feedText[i] && now - this.feedAt[i] > 4000) {
         this.feedText[i] = '';

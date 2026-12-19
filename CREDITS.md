@@ -32,3 +32,6 @@ The packs as downloaded are in `assets-src/`; `scripts/bakeAgents.ts` turns them
 | [glTF Transform](https://gltf-transform.dev), [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Baking the agent files (dev only); meshopt decoding ships with three.js |
 
 Aural is an original game. It is inspired by the tactical-shooter genre and uses no names, characters, maps, logos, sounds or UI from any existing game.
+
+## Font
+- Chakra Petch by Cadson Demak, SIL Open Font License 1.1 (public/fonts/OFL-ChakraPetch.txt). Latin 500, 600 and 700 weights, from the @fontsource/chakra-petch package.

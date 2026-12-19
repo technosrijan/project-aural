@@ -57,7 +57,7 @@ export interface ItemDef { id: Item; name: string; price: number; }
 export const ITEMS: readonly ItemDef[] = [
   { id: Item.Smg, name: 'Hornet', price: 1600 },
   { id: Item.Shotgun, name: 'Bulwark', price: 1800 },
-  { id: Item.Rifle, name: 'Vesper', price: 2900 },
+  { id: Item.Rifle, name: 'Tempest', price: 2900 },
   { id: Item.Sniper, name: 'Longshot', price: 4600 },
   { id: Item.LightShield, name: 'Light shield', price: 400 },
   { id: Item.HeavyShield, name: 'Heavy shield', price: 1000 },

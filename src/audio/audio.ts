@@ -107,6 +107,11 @@ export class Audio {
   private whooshBuf: AudioBuffer | null = null;
   private hissBuf: AudioBuffer | null = null;
   private shieldBuf: AudioBuffer | null = null;
+  private uiTap: AudioBuffer | null = null;
+  private uiSelect: AudioBuffer | null = null;
+  private uiConfirm: AudioBuffer | null = null;
+  private uiWhoosh: AudioBuffer | null = null;
+  private multiBuf: AudioBuffer | null = null;
   private stepIdx = 0;
   private readonly rifleBufs: AudioBuffer[] = [];
   /** one sound per gun id beyond the rifle and pistol: smg, shotgun, sniper */
@@ -172,6 +177,12 @@ export class Audio {
       this.whooshBuf = this.makeNoise(this.ctx, 0.35, 0.02, 0.3, 0.12, 5);
       this.hissBuf = this.makeNoise(this.ctx, 1.6, 0.05, 1.1, 0.5, 9);
       this.shieldBuf = this.makeClick(this.ctx, 0.05, 2200, 21);
+      // interface: a soft tick, a two-note select, a rising confirm, an air sweep for screens coming in
+      this.uiTap = this.makeTone(this.ctx, [2400], 0.035, 0.008);
+      this.uiSelect = this.makeChord(this.ctx, [1318.5, 1975.5], 0.035, 0.08);
+      this.uiConfirm = this.makeChord(this.ctx, [659.25, 987.77, 1318.5], 0.05, 0.25);
+      this.uiWhoosh = this.makeNoise(this.ctx, 0.45, 0.12, 0.3, 0.2, 13);
+      this.multiBuf = this.makeChord(this.ctx, [1046.5, 1318.5, 1568, 2093], 0.04, 0.3);
     }
     // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
     const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
@@ -270,6 +281,15 @@ export class Audio {
     this.play(this.stepBufs[this.stepIdx], g, pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100);
   }
   roundStart(): void { this.play(this.startBuf, 0.45); }
+  /** interface sounds: tap, select, confirm, a screen sweeping in */
+  ui(kind: 'tap' | 'select' | 'confirm' | 'whoosh'): void {
+    if (kind === 'tap') this.play(this.uiTap, 0.18);
+    else if (kind === 'select') this.play(this.uiSelect, 0.22);
+    else if (kind === 'confirm') this.play(this.uiConfirm, 0.3);
+    else this.play(this.uiWhoosh, 0.25);
+  }
+  /** a kill streak callout: higher for each kill in the streak */
+  streak(n: number): void { this.play(this.multiBuf, 0.35, 0, 1 + Math.min(4, n - 2) * 0.12); }
   roundEnd(won: boolean): void { this.play(won ? this.winBuf : this.loseBuf, 0.5); }
   buy(sell: boolean): void { this.play(this.buyBuf, 0.35, 0, sell ? 0.75 : 1); }
   /** Last ten seconds of the round. */
