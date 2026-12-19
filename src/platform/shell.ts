@@ -1,6 +1,6 @@
 import { MAP, MAPS, MAP_KEY } from '../sim/map';
 import { isIOS, isStandalone } from './device';
-import { MODE_INFO, modeMinutes, type StrikeLength } from '../sim/modes';
+import { MODE_INFO, modeMinutes, type ModeId, type StrikeLength } from '../sim/modes';
 
 /**
  * Stops iOS from treating game touches as page gestures: scroll, bounce, pinch
@@ -20,7 +20,7 @@ export function suppressGestures(): void {
   document.addEventListener('selectstart', block, opts);
 }
 
-export type ModeKind = 'strike' | 'tdm' | 'ffa' | 'practice';
+export type ModeKind = ModeId | 'practice';
 export interface MenuChoice {
   kind: ModeKind;
   /** your starting primary in team deathmatch and free-for-all */

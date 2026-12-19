@@ -8,8 +8,8 @@ import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, type Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, itemDef, type Item } from './sim/match';
-import { matchName, setupMode, type ModeId } from './sim/modes';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item } from './sim/match';
+import { LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ModeUi } from './ui/modeUi';
 import { ChargeView } from './render/charge';
 import { ALLY } from './render/soldier';
@@ -163,6 +163,7 @@ let pendingBuy = 0;
 matchHud.onBuy = (code) => { pendingBuy = code; };
 const modeUi = new ModeUi();
 modeUi.onPick = (code) => { pendingBuy = code; };
+modeUi.onReady = () => { pendingBuy = READY; };
 matchHud.onShop = () => controls.releaseAll();
 matchHud.onPlayAgain = () => startMatch();
 matchHud.onPractice = () => startPractice();
@@ -171,7 +172,7 @@ matchHud.onBoard = () => {
   const m = sim.match;
   if (!m) return;
   audio.ui('tap');
-  matchHud.showBoard(performance.now(), scoreRows(), m.kind === 'ffa', m.kind === 'strike' ? `Round ${m.round + 1}` : 'Scoreboard');
+  matchHud.showBoard(performance.now(), scoreRows(), m.kind === 'ffa', isRoundMode(m.kind) ? `Round ${m.round + 1}` : 'Scoreboard');
 };
 // the minimap, and what it shows this frame
 const radar = new Radar(MAP);
@@ -261,6 +262,7 @@ function startMatch(): void {
   const setup = setupMode(choice.kind as ModeId, { size: choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const kind = setup.kind;
   sim.startMatch(setup.bots, m.difficulty, setup.rules, { kind, allies: setup.allies, primary: setup.primary });
+  matchHud.economy = kind === 'strike';
   matchHud.setMatch(true);
   yaw = sim.player.yaw; pitch = 0;
   killedBy = '';
@@ -270,7 +272,8 @@ function startMatch(): void {
     agent: a.index === 0 ? 'Your agent' : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
   showIntro({
     mode: matchName(kind, setup.rules), map: MAP.name,
-    side: kind === 'strike' ? `${sim.you.team === Team.Attack ? 'You attack first' : 'You defend first'} · first to ${setup.rules.winRounds}`
+    side: kind === 'retake' ? `${sim.you.team === Team.Attack ? 'You guard the charge first' : 'You retake first'} · first to ${setup.rules.winRounds}`
+      : kind === 'strike' ? `${sim.you.team === Team.Attack ? 'You attack first' : 'You defend first'} · first to ${setup.rules.winRounds}`
       : kind === 'ffa' ? `Everyone for themselves · first to ${setup.rules.killTarget}` : `First team to ${setup.rules.killTarget}`,
     allies: kind === 'ffa' ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
     foes: sim.actors.filter((a) => isFoe(a)).map(who),
@@ -463,7 +466,15 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
   const m = sim.match;
   if (!m) return;
   const you = sim.you, attacking = you.team === Team.Attack;
-  if (phase === Phase.Buy) {
+  if (phase === Phase.Buy && m.kind === 'retake') {
+    streak = 0;
+    const site = m.charge.site === 0 ? 'A' : 'B', last = m.rules.winRounds * 2 - 1;
+    const level = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1;
+    matchHud.showBanner(now, m.round === last ? 'FINAL ROUND' : `ROUND ${m.round}`,
+      level ? 'Last round decides it' : attacking ? `Charge down on ${site} · you guard it` : `Charge down on ${site} · retake and defuse`, 'round', 2200);
+    killedBy = '';
+    if (!bench.running) audio.buy(false);
+  } else if (phase === Phase.Buy) {
     streak = 0;
     const r = m.round, last = m.rules.winRounds * 2 - 1;
     const swapNow = m.rules.swapAfter > 0 && r === m.rules.swapAfter + 1;
@@ -476,11 +487,12 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     // the shop opens itself at the start of each buy phase
     matchHud.setShop(true);
   } else if (phase === Phase.Live) {
-    if (m.kind === 'strike') matchHud.showBanner(now, 'GO', attacking ? 'Plant the charge on A or B' : 'Hold A and B · defuse if they plant', 'go', 1400);
+    if (m.kind === 'retake') matchHud.showBanner(now, 'GO', attacking ? 'Hold the site until it goes off' : `Retake ${m.charge.site === 0 ? 'A' : 'B'} · defuse it`, 'go', 1400);
+    else if (m.kind === 'strike') matchHud.showBanner(now, 'GO', attacking ? 'Plant the charge on A or B' : 'Hold A and B · defuse if they plant', 'go', 1400);
     else matchHud.showBanner(now, matchName(m.kind).toUpperCase(),
       m.kind === 'tdm' ? `First team to ${m.rules.killTarget} kills` : `First to ${m.rules.killTarget} kills`, 'go', 2000);
     if (!bench.running) audio.roundStart();
-  } else if (m.kind !== 'strike') {
+  } else if (!isRoundMode(m.kind)) {
     // team deathmatch and free-for-all end straight to the results
     const won = winner === 0;
     const draw = m.kind === 'tdm' && winner < 0;
@@ -505,7 +517,7 @@ function showResults(): void {
   const m = sim.match, you = sim.you;
   if (!m) return;
   const rows = scoreRows(), ffa = m.kind === 'ffa';
-  if (m.kind === 'strike') matchHud.matchOver(m.winner === 0 ? 1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
+  if (isRoundMode(m.kind)) matchHud.matchOver(m.winner === 0 ? 1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
   else if (m.kind === 'tdm') matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
   else {
     const order = [...sim.actors].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
@@ -704,7 +716,7 @@ function frame(now: number): void {
   for (let i = 0; i < mates.feetCount; i++) shadows.add(mates.feet[i * 4], mates.feet[i * 4 + 1], mates.feet[i * 4 + 2], mates.feet[i * 4 + 3]);
   {
     const mt = sim.match, ch = mt?.charge;
-    const show = !!mt && !!ch && mt.kind === 'strike' && mt.phase !== Phase.Buy && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
+    const show = !!mt && !!ch && hasCharge(mt.kind) && (mt.phase !== Phase.Buy || mt.kind === 'retake') && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
     chargeView.update(now, show, ch?.x ?? 0, ch?.y ?? 0, ch?.z ?? 0, ch && ch.state === ChargeState.Planted ? (ch.detonateAt - simT) / TICK_RATE : -1);
   }
   shadows.end();
@@ -733,7 +745,7 @@ function frame(now: number): void {
       radarDots[n * 3] = a.s.pos.x; radarDots[n * 3 + 1] = a.s.pos.z; radarDots[n * 3 + 2] = kind; n++;
     }
     const ch = mt?.charge;
-    if (mt && ch && mt.kind === 'strike' && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted)) {
+    if (mt && ch && hasCharge(mt.kind) && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted)) {
       radarDots[n * 3] = ch.x; radarDots[n * 3 + 1] = ch.z; radarDots[n * 3 + 2] = 2; n++;
     }
     radar.show(you.alive && !matchHud.shopShowing);
@@ -751,8 +763,8 @@ function frame(now: number): void {
   const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
   combat.scope(scoped);
   combat.reloading(reloadP);
-  combat.dead(!you.alive, killedBy, killedByHead, sim.match?.kind === 'strike' ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
-  const dm = !!sim.match && sim.match.kind !== 'strike' && sim.match.phase === Phase.Live;
+  combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
+  const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
   const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
@@ -831,10 +843,11 @@ function matchTick(now: number): void {
   }
   v.obj = ''; v.planted = false;
   let act = 0, actP = 0;
-  if (m && m.kind === 'strike') {
+  if (m && hasCharge(m.kind)) {
     v.sA = m.score[0]; v.sB = m.score[1];
-    const attacking = you.team === Team.Attack, ch = m.charge;
-    v.label = m.phase === Phase.Buy ? `ROUND ${m.round} · BUY` : m.phase === Phase.Live ? `ROUND ${m.round} · ${attacking ? 'ATTACK' : 'DEFEND'}` : '';
+    const attacking = you.team === Team.Attack, ch = m.charge, retake = m.kind === 'retake';
+    v.label = m.phase === Phase.Buy ? `ROUND ${m.round} · ${retake ? 'LOADOUT' : 'BUY'}`
+      : m.phase === Phase.Live ? `ROUND ${m.round} · ${retake ? (attacking ? 'GUARD' : 'RETAKE') : attacking ? 'ATTACK' : 'DEFEND'}` : '';
     if (m.phase === Phase.Buy && ch.carrier === 0) v.obj = 'You carry the charge this round';
     else if (m.phase === Phase.Live) {
       if (ch.state === ChargeState.Carried && ch.carrier === 0) v.obj = sim.siteAt(you.s.pos.x, you.s.pos.z) >= 0 ? 'On site · hold to plant' : 'You have the charge · plant on A or B';
@@ -856,6 +869,11 @@ function matchTick(now: number): void {
     }
     v.totalA = v.totalB = 0; // respawns: no alive pips
   }
+  // Retake: pick one of the two loadout cards while the round is about to start
+  const pick = !!m && m.kind === 'retake' && m.phase === Phase.Buy && you.alive;
+  modeUi.cards(pick, pick ? LOADOUT_CARDS[m!.cards[0]] : null, pick ? LOADOUT_CARDS[m!.cards[1]] : null, you.card,
+    pick ? Math.max(0, Math.ceil((m!.phaseEnd - sim.tick) / TICK_RATE)) : 0);
+  if (pick) v.obj = 'Pick a loadout';
   matchHud.setAct(act, actP);
   matchHud.update(now, m, sim.tick, v, {
     credits: you.load.credits, primary: you.w.has(0) ? ITEM_OF_GUN[you.w.gun[0]] : 0, shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
@@ -926,7 +944,7 @@ if (params.get('bench') === 'auto') {
   // ?autostart (practice), ?autostart=match (Strike) or ?autostart=match&mode=tdm|ffa, &size=3|5, &gun=0..4, &len=quick|full
   const c = loadChoice();
   const mode = params.get('mode') as ModeKind | null;
-  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
+  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
   if (params.has('size')) c.size = Math.max(1, Math.min(5, Number(params.get('size')) || 5));
   if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;
   if (params.get('len') === 'full' || params.get('len') === 'quick') c.length = params.get('len') as 'quick' | 'full';

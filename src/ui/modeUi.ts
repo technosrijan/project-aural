@@ -1,18 +1,30 @@
 import './modes.css';
-import { Item, itemDef } from '../sim/match';
+import { ITEM_OF_GUN, Item, itemDef } from '../sim/match';
+import type { LoadoutCard } from '../sim/modes';
+import { GUN_KINDS, GUN_NAMES } from '../sim/weapons';
 
 /** the guns you can come back with in the deathmatch modes, in menu order */
 const DM_GUNS: readonly Item[] = [Item.Rifle, Item.Smg, Item.Shotgun, Item.Sniper];
 const KIND: Partial<Record<Item, string>> = { [Item.Rifle]: 'Rifle', [Item.Smg]: 'SMG', [Item.Shotgun]: 'Shotgun', [Item.Sniper]: 'Sniper' };
 
 /**
- * Screens that belong to one mode rather than to every match. For now: the gun
- * picker on the death screen in Team Deathmatch and Deathmatch. Picks go out as buy
- * commands, so they reach the sim on the next tick like a shop buy.
+ * Screens that belong to one mode rather than to every match: the gun picker on the
+ * death screen in Team Deathmatch and Deathmatch, and the two loadout cards before
+ * each Retake round. Picks go out as buy commands, so they reach the sim on the next
+ * tick like a shop buy.
  */
 export class ModeUi {
   /** a buy code for the sim */
   onPick: (code: number) => void = () => {};
+  /** done picking: start the round sooner */
+  onReady: () => void = () => {};
+  private readonly deck: HTMLDivElement;
+  private readonly deckClock: HTMLSpanElement;
+  private readonly deckCards: HTMLButtonElement[] = [];
+  private deckOn = false;
+  private deckKey = '';
+  private deckPick = -1;
+  private deckLeft = -1;
   private readonly picker: HTMLDivElement;
   private readonly chips = new Map<Item, HTMLButtonElement>();
   private pickerOn = false;
@@ -41,6 +53,54 @@ export class ModeUi {
       this.onPick(id);
     });
     document.body.appendChild(this.picker);
+
+    this.deck = document.createElement('div');
+    this.deck.className = 'mu-deck';
+    this.deck.innerHTML = '<div class="mu-deck-head"><b>Pick a loadout</b><span class="mu-deck-clock"></span></div>' +
+      '<div class="mu-deck-row"></div><button class="mu-ready">Ready</button>';
+    this.deckClock = this.deck.querySelector('.mu-deck-clock') as HTMLSpanElement;
+    const drow = this.deck.querySelector('.mu-deck-row') as HTMLDivElement;
+    for (let i = 0; i < 2; i++) {
+      const b = document.createElement('button');
+      b.className = 'mu-card';
+      b.dataset.card = String(i);
+      drow.appendChild(b);
+      this.deckCards.push(b);
+    }
+    this.deck.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const t = e.target as HTMLElement;
+      const card = t.closest('.mu-card') as HTMLElement | null;
+      if (card) { const i = Number(card.dataset.card); this.setDeckPick(i); this.onPick(0x60 | i); return; }
+      if (t.closest('.mu-ready')) this.onReady();
+    });
+    document.body.appendChild(this.deck);
+  }
+
+  /**
+   * Per frame. Retake: the two cards on offer while the round is about to start.
+   * picked: the card you hold (0 or 1); left: seconds until the round goes live.
+   */
+  cards(show: boolean, a: LoadoutCard | null, b: LoadoutCard | null, picked: number, left: number): void {
+    if (show !== this.deckOn) {
+      this.deckOn = show;
+      this.deck.classList.toggle('on', show);
+      document.body.classList.toggle('deck-open', show);
+    }
+    if (!show || !a || !b) return;
+    const key = `${a.name}|${b.name}`;
+    if (key !== this.deckKey) {
+      this.deckKey = key;
+      [a, b].forEach((c, i) => { this.deckCards[i].innerHTML = cardHtml(c); });
+      this.deckPick = -1;
+    }
+    if (picked !== this.deckPick) this.setDeckPick(picked);
+    if (left !== this.deckLeft) { this.deckLeft = left; this.deckClock.textContent = `Round starts in ${left}`; }
+  }
+
+  private setDeckPick(i: number): void {
+    this.deckPick = i;
+    this.deckCards.forEach((b, k) => b.classList.toggle('on', k === i));
   }
 
   /** Per frame. show: you're dead in a deathmatch mode. current: the shop item of the gun you'll come back with. */
@@ -56,4 +116,10 @@ export class ModeUi {
     this.picked = id;
     for (const [k, b] of this.chips) b.classList.toggle('on', k === id);
   }
+}
+
+function cardHtml(c: LoadoutCard): string {
+  const shield = c.shield >= 50 ? 'Heavy shield' : c.shield > 0 ? 'Light shield' : 'No shield';
+  return `<em>${c.name}</em><i class="m-ico ico-${ITEM_OF_GUN[c.gun]}"></i><b>${GUN_NAMES[c.gun]}</b><small>${GUN_KINDS[c.gun]}</small>` +
+    `<span class="mu-card-gear"><span>◈ ${shield}</span><span>${'● '.repeat(c.smokes).trim()} Smoke${c.smokes > 1 ? 's' : ''}</span></span>`;
 }

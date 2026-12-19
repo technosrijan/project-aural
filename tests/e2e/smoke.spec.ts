@@ -729,3 +729,26 @@ test('modes: Strike length chips, and the gun picker on the death screen in team
   await page.screenshot({ path: 'test-results/screens/tdm-death-picker.png' });
   expect(errors).toEqual([]);
 });
+
+test('retake: the charge is down at the start, pick a loadout card, then retake', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./?autostart=match&mode=retake&size=3');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const m0 = await page.evaluate(() => (window as any).__aural.match());
+  expect(m0.kind).toBe('retake');
+  expect(m0.charge).toBe(2);
+  // hold the loadout screen open long enough to look at it
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.phaseEnd = a.sim.tick + 60 * 30; });
+  await expect(page.locator('.mu-deck.on')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('.m-money.on')).toHaveCount(0);
+  await page.locator('.mu-card[data-card="1"]').dispatchEvent('pointerdown');
+  await page.waitForFunction(() => (window as any).__aural.sim.you.card === 1, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/retake-cards.png' });
+  await page.locator('.mu-ready').dispatchEvent('pointerdown');
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 30000 });
+  await expect(page.locator('.mu-deck.on')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/retake-live.png' });
+  expect(errors).toEqual([]);
+});

@@ -9,7 +9,7 @@ import { Gun } from './weapons';
  */
 
 /** what the menu offers (practice is the menu's own) */
-export type ModeId = 'strike' | 'tdm' | 'ffa';
+export type ModeId = 'strike' | 'retake' | 'tdm' | 'ffa';
 export type StrikeLength = 'quick' | 'full';
 
 export interface ModeInfo {
@@ -32,6 +32,8 @@ export interface ModeInfo {
 export const MODE_INFO: readonly ModeInfo[] = [
   { id: 'strike', name: 'Strike', line: 'Plant the charge or stop it. Sides swap at half.', tag: 'Tactical',
     ico: 'strike', minutes: { quick: '8–10 min', full: '15–20 min' }, sizes: [3, 5], gun: false, lengths: true },
+  { id: 'retake', name: 'Retake', line: 'The charge is already down. Guard it or take the site back.', tag: 'Clutch',
+    ico: 'retake', minutes: '5–7 min', sizes: [3, 5], gun: false, lengths: false },
   { id: 'tdm', name: 'Team Deathmatch', line: 'Respawns on, pick your gun each life. First team to 50.', tag: 'Warm up',
     ico: 'tdm', minutes: '6 min', sizes: [3, 5], gun: true, lengths: false },
   { id: 'ffa', name: 'Deathmatch', line: 'Eight players, everyone for themselves. First to 25.', tag: 'Aim duel',
@@ -69,6 +71,26 @@ export const STRIKE: Record<StrikeLength, Partial<MatchRules>> = {
   quick: { winRounds: 4, swapAfter: 3, lossCredits: 2400, deciderCredits: 4500 },
   full: { winRounds: 7, swapAfter: 6, lossCredits: 1900, deciderCredits: 5000 },
 };
+/**
+ * Retake: rounds start with the charge planted on a random site and the guards on
+ * it. No shop: each round both sides get the same two loadout cards and pick one.
+ * Sides swap every round, first to 5.
+ */
+export const RETAKE_RULES: Partial<MatchRules> = {
+  winRounds: 5, swapEvery: 1, buyS: 8, endS: 3.5, fuseS: 40, defuseS: 7, roundS: 40,
+  startCredits: 0, winCredits: 0, lossCredits: 0, lossBonus: 0, killCredits: 0,
+};
+
+export interface LoadoutCard { name: string; gun: Gun; shield: number; smokes: number }
+/** Retake loadouts. Two different ones are drawn each round. */
+export const LOADOUT_CARDS: readonly LoadoutCard[] = [
+  { name: 'Rifle', gun: Gun.Rifle, shield: 50, smokes: 1 },
+  { name: 'Marksman', gun: Gun.Sniper, shield: 25, smokes: 1 },
+  { name: 'Breacher', gun: Gun.Shotgun, shield: 50, smokes: 2 },
+  { name: 'Runner', gun: Gun.Smg, shield: 50, smokes: 2 },
+  { name: 'Light rifle', gun: Gun.Rifle, shield: 25, smokes: 2 },
+];
+
 export const TDM_RULES: Partial<MatchRules> = { killTarget: 50, timeS: 360, respawnS: 3 };
 export const FFA_RULES: Partial<MatchRules> = { killTarget: 25, timeS: 360, respawnS: 3 };
 export const FFA_PLAYERS = 8;
@@ -78,6 +100,8 @@ export function setupMode(id: ModeId, o: ModeOptions): ModeSetup {
   switch (id) {
     case 'tdm':
       return { kind: 'tdm', rules: { ...RULES_DEFAULTS, ...TDM_RULES }, bots: n, allies: n - 1, primary: o.primary as Gun };
+    case 'retake':
+      return { kind: 'retake', rules: { ...RULES_DEFAULTS, ...RETAKE_RULES }, bots: n, allies: n - 1 };
     case 'ffa':
       return { kind: 'ffa', rules: { ...RULES_DEFAULTS, ...FFA_RULES }, bots: FFA_PLAYERS - 1, allies: 0, primary: o.primary as Gun };
     default:

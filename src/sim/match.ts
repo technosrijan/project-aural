@@ -19,7 +19,11 @@ export const enum Phase { Buy = 0, Live = 1, End = 2, Over = 3 }
  * two squads, respawns, first squad to the kill target. Free-for-all: everyone
  * against everyone, respawns, first player to the kill target.
  */
-export type MatchKind = 'strike' | 'tdm' | 'ffa';
+export type MatchKind = 'strike' | 'retake' | 'tdm' | 'ffa';
+/** played in rounds with no respawns (Strike, Retake) */
+export const isRoundMode = (k: MatchKind): boolean => k === 'strike' || k === 'retake';
+/** has the charge: Strike (carried and planted) and Retake (planted at the start) */
+export const hasCharge = (k: MatchKind): boolean => k === 'strike' || k === 'retake';
 
 /** why a round ended (Ev.Phase slot) */
 export const enum EndReason { Elimination = 0, Time = 1, Detonated = 2, Defused = 3 }
@@ -51,6 +55,8 @@ export const ITEM_COUNT = 8;
 export const SELL = 0x80;
 /** buy command: you're done buying, start the round in 3 seconds */
 export const READY = 0x7e;
+/** buy command in Retake: pick loadout card 0 or 1 (CARD_PICK | i) */
+export const CARD_PICK = 0x60;
 
 export interface ItemDef { id: Item; name: string; price: number; }
 /** in shop order: guns first, then gear */
@@ -101,13 +107,15 @@ export interface MatchRules {
   killTarget: number; timeS: number; respawnS: number;
   /** Strike: in the round that decides a level match, everyone has at least this much (0 off) */
   deciderCredits: number;
+  /** sides swap every this many rounds (Retake: 1), 0 never */
+  swapEvery: number;
 }
 
 export const RULES_DEFAULTS: MatchRules = {
   winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 800, winCredits: 3000,
   lossCredits: 1900, lossBonus: 500, killCredits: 200,
   swapAfter: 0, plantS: 4, defuseS: 7, fuseS: 40, blastR: 12,
-  killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0,
+  killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0, swapEvery: 0,
 };
 
 
@@ -131,6 +139,8 @@ export class Match {
   plan = 0;
   /** sides have swapped (Strike after half) */
   swapped = false;
+  /** Retake: the two loadout cards on offer this round (indexes into LOADOUT_CARDS) */
+  readonly cards = [0, 1];
 
   constructor(public rules: MatchRules, public kind: MatchKind = 'strike') {}
 

@@ -40,6 +40,8 @@ export class MatchHud {
   onBoard: () => void = () => {};
   /** the shop opened or closed (controls should let go of held touches) */
   onShop: (open: boolean) => void = () => {};
+  /** the mode has money and a shop (Strike); off hides the money and the BUY button */
+  economy = true;
 
   private readonly root: HTMLDivElement;
   private readonly bar: HTMLDivElement;
@@ -280,7 +282,7 @@ export class MatchHud {
     if (v.label !== this.label) { this.label = v.label; this.phaseLbl.textContent = v.label; }
     if (m.phase !== this.phase) {
       this.phase = m.phase;
-      this.money.classList.toggle('on', m.phase === Phase.Buy);
+      this.money.classList.toggle('on', m.phase === Phase.Buy && this.economy);
       if (m.phase !== Phase.Buy) this.setShop(false);
     }
     if (v.aliveA !== this.aliveA || v.aliveB !== this.aliveB || v.totalA !== this.teamA || v.totalB !== this.teamB) {

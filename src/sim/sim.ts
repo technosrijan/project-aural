@@ -13,9 +13,11 @@ import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import {
-  ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, isGunItem,
+  CARD_PICK, ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isGunItem, isRoundMode,
   type Item, type MatchKind, type MatchRules,
 } from './match';
+
+import { LOADOUT_CARDS } from './modes';
 
 export * from './core';
 
@@ -63,6 +65,10 @@ export class Actor {
   guardUntil = 0;
   /** deathmatch modes: the primary to come back with, -1 keep the current one */
   nextGun = -1;
+  /** Retake: the loadout card picked this round (0 or 1) */
+  card = 0;
+  /** where this actor came in this round: Retake keeps you near it until the round goes live */
+  holdX = 0; holdZ = 0;
   /** planting or defusing this tick: can't move or shoot */
   acting = false;
   /**
@@ -257,6 +263,8 @@ export class Sim {
     const kind = this.match?.kind;
     if (kind === 'ffa') {
       this.ffaSpawn(a);
+    } else if (kind === 'retake' && a.team === Team.Attack) {
+      this.guardSpawn(a);
     } else if (a.team === Team.Attack) {
       const sp = this.map.attackerSpawn, R = this.map.spawnRoom;
       // a loose wedge: you at the point, the squad fanned out behind
@@ -272,6 +280,7 @@ export class Sim {
       p.yaw = 0;
     }
     if (kind === 'tdm') this.tdmSpawn(a);
+    a.holdX = p.pos.x; a.holdZ = p.pos.z;
     if (kind === 'tdm' || kind === 'ffa') {
       // bots change guns now and then; you come back with what you picked
       if (a.brain && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length)];
@@ -364,7 +373,7 @@ export class Sim {
     const actors = this.actors, m = this.tuning.movement, match = this.match;
     if (match) this.stepMatch(match, cmd);
     const buying = match !== null && match.phase === Phase.Buy;
-    const respawns = !match || match.kind !== 'strike';
+    const respawns = !match || !isRoundMode(match.kind);
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (!a.alive) {
@@ -405,7 +414,7 @@ export class Sim {
     this.match = new Match(rules, kind);
     this.smokes.clear();
     this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa');
-    if (kind === 'strike') {
+    if (isRoundMode(kind)) {
       for (const a of this.actors) {
         a.kills = 0; a.deaths = 0;
         a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
@@ -459,6 +468,7 @@ export class Sim {
     if (mt.rules.deciderCredits > 0 && mt.score[0] === w - 1 && mt.score[1] === w - 1) {
       for (const a of this.actors) a.load.credits = Math.max(a.load.credits, mt.rules.deciderCredits);
     }
+    if (mt.kind === 'retake') { this.beginRetakeRound(mt); return; }
     this.assignPosts();
     for (const a of this.actors) this.respawnActor(a);
     for (const a of this.actors) if (a.brain) botBuy(this, a);
@@ -473,11 +483,68 @@ export class Sim {
     const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
   }
 
+  /**
+   * Retake: the charge goes down on a random spot of a random site, the guards come
+   * in around it, the retakers at their spawn, and both sides get the same two
+   * loadout cards to pick from. The fuse starts when the round goes live.
+   */
+  private beginRetakeRound(mt: Match): void {
+    const ch = mt.charge, nav = this.nav;
+    ch.reset();
+    mt.plan = this.rng.int(2);
+    const site = this.nodesOnSite(mt.plan);
+    const node = site.length ? site[this.rng.int(site.length)] : nav.nearest(this.map.attackerSpawn.x, 0, this.map.attackerSpawn.z);
+    ch.state = ChargeState.Planted; ch.site = mt.plan; ch.carrier = -1;
+    ch.x = nav.x[node]; ch.y = nav.y[node]; ch.z = nav.z[node];
+    ch.detonateAt = mt.phaseEnd + Math.round(mt.rules.fuseS * TICK_RATE);
+    const n = LOADOUT_CARDS.length, c0 = this.rng.int(n);
+    let c1 = this.rng.int(n - 1); if (c1 >= c0) c1++;
+    mt.cards[0] = c0; mt.cards[1] = c1;
+    this.assignPosts();
+    for (const a of this.actors) this.respawnActor(a);
+    for (const a of this.actors) this.pickCard(a, a.brain ? this.rng.int(2) : 0, false);
+    const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
+  }
+
+  /** Retake: take loadout card i (0 or 1) of the two on offer. */
+  pickCard(a: Actor, i: number, announce = true): void {
+    const mt = this.match;
+    if (!mt || mt.kind !== 'retake') return;
+    const card = LOADOUT_CARDS[mt.cards[i & 1]];
+    a.card = i & 1;
+    a.w.owned = 3; a.w.gun[0] = card.gun;
+    a.load.shield = card.shield; a.load.smokes = card.smokes;
+    a.w.refill(this.defs);
+    if (announce) { const e = this.events.push(Ev.Buy, a.index); this.events.slot[e] = CARD_PICK | a.card; }
+  }
+
+  /** Retake guards: a spot near the charge, a few metres from it and from each other. */
+  private guardSpawn(a: Actor): void {
+    const ch = this.match!.charge, nav = this.nav, p = a.s;
+    let best = -1, bestS = -Infinity;
+    for (let k = 0; k < 40; k++) {
+      const i = this.rng.int(nav.x.length);
+      if (nav.y[i] > 0.6) continue;
+      const d = Math.hypot(nav.x[i] - ch.x, nav.z[i] - ch.z);
+      if (d < 3 || d > 14) continue;
+      let near = 1e9;
+      for (const o of this.actors) if (o !== a && o.alive && o.team === a.team) near = Math.min(near, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
+      const sc = Math.min(near, 6) - Math.abs(d - 7) * 0.3;
+      if (sc > bestS) { bestS = sc; best = i; }
+    }
+    if (best < 0) best = nav.nearest(ch.x, ch.y, ch.z);
+    p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
+    // face away from the charge, toward where the retake comes from
+    const ds = this.map.defenderSpawn;
+    p.yaw = Math.atan2(p.pos.x - (ds.x0 + 2 * ds.dx), p.pos.z - ds.z);
+  }
+
   private stepMatch(mt: Match, cmd: InputCommand): void {
     const t = this.tick;
     if (mt.phase === Phase.Buy) {
       const you = this.actors[0];
       if (cmd.buy === READY) { if (mt.phaseEnd > t + 3 * TICK_RATE) mt.phaseEnd = t + 3 * TICK_RATE; }
+      else if (mt.kind === 'retake') { if ((cmd.buy & 0xfe) === CARD_PICK && you.alive) this.pickCard(you, cmd.buy & 1); }
       else if (cmd.buy && you.alive && applyBuy(this, you, cmd.buy)) {
         const e = this.events.push(Ev.Buy, 0); this.events.slot[e] = cmd.buy & 0x7f;
         if (cmd.buy & 0x80) this.events.flags[e] |= EVF_SELL;
@@ -485,11 +552,12 @@ export class Sim {
       if (t >= mt.phaseEnd) {
         mt.phase = Phase.Live;
         mt.phaseEnd = t + Math.round(mt.rules.roundS * TICK_RATE);
+        if (mt.kind === 'retake') { mt.charge.detonateAt = t + Math.round(mt.rules.fuseS * TICK_RATE); mt.phaseEnd = mt.charge.detonateAt; }
         for (const a of this.actors) a.load.bought.fill(0);
         const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Live;
       }
     } else if (mt.phase === Phase.Live) {
-      if (mt.kind !== 'strike') {
+      if (!isRoundMode(mt.kind)) {
         if (cmd.buy) this.pickNextGun(this.actors[0], cmd.buy);
         this.stepDeathmatch(mt);
         return;
@@ -510,7 +578,8 @@ export class Sim {
     } else if (mt.phase === Phase.End) {
       if (t >= mt.phaseEnd) {
         mt.round++;
-        if (mt.rules.swapAfter > 0 && mt.round === mt.rules.swapAfter + 1) this.swapSides(mt);
+        if ((mt.rules.swapAfter > 0 && mt.round === mt.rules.swapAfter + 1) ||
+          (mt.rules.swapEvery > 0 && (mt.round - 1) % mt.rules.swapEvery === 0)) this.swapSides(mt);
         this.beginBuy();
       }
     }
@@ -670,7 +739,7 @@ export class Sim {
   /** Can this actor plant or defuse right now (for the button)? 1 plant, 2 defuse, 0 neither. */
   canAct(a: Actor): number {
     const mt = this.match;
-    if (!mt || mt.kind !== 'strike' || mt.phase !== Phase.Live || !a.alive) return 0;
+    if (!mt || !hasCharge(mt.kind) || mt.phase !== Phase.Live || !a.alive) return 0;
     const ch = mt.charge;
     if (ch.state === ChargeState.Carried && ch.carrier === a.index && this.siteAt(a.s.pos.x, a.s.pos.z) >= 0) return 1;
     if (ch.state === ChargeState.Planted && a.team === Team.Defend &&
@@ -695,7 +764,7 @@ export class Sim {
 
   /** Every quarter second: where each bot should be heading for the mode's objective. */
   private botObjectives(mt: Match): void {
-    if (mt.kind !== 'strike') return; // roaming bots pick their own way
+    if (!hasCharge(mt.kind)) return; // roaming bots pick their own way
     const ch = mt.charge, nav = this.nav;
     // nearest attacking bot fetches a dropped charge
     let fetcher = -1;
@@ -742,6 +811,12 @@ export class Sim {
   /** Buy phase: you can walk around your spawn but not out of it. */
   private keepInSpawn(a: Actor): void {
     const p = a.s.pos, v = a.s.vel;
+    if (this.match?.kind === 'retake') {
+      // guards hold their spot on site, retakers theirs: a couple of metres of room
+      const dx = p.x - a.holdX, dz = p.z - a.holdZ, d = Math.hypot(dx, dz);
+      if (d > 2) { p.x = a.holdX + (dx / d) * 2; p.z = a.holdZ + (dz / d) * 2; v.x = 0; v.z = 0; }
+      return;
+    }
     let R: { x0: number; x1: number; z0: number; z1: number } = this.map.spawnRoom;
     if (a.team !== Team.Attack) {
       const ds = this.map.defenderSpawn, xa = ds.x0, xb = ds.x0 + 4 * ds.dx;
@@ -925,7 +1000,7 @@ export class Sim {
     const secs = victim.team === Team.Attack ? this.tuning.game.respawnS : this.tuning.bots.respawnS;
     const mt = this.match;
     victim.respawnAt = !mt ? this.tick + Math.round(secs * TICK_RATE)
-      : mt.kind === 'strike' ? 0x7fffffff : this.tick + Math.round(mt.rules.respawnS * TICK_RATE);
+      : isRoundMode(mt.kind) ? 0x7fffffff : this.tick + Math.round(mt.rules.respawnS * TICK_RATE);
     victim.abilityOut = false;
     victim.deaths++;
     killer.kills++;
