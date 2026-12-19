@@ -41,3 +41,35 @@ test('connection test: link through public relays', async ({ browser }) => {
   console.log('NET relays:', await guest.locator('#sig').innerText(), '|', await guest.locator('#links').innerText());
   await ctx.close();
 });
+
+// The whole thing: one page hosts a Team Deathmatch from Play with friends, the other
+// joins by code, and both play it: the guest sees the host where the host is.
+test('play with friends: host a match, a second phone joins and plays it', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ctx = await browser.newContext();
+  const host = await ctx.newPage(), guest = await ctx.newPage();
+  for (const [p, n] of [[host, 'host'], [guest, 'guest']] as const) p.on('pageerror', (e) => console.log(`PAGEERROR ${n}:`, e.stack || e.message));
+  await host.goto('./?sig=local');
+  await host.locator('.ss-act[data-a="friends"]').click();
+  await host.locator('.fr button[data-a="host"]').click();
+  const code = (await host.locator('.fr-code').textContent({ timeout: 20000 }))!.trim();
+  expect(code).toMatch(/^[A-Z]{4}$/);
+  await host.locator('.fr button[data-a="mode"][data-v="tdm"]').click();
+  await guest.goto(`./?sig=local&join=${code}`);
+  // the guest shows up in the host's lobby
+  await expect(host.locator('.fr-p', { hasNotText: 'host' }).filter({ hasText: /Player/ }).first()).toBeVisible({ timeout: 60000 });
+  await host.locator('.fr button[data-a="start"]').click();
+  await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client' && (window as any).__aural.sim.actors.length >= 2, null, { timeout: 60000 });
+  // let a few seconds of match go by on both
+  await guest.waitForTimeout(8000);
+  const h = await host.evaluate(() => { const s = (window as any).__aural.sim; return { n: s.actors.length, pos: s.actors[0].s.pos.toArray(), remote: s.actors.filter((a: any) => a.remote).length, tick: s.tick }; });
+  const g = await guest.evaluate(() => { const s = (window as any).__aural.sim; const host = s.actors.find((a: any) => a.name !== 'You' && a.remote && a.index !== 0); return { n: s.actors.length, hostPos: host ? host.s.pos.toArray() : null, alive: s.actors[0].alive, tick: s.tick }; });
+  console.log('MP host', JSON.stringify(h), 'guest', JSON.stringify(g));
+  expect(h.remote).toBe(1);
+  expect(g.n).toBe(h.n);
+  expect(g.alive).toBe(true);
+  expect(g.hostPos).not.toBeNull();
+  const d = Math.hypot(g.hostPos![0] - h.pos[0], g.hostPos![2] - h.pos[2]);
+  expect(d).toBeLessThan(2.5);
+  await ctx.close();
+});

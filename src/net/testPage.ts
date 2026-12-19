@@ -81,11 +81,11 @@ async function start(role: 'host' | 'guest', code: string): Promise<void> {
     <div id="links"></div>
     <div class="row"><button id="copy">Copy results</button><button id="leave">Leave</button></div>
     <div class="card"><pre id="log"></pre></div>`;
-  document.getElementById('leave')!.onclick = () => { room?.close(); room = null; views.clear(); history.replaceState(null, '', location.pathname); home(); };
+  document.getElementById('leave')!.onclick = () => { room?.close(); room = null; views.clear(); const u = new URL(location.href); u.searchParams.delete('join'); history.replaceState(null, '', u.toString()); home(); };
   document.getElementById('copy')!.onclick = () => void copyResults(role, code);
   note(`${role} ${code} · ${navigator.userAgent}`);
   note(`standalone: ${(navigator as any).standalone === true || matchMedia('(display-mode: standalone)').matches}`);
-  if (role === 'guest') history.replaceState(null, '', `?join=${code}`);
+  if (role === 'guest') { const u = new URL(location.href); u.searchParams.set('join', code); history.replaceState(null, '', u.toString()); }
   room = await Room.open(code, role, name);
   const sigEl = document.getElementById('sig')!;
   const showSig = (n: number) => {

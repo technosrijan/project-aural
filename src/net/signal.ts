@@ -130,8 +130,10 @@ export class LocalSignal implements Signal {
   close(): void { this.ch.close(); }
 }
 
+// read once at load: pages tidy their address later
+const SIG_LOCAL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sig') === 'local';
+
 export async function openSignal(code: string): Promise<Signal> {
-  const q = new URLSearchParams(location.search);
-  if (q.get('sig') === 'local') return new LocalSignal(code);
+  if (SIG_LOCAL) return new LocalSignal(code);
   return NostrSignal.open(code);
 }
