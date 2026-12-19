@@ -3,6 +3,7 @@ import { ITEM_OF_GUN, Item, itemDef } from '../sim/match';
 import type { LoadoutCard } from '../sim/modes';
 import { GUN_KINDS, GUN_NAMES } from '../sim/weapons';
 
+/* picked buttons use 'sel', not 'on': the app's old global button.on style paints any button gold */
 /** the guns you can come back with in the deathmatch modes, in menu order */
 const DM_GUNS: readonly Item[] = [Item.Rifle, Item.Smg, Item.Shotgun, Item.Sniper];
 const KIND: Partial<Record<Item, string>> = { [Item.Rifle]: 'Rifle', [Item.Smg]: 'SMG', [Item.Shotgun]: 'Shotgun', [Item.Sniper]: 'Sniper' };
@@ -100,7 +101,7 @@ export class ModeUi {
 
   private setDeckPick(i: number): void {
     this.deckPick = i;
-    this.deckCards.forEach((b, k) => b.classList.toggle('on', k === i));
+    this.deckCards.forEach((b, k) => b.classList.toggle('sel', k === i));
   }
 
   /** Per frame. show: you're dead in a deathmatch mode. current: the shop item of the gun you'll come back with. */
@@ -114,7 +115,7 @@ export class ModeUi {
 
   private setPicked(id: Item): void {
     this.picked = id;
-    for (const [k, b] of this.chips) b.classList.toggle('on', k === id);
+    for (const [k, b] of this.chips) b.classList.toggle('sel', k === id);
   }
 }
 

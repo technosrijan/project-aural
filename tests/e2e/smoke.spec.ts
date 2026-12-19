@@ -749,6 +749,9 @@ test('retake: the charge is down at the start, pick a loadout card, then retake'
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/retake-cards.png' });
   await page.locator('.mu-ready').dispatchEvent('pointerdown');
+  // Ready cuts the wait to 3 s of game time; CI's software renderer runs game time slowly, so finish it here
+  await page.waitForFunction(() => (window as any).__aural.match().left <= 3.05, null, { timeout: 30000 });
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.phaseEnd = a.sim.tick + 1; });
   await page.waitForFunction(() => (window as any).__aural.match().phase === 1, null, { timeout: 30000 });
   await expect(page.locator('.mu-deck.on')).toHaveCount(0);
   await page.waitForTimeout(1500);
