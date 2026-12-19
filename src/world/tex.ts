@@ -44,7 +44,7 @@ export const enum L {
 export const LAYER_COUNT = 24;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5, 4, 4, 2, 1, 1, 2.4, 1, 1];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5, 4, 6, 2, 1, 1, 2.4, 1, 1];
 
 // ---------------------------------------------------------------- noise
 
@@ -556,7 +556,7 @@ function concrete(): Layer {
   return L;
 }
 
-/** terracotta floor: 0.5 m tiles in 8 by 8, the last row and column an inlay band of cream and teal star tiles */
+/** terracotta floor: 0.75 m tiles in 8 by 8, the last row and column an inlay band of cream and teal star tiles */
 function terracotta(): Layer {
   const L = new Layer();
   const n = 8;

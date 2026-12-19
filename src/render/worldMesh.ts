@@ -28,7 +28,7 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.SiteB]: { tint: 0xf1bea6, layer: L.StoneBase, under: -1 },
   [Mat.Spawn]: { tint: 0xc9a77f, layer: L.Wood, under: -1 },
   [Mat.Range]: { tint: 0xf2c94a, layer: L.Metal, under: -1 },
-  [Mat.Trim]: { tint: 0xe3d5bb, layer: L.StoneBase, under: -1 },
+  [Mat.Trim]: { tint: 0xe3d5bb, layer: L.Concrete, under: -1 },
   [Mat.Stone]: { tint: 0xeadcc0, layer: L.StoneBase, under: -1 },
   [Mat.Accent]: { tint: 0x2f9e94, layer: L.Siding, under: L.Wood },
   [Mat.Roof]: { tint: 0xf0b49a, layer: L.Roof, under: -1 },
