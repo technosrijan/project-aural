@@ -1084,6 +1084,19 @@ async function openFriends(join?: string): Promise<void> {
   friends.show(join);
 }
 
+// with friends: the link's ping in a corner (guests: to the host; host: the slowest friend)
+const pingEl = document.createElement('div');
+pingEl.id = 'net-ping';
+pingEl.style.cssText = 'position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 2px);' +
+  'font:600 10px/1 ui-monospace,Menlo,monospace;color:rgba(238,242,247,0.7);pointer-events:none;display:none;letter-spacing:0.05em';
+document.body.appendChild(pingEl);
+setInterval(() => {
+  if (!net || !net.inMatch) { pingEl.style.display = 'none'; return; }
+  const ms = [...net.pings().values()].filter((v) => v >= 0);
+  pingEl.style.display = '';
+  pingEl.textContent = ms.length ? `${net.role === 'host' ? 'friends' : 'host'} ${Math.round(Math.max(...ms))} ms` : 'linking…';
+}, 1000);
+
 /** Leave the menu and play (the friends screen hides itself). */
 function enterPlay(): void {
   restoreAfterMenu();

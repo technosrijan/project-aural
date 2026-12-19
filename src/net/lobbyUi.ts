@@ -89,7 +89,7 @@ export class FriendsScreen {
       const st = document.createElement('style'); st.id = 'fr-css'; st.textContent = css; document.head.appendChild(st);
     }
     this.el = document.createElement('div');
-    this.el.className = 'fr start-screen';
+    this.el.className = 'fr';
     this.el.addEventListener('click', (e) => this.onClick(e));
   }
 

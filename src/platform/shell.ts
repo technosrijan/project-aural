@@ -10,7 +10,7 @@ import { MODE_INFO, modeMinutes, type ModeId, type StrikeLength } from '../sim/m
  * panel and the text box are exempt so they still scroll and take input.
  */
 export function suppressGestures(): void {
-  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .start-screen, .hud-editbar, .m-shop, .m-over, .m-money');
+  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .start-screen, .fr, .hud-editbar, .m-shop, .m-over, .m-money');
   const block = (e: Event) => { if (!exempt(e)) e.preventDefault(); };
   const opts = { passive: false } as const;
   document.addEventListener('touchstart', (e) => { if (!exempt(e)) e.preventDefault(); }, opts);
