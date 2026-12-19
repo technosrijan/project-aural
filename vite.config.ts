@@ -46,8 +46,12 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,woff2}'],
         // a map's own big files (textures, models) download when the map is first played, then stay for offline play
-        globIgnores: ['maps/*/**'],
-        runtimeCaching: [{ urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } }],
+        // (and the sharp texture set, which the game fetches itself a moment after it starts)
+        globIgnores: ['maps/*/**', 'world/hi-*'],
+        runtimeCaching: [
+          { urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } },
+          { urlPattern: /\/world\/hi-[a-z]+\.webp$/, handler: 'CacheFirst', options: { cacheName: 'aural-sharp', expiration: { maxEntries: 8 } } },
+        ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

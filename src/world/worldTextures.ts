@@ -1,15 +1,24 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
-import { ATLAS_COLS } from './atlas';
-import { LAYER_COUNT, TEX } from './tex';
+import { ATLAS_COLS, HI_LAYERS, HI_TEX } from './atlas';
+import { LAYER_COUNT, TEX_BASE } from './tex';
 
 /**
  * Loads the baked world textures (scripts/bakeTextures.ts) into one texture array:
  * colour from albedo.webp, alpha (paint chips, leaf cut-outs) from mask.webp. Colour
  * and alpha come from separate opaque images so the browser never premultiplies them.
  */
-export async function loadWorldTextures(maxAnisotropy: number): Promise<DataArrayTexture> {
+export function loadWorldTextures(maxAnisotropy: number): Promise<DataArrayTexture> {
+  return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy);
+}
+
+/** The sharp set (HI_LAYERS at HI_TEX px): fetched after the game starts, then swapped in. */
+export function loadSharpTextures(maxAnisotropy: number): Promise<DataArrayTexture> {
+  return loadSet('hi-', HI_TEX, HI_LAYERS.length, maxAnisotropy);
+}
+
+async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number): Promise<DataArrayTexture> {
   const base = import.meta.env.BASE_URL + 'world/';
-  const [albedo, mask] = await Promise.all(['albedo.webp', 'mask.webp'].map(async (f) => {
+  const [albedo, mask] = await Promise.all([`${prefix}albedo.webp`, `${prefix}mask.webp`].map(async (f) => {
     const r = await fetch(base + f);
     if (!r.ok) throw new Error(`${f}: ${r.status}`);
     return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -42,7 +51,8 @@ export async function loadWorldTextures(maxAnisotropy: number): Promise<DataArra
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = Math.min(8, maxAnisotropy);
+  // floors seen at a low angle stay sharp into the distance
+  t.anisotropy = Math.min(16, maxAnisotropy);
   t.needsUpdate = true;
   return t;
 }

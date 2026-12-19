@@ -11,7 +11,9 @@
  * show the brick or bare wood underneath. Foliage layers use alpha as coverage.
  */
 
-export const TEX = 512;
+/** pixels per layer side for the base set; the sharp set (see paintAt) is painted at twice this */
+export let TEX = 512;
+export const TEX_BASE = 512;
 
 export const enum L {
   Plaster = 0,
@@ -156,7 +158,8 @@ class Layer {
       let s = 1 + k * (-dx + dy) * N / 64;
       // crevices: below the local average
       const avg = (h[y * N + xl] + h[y * N + xr] + h[yu * N + x] + h[yd * N + x]) * 0.25;
-      s *= 1 - cav * clamp01((avg - h[i]) * 40) - cav * 0.6 * (1 - clamp01(h[i] * 4));
+      // (curvature per pixel falls with the square of the resolution, so the crevice gain rises with it)
+      s *= 1 - cav * clamp01((avg - h[i]) * 40 * (N / 512) ** 2) - cav * 0.6 * (1 - clamp01(h[i] * 4));
       // painted rim highlight on raised edges facing the light
       s += hi * clamp01((-dx + dy) * N / 64 - 0.15);
       // a painter's bevel, never an ink line: keep the shading within a soft range
@@ -698,6 +701,17 @@ function solar(): Layer {
 
 const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, vine, tuft, windowTex, awning, cobble,
   concrete, terracotta, panel, hazard, grate, tile, sign, solar];
+
+/** Some layers painted at another size (the same pictures with more detail), as RGBA bytes, size x size per layer. */
+export function paintAt(size: number, layers: readonly number[]): Uint8Array {
+  const keep = TEX;
+  TEX = size;
+  try {
+    const out = new Uint8Array(size * size * 4 * layers.length);
+    layers.forEach((l, k) => PAINTERS[l]().toBytes(out, k * size * size * 4));
+    return out;
+  } finally { TEX = keep; }
+}
 
 /** All layers as RGBA bytes, TEX x TEX x LAYER_COUNT. */
 export function paintAll(): Uint8Array {

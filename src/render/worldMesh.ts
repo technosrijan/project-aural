@@ -3,7 +3,8 @@ import {
 } from 'three';
 import { Mat } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
-import { loadWorldTextures } from '../world/worldTextures';
+import { loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
+import { HI_LAYERS } from '../world/atlas';
 import { addTrunks, buildProps } from '../world/props';
 import { buildTownKit } from '../world/townKit';
 import { buildLandmarks } from '../world/landmarks';
@@ -84,6 +85,7 @@ const f1 = (x: number) => x.toFixed(2);
 /** an sRGB hex as a linear rgb triple, for colours written into the shader */
 const hexRGB = (h: number) => { const c = new Color(h); return [c.r, c.g, c.b]; };
 const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
+const HI_IDX = Array.from({ length: LAYER_COUNT }, (_, l) => HI_LAYERS.indexOf(l).toFixed(1)).join(', ');
 
 /** bare earth where the paving gives way: whole tiles drop out along a ragged edge, earth (and grass) beyond */
 function groundGlsl(): string {
@@ -141,6 +143,9 @@ const frag = /* glsl */ `
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2DArray uTex;
+// the sharp set: big-surface layers at twice the resolution, once they have loaded
+uniform sampler2DArray uTexHi;
+uniform float uHiOn;
 uniform sampler2DShadow uShadow;
 uniform float uShadowOn, uShTexel, uShBias;
 // a muzzle flash lighting the walls and floor around it for a frame or two
@@ -161,6 +166,7 @@ flat varying int vTone;
 uniform vec3 uPal[8];
 
 const float LSCALE[${LAYER_COUNT}] = float[${LAYER_COUNT}](${LS});
+const float HIIDX[${LAYER_COUNT}] = float[${LAYER_COUNT}](${HI_IDX});
 
 float rect(vec2 p, vec2 a, vec2 b) {
   vec2 d = max(a - p, p - b);
@@ -195,7 +201,12 @@ float sunShadow() {
   return s / 6.0;
 }
 vec4 tex(vec2 uv, float layer, bool box) {
-  return texture(uTex, vec3(box ? uv : uv * LSCALE[int(layer)], layer));
+  vec2 u = box ? uv : uv * LSCALE[int(layer)];
+  // gradients taken before the branch, so mip selection is right at material edges
+  vec2 gx = dFdx(u), gy = dFdy(u);
+  float hi = HIIDX[int(layer)];
+  if (uHiOn > 0.5 && hi >= 0.0) return textureGrad(uTexHi, vec3(u, hi), gx, gy);
+  return textureGrad(uTex, vec3(u, layer), gx, gy);
 }
 
 // wall paint by area, so each part of the map reads at a glance
@@ -421,6 +432,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     fragmentShader: frag,
     uniforms: {
       uTex: { value: blank },
+      uTexHi: { value: blank },
+      uHiOn: { value: 0 },
       uTint: { value: tint },
       uLayer: { value: layer },
       uUnder: { value: under },
@@ -444,9 +457,14 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     },
   });
   const textures = loadWorldTextures(maxAnisotropy).then((t) => {
-    mat.uniforms.uTex.value = t; blank.dispose();
+    mat.uniforms.uTex.value = t;
     // leaves need their cut-outs for the shadow pass
     drawShadow();
+    // then the sharp set, a moment later so it never holds up the first frames
+    setTimeout(() => {
+      loadSharpTextures(maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+        .catch((e) => console.warn('sharp textures', e));
+    }, 1500);
     return true;
   })
     .catch((e) => { console.error('world textures', e); return false; });
