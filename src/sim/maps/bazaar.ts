@@ -11,7 +11,9 @@ export const BAZAAR = buildMap(BAZAAR_LAYOUT, {
   },
   palette: [[1.0, 0.98, 0.94], [0.97, 0.87, 0.69], [0.91, 0.71, 0.53], [0.84, 0.91, 0.97], [0.96, 0.81, 0.71], [0.93, 0.73, 0.45], [0.93, 0.96, 0.99], [0.89, 0.83, 0.67]],
   paletteMix: 0.6,
-  mats: { 8: 0xe9d0a2, 19: 0x8a5a3a, 16: 0xe0a040, 14: 0x9a6a44, 2: 0xc98d58, 10: 0xd8bf94, 20: 0xd8bf94 },
+  // the twist: warm orange and copper tech; cargo cases in orange, lights and banners in amber
+  mats: { 8: 0xe9d0a2, 19: 0x8a5a3a, 16: 0xe0a040, 14: 0x9a6a44, 2: 0xc98d58, 10: 0xd8bf94, 20: 0xd8bf94, 11: 0xffb04a, 22: 0xe07a34, 24: 0xffa040 },
+  floor: 'terracotta', inlay: 0xc0794a, cladding: 0xb98a63,
   wallUnder: 'stone',
   roofs: 'flat',
   attackZ: 32, defendZ: -58, aX: -14, bX: 16,
@@ -21,6 +23,6 @@ export const BAZAAR = buildMap(BAZAAR_LAYOUT, {
   siteRectA: [-40, -52, -14, -28], siteRectB: [16, -50, 40, -10],
   cobbleA: [0.98, 0.92, 0.78], cobbleB: [0.86, 0.93, 0.94], borderA: [0.85, 0.55, 0.12], borderB: [0.10, 0.45, 0.62],
   deck: [-20, 32, 20, 47],
-  floorTint: 0xead8b4,
+  floorTint: 0xf2e6d6,
   skyline: [[0.97, 0.90, 0.76], [0.95, 0.76, 0.55], [0.82, 0.86, 0.92]],
 }, 23);

@@ -108,9 +108,16 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       if (len < 1.2) continue;
       const f = sd.f;
       // ground skirting and the band under the roof, along the whole run
-      f.box(g, a, b, 0, 0.42, 0, 0.05, Mat.Stone, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
-      if (flat) f.box(g, a, b, top - 0.75, top - 0.6, 0, 0.06, Mat.Accent, { skip: 1 | 16 | 32 });
-      else f.box(g, a, b, top - 0.32, top - 0.08, 0, 0.12, Mat.Stone, { skip: 1 | 16 | 32 });
+      // a steel kick plate under the wall's metal cladding (painted on in the shader)
+      f.box(g, a, b, 0, 0.12, 0, 0.03, Mat.Metal, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
+      // the band under the roof, with a light strip tucked under it: the town's tech twist
+      if (flat) {
+        f.box(g, a, b, top - 0.75, top - 0.6, 0, 0.06, Mat.Accent, { skip: 1 | 16 | 32 });
+        f.box(g, a + 0.1, b - 0.1, top - 0.8, top - 0.76, 0, 0.035, Mat.Lamp, { skip: 1 | 16 | 32 });
+      } else {
+        f.box(g, a, b, top - 0.32, top - 0.08, 0, 0.12, Mat.Stone, { skip: 1 | 16 | 32 });
+        f.box(g, a + 0.1, b - 0.1, top - 0.37, top - 0.33, 0, 0.05, Mat.Lamp, { skip: 1 | 16 | 32 });
+      }
       // a string course between the ground floor and the floor above
       if (!flat && top > 5.5) f.box(g, a, b, STOREY0 - 0.06, STOREY0 + 0.06, 0, 0.05, Mat.Stone, { skip: 1 | 16 | 32 });
       anchor('skirting', sd, (a + b) / 2, 0.2);
@@ -139,6 +146,11 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
           else doorAt(g, f, s);
           anchor('door', sd, s, 1.2);
           doors++;
+          // a lit shop sign over some doors (Piazza), beside them as a hanging banner (Bazaar)
+          if (!flat && R() < 0.5 && clear(sd, s - 0.8, s + 0.8, 2.7, 3.1, 0.02, 0.2)) {
+            f.box(g, s - 0.7, s + 0.7, 2.72, 3.06, 0, 0.07, Mat.Sign, { skip: 1, fit: true });
+            anchor('sign', sd, s, 2.9);
+          }
           if (flat && R() < 0.55 && clear(sd, s - 1.2, s + 1.2, 2.9, 3.6, 0.02, 1.0)) { shopAwning(g, f, s - 1.0, s + 1.0, 3.25); anchor('awning', sd, s, 3.25); }
         } else if (wide && clear(sd, s - 1.3, s + 1.3, 0.9, 2.7, 0.02, 0.5)) {
           if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
@@ -158,6 +170,26 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
           anchor('window', sd, s, y0 + hgt / 2);
         });
       });
+
+      // between bays: an AC unit or a conduit up the wall (Piazza), a lit banner (Bazaar)
+      for (let i = 1; i < centres.length; i++) {
+        if ((i + Math.round(a)) % 3 === 0) continue;
+        const s = (centres[i - 1] + centres[i]) / 2, r = R();
+        if (flat && r < 0.35 && top > 6 && clear(sd, s - 0.35, s + 0.35, 3.6, 5.8, 0.02, 0.3)) {
+          f.box(g, s - 0.3, s + 0.3, 3.7, 5.7, 0, 0.05, Mat.Sign, { skip: 1, fit: true });
+          f.box(g, s - 0.36, s + 0.36, 5.7, 5.78, 0, 0.12, Mat.Metal, { skip: 1 });
+          anchor('banner', sd, s, 4.7);
+        } else if (!flat && r < 0.3 && clear(sd, s - 0.5, s + 0.5, STOREY0 + 0.3, STOREY0 + 0.9, 0.02, 0.45)) {
+          const y0 = STOREY0 + 0.35;
+          f.box(g, s - 0.42, s + 0.42, y0, y0 + 0.55, 0, 0.38, Mat.Metal, { skip: 1 });
+          f.box(g, s - 0.34, s + 0.34, y0 + 0.06, y0 + 0.49, 0.38, 0.39, Mat.Vent, { skip: 1 | 4 | 8 | 16 | 32, fit: true });
+          f.box(g, s - 0.35, s + 0.35, y0 - 0.06, y0, 0, 0.3, Mat.Metal, { skip: 1 });
+          anchor('ac', sd, s, y0 + 0.27);
+        } else if (!flat && r < 0.45 && clear(sd, s - 0.06, s + 0.06, 2.6, top - 0.4, 0.02, 0.1)) {
+          f.box(g, s - 0.035, s + 0.035, 2.6, top - 0.38, 0.02, 0.09, Mat.Metal, { skip: 1 });
+          anchor('conduit', sd, s, 3.5);
+        }
+      }
 
       // lanterns between bays, about every 10 m of street
       for (let i = 1; i < centres.length; i++) {
@@ -237,6 +269,20 @@ function pitchedRoof(g: Geo, f: Frame, len: number, top: number, half: number, w
     g.quad(f.p(s0, y0, d0), f.p(s1, y0, d0), f.p(s1, y1, d1), f.p(s0, y1, d1), f.dir(0, Math.sin(am), Math.cos(am)), Mat.Roof,
       [[s0 * 0.5, i * 0.05], [s1 * 0.5, i * 0.05], [s1 * 0.5, (i + 1) * 0.05], [s0 * 0.5, (i + 1) * 0.05]], 1);
   }
+  // solar panels on one slope of some roofs, the town's tech twist
+  if (len > 4 && ((Math.round(f.o[0] * 7 + f.o[2] * 13) % 5 + 5) % 5) < 3) {
+    const sg = (Math.round(f.o[0] + f.o[2]) % 2 === 0) ? 1 : -1;
+    const n = f.dir(0, w, sg * (rise - 0.02));
+    const pw = Math.min(len - 1.4, 5.2), ps = -pw / 2;
+    for (let k = 0; k < Math.floor(pw / 1.3); k++) {
+      const s0p = ps + k * 1.3 + 0.05, s1p = s0p + 1.2;
+      const t0 = 0.22, t1 = 0.78;
+      // a point on the slope, a few centimetres proud of the tiles
+      const P = (sp: number, t: number): V3 => f.p(sp, eaveY + (ridgeY - eaveY) * t + 0.07, sg * w * (1 - t));
+      g.quad(P(s0p, t0), P(s1p, t0), P(s1p, t1), P(s0p, t1),
+        n, Mat.Solar, [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+    }
+  }
   // gable ends in the house's own paint, flush with its end walls
   for (const [s, sg] of [[-len / 2, -1], [len / 2, 1]] as const) {
     g.tri(f.p(s, top, -half), f.p(s, top, half), f.p(s, ridgeY - 0.05, 0), f.dir(sg, 0, 0), wallMat,
@@ -275,7 +321,22 @@ function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number): void {
     const ox = (R() - 0.5) * (hx - w / 2 - 0.6), oz = (R() - 0.5) * (hz - d / 2 - 0.6);
     f.box(g, ox - w / 2, ox + w / 2, top, top + hh, oz - d / 2, oz + d / 2, wallMat, { skip: 4 });
     f.box(g, ox - w / 2 - 0.1, ox + w / 2 + 0.1, top + hh, top + hh + 0.12, oz - d / 2 - 0.1, oz + d / 2 + 0.1, Mat.Stone, {});
-  } else if (rr < 0.5 && hx > 1.5 && hz > 1.5) {
+  } else if (rr < 0.62 && hx > 1.5 && hz > 1.5) {
+    // an energy pylon: a tapering lattice mast with a glowing ring, the market's tech twist
+    const ox = (R() - 0.5) * (hx - 1.2), oz = (R() - 0.5) * (hz - 1.2), H = 4.5 + R() * 2;
+    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const b0 = 0.55, b1 = 0.12;
+      for (let k = 0; k < 4; k++) {
+        const t0 = k / 4, t1 = (k + 1) / 4, r0 = b0 + (b1 - b0) * t0, r1 = b0 + (b1 - b0) * t1;
+        const x = ox + lx * (r0 + r1) / 2, z = oz + lz * (r0 + r1) / 2;
+        f.box(g, x - 0.04, x + 0.04, top + H * t0, top + H * t1, z - 0.04, z + 0.04, Mat.Metal, { skip: 4 | 8 });
+      }
+    }
+    for (const t of [0.3, 0.6]) f.box(g, ox - 0.5 + t * 0.4, ox + 0.5 - t * 0.4, top + H * t - 0.04, top + H * t + 0.04, oz - 0.5 + t * 0.4, oz + 0.5 - t * 0.4, Mat.Metal, {});
+    f.box(g, ox - 0.32, ox + 0.32, top + H - 0.35, top + H - 0.2, oz - 0.32, oz + 0.32, Mat.Lamp, {});
+    f.box(g, ox - 0.06, ox + 0.06, top + H, top + H + 0.9, oz - 0.06, oz + 0.06, Mat.Metal, {});
+    f.box(g, ox - 0.09, ox + 0.09, top + H + 0.9, top + H + 1.05, oz - 0.09, oz + 0.09, Mat.Lamp, {});
+  } else if (rr < 0.75 && hx > 1.5 && hz > 1.5) {
     // a water tank on legs
     const ox = (R() - 0.5) * (hx - 1.2), oz = (R() - 0.5) * (hz - 1.2);
     for (const [lx, lz] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) f.box(g, ox + lx - 0.05, ox + lx + 0.05, top, top + 0.8, oz + lz - 0.05, oz + lz + 0.05, Mat.Metal, { skip: 4 | 8 });

@@ -11,7 +11,9 @@ export const PIAZZA = buildMap(PIAZZA_LAYOUT, {
   },
   palette: [[0.99, 0.93, 0.80], [0.97, 0.78, 0.48], [0.92, 0.61, 0.46], [0.97, 0.79, 0.72], [0.82, 0.87, 0.74], [0.99, 0.90, 0.62], [0.99, 0.83, 0.67], [0.88, 0.86, 0.81]],
   paletteMix: 0.55,
-  mats: { 20: 0xe8907a, 10: 0xd9826c, 8: 0xeee2c8, 19: 0xf6f1e8, 16: 0xd95a3c, 14: 0xb98a5c },
+  // the twist: white and teal tech; cargo cases in white, lights and signs in teal
+  mats: { 20: 0xe8907a, 10: 0xd9826c, 8: 0xeee2c8, 19: 0xf6f1e8, 16: 0xd95a3c, 14: 0xb98a5c, 11: 0x7ff6ea, 22: 0xdfe4e6, 24: 0x4ff0e0 },
+  floor: 'concrete', inlay: 0x9aa4ad, cladding: 0xd7dde0,
   wallUnder: 'brick',
   roofs: 'pitched',
   attackZ: 30, defendZ: -56, aX: -14, bX: 14,
@@ -21,6 +23,6 @@ export const PIAZZA = buildMap(PIAZZA_LAYOUT, {
   siteRectA: [-40, -50, -14, -22], siteRectB: [14, -46, 40, -10],
   cobbleA: [0.80, 0.90, 0.86], cobbleB: [0.98, 0.86, 0.78], borderA: [0.10, 0.48, 0.45], borderB: [0.80, 0.30, 0.16],
   deck: [-24, 30, 24, 47],
-  floorTint: 0xe2d2b4,
+  floorTint: 0xe9e2d6,
   skyline: [[0.95, 0.86, 0.70], [0.92, 0.70, 0.56], [0.70, 0.83, 0.80]],
 }, 11);

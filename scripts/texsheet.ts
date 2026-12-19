@@ -12,7 +12,7 @@ for (let l = 0; l < LAYER_COUNT; l++) {
     // v up: flip rows so the picture is upright
     const sx = x * 2, sy = (T - 1 - y) * 2;
     const i = (l * TEX * TEX + sy * TEX + sx) * 4;
-    const a = l === 0 || l === 3 ? 1 : all[i + 3] / 255, chk = ((x >> 4) + (y >> 4)) % 2 ? 90 : 60;
+    const a = [0, 3, 16, 17, 18, 19, 20, 21, 22, 23].includes(l) ? 1 : all[i + 3] / 255, chk = ((x >> 4) + (y >> 4)) % 2 ? 90 : 60;
     const o = ((oy + y) * T * cols + ox + x) * 3;
     for (let c = 0; c < 3; c++) out[o + c] = Math.round(all[i + c] * a + chk * (1 - a));
   }

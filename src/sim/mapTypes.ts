@@ -28,6 +28,12 @@ export const enum Mat {
   Frame = 19,
   RoofTile = 20,
   Bark = 21,
+  // the modern set
+  Case = 22,
+  Vent = 23,
+  Sign = 24,
+  Solar = 25,
+  Hazard = 26,
 }
 
 export interface Box {
@@ -85,6 +91,12 @@ export interface MapLook {
   mats: Partial<Record<number, number>>;
   /** roof style for the town blocks */
   roofs: 'pitched' | 'flat';
+  /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
+  floor: 'concrete' | 'terracotta';
+  /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */
+  inlay: number;
+  /** the metal cladding along the foot of the walls (sRGB hex) */
+  cladding: number;
   /** what shows where the wall paint has chipped */
   wallUnder: 'brick' | 'stone';
   /** walls south of this z are attacker side, north of defendZ defender side */

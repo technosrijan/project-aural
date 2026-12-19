@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Vector3, type WebGLRenderer,
 } from 'three';
 import { Mat } from '../sim/map';
-import { L, LAYER_METRES } from '../world/tex';
+import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
 import { loadWorldTextures } from '../world/worldTextures';
 import { addTrunks, buildProps } from '../world/props';
 import { buildTownKit } from '../world/townKit';
@@ -43,8 +43,13 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Frame]: { tint: 0xf4efe6, layer: L.Plaster, under: L.Wood },
   [Mat.RoofTile]: { tint: 0xf2b296, layer: L.Roof, under: -1 },
   [Mat.Bark]: { tint: 0x7a5a40, layer: L.Wood, under: -1 },
+  [Mat.Case]: { tint: 0xdfe4e6, layer: L.Panel, under: -1 },
+  [Mat.Vent]: { tint: 0xb9c0c8, layer: L.Grate, under: -1 },
+  [Mat.Sign]: { tint: 0x4ff0e0, layer: L.Sign, under: -1 },
+  [Mat.Solar]: { tint: 0xffffff, layer: L.Solar, under: -1 },
+  [Mat.Hazard]: { tint: 0xffffff, layer: L.Hazard, under: -1 },
 };
-const N_MATS = 24;
+const N_MATS = 28;
 
 const vert = /* glsl */ `
 attribute vec2 aLight;
@@ -73,6 +78,8 @@ void main() {
 const K = MAP.look;
 const v3 = (c: readonly number[]) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
 const f1 = (x: number) => x.toFixed(2);
+/** an sRGB hex as a linear rgb triple, for colours written into the shader */
+const hexRGB = (h: number) => { const c = new Color(h); return [c.r, c.g, c.b]; };
 const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
 
 const frag = /* glsl */ `
@@ -96,11 +103,26 @@ flat varying int vMat;
 flat varying int vTone;
 uniform vec3 uPal[8];
 
-const float LSCALE[16] = float[16](${LS});
+const float LSCALE[${LAYER_COUNT}] = float[${LAYER_COUNT}](${LS});
 
 float rect(vec2 p, vec2 a, vec2 b) {
   vec2 d = max(a - p, p - b);
   return max(d.x, d.y);
+}
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+// stencil letters in a -1..1 box, 1 inside the stroke
+float glyphA(vec2 q) {
+  float d = min(min(seg(q, vec2(-0.62, -0.95), vec2(0.0, 0.95)), seg(q, vec2(0.62, -0.95), vec2(0.0, 0.95))), seg(q, vec2(-0.33, -0.2), vec2(0.33, -0.2)));
+  return smoothstep(0.17, 0.15, d);
+}
+float glyphB(vec2 q) {
+  float d = seg(q, vec2(-0.5, -0.95), vec2(-0.5, 0.95));
+  d = min(d, seg(q, vec2(-0.5, 0.95), vec2(0.15, 0.95)));
+  d = min(d, seg(q, vec2(-0.5, 0.0), vec2(0.2, 0.0)));
+  d = min(d, seg(q, vec2(-0.5, -0.95), vec2(0.2, -0.95)));
+  vec2 u = q - vec2(0.15, 0.475); if (u.x > 0.0) d = min(d, abs(length(u) - 0.475));
+  vec2 l = q - vec2(0.2, -0.475); if (l.x > 0.0) d = min(d, abs(length(l) - 0.475));
+  return smoothstep(0.17, 0.15, d);
 }
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float sunShadow() {
@@ -142,7 +164,10 @@ void main() {
   int m = vMat;
   vec3 tint = uTint[m];
   float layer = uLayer[m], under = uUnder[m];
-  bool box = m == ${Mat.Cover} || m == ${Mat.Window} || m == ${Mat.Shutter} || m == ${Mat.Awning};
+  bool box = m == ${Mat.Cover} || m == ${Mat.Window} || m == ${Mat.Shutter} || m == ${Mat.Awning} || m == ${Mat.Case} || m == ${Mat.Vent} || m == ${Mat.Sign} || m == ${Mat.Solar} || m == ${Mat.Hazard};
+  // the floor inlays and the site letters, painted over the floor below
+  float inlay = 0.0, grateK = 0.0, letter = 0.0;
+  vec2 grateUv = vec2(0.0);
   bool vertical = abs(N.y) < 0.5;
   vec2 uv = vUv;
   float wearBias = 0.0;
@@ -169,20 +194,43 @@ void main() {
     }
   }
   if (m == ${Mat.Floor} && N.y > 0.5) {
-    // bomb sites: cobbles in the site colour with a painted border
+    // streets: inlay strips every 8 m both ways, a grate where two cross
+    // (the terracotta floor has its own inlay bands in the tiles)
+    ${K.floor === 'concrete' ? `vec2 g8 = vPos.xz / 8.0, c8 = abs(fract(g8 + 0.5) - 0.5) * 8.0;
+    inlay = smoothstep(0.075, 0.055, min(c8.x, c8.y));
+    if (max(c8.x, c8.y) < 0.38) { grateK = 1.0; grateUv = (fract(g8 + 0.5) - 0.5) * 8.0 / 0.76 + 0.5; }` : ''}
+    // bomb sites: clean tiles in the site colour, a hazard border and a big painted letter
     float dA = rect(vPos.xz, vec2(${f1(K.siteRectA[0])}, ${f1(K.siteRectA[1])}), vec2(${f1(K.siteRectA[2])}, ${f1(K.siteRectA[3])}));
     float dB = rect(vPos.xz, vec2(${f1(K.siteRectB[0])}, ${f1(K.siteRectB[1])}), vec2(${f1(K.siteRectB[2])}, ${f1(K.siteRectB[3])}));
     float d = min(dA, dB);
     if (d < 0.0) {
-      layer = ${L.Cobble}.0;
+      layer = ${L.Tile}.0; under = -1.0; inlay = 0.0; grateK = 0.0;
       tint = dA < 0.0 ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)};
-      if (d > -0.35) { tint = dA < 0.0 ? ${v3(K.borderA)} : ${v3(K.borderB)}; layer = ${L.Metal}.0; under = -1.0; }
+      if (d > -0.45) { tint = vec3(1.0); layer = ${L.Hazard}.0; }
+      else if (d > -0.6) { tint = dA < 0.0 ? ${v3(K.borderA)} : ${v3(K.borderB)}; layer = ${L.Metal}.0; }
+      else {
+        // the letter, 6 m tall, in the middle of the site
+        vec2 c = dA < 0.0 ? vec2(${f1((K.siteRectA[0] + K.siteRectA[2]) / 2)}, ${f1((K.siteRectA[1] + K.siteRectA[3]) / 2)})
+                         : vec2(${f1((K.siteRectB[0] + K.siteRectB[2]) / 2)}, ${f1((K.siteRectB[1] + K.siteRectB[3]) / 2)});
+        // read from the attackers' side (south), so up the letter is -z
+        vec2 q = vec2(vPos.x - c.x, c.y - vPos.z) / 3.0;
+        letter = dA < 0.0 ? glyphA(q) : glyphB(q);
+      }
     }
     // spawn rooms: wooden decking
     if (vPos.z > ${f1(K.deck[1])} && vPos.z < ${f1(K.deck[3])} && vPos.x > ${f1(K.deck[0])} && vPos.x < ${f1(K.deck[2])}) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
   }
 
   vec4 t = tex(uv, layer, box);
+  if (m == ${Mat.Sign}) {
+    // a lit sign: the glyphs glow in the sign's colour on a dark panel
+    vec3 col = mix(vec3(0.05, 0.06, 0.07), tint * 2.2, t.r);
+    float dist = length(vPos - cameraPosition);
+    gl_FragColor = vec4(mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85), 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   if (layer == ${L.Cobble}.0 || layer == ${L.Flagstone}.0) {
     // ground stones: keep the shapes, soften the grout so the floor sits back behind the walls
     vec3 avg = textureLod(uTex, vec3(0.5, 0.5, layer), 9.0).rgb;
@@ -195,18 +243,19 @@ void main() {
     if (m == ${Mat.Floor}) {
       // ground: dirt and grass patches worn into the paving, mostly near walls
       float n = texture(uTex, vec3(vPos.xz * 0.035, ${L.Plaster}.0)).a;
-      float d = smoothstep(0.42, 0.30, n);
+      float d = smoothstep(0.36, 0.26, n) * 0.35;
       vec3 dirt = tex(uv, ${L.Dirt}.0, false).rgb * vec3(1.0, 0.95, 0.88);
       vec3 grass = tex(uv, ${L.Grass}.0, false).rgb;
       grass = mix(vec3(dot(grass, vec3(0.33))), grass, 0.75) * vec3(0.92, 0.95, 0.8);
-      vec3 ground = mix(dirt, grass, smoothstep(0.30, 0.14, n));
+      vec3 ground = dirt;
       albedo = mix(albedo, ground, d);
     } else {
       // chipped paint: more wear low down and at random patches; a dark lip at each chip edge
       float mask = layer == ${L.Plaster}.0 || layer == ${L.Siding}.0 ? t.a : tex(uv, ${L.Plaster}.0, false).a;
       float big = texture(uTex, vec3(vPos.xz * 0.05 + vPos.y * 0.03, ${L.Siding}.0)).a;
       // clean paint with a little wear: scuffed low down and the odd patch, never all over
-      float wear = 0.03 + 0.15 * (1.0 - smoothstep(0.15, 1.3, y)) + 0.13 * smoothstep(0.68, 0.86, big) + wearBias;
+      // clean modern paint: only the odd scuffed patch
+      float wear = 0.01 + 0.08 * smoothstep(0.74, 0.9, big) + wearBias;
       vec3 bare = tex(uv, under, false).rgb;
       float paint = smoothstep(wear - 0.012, wear + 0.012, mask);
       // a painted light rim on the paint's edge, like a brush catching the chip
@@ -215,6 +264,18 @@ void main() {
     }
   }
 
+  if (m == ${Mat.Floor} && N.y > 0.5) {
+    vec3 metal = ${v3(hexRGB(K.inlay))} * (0.9 + 0.25 * tex(vPos.xz * 0.5, ${L.Metal}.0, true).r);
+    albedo = mix(albedo, metal, inlay);
+    if (grateK > 0.0) albedo = tex(grateUv, ${L.Grate}.0, true).rgb * ${v3(hexRGB(K.inlay))} * 1.2;
+    albedo = mix(albedo, vec3(0.95, 0.94, 0.9) * (0.85 + 0.15 * t.a), letter * 0.85);
+  }
+  // walls: metal cladding along the foot, with a trim on top
+  if (vertical && m == ${Mat.Wall} && vPos.y < 1.12) {
+    vec2 pu = vec2(dot(vPos.xz, vec2(-N.z, N.x)), vPos.y) * 0.5;
+    vec3 clad = tex(pu, ${L.Panel}.0, true).rgb * ${v3(hexRGB(K.cladding))};
+    albedo = vPos.y > 1.04 ? ${v3(hexRGB(K.inlay))} * 1.05 : clad;
+  }
   // painted gradient: walls a little darker toward the ground, as a painter would
   if (vertical) albedo *= mix(0.84, 1.03, smoothstep(0.0, 3.2, vPos.y));
   // a broad painted wash across every surface so no repeat of a texture reads twice
@@ -272,6 +333,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     // the map picks its own floor and site colours
     // the map's own wall under-paint: red brick in the hill town, sandstone blocks in the market
     if (i === Mat.Wall && K.wallUnder === 'stone') { tint.push(new Color(K.mats[i] ?? m.tint)); layer.push(m.layer); under.push(L.StoneBase); glow.push(0); continue; }
+    if (i === Mat.Floor) { tint.push(new Color(K.floorTint)); layer.push(K.floor === 'terracotta' ? L.Terracotta : L.Concrete); under.push(L.Dirt); glow.push(0); continue; }
     const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : K.mats[i] ?? m.tint;
     tint.push(new Color(hex)); layer.push(m.layer); under.push(m.under); glow.push(m.glow ?? 0);
   }

@@ -45,7 +45,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
     const off: string[] = [];
     for (let i = 0; i < g.pos.length; i += 3) {
       const x = g.pos[i], y = g.pos[i + 1], z = g.pos[i + 2];
-      if (near(x, y, z, 2.6) > 1.0) off.push(`${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
+      // things stand on the roofs: rooms and tanks up to 2.6 m, the market's energy masts up to 8 m
+      if (near(x, y, z, map.look.roofs === 'flat' ? 8.0 : 2.6) > 1.0) off.push(`${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
     }
     expect(off.slice(0, 10)).toEqual([]);
   });

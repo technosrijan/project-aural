@@ -30,11 +30,21 @@ export const enum L {
   Window = 13,
   Awning = 14,
   Cobble = 15,
+  // the modern set: poured concrete, terracotta tiles, metal cladding, hazard stripes,
+  // grates, clean site tiles, glowing signs and solar panels
+  Concrete = 16,
+  Terracotta = 17,
+  Panel = 18,
+  Hazard = 19,
+  Grate = 20,
+  Tile = 21,
+  Sign = 22,
+  Solar = 23,
 }
-export const LAYER_COUNT = 16;
+export const LAYER_COUNT = 24;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5];
+export const LAYER_METRES: readonly number[] = [2, 2, 3, 2, 1, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3.5, 4, 4, 2, 1, 1, 2.4, 1, 1];
 
 // ---------------------------------------------------------------- noise
 
@@ -521,7 +531,171 @@ function awning(): Layer {
   return L;
 }
 
-const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, vine, tuft, windowTex, awning, cobble];
+// ---------------------------------------------------------------- the modern set
+
+/** big poured slabs (2 m, four per repeat): thin dark joints with a bevel catching the light, each slab its own value, faint stains and aggregate */
+function concrete(): Layer {
+  const L = new Layer();
+  const n = 2;
+  L.each((u, v, i) => {
+    const X = u * n, Y = v * n, cx = Math.floor(X), cy = Math.floor(Y), fx = X - cx, fy = Y - cy;
+    const id = hash(cx % n, cy % n, 161);
+    const e = Math.min(fx, 1 - fx, fy, 1 - fy) * 2; // metres from the joint
+    const joint = sstep(0.006, 0.016, e);
+    const bevel = sstep(0.016, 0.05, e);
+    const stain = fbm(u, v, 3, 4, 162);
+    const mott = fbm(u, v, 12, 3, 163);
+    const grit = hash(Math.floor(u * 512), Math.floor(v * 512), 164) > 0.985 ? 1 : 0;
+    L.h[i] = joint * (0.6 + 0.4 * bevel);
+    let val = 0.86 + (id - 0.5) * 0.06 + (mott - 0.5) * 0.05 - sstep(0.62, 0.8, stain) * 0.05 - grit * 0.06;
+    // trowel sweeps across each slab
+    val += (fbm(u * 0.3 + id, v, 24, 2, 165) - 0.5) * 0.03;
+    L.set(i, lerp3([0.42, 0.42, 0.42], [val * 1.0, val * 0.985, val * 0.96], joint));
+  });
+  L.shade(0.35, 0.03, 0.12);
+  return L;
+}
+
+/** terracotta floor: 0.5 m tiles in 8 by 8, the last row and column an inlay band of cream and teal star tiles */
+function terracotta(): Layer {
+  const L = new Layer();
+  const n = 8;
+  L.each((u, v, i) => {
+    const X = u * n, Y = v * n, cx = Math.floor(X), cy = Math.floor(Y), fx = X - cx, fy = Y - cy;
+    const e = Math.min(fx, 1 - fx, fy, 1 - fy) * 0.5;
+    const grout = sstep(0.004, 0.012, e);
+    const id = hash(cx, cy, 171);
+    const band = cx === n - 1 || cy === n - 1;
+    let c: [number, number, number];
+    if (band) {
+      // a four-point star in each band tile
+      const px = fx - 0.5, py = fy - 0.5, ax = Math.abs(px), ay = Math.abs(py);
+      const star = ax + ay < 0.42 && (ax < 0.09 || ay < 0.09 || ax + ay < 0.24);
+      const ring = Math.abs(Math.max(ax, ay) - 0.42) < 0.035;
+      c = star ? hex(0x2f8c8a) : ring ? hex(0xb86a3a) : hex(0xeadcc2);
+    } else {
+      const base = lerp3(hex(0xc77a4f), hex(0xa95f3b), id);
+      const glaze = (fbm(u, v, 16, 3, 172) - 0.5) * 0.1;
+      c = [base[0] * (1 + glaze), base[1] * (1 + glaze), base[2] * (1 + glaze)];
+    }
+    L.h[i] = grout * (0.7 + 0.3 * sstep(0.012, 0.04, e));
+    L.set(i, lerp3([0.72, 0.66, 0.57], c, grout));
+  });
+  L.shade(0.35, 0.02, 0.14);
+  L.mottle(3, 0.94, 1.04, 173, 0.03);
+  return L;
+}
+
+/** metal cladding: vertical ribbed panels with a seam every half metre and rivets along top and bottom, near white for tinting */
+function panel(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const X = u * 4, cx = Math.floor(X), fx = X - cx;
+    const seam = sstep(0.0, 0.03, Math.min(fx, 1 - fx));
+    const rib = 0.5 + 0.5 * Math.cos((fx - 0.5) * Math.PI * 2 * 3);
+    const ry = (v * 4) % 1;
+    const rivet = Math.hypot(((fx * 3) % 1) - 0.5, (ry < 0.5 ? ry - 0.08 : ry - 0.92) * 3) < 0.09 ? 1 : 0;
+    const scuff = sstep(0.68, 0.8, fbm(u, v, 6, 4, 181));
+    L.h[i] = seam * (0.55 + rib * 0.12) + rivet * 0.25;
+    const val = 0.9 - scuff * 0.06 + (fbm(u, v * 0.2, 32, 2, 182) - 0.5) * 0.04;
+    L.set(i, [val * 0.98, val * 0.99, val]);
+  });
+  L.shade(0.45, 0.06, 0.15);
+  return L;
+}
+
+/** yellow and black diagonal stripes, a little worn */
+function hazard(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const t = ((u + v) * 4) % 1;
+    const y = t < 0.5;
+    const wear = sstep(0.7, 0.8, fbm(u, v, 8, 4, 191));
+    const c = y ? hex(0xf2b833) : hex(0x23252a);
+    L.set(i, lerp3(c, [0.55, 0.54, 0.5], wear * 0.4));
+    L.h[i] = 0.5;
+  });
+  L.mottle(4, 0.92, 1.04, 192);
+  return L;
+}
+
+/** a steel floor grate: bars with dark gaps and a frame */
+function grate(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const fr = Math.min(u, 1 - u, v, 1 - v);
+    const frame = fr < 0.07;
+    const bar = ((u * 10) % 1) < 0.35;
+    L.h[i] = frame ? 0.9 : bar ? 0.7 : 0.05;
+    const c = frame ? 0.62 : bar ? 0.5 : 0.08;
+    L.set(i, [c, c * 1.01, c * 1.04]);
+  });
+  L.shade(0.5, 0.2, 0.2);
+  return L;
+}
+
+/** clean square site tiles, 0.6 m, near white for the site colour */
+function tile(): Layer {
+  const L = new Layer();
+  const n = 4;
+  L.each((u, v, i) => {
+    const X = u * n, Y = v * n, cx = Math.floor(X), cy = Math.floor(Y), fx = X - cx, fy = Y - cy;
+    const e = Math.min(fx, 1 - fx, fy, 1 - fy) * 0.6;
+    const grout = sstep(0.004, 0.012, e);
+    const id = hash(cx, cy, 201);
+    L.h[i] = grout * (0.7 + 0.3 * sstep(0.012, 0.035, e));
+    const val = 0.92 + (id - 0.5) * 0.05 + (fbm(u, v, 12, 2, 202) - 0.5) * 0.03;
+    L.set(i, lerp3([0.6, 0.6, 0.6], [val, val, val], grout));
+  });
+  L.shade(0.3, 0.02, 0.12);
+  return L;
+}
+
+/** a sign: bright made-up glyph strokes and a frame line on a dark panel (rgb is how lit each pixel is) */
+function sign(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const fr = Math.min(u, 1 - u, v, 1 - v);
+    let lit = fr > 0.05 && fr < 0.075 ? 0.8 : 0;
+    // three glyphs across, each a few strokes picked by hash
+    const gx = Math.floor(u * 3), lx = (u * 3) % 1, ly = v;
+    if (fr > 0.12) {
+      for (let k = 0; k < 4; k++) {
+        const kind = Math.floor(hash(gx, k, 211) * 4);
+        const a = 0.25 + 0.5 * hash(gx, k, 212);
+        let d = 9;
+        if (kind === 0) d = Math.abs(lx - a);
+        else if (kind === 1) d = Math.abs(ly - a);
+        else if (kind === 2) d = Math.abs((lx - 0.5) - (ly - 0.5)) / 1.4;
+        else d = Math.abs(Math.hypot(lx - 0.5, ly - 0.5) - a * 0.5);
+        const inBox = lx > 0.22 && lx < 0.78 && ly > 0.22 && ly < 0.78;
+        if (inBox && d < 0.05) lit = Math.max(lit, 1 - d / 0.05 * 0.3);
+      }
+    }
+    L.set(i, [lit, lit, lit]);
+  });
+  return L;
+}
+
+/** a solar panel: dark blue cells in a grid with a silver frame */
+function solar(): Layer {
+  const L = new Layer();
+  L.each((u, v, i) => {
+    const fr = Math.min(u, 1 - u, v, 1 - v);
+    const cx = (u * 6) % 1, cy = (v * 10) % 1;
+    const gap = Math.min(cx, 1 - cx) < 0.04 || Math.min(cy, 1 - cy) < 0.05;
+    const sheen = 0.3 * sstep(0.3, 1.0, u * 0.5 + v * 0.5);
+    let c = gap ? hex(0x8a94a0) : lerp3(hex(0x1b2c48), hex(0x3c5a86), sheen);
+    if (fr < 0.03) c = hex(0xc8ced6);
+    L.set(i, c);
+    L.h[i] = gap || fr < 0.03 ? 0.6 : 0.4;
+  });
+  L.shade(0.3, 0.05, 0.1);
+  return L;
+}
+
+const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, vine, tuft, windowTex, awning, cobble,
+  concrete, terracotta, panel, hazard, grate, tile, sign, solar];
 
 /** All layers as RGBA bytes, TEX x TEX x LAYER_COUNT. */
 export function paintAll(): Uint8Array {
