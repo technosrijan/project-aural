@@ -23,6 +23,8 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await expect(page.locator('.mode-card[data-kind=strike]')).toBeVisible();
   // the map drifts behind the menu: wait for a few of its frames and the textures
   await page.waitForFunction(() => (window as any).__aural.menuFrames() > 3 && (window as any).__aural.texturesReady(), null, { timeout: 60000 });
+  // the loading screen steps aside once the map and agents are in
+  await page.waitForFunction(() => (window as any).__aural.bootDone(), null, { timeout: 20000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
   await page.locator('.mode-card[data-kind=tdm]').click();
@@ -629,6 +631,16 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the loading screen paints the mark, the bar and a tip', async ({ page }) => {
+  await page.goto('./?boot=hold');
+  await expect(page.locator('#boot h1')).toHaveText('AURAL');
+  await page.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
+  await page.waitForTimeout(1800);
+  await expect(page.locator('#boot-tip')).toContainText('TIP');
+  await page.screenshot({ path: 'test-results/screens/loading.png' });
+  expect(errors).toEqual([]);
+});
 
 test('the start screen switches maps', async ({ page }) => {
   await page.goto('./');

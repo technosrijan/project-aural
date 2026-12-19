@@ -12,9 +12,109 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="icons/icon-192.png" />
     <title>Aural</title>
+    <style>
+      @font-face { font-family: 'Chakra Petch'; font-weight: 600; font-display: swap; src: url('fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
+      @font-face { font-family: 'Chakra Petch'; font-weight: 700; font-display: swap; src: url('fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
+      html, body { margin: 0; background: #06080c; }
+      /* The loading screen paints from this file alone, before any script has arrived. */
+      #boot { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; color: #eef2f7;
+        font-family: 'Chakra Petch', -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none;
+        background: radial-gradient(ellipse 70% 60% at 50% 42%, #142033 0%, #0a0f18 48%, #05070a 100%);
+        transition: opacity 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      #boot.out { opacity: 0; transform: scale(1.06); }
+      /* a lit floor grid running toward you */
+      #boot .b-floor { position: absolute; left: -50%; right: -50%; bottom: -10%; height: 58%; transform: perspective(320px) rotateX(64deg); transform-origin: 50% 100%;
+        background-image: linear-gradient(rgba(63, 224, 200, 0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(63, 224, 200, 0.16) 1px, transparent 1px);
+        background-size: 46px 46px; animation: b-run 1.6s linear infinite;
+        -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 92%); mask-image: linear-gradient(to top, #000 10%, transparent 92%); }
+      @keyframes b-run { to { background-position: 0 46px; } }
+      #boot .b-horizon { position: absolute; left: 0; right: 0; top: 52%; height: 1px; background: linear-gradient(90deg, transparent, rgba(63, 224, 200, 0.7), transparent);
+        box-shadow: 0 0 24px 4px rgba(63, 224, 200, 0.25); }
+      #boot .b-sweep { position: absolute; top: -20%; bottom: -20%; width: 34%; left: -40%; transform: skewX(-18deg);
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent); animation: b-sweep 3.2s 0.5s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+      @keyframes b-sweep { to { left: 120%; } }
+      #boot .b-mid { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-62%); display: flex; flex-direction: column; align-items: center; }
+      #boot svg { width: min(26vh, 150px); height: min(26vh, 150px); overflow: visible; }
+      #boot .lm-legs { animation: b-legs 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      @keyframes b-legs { from { clip-path: inset(100% 0 0 0); opacity: 0; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+      #boot .lm-pulse { stroke-dasharray: 740; stroke-dashoffset: 740; filter: drop-shadow(0 0 10px rgba(255, 77, 90, 0.9));
+        animation: b-draw 0.65s 0.35s cubic-bezier(0.6, 0, 0.3, 1) forwards, b-beat 1.4s 1.2s ease-in-out infinite; }
+      @keyframes b-draw { to { stroke-dashoffset: 0; } }
+      @keyframes b-beat { 0%, 100% { opacity: 1; } 12% { opacity: 0.55; } 22% { opacity: 1; } }
+      #boot h1 { margin: 2.2vh 0 0; font-weight: 700; font-size: min(7vh, 42px); line-height: 1; letter-spacing: 0.52em; padding-left: 0.52em;
+        animation: b-word 0.9s 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      @keyframes b-word { from { opacity: 0; letter-spacing: 1.1em; filter: blur(6px); } to { opacity: 1; letter-spacing: 0.52em; filter: blur(0); } }
+      #boot .b-tag { margin-top: 1.2vh; font-weight: 600; font-size: 10px; letter-spacing: 0.5em; padding-left: 0.5em; color: #3fe0c8; text-transform: uppercase;
+        animation: b-fade 0.6s 0.95s both; }
+      @keyframes b-fade { from { opacity: 0; } }
+      #boot .b-load { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 15vh); width: min(46vw, 380px); transform: translateX(-50%);
+        animation: b-fade 0.5s 0.4s both; }
+      #boot .b-row { display: flex; justify-content: space-between; font-weight: 600; font-size: 9.5px; letter-spacing: 0.3em; text-transform: uppercase; color: #8f9bad; margin-bottom: 7px; }
+      #boot .b-row b { color: #eef2f7; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
+      #boot .b-track { position: relative; height: 3px; background: rgba(214, 232, 255, 0.12); clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+      #boot .b-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 0; transform: scaleX(0.04);
+        background: linear-gradient(90deg, #13806f, #3fe0c8); box-shadow: 0 0 12px rgba(63, 224, 200, 0.8); transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      #boot .b-tip { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 6vh); transform: translateX(-50%); width: min(70vw, 560px);
+        text-align: center; font-size: 12px; line-height: 1.4; color: #b5c0cf; transition: opacity 0.35s; animation: b-fade 0.6s 1.1s both; }
+      #boot .b-tip i { font-style: normal; font-weight: 700; font-size: 9.5px; letter-spacing: 0.28em; color: #06080c; background: #ffc94a; padding: 2px 6px 2px 8px; margin-right: 9px;
+        clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+      #boot .b-ver { position: absolute; right: calc(env(safe-area-inset-right) + 16px); bottom: calc(env(safe-area-inset-bottom) + 10px); font-size: 9px; letter-spacing: 0.2em; color: #5d6878; }
+      @media (prefers-reduced-motion: reduce) { #boot * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; } }
+    </style>
   </head>
   <body>
     <noscript>Aural needs JavaScript.</noscript>
+    <div id="boot" aria-label="Loading Aural">
+      <div class="b-floor"></div><div class="b-horizon"></div><div class="b-sweep"></div>
+      <div class="b-mid">
+        <svg viewBox="0 0 512 512" aria-hidden="true">
+          <defs><linearGradient id="bg-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9d3de"/></linearGradient>
+            <mask id="bg-m"><rect width="512" height="512" fill="#fff"/><polyline points="36,326 192,326 212,300 232,358 256,262 280,384 300,308 316,326 476,326" fill="none" stroke="#000" stroke-width="32" stroke-miterlimit="8"/></mask></defs>
+          <path class="lm-legs" d="M256 80 L420 432 L352 432 L256 224 L160 432 L92 432 Z" fill="url(#bg-g)" mask="url(#bg-m)"/>
+          <polyline class="lm-pulse" points="36,326 192,326 212,300 232,358 256,262 280,384 300,308 316,326 476,326" fill="none" stroke="#ff4d5a" stroke-width="14" stroke-miterlimit="8"/>
+        </svg>
+        <h1>AURAL</h1><div class="b-tag">Tactical shooter</div>
+      </div>
+      <div class="b-load"><div class="b-row"><span id="boot-what">Loading</span><b id="boot-pct">0%</b></div><div class="b-track"><div class="b-fill" id="boot-fill"></div></div></div>
+      <div class="b-tip" id="boot-tip"></div>
+      <div class="b-ver">Early build</div>
+    </div>
+    <script>
+      // The game calls __boot.set(fraction, label) as it loads and __boot.done() when the menu is ready.
+      (function () {
+        var tips = [
+          'Walk to move quietly. Running footsteps carry, and bots listen for them.',
+          'Stop before you shoot. Moving costs accuracy, and jumping costs a lot more.',
+          'Short bursts beat a long spray. Let the crosshair close between bursts.',
+          'Smoke a sightline before you cross it.',
+          'Keep your crosshair at head height. A headshot does far more damage than a body shot.',
+          'Hold an angle and let them come to you. The one who moves is the one who gets heard.',
+          'Aimed-in, scope and hip sensitivity are set apart in Settings.',
+          'Controls in the menu lets you drag every button to where your thumbs rest.'
+        ];
+        var el = document.getElementById('boot'), fill = document.getElementById('boot-fill'), pct = document.getElementById('boot-pct'),
+            what = document.getElementById('boot-what'), tip = document.getElementById('boot-tip'), shown = 0.04, t0 = Date.now(), ti = Math.floor(Math.random() * tips.length);
+        var q = location.search;
+        if (/[?&](autostart|bench)/.test(q)) { el.remove(); window.__boot = { set: function () {}, done: function () {}, finished: true }; return; }
+        function showTip() { tip.style.opacity = '0'; setTimeout(function () { tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length]; tip.style.opacity = '1'; }, 350); }
+        tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length];
+        var tipTimer = setInterval(showTip, 3600);
+        function paint(f) { shown = Math.max(shown, Math.min(1, f)); fill.style.transform = 'scaleX(' + shown + ')'; pct.textContent = Math.round(shown * 100) + '%'; }
+        // the script itself is most of the first wait: creep toward a third while it arrives
+        var creep = setInterval(function () { if (shown < 0.3) paint(shown + 0.012); }, 120);
+        window.__boot = {
+          finished: false,
+          set: function (f, label) { clearInterval(creep); paint(f); if (label) what.textContent = label; },
+          done: function () {
+            if (this.finished || /[?&]boot=hold/.test(q)) return; this.finished = true;
+            var self = this; paint(1); what.textContent = 'Ready';
+            // keep the mark on screen long enough to read (about a second from the first paint)
+            setTimeout(function () { el.classList.add('out'); clearInterval(tipTimer); clearInterval(creep);
+              setTimeout(function () { el.remove(); }, 650); }, Math.max(150, 1100 - (Date.now() - t0)));
+          }
+        };
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

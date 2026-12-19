@@ -6,7 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, type Actor,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, Actor,
 } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item } from './sim/match';
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
@@ -82,7 +82,18 @@ gfx.scene.add(world.mesh);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
 let texturesReady = false;
-void world.textures.then((ok) => { texturesReady = ok; });
+// the loading screen in index.html: the script has arrived, now the map's paint and the agents
+type Boot = { set(f: number, label?: string): void; done(): void; finished: boolean };
+const boot = (window as unknown as { __boot?: Boot }).__boot;
+const bootGot = { tex: false, agents: false };
+const bootStep = () => {
+  if (!boot || boot.finished) return;
+  boot.set(0.4 + (bootGot.tex ? 0.3 : 0) + (bootGot.agents ? 0.22 : 0), !bootGot.tex ? 'Painting the map' : !bootGot.agents ? 'Waking the agents' : 'Lighting the scene');
+};
+bootStep();
+const bootDone = () => boot?.done();
+setTimeout(bootDone, 9000);
+void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
 const dummies = new DummyView(sim.dummyCount);
 gfx.scene.add(dummies.mesh);
@@ -97,14 +108,18 @@ gfx.scene.add(allyView.mesh);
 // enemies with a red edge glow, your squad with a cyan one
 const enemyAgents = new AgentView(sunTest, 0.95, 0xff3b30);
 const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
-gfx.scene.add(enemyAgents.mesh, allyAgents.mesh);
+// the main menu's squad: three agents standing in the middle of the map's vista, a soft white rim like a showcase light
+const menuAgents = new AgentView(sunTest, 0.45, 0xfff1d6);
+const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
+let menuSquadPlaced = '';
+gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
 void loadAgents().then((lib) => {
-  enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib);
+  enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
   enemyAgents.warm(() => allyAgents.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera)));
   bots.mesh.visible = false; allyView.mesh.visible = false;
   agentsReady = true;
-}).catch((e) => console.warn('agents', e));
+}).catch((e) => console.warn('agents', e)).finally(() => { bootGot.agents = true; bootStep(); });
 const foeView = () => (agentsReady ? enemyAgents : bots);
 const allyViewNow = () => (agentsReady ? allyAgents : allyView);
 const isFoe = (a: Actor) => a.squad !== sim.you.squad;
@@ -235,7 +250,35 @@ function restoreAfterMenu(): void {
   dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true;
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
+  menuAgents.mesh.visible = false;
 }
+
+/**
+ * Stands the menu squad on the floor in front of the menu camera: one in front, two a step behind
+ * and turned in a little, each with a different gun. An agent whose spot is inside a wall stays out.
+ */
+function placeMenuSquad(): void {
+  const v = MAP.look.menuView, yaw = v[3];
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const spots: [number, number, number][] = [[0, 4.4, 0], [-0.95, 5.1, 0.32], [0.95, 5.1, -0.32]];
+  const guns = [0, 2, 4];
+  const o = new Vector3(), down = new Vector3(0, -1, 0);
+  spots.forEach(([side, ahead, turn], k) => {
+    const a = menuSquad[k + 1];
+    const x = v[0] + fx * ahead + rx * side, z = v[2] + fz * ahead + rz * side;
+    o.set(x, v[1] + 0.4, z);
+    const drop = sim.world.raycast(o, down, 8);
+    const ok = drop < 8 && sim.lineClear(v[0], v[1], v[2], x, v[1] - 0.6, z);
+    const y = o.y - drop;
+    a.alive = true; a.acting = false;
+    a.s.pos.set(x, y, z); a.s.prevPos.set(x, y, z); a.s.vel.set(0, 0, 0);
+    a.s.yaw = a.s.prevYaw = yaw + Math.PI + turn; a.s.pitch = -0.05; a.s.grounded = true;
+    a.w.gun[a.w.slot] = guns[k];
+    menuShow[k + 1] = ok;
+  });
+  menuSquadPlaced = MAP.id;
+}
+const menuShow = [false, false, false, false];
 // per bot: distance walked since its last footstep, and last position
 const stepDist = new Float32Array(16);
 // what the menu picked: Play again repeats it
@@ -916,6 +959,7 @@ const menuHooks: MenuHooks = {
 };
 
 function begin(c: MenuChoice): void {
+  bootDone();
   audio.unlock();
   audio.ui('confirm');
   restoreAfterMenu();
@@ -949,6 +993,7 @@ function begin(c: MenuChoice): void {
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   menuFrames: () => menuFrames,
+  bootDone: () => !document.getElementById('boot'),
   bots: () => {
     return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };
   },
@@ -985,12 +1030,21 @@ function showMenu(): void {
 function menuFrame(now: number): void {
   const v = MAP.look.menuView, t = now / 1000;
   gfx.camera.position.set(v[0] + Math.sin(t * 0.05) * 0.6, v[1] + Math.sin(t * 0.07) * 0.08, v[2]);
-  gfx.camera.rotation.set(v[4] + Math.sin(t * 0.11) * 0.015, v[3] + Math.sin(t * 0.06) * 0.2, 0);
+  // with the squad up, the drift is a slow breath rather than a pan, so they stay in the middle
+  const squad = agentsReady;
+  gfx.camera.rotation.set(v[4] + Math.sin(t * 0.11) * 0.015, v[3] + Math.sin(t * 0.06) * (squad ? 0.035 : 0.2), 0);
+  if (squad) gfx.camera.position.x = v[0] + Math.sin(t * 0.05) * 0.12;
   gfx.updateProjection(false);
   for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh]) o.visible = false;
+  menuAgents.mesh.visible = squad;
+  if (squad) {
+    if (menuSquadPlaced !== MAP.id) placeMenuSquad();
+    menuAgents.update(menuSquad, 1, 0, now, (a) => menuShow[menuSquad.indexOf(a)]);
+  }
   sky.update(gfx.camera.position, t);
   world.tick(t);
   gfx.render(null);
   menuHidden = true;
   menuFrames++;
+  if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();
 }

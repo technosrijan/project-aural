@@ -1,6 +1,7 @@
 import { MAP } from '../sim/map';
 import { MAP_KEY, MAP_LIST, fetchMap, isFetched, prefetchMaps } from '../sim/mapList';
 import { isIOS, isStandalone } from './device';
+import { logoMark } from '../ui/logo';
 import { MODE_INFO, modeMinutes, type ModeId, type StrikeLength } from '../sim/modes';
 
 /**
@@ -87,7 +88,10 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     : '';
   el.innerHTML =
     '<div class="ss-scrim"></div>' +
-    '<header class="ss-top"><div class="brand"><i class="brand-mark"></i><h1>AURAL</h1><p class="tag">Tactical shooter</p></div>' +
+    '<div class="ss-fx"><i class="ss-rays"></i><i class="ss-halo"></i><i class="ss-sweep"></i>' +
+      Array.from({ length: 16 }, (_, i) => `<b class="mote" style="--x:${(i * 37) % 100}%;--y:${(i * 53) % 90 + 5}%;--d:${7 + (i % 5) * 1.7}s;--w:${(i % 6) * -1.3}s;--s:${1 + (i % 3)}px"></b>`).join('') +
+      '<i class="ss-vig"></i></div>' +
+    `<header class="ss-top"><div class="brand">${logoMark('brand-mark')}<h1>AURAL</h1><p class="tag">Tactical shooter</p></div>` +
     `<div class="ss-actions"><button class="ss-act" data-a="controls">${PAD}<span>Controls</span></button>` +
     `<button class="ss-act" data-a="settings">${GEAR}<span>Settings</span></button></div></header>` +
     '<div class="menu">' +
