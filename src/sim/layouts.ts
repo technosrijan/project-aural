@@ -41,6 +41,8 @@ export interface Layout {
   plat: readonly PlatDef[];
   /** stairs climbing toward -z onto the platform just north of them */
   stairs: readonly Rect[];
+  /** stairs climbing toward +z onto the platform just south of them (a back way up from the north) */
+  stairsSouth?: readonly Rect[];
   /** covered walkways: a roof over a street */
   roof: readonly Rect[];
   /** covered market: canvas strips with light between them */
@@ -153,72 +155,98 @@ export const PIAZZA_LAYOUT: Layout = {
 
 export const BAZAAR_LAYOUT: Layout = {
   id: 'bazaar', name: 'Bazaar',
+  // A port market where the fight goes up and down: A is a rooftop over a courtyard,
+  // the Souk has a gallery you can drop from, B is the quay with a dhow hauled up on it.
+  // The spawns sit off-centre (attackers west, defenders east), so the lanes differ in length.
   open: [
-    [-20, 32, 20, 47],                         // attacker spawn
-    [-38, 34, -18, 41], [18, 34, 38, 41],      // spawn exits
-    [-38, 4, -30, 40],                         // A Long, lower
-    [-34, -2, -30, 4],                         // Long Doors (choke)
-    [-38, -28, -26, -2],                       // A Long, upper (rooftop along its east side)
-    [-40, -52, -14, -28],                      // A site (Terrace)
-    [-4, 16, 4, 32],                           // Mid Street
-    [-3, 10, 3, 16],                           // Souk Gate (choke)
-    [-12, -20, 10, 10],                        // Souk (covered market)
-    [-18, -8, -12, -4], [-18, -28, -14, -4],   // A Short
-    [10, -16, 16, -12],                        // B Short
-    [-3, -26, 3, -20],                         // Souk Top (choke)
-    [-12, -46, 12, -26],                       // Defender Square
-    [-14, -40, -12, -34], [12, -40, 16, -34],
-    [24, -4, 38, 40],                          // B Market
-    [28, -10, 32, -4],                         // B Arch (choke)
-    [16, -50, 40, -10],                        // B site (Docks)
-    [-16, -70, 16, -58],                       // defender spawn
-    // the first legs of the A and B exits widen to meet the spawn (the drawing left them touching at a corner)
-    [-22, -58, -11, -55], [-30, -55, -20, -52], // defender exit to A
-    [-10, -58, -4, -46],                       // defender exit to Square
-    [11, -58, 20, -55], [18, -55, 28, -50],    // defender exit to B
+    [-22, 34, 6, 47],                          // attacker spawn
+    [-36, 36, -22, 42], [6, 36, 20, 42],       // spawn exits west and east
+    [-38, 4, -30, 42],                         // A Long
+    [-38, -4, -25, 4],                         // the Yard at the top of A Long
+    [-29, -10, -25, -4],                       // Kasbah Gate (choke), off the line of the lane
+    [-34, -24, -26, -10],                      // A Long, upper
+    [-40, -52, -14, -24],                      // A site: the Courtyard, with the Rooftop at its back
+    [-6, 18, 0, 34],                           // Spice Street
+    [-5, 14, -1, 18],                          // Souk Gate (choke)
+    [-12, -22, 10, 14],                        // the Souk (covered; the Gallery along its east side)
+    [-16, -14, -12, -8], [-20, -24, -14, -8],  // A Short
+    [10, -22, 17, -16],                        // B Short (under the Gallery's drop)
+    [2, -28, 7, -22],                          // Souk Top (choke), off the line of Spice Street
+    [-8, -48, 10, -28],                        // the Square
+    [-14, -46, -8, -41], [10, -34, 16, -29],   // Square to A and to B (offset, so they never line up)
+    [16, 0, 24, 42],                           // Harbour Road
+    [17, -16, 22, 0],                          // Harbour Arch (choke)
+    [16, -52, 40, -16],                        // B site: the Quay
+    [-4, -70, 26, -58],                        // defender spawn
+    [-6, -58, 0, -48],                         // defender exit to the Square
+    [22, -58, 28, -52],                        // defender exit to B
+    [-14, -66, -4, -60], [-24, -62, -14, -56], [-24, -56, -18, -52], // defender exit to A
+    [-38, -62, -24, -56],                      // the back alley under the Rooftop
+    [-37, -56, -33, -52],                      // the stairwell from the back alley up onto the Rooftop
   ],
   solid: [
-    [29, 14, 35, 20], [33, 28, 38, 31], [24, 24, 30, 28], [35, 2, 38, 8],
-    [-34, 14, -30, 18], [-36, -12, -30, -8],
+    [-38, 14, -35, 20], [-33, 28, -30, 32], [19, 10, 24, 14], [16, 30, 21, 34],
   ],
   cover: [
-    [-8, -14, -5, -2, 1.1], [5, -12, 8, 0, 1.1], [-4.5, 0, 4.5, 3, 2.2],
-    [-26, -42, -23, -39, 1.4], [-26, -46, -22.5, -43.5, 2.4], [-32, -41, -28, -37, 2.6],
-    [-10.6, -17.6, -9.4, -16.4, 3.5], [-1.6, -15.6, -0.4, -14.4, 3.5], [7.4, -17.6, 8.6, -16.4, 3.5],
-    [-1.6, -7.6, -0.4, -6.4, 3.5], [-10.6, 5.4, -9.4, 6.6, 3.5], [7.4, 5.4, 8.6, 6.6, 3.5],
-    [-9, -41, -7.5, -32, 3.0], [7.5, -41, 9, -32, 3.0], [-3.5, -30, 3.5, -28.5, 2.4],
-    [-24, -34, -20, -31.5, 2.4], [26.5, -17, 35, -14.5, 2.4], [18.5, -18, 20, -10, 2.4], [18.5, -41, 20, -33, 2.4],
-    [18, -34, 30, -32, 2.4], [-20, -34, -17, -31, 2.0], [-33, -36, -30, -34, 1.1],
-    [22, -24, 25, -21, 2.0], [25, -22, 27, -20, 1.1], [20, -40, 23, -37, 1.4], [33, -24, 36, -22, 1.1],
-    [-4, -38, -1, -35, 1.1], [5, -32, 7, -30, 2.0], [-2, -40, 2, -33, 2.4],
-    [-34, 20, -32, 23, 1.1], [-3, 34, 3, 42, 2.6], [-15, 41, -12, 44, 1.1], [12, 41, 15, 44, 1.1],
+    // A: crates on the Rooftop (their tops 1.1 m above the roof), and the Courtyard below
+    [-34, -48, -31, -45.5, 3.7], [-30, -43.5, -28, -41, 3.7],
+    [-24, -34, -21, -31, 1.1], [-23, -47, -17, -44, 2.2], [-31, -30, -26.5, -28, 2.2], [-20, -28, -16, -26, 2.2], [-18, -38, -16, -35, 1.1],
+    // the Square
+    [4.5, -32, 7, -30, 2.2], [-6, -45, -4, -43, 1.1], [5, -46, 8, -43, 2.2], [-6, -40, -3, -37, 2.4],
+    // the Souk: stalls, and the canopy's posts
+    [-9, -12, -6, -3, 2.2], [-4, -6, 2, 3, 2.2], [-9, 4, -5, 7, 2.2], [-7.5, -17, -5, -14.5, 2.2], [-6.5, -20.5, -5.5, -19.5, 3.5], [0.5, -19, 1.5, -18, 3.5],
+    // B: the Quay
+    [17, -28.5, 23.5, -23, 2.4], [24, -29, 27, -27, 1.1], [24, -37, 29, -35, 2.4], [18, -45, 21, -42, 1.4], [26, -22, 29, -20, 2.0], [29, -34, 31, -32, 1.1],
+    // lanes and spawn
+    [19, 20, 22, 23, 1.1], [17, 4, 20, 7, 2.2], [-36, 20, -34, 23, 1.1], [-34, 0, -32, 3, 1.1], [-29, -22, -26, -19, 2.4], [-31, -2, -28, 1, 2.2],
+    [-14, 40, -11, 43, 1.1], [-6, 35, -2, 43, 2.6], [1, 40, 4, 43, 1.1],
   ],
   window: [],
-  // the rooftop's stairs moved 4 m north of the drawing so their foot opens onto the lane
-  plat: [{ r: [-30, -26, -26, -10], h: 2.4 }, { r: [-40, -52, -30, -42], h: 1.5 }, { r: [30, -50, 40, -40], h: 1.2 }],
-  stairs: [[-30, -10, -26, -6], [-36, -42, -32, -38], [33, -40, 37, -35]],
-  roof: [[10, -16, 16, -12]],
-  canopy: [[-12, -20, 10, 10]],
-  siteA: [-40, -52, -14, -28], siteB: [16, -50, 40, -10],
-  atk: [-20, 32, 20, 47], dfn: [-16, -70, 16, -58],
-  nodes: [
-    { name: 'DS', x: 0, z: -64 },
-    { name: 'S0', x: 0, z: 45 },
-    { name: 'AROOF', x: -28, z: -18, watch: [-32, 0], post: true },
-    { name: 'ATERR', x: -35, z: -47, watch: [-30, -29], post: true },
-    { name: 'ABOX', x: -22, z: -37, watch: [-16, -29], post: true },
-    { name: 'MSQ', x: 4.5, z: -38, watch: [0, -22], post: true },
-    { name: 'BDOCK', x: 35, z: -45, watch: [30, -12], post: true },
-    { name: 'BCRATE', x: 24.5, z: -36, watch: [16, -14], post: true },
-    { name: 'ALONG', x: -36, z: 26 },
-    { name: 'LDOORS', x: -32, z: 1 },
-    { name: 'MIDST', x: 0, z: 24 },
-    { name: 'SOUK', x: -3, z: -6 },
-    { name: 'BMKT', x: 27, z: 10 },
-    { name: 'BSHORT', x: 13, z: -14 },
-    { name: 'BSITE', x: 27, z: -27 },
+  // the Rooftop over A (2.6 m), the Gallery in the Souk (3 m), the loading Dock on B (1.2 m)
+  plat: [{ r: [-40, -52, -26, -38], h: 2.6 }, { r: [4, -22, 10, 0], h: 3.0 }, { r: [28, -52, 40, -46], h: 1.2 }],
+  stairs: [[-38, -38, -35, -33], [-30, -38, -27, -33], [5, 0, 9, 5], [30, -46, 33, -42]],
+  stairsSouth: [[-37, -57, -33, -52]],
+  roof: [],
+  canopy: [[-12, -22, 10, 14]],
+  bridges: [[-38, 10, -30, 13], [16, 24, 24, 27]],
+  landmarks: [
+    { kind: 'boat', r: [33, -42, 37.5, -26], h: 2.4 },        // a dhow hauled up on the quay
+    { kind: 'clocktower', r: [0, -42, 4.5, -38], h: 18 },      // the harbour clock over the Square
   ],
-  pushTargets: ['ALONG', 'LDOORS', 'MIDST', 'SOUK', 'BMKT', 'BSHORT', 'S0'],
+  rise: [
+    [-41, -72, -12, -52, 10.8], [10, -72, 41, -52, 10.2], // tall backdrops behind the sites
+    [-14, -24, 14, 16, 8.6],                               // the Souk's walls stand high round it
+  ],
+  callouts: [
+    { text: '◀ A', x: -20, z: 34.6 }, { text: 'MID ▲', x: -8, z: 34.6 }, { text: 'B ▶', x: 4, z: 34.6 },
+    { text: 'A LONG', x: -30.5, z: 24 }, { text: 'KASBAH GATE', x: -25.5, z: 2 }, { text: 'A SHORT', x: -14.5, z: -18 },
+    { text: 'A SITE', x: -14.5, z: -30 }, { text: 'COURTYARD', x: -39.5, z: -30 }, { text: 'BACK ALLEY', x: -30, z: -61.5 },
+    { text: 'SPICE ST', x: -0.5, z: 26 }, { text: 'SOUK', x: -11.5, z: 2 }, { text: 'GALLERY', x: 9.5, z: 6 },
+    { text: 'SOUK TOP', x: 6.5, z: -25 }, { text: 'SQUARE', x: 9.5, z: -44 },
+    { text: 'HARBOUR RD', x: 23.5, z: 34 }, { text: 'HARBOUR ARCH', x: 21.5, z: -6 }, { text: 'B SHORT', x: 13, z: -16.5 },
+    { text: 'QUAY', x: 39.5, z: -20 }, { text: 'DOCK', x: 24, z: -51.5 }, { text: 'BEHIND BOAT', x: 39.5, z: -38 },
+  ],
+  siteA: [-40, -52, -14, -24], siteB: [16, -52, 40, -16],
+  atk: [-22, 34, 6, 47], dfn: [-4, -70, 26, -58],
+  nodes: [
+    { name: 'DS', x: 11, z: -64 },
+    { name: 'S0', x: 0, z: 44.5 },
+    { name: 'AROOF', x: -33, z: -42, watch: [-27, -26], post: true },
+    { name: 'ABOX', x: -22, z: -42, watch: [-17, -26], post: true },
+    { name: 'AYARD', x: -36, z: -32, watch: [-33, -12], post: true },
+    { name: 'MSQ', x: 0, z: -34, watch: [0.5, -22], post: true },
+    { name: 'BDOCK', x: 35, z: -49, watch: [20, -16], post: true },
+    { name: 'BBOAT', x: 30, z: -38, watch: [19.5, -16], post: true },
+    { name: 'GALLERY', x: 7, z: -10 },
+    { name: 'ALONG', x: -34, z: 26 },
+    { name: 'AGATE', x: -27, z: -7 },
+    { name: 'MIDST', x: -3, z: 26 },
+    { name: 'SOUK', x: -3, z: -10 },
+    { name: 'HARB', x: 20, z: 20 },
+    { name: 'BSHORT', x: 13, z: -19 },
+    { name: 'BSITE', x: 24, z: -30 },
+  ],
+  pushTargets: ['ALONG', 'AGATE', 'MIDST', 'SOUK', 'HARB', 'BSHORT', 'S0'],
   wallCheck: ['MIDST', 'ALONG'],
-  bench: ['S0', 'ALONG', 'LDOORS', 'ABOX', 'DS', 'BCRATE', 'BSITE', 'BMKT', 'S0'],
+  bench: ['S0', 'ALONG', 'AGATE', 'ABOX', 'DS', 'BBOAT', 'BSITE', 'HARB', 'S0'],
 };

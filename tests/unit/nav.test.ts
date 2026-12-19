@@ -66,7 +66,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
     const { sim } = setup(map);
     const y = (n: string) => sim.nav.y[sim.nav.names.indexOf(n)];
     if (id === 'piazza') { expect(y('AHEAVEN')).toBeCloseTo(1.8, 1); expect(y('BBALC')).toBeCloseTo(1.6, 1); }
-    if (id === 'bazaar') { expect(y('ATERR')).toBeCloseTo(1.5, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('AROOF')).toBeCloseTo(2.4, 1); }
+    if (id === 'bazaar') { expect(y('AROOF')).toBeCloseTo(2.6, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('GALLERY')).toBeCloseTo(3.0, 1); }
   });
 
   it('push targets and posts exist', () => {

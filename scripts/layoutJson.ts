@@ -10,7 +10,7 @@ const out = MAPS.filter((m) => m.geom).map((m) => {
   return {
     id: L.id, name: L.name,
     open: L.open, solid: L.solid, cover: blockers(L), window: L.window,
-    plat: L.plat.map((p) => [p.r, p.h]), stairs: L.stairs, roof: [...L.roof, ...(L.bridges ?? [])],
+    plat: L.plat.map((p) => [p.r, p.h]), stairs: [...L.stairs, ...(L.stairsSouth ?? [])], roof: [...L.roof, ...(L.bridges ?? [])],
     siteA: L.siteA, siteB: L.siteB, atk: L.atk, dfn: L.dfn,
     landmarks: L.landmarks ?? [],
     labels: (L.callouts ?? []).filter((c) => !/[◀▶▲▼]/.test(c.text)).map((c) => [c.text, c.x, c.z]),

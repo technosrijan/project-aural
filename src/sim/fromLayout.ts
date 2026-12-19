@@ -26,7 +26,7 @@ export interface LayoutGeom {
 }
 
 const ROOF_Y = 4.2, ROOF_T = 0.3;
-const CANOPY_Y = 4.4;
+const CANOPY_Y = 5.6;
 export const BRIDGE_Y = 4.6;
 
 function hash2(a: number, b: number, s: number): number {
@@ -103,7 +103,7 @@ function generateNav(L: Layout): NavOut {
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
     const x = BX0 + (i + 0.5) * G, z = BZ0 + (j + 0.5) * G;
     const ok = inRects(L.open, x, z) && !inRects(L.solid, x, z) && !inRects(covers, x, z) &&
-      !inRects(plats, x, z) && !inRects(L.stairs, x, z) && !inRects(L.window, x, z);
+      !inRects(plats, x, z) && !inRects(L.stairs, x, z) && !inRects(L.stairsSouth ?? [], x, z) && !inRects(L.window, x, z);
     walk[i * NZ + j] = ok ? 1 : 0;
   }
   // chamfer distance (metres) to the nearest blocked cell
@@ -127,8 +127,12 @@ function generateNav(L: Layout): NavOut {
     if (level === 0) { const k = idx(x, z); return k < 0 ? 0 : dist[k] - G / 2; }
     const r = plats[level - 1];
     if (!(x > r[0] && x < r[2] && z > r[1] && z < r[3]) || inRects(covers, x, z)) return 0;
-    return Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
+    let c = Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
+    // crates standing on the platform
+    for (const q of platCovers[level - 1]) c = Math.min(c, Math.hypot(Math.max(q[0] - x, 0, x - q[2]), Math.max(q[1] - z, 0, z - q[3])));
+    return c;
   };
+  const platCovers = plats.map((r) => covers.filter((q) => q[0] < r[2] && q[2] > r[0] && q[1] < r[3] && q[3] > r[1]));
   const levelOf = (x: number, z: number) => { const p = plats.findIndex((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); return p + 1; };
 
   const nodes: NavNodeDef[] = [];
@@ -156,6 +160,14 @@ function generateNav(L: Layout): NavOut {
     if (p < 0) throw new Error(`${L.id}: stairs ${k} lead to no platform`);
     add({ name: `ST${k}F`, x: cx, z: s[3] + 0.9 }, 0);
     add({ name: `ST${k}T`, x: cx, z: s[1] - 0.9 }, p + 1);
+    stairEdges.push([`ST${k}F`, `ST${k}T`]);
+  });
+  (L.stairsSouth ?? []).forEach((s, j) => {
+    const k = L.stairs.length + j, cx = (s[0] + s[2]) / 2;
+    const p = plats.findIndex((r) => Math.abs(r[1] - s[3]) < 0.01 && r[0] <= s[0] && r[2] >= s[2]);
+    if (p < 0) throw new Error(`${L.id}: south stairs ${j} lead to no platform`);
+    add({ name: `ST${k}F`, x: cx, z: s[1] - 0.9 }, 0);
+    add({ name: `ST${k}T`, x: cx, z: s[3] + 0.9 }, p + 1);
     stairEdges.push([`ST${k}F`, `ST${k}T`]);
   });
 
@@ -350,6 +362,12 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
     if (!p) throw new Error(`${L.id}: stairs lead to no platform`);
     const run = s[3] - s[1], n = Math.max(1, Math.ceil(p.h / 0.3 - 1e-6));
     b.stairs((s[0] + s[2]) / 2, s[2] - s[0], s[3], n, p.h / n, run / n, Mat.Trim);
+  }
+  for (const s of L.stairsSouth ?? []) {
+    const p = L.plat.find((q) => Math.abs(q.r[1] - s[3]) < 0.01 && q.r[0] <= s[0] && q.r[2] >= s[2]);
+    if (!p) throw new Error(`${L.id}: south stairs lead to no platform`);
+    const run = s[3] - s[1], n = Math.max(1, Math.ceil(p.h / 0.3 - 1e-6)), d = run / n;
+    for (let i = 1; i <= n; i++) b.block((s[0] + s[2]) / 2, s[1] + d * (i - 0.5), s[2] - s[0], d, (p.h / n) * i, Mat.Trim);
   }
   for (const r of L.roof) b.rect(r[0], r[1], r[2], r[3], ROOF_T, Mat.Roof, ROOF_Y);
   // canopy: canvas strips across the market, only where both ends rest on a building
