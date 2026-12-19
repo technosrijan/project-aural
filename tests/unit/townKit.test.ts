@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS } from '../../src/sim/map';
+import { MAPS } from '../../src/sim/allMaps';
 import { Mat, type Box } from '../../src/sim/mapTypes';
 import { buildTownKit } from '../../src/world/townKit';
 

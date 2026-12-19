@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Sim, TICK_RATE } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
 import { RULES_DEFAULTS } from '../../src/sim/match';
-import { MAPS } from '../../src/sim/map';
+import { MAPS } from '../../src/sim/allMaps';
 
 describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
   it('walk their routes for half a minute without getting stuck or snapping direction', () => {

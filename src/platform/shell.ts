@@ -1,4 +1,5 @@
-import { MAP, MAPS, MAP_KEY } from '../sim/map';
+import { MAP } from '../sim/map';
+import { MAP_KEY, MAP_LIST, fetchMap, isFetched, prefetchMaps } from '../sim/mapList';
 import { isIOS, isStandalone } from './device';
 import { MODE_INFO, modeMinutes, type ModeId, type StrikeLength } from '../sim/modes';
 
@@ -40,7 +41,6 @@ const MODES: MenuMode[] = [
   { kind: 'practice', name: 'Practice', line: 'Range with dummies, bots out on the map.', ico: 'range', tag: 'Solo', sizes: [], gun: false, lengths: false },
 ];
 const LENGTHS: { id: StrikeLength; name: string }[] = [{ id: 'quick', name: 'Quick · to 4' }, { id: 'full', name: 'Full · to 7' }];
-const MAP_LINES: Record<string, string> = { piazza: 'Hill town · morning', bazaar: 'Desert market · golden hour' };
 // gun ids match sim/weapons Gun
 const GUNS: { id: number; name: string }[] = [
   { id: 0, name: 'Rifle' }, { id: 2, name: 'SMG' }, { id: 3, name: 'Shotgun' }, { id: 4, name: 'Sniper' },
@@ -94,9 +94,9 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     '<section class="modes"><div class="ss-label">Mode</div>' + MODES.map((m, i) =>
       `<button class="mode-card" data-kind="${m.kind}" style="--i:${i}"><i class="mode-ico ico-${m.ico}"></i>` +
       `<b>${m.name}</b><small>${m.line}</small><em>${m.tag}</em><u class="mode-len"></u></button>`).join('') + '</section>' +
-    '<section class="menu-side"><div class="ss-label">Map</div><div class="maps">' + MAPS.map((m, i) =>
+    '<section class="menu-side"><div class="ss-label">Map</div><div class="maps">' + MAP_LIST.map((m, i) =>
       `<button class="map-chip map-card${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}"><i class="map-art art-${m.id}"></i>` +
-      `<b>${m.name}</b><small>${MAP_LINES[m.id] ?? ''}</small></button>`).join('') + '</div>' +
+      `<b>${m.name}</b><small>${m.line}</small><span class="map-dl" aria-hidden="true"></span></button>`).join('') + '</div>' +
     '<div class="opt opt-size"><span>Teams</span><div class="chips">' +
       [1, 2, 3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
     '<div class="opt opt-len"><span>Length</span><div class="chips">' + LENGTHS.map((l) =>
@@ -130,6 +130,8 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
   };
   sync();
+  // while the menu is up and the phone is idle, fetch the other maps so picking one is instant
+  setTimeout(() => { void prefetchMaps(MAP.id); }, 2500);
   document.body.appendChild(el);
   document.body.classList.add('menu-open');
   menuOpen = true;
@@ -152,10 +154,16 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       if (id === MAP.id || done) return;
       sfx('select');
       done = true;
-      el.classList.add('leaving');
-      try { localStorage.setItem(MAP_KEY, id); } catch { /* private mode */ }
-      const u = new URL(location.href); u.searchParams.delete('map');
-      location.replace(u.toString());
+      // fetch the map first (a ring turns on its card while it downloads), then reload into it
+      const go = () => {
+        el.classList.add('leaving');
+        try { localStorage.setItem(MAP_KEY, id); } catch { /* private mode */ }
+        const u = new URL(location.href); u.searchParams.delete('map');
+        location.replace(u.toString());
+      };
+      if (isFetched(id)) { go(); return; }
+      chip.classList.add('loading');
+      fetchMap(id).then(go, () => { chip.classList.remove('loading'); chip.classList.add('failed'); done = false; });
       return;
     }
     const card = t.closest('.mode-card') as HTMLElement | null;

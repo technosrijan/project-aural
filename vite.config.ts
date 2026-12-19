@@ -15,7 +15,13 @@ const base = process.env.AURAL_BASE ?? '/project-aural/';
 export default defineConfig({
   base,
   define: { __BUILD_ID__: JSON.stringify(buildId()) },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
+  // the bake worker loads its map like the page does (a dynamic import), so it builds as an ES module
+  worker: { format: 'es' },
+  build: {
+    target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900,
+    // each map is its own small chunk under maps/, fetched when it is picked (src/sim/mapList.ts)
+    rollupOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId && /\/src\/sim\/maps\//.test(c.facadeModuleId) ? 'maps/[name]-[hash].js' : 'assets/[name]-[hash].js') } },
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -39,6 +45,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,woff2}'],
+        // a map's own big files (textures, models) download when the map is first played, then stay for offline play
+        globIgnores: ['maps/*/**'],
+        runtimeCaching: [{ urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } }],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

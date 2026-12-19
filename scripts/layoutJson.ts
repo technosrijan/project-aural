@@ -1,6 +1,6 @@
 // Writes every layout map as JSON for the top-down drawing and sightline tools
 // (aural/layouts/draw2.py in the project folder). Run: npx vite-node scripts/layoutJson.ts > /tmp/layouts.json
-import { MAPS } from '../src/sim/map';
+import { MAPS } from '../src/sim/allMaps';
 import { blockers } from '../src/sim/layouts';
 
 const out = MAPS.filter((m) => m.geom).map((m) => {

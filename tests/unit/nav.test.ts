@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { Sim, PLAYER_HEIGHT, PLAYER_RADIUS, moveActor, PlayerState, makeCommand, TICK_RATE } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
-import { MAPS, mapById, type MapDef } from '../../src/sim/map';
+import { MAPS, mapById } from '../../src/sim/allMaps';
+import type { MapDef } from '../../src/sim/map';
 
 function setup(map: MapDef = mapById('piazza')) {
   const t = defaultTuning();

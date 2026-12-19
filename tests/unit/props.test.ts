@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS } from '../../src/sim/map';
+import { MAPS } from '../../src/sim/allMaps';
 import { buildProps } from '../../src/world/props';
 
 describe.each(MAPS.map((m) => [m.id, m.boxes] as const))('scenery props: %s', (_id, MAP_BOXES) => {

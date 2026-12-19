@@ -85,6 +85,12 @@
   text-transform: uppercase; color: #1a1406; background: var(--gold); padding: 3px 5px; }
 .start-screen .map-card:active { transform: scale(0.97); }
 .start-screen.leaving { opacity: 0.6; transition: opacity 0.2s; }
+/* a map that isn't on the phone yet downloads when picked: a spinning ring on its card until it lands */
+.start-screen .map-dl { position: absolute; right: 9px; bottom: 9px; width: 16px; height: 16px; border-radius: 50%; z-index: 1;
+  border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--gold); opacity: 0; transition: opacity 0.15s; }
+.start-screen .map-card.loading .map-dl { opacity: 1; animation: map-dl-spin 0.8s linear infinite; }
+.start-screen .map-card.failed small::after { content: ' · offline, tap to retry'; color: #ffb4a0; }
+@keyframes map-dl-spin { to { transform: rotate(360deg); } }
 .start-screen .opt { display: flex; align-items: center; gap: 10px; }
 .start-screen .opt > span { width: 42px; font: 600 9.5px/1 var(--display); letter-spacing: 0.28em; text-transform: uppercase; color: var(--faint); }
 .start-screen .chips { display: flex; gap: 3px; padding: 3px; border-radius: 0; background: rgba(0, 0, 0, 0.35); clip-path: var(--cut-s); }
