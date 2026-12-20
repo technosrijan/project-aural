@@ -8,6 +8,9 @@ import { CATALOG } from '../arsenal/catalog';
 import { Action } from '../arsenal/models/types';
 import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
+import { FpArms } from './fpArms';
+import { characterMaterial } from './charMat';
+import type { AgentLib } from './agents';
 import type { Tuning } from '../config/tuning';
 
 /** A star-shaped flash with a hot core, drawn once into a small canvas. */
@@ -69,7 +72,7 @@ const POSES: Pose[] = CATALOG.map((g) => ({
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; lhand: Object3D | null; }
+interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; lhand: Object3D | null; rhand: Object3D | null; }
 
 export class ViewModel {
   readonly scene = new Scene();
@@ -125,6 +128,21 @@ export class ViewModel {
   private readonly hemi: HemisphereLight;
   private readonly sun: DirectionalLight;
   private shade = 1;
+  /** first-person arms, once the agents have loaded; until then the guns' own baked hands show */
+  private arms: FpArms | null = null;
+  /** how far the support hand has gone to the magazine (0 on the handguard, 1 on the mag) */
+  private takeW = 0;
+
+  /** Puts an agent's own arms on the guns: skinned hands that hold each gun by its grip points. */
+  setArms(lib: AgentLib, agent = 0): void {
+    if (this.arms) return;
+    try {
+      this.arms = new FpArms(lib, agent, characterMaterial({ rim: 0.18, rimColor: 0xfff2dc, glow: 1.2 }));
+      this.scene.add(this.arms.root);
+      try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ }
+    } catch (e) { console.warn('arms', e); this.arms = null; }
+  }
+  get armsTriangles(): number { return this.arms?.triangles ?? 0; }
 
   /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
   setShade(lit: boolean, dt: number): void {
@@ -175,6 +193,7 @@ export class ViewModel {
   /** Everything this scene can ever draw, made visible for a moment so the shaders compile at load, not on the first shot. */
   warm(fn: () => void): void {
     for (const g of this.guns) if (g) g.group.visible = true;
+    if (this.arms) this.arms.root.visible = true;
     this.flash.visible = true;
     this.shells.count = 1;
     fn();
@@ -204,13 +223,13 @@ export class ViewModel {
       group.add(holder);
       return holder;
     };
-    mk('body'); mk('rhand');
+    mk('body'); const rhand = mk('rhand');
     const mag = mk('mag');
     const action = mk('action', new Vector3(...model.pivot));
     const lhand = mk('lhand');
     group.visible = model.id === this.slot;
     this.gun.add(group);
-    this.guns[model.id] = { group, model, mag, action, lhand };
+    this.guns[model.id] = { group, model, mag, action, lhand, rhand };
     if (model.id === this.slot) { this.mat.setFinish(model.id); this.flash.position.set(...model.muzzle); }
     if (!this.compiled) {
       // the gun shader compiles with the first gun, not on the first frame it shows
@@ -378,9 +397,11 @@ export class ViewModel {
     // new one up, slaps it home and goes back to the gun. On a swap it grabs on late.
     let hx = 0, hy = 0, hz = 0;
     let rack = 0;
+    this.takeW = 0;
     if (reload >= 0 && g.model.grab) {
       const gr = g.model.grab;
       const reach = smooth(0.03, 0.13, reload) - smooth(0.78, 0.93, reload);
+      this.takeW = reach;
       hx = gr[0] * reach; hy = gr[1] * reach + magY; hz = gr[2] * reach;
       const slap = reload - 0.63;
       if (slap > 0 && slap < 0.07) hy += 0.018 * Math.sin((slap / 0.07) * Math.PI);
@@ -453,5 +474,23 @@ export class ViewModel {
     this.gun.position.copy(p);
     this.gun.rotation.set(r.x, r.y, r.z);
     this.flash.visible = now < this.flashUntil;
+    this.poseArms(g, hx, hy, hz);
+  }
+
+  /**
+   * Hands on the gun: the right hand around the pistol grip, the left under the handguard
+   * (or wrapped round the right hand on a pistol), both following the gun through every move.
+   * The support hand's reload offsets are the ones the baked hand used, so it goes to the
+   * magazine, follows it down and brings the new one up.
+   */
+  private poseArms(g: GunView, hx: number, hy: number, hz: number): void {
+    const arms = this.arms, pts = g.model.points;
+    const on = !!arms && !!pts?.gripR && !!pts?.gripL;
+    if (arms) arms.root.visible = on;
+    if (g.rhand) g.rhand.visible = !on;
+    if (g.lhand) g.lhand.visible = !on;
+    if (!on || !arms) return;
+    this.gun.updateMatrix();
+    arms.holdGun(this.gun.matrix, pts.gripR, pts.gripL, hx, hy, hz, this.takeW);
   }
 }

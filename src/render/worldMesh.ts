@@ -542,8 +542,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     const onMain = () => { if (done) return; done = true; setTimeout(() => { const b = bakeMap(); apply(b.light); resolve(b.ms); }, 0); };
     try {
       const worker = new Worker(new URL('./bakeWorker.ts', import.meta.url), { type: 'module', name: MAP.id });
-      // the worker fetches its map before it can listen (a top-level await), and Safari drops a message sent
-      // before then: so it says 'ready' first, and the bake is asked for only after that
+      // the worker says 'ready' once it is listening, and the bake is asked for only after that;
+      // if it never answers, the main thread bakes instead
       const giveUp = setTimeout(() => { worker.terminate(); onMain(); }, 12000);
       worker.onmessage = (e: MessageEvent<'ready' | { light: Float32Array; ms: number }>) => {
         if (e.data === 'ready') { worker.postMessage(0); return; }
