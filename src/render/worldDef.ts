@@ -6,9 +6,10 @@ import { bakeWorld, type BakedWorld, type BakeOptions } from './worldBake';
 
 /** Everything the world mesh is built from. The bake worker calls the same code, so both sides agree vertex for vertex. */
 export function worldBoxes(): { boxes: Box[]; lamps: Lamp[] } {
-  const { decor, lamps } = buildDecor();
-  // most crates are drawn as modern cargo cases (the collision is the same box)
-  const boxes = MAP_BOXES.map((b) => (isCase(b) ? { ...b, mat: Mat.Case } : b));
+  const { decor, lamps } = buildDecor(MAP.look.backdrop);
+  // most crates are drawn as modern cargo cases (the collision is the same box); collision-only
+  // boxes (a dome's core, a bell) are dressed by the landmarks instead
+  const boxes = MAP_BOXES.filter((b) => !b.hide).map((b) => (isCase(b) ? { ...b, mat: Mat.Case } : b));
   return { boxes: [...boxes, ...decor], lamps };
 }
 

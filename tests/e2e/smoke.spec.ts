@@ -664,6 +664,25 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['skyline', 0, 0.1, 24, 0.2, 0.35],
     ],
   },
+  kora: {
+    prefix: 'kora',
+    views: [
+      ['spawn', 9, 0.1, 37, 0, 0.06],
+      ['stupa', 9, 0.1, 6, 0.55, 0.2],
+      ['court', -11, 0.1, 7.2, -0.6, 0.12],
+      ['mani-walk', 9.5, 0.1, 34, 0, 0.06],
+      ['pilgrim-steps', -34, 0.1, 42, 0, 0.05],
+      ['terrace', -36, 1.3, 11, -0.3, 0.04],
+      ['a-gate', -30.5, 0.1, -12, 0, 0.03],
+      ['bell-court', -23, 0.1, -25.5, 0.9, 0.08],
+      ['a-heaven', -36, 2.5, -47, -2.4, -0.05],
+      ['garden', 19, 0.1, -22, -0.5, 0.06],
+      ['balcony', 36, 3.1, -46, 1.9, -0.06],
+      ['prayer-hall', -12, 0.1, -33, -1.4, 0.06],
+      ['peaks', -36, 1.3, -2, 0.6, 0.16],
+      ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+    ],
+  },
 };
 
 for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {

@@ -63,7 +63,12 @@
 
 .start-screen .menu-side { display: flex; flex-direction: column; gap: 9px; justify-content: flex-end; min-height: 0; padding-bottom: 2px; }
 .start-screen .menu-side > * { animation: ss-in-right 0.5s var(--ease) both; animation-delay: 0.12s; }
-.maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+/* four maps in one row: short cards, the name and one line under it */
+.start-screen .maps .map-card { height: 56px; padding: 6px 8px; }
+.start-screen .maps .map-card b { font-size: 12.5px; letter-spacing: 0.1em; }
+.start-screen .maps .map-card small { font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-screen .maps .map-card.on::before { right: 4px; top: 4px; font-size: 7px; padding: 2px 4px; }
 .start-screen .map-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; height: 74px; padding: 8px 10px;
   border: 0; border-radius: 0; color: #fff; text-align: left; font: inherit; overflow: hidden; clip-path: var(--cut);
   background: #1a2230; box-shadow: inset 0 0 0 1px var(--line); transition: transform 0.16s var(--ease); }
@@ -85,6 +90,13 @@
   linear-gradient(90deg, transparent 56%, #ff6ad5 56% 74%, transparent 74%) 0 38% / 100% 7% no-repeat,
   linear-gradient(90deg, transparent 10%, #5ff6ff 10% 18%, transparent 18%) 0 64% / 100% 3% no-repeat,
   linear-gradient(180deg, #3a2f7a, #a1508f 55%, #ff9a6b 82%, #ffc48a); }
+.art-kora { background:
+  radial-gradient(ellipse 26% 22% at 50% 52%, #f6efe2 0 60%, transparent 62%),
+  linear-gradient(90deg, transparent 47%, #e2ab3e 47% 53%, transparent 53%) 0 12% / 100% 34% no-repeat,
+  linear-gradient(180deg, transparent 0 58%, #6e2019 58% 64%, #f2ece0 64%),
+  linear-gradient(160deg, transparent 0 30%, #e9eef6 30% 33%, transparent 33%) 0 24% / 50% 40% no-repeat,
+  linear-gradient(200deg, transparent 0 30%, #e9eef6 30% 33%, transparent 33%) 100% 24% / 50% 40% no-repeat,
+  linear-gradient(180deg, #2a5eac, #8fb4e8 45%, #f7dcc0 70%); }
 .start-screen .map-card.on { box-shadow: inset 0 0 0 2px var(--gold); }
 .start-screen .map-card.on::before { content: 'Selected'; position: absolute; right: 8px; top: 7px; z-index: 1; font: 700 8px/1 var(--display); letter-spacing: 0.2em;
   text-transform: uppercase; color: #1a1406; background: var(--gold); padding: 3px 5px; }

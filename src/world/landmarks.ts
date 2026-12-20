@@ -1,6 +1,7 @@
 import { Mat } from '../sim/mapTypes';
 import type { Layout, LandmarkDef } from '../sim/layouts';
-import { BRIDGE_Y } from '../sim/fromLayout';
+import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, stupaTiers } from '../sim/fromLayout';
+import { bellPosts } from '../sim/layouts';
 import { Frame, Geo, type V3 } from './geo';
 
 /**
@@ -12,7 +13,7 @@ import { Frame, Geo, type V3 } from './geo';
  * dressing never changes how the map plays; anything bigger sits above head height.
  */
 
-export interface LandmarkStyle { roofs: 'pitched' | 'flat' }
+export interface LandmarkStyle { roofs: 'pitched' | 'flat'; peaks?: boolean }
 
 /** where a piece is fixed, for the tests */
 export interface LandmarkAnchor { kind: string; x: number; y: number; z: number }
@@ -31,10 +32,14 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): 
     else if (m.kind === 'tram') tram(g, m, L);
     else if (m.kind === 'boat') boat(g, m);
     else if (m.kind === 'billboard') billboard(g, m);
+    else if (m.kind === 'stupa') stupa(g, m);
+    else if (m.kind === 'bellhouse') bellHouse(g, m);
+    else if (m.kind === 'wheels') prayerWheels(g, m);
     anchors.push({ kind: m.kind, x: (m.r[0] + m.r[2]) / 2, y: 0, z: (m.r[1] + m.r[3]) / 2 });
   }
   for (const r of L.bridges ?? []) bridge(g, r, style);
   loggias(g, L, style);
+  if (style.peaks) peaks(g);
   return { geo: g, anchors };
 }
 
@@ -354,5 +359,216 @@ function loggias(g: Geo, L: Layout, style: LandmarkStyle): void {
     eave.box(g, -hx, hx, roofY - 0.06, roofY, 0.0, 0.08, Mat.Lamp, { skip: 1 });
     // stone coping along the platform's front edge
     eave.box(g, -hx, hx, p.h - 0.06, p.h, -0.25, 0.05, Mat.Stone, {});
+  }
+}
+
+// ---------------------------------------------------------------- monastery pieces
+
+/** a solid of revolution about (cx, cz): profile of [radius, y] from bottom to top, n sides */
+function lathe(g: Geo, cx: number, cz: number, prof: readonly (readonly [number, number])[], n: number, mat: number, rot = 0): void {
+  for (let i = 0; i < n; i++) {
+    const a0 = rot + (i / n) * Math.PI * 2, a1 = rot + ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    for (let k = 0; k + 1 < prof.length; k++) {
+      const [r0, y0] = prof[k], [r1, y1] = prof[k + 1];
+      if (r0 < 1e-3 && r1 < 1e-3) continue;
+      // the face normal leans up where the profile closes in
+      const dr = r1 - r0, dy = y1 - y0, l = Math.hypot(dr, dy) || 1;
+      const ny = -dr / l, nh = dy / l;
+      const n3: V3 = [Math.cos(am) * nh, ny, Math.sin(am) * nh];
+      const p00: V3 = [cx + c0 * r0, y0, cz + s0 * r0], p10: V3 = [cx + c1 * r0, y0, cz + s1 * r0];
+      const p01: V3 = [cx + c0 * r1, y1, cz + s0 * r1], p11: V3 = [cx + c1 * r1, y1, cz + s1 * r1];
+      const u0 = (i / n) * 2 * Math.PI * Math.max(r0, r1) * 0.5, u1 = ((i + 1) / n) * 2 * Math.PI * Math.max(r0, r1) * 0.5;
+      const uv: [number, number][] = [[u0, y0 * 0.5], [u1, y0 * 0.5], [u1, y1 * 0.5], [u0, y1 * 0.5]];
+      if (r1 < 1e-3) g.tri(p00, p10, p01, n3, mat, [uv[0], uv[1], uv[2]]);
+      else g.quad(p00, p10, p11, p01, n3, mat, uv);
+    }
+  }
+}
+
+/**
+ * A chorten: a stepped white plinth with gilded edges and lamp niches, a swelling white
+ * dome, a gilded box, thirteen gilded rings up a spire, a parasol and a sun-and-moon finial.
+ */
+function stupa(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const t = stupaTiers(m), d = t.dome;
+  // the plinth (the boxes themselves are the collision): a gilded lip on each step, a maroon band
+  for (const [i, , y1] of t.steps) {
+    for (const { f, len } of faces(x0 + i, z0 + i, x1 - i, z1 - i)) {
+      f.box(g, -len / 2 - 0.03, len / 2 + 0.03, y1 - 0.1, y1, 0, 0.05, Mat.Frame, { skip: 1 });
+      f.box(g, -len / 2 + 0.2, len / 2 - 0.2, y1 - 0.42, y1 - 0.18, 0, 0.03, Mat.Plank, { skip: 1 | 16 | 32, fit: true });
+    }
+  }
+  // lamp niches in the middle step, one on each side: a black recess, a gilded frame and a flame
+  const [ni, ny0] = t.steps[1];
+  for (const { f, len } of faces(x0 + ni, z0 + ni, x1 - ni, z1 - ni)) {
+    void len;
+    f.box(g, -0.34, 0.34, ny0 + 0.12, ny0 + 0.5, 0, 0.02, Mat.Metal, { skip: 1 | 16 | 32, fit: true });
+    f.box(g, -0.42, 0.42, ny0 + 0.5, ny0 + 0.56, 0, 0.05, Mat.Frame, { skip: 1 });
+    f.box(g, -0.05, 0.05, ny0 + 0.14, ny0 + 0.3, 0.02, 0.06, Mat.Lamp, { skip: 1 });
+  }
+  // the dome: a white bell swelling from a ring of gilded lotus petals
+  const b = t.base;
+  lathe(g, cx, cz, [[d * 0.98, b], [d * 1.04, b + 0.22]], 24, Mat.Frame);
+  lathe(g, cx, cz, [[d * 1.04, b + 0.22], [d * 1.06, b + d * 0.3], [d * 1.02, b + d * 0.55], [d * 0.9, b + d * 0.75], [d * 0.66, b + d * 0.9], [d * 0.36, b + d * 0.96], [0.0, b + d * 0.97]], 24, Mat.Stone);
+  // a gilded band round the shoulder
+  lathe(g, cx, cz, [[d * 1.065, b + d * 0.36], [d * 1.065, b + d * 0.44]], 24, Mat.Frame);
+  // the harmika: a white box with a gilded rim
+  const hy = b + d * 0.94, hw = Math.max(0.7, d * 0.3);
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  F.box(g, -hw, hw, hy, hy + 0.9, -hw, hw, Mat.Stone, {});
+  F.box(g, -hw - 0.1, hw + 0.1, hy + 0.9, hy + 1.05, -hw - 0.1, hw + 0.1, Mat.Frame, {});
+  F.box(g, -hw - 0.18, hw + 0.18, hy + 1.05, hy + 1.2, -hw - 0.18, hw + 0.18, Mat.Plank, {});
+  // the spire: thirteen gilded rings, narrowing
+  const s0 = hy + 1.2, s1 = m.h - 1.6, n = 13, rb = hw * 0.85;
+  const prof: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const y0 = s0 + ((s1 - s0) * k) / n, y1 = s0 + ((s1 - s0) * (k + 1)) / n, r = rb * (1 - (k / n) * 0.55);
+    prof.push([r * 0.86, y0], [r, y0 + (y1 - y0) * 0.35], [r * 0.86, y1]);
+  }
+  lathe(g, cx, cz, prof, 12, Mat.Frame);
+  // the parasol, then a crescent-and-sun finial
+  lathe(g, cx, cz, [[0.15, s1], [rb * 1.25, s1 + 0.15], [rb * 1.15, s1 + 0.32], [0.2, s1 + 0.48]], 16, Mat.Frame);
+  lathe(g, cx, cz, [[0.08, s1 + 0.48], [0.08, s1 + 0.9], [0.3, s1 + 0.95], [0.32, s1 + 1.05], [0.06, s1 + 1.15], [0.18, s1 + 1.25], [0.2, s1 + 1.4], [0.0, m.h]], 10, Mat.Frame);
+}
+
+/** A bell house: four maroon posts, gilded brackets, a two-tier gilded roof with flared eaves and a great bell. */
+function bellHouse(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = m.h;
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  const hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
+  // a stone footing under each post, flush with the post (the posts are the collision)
+  for (const p of bellPosts(m)) {
+    const pf = new Frame([(p[0] + p[2]) / 2, 0, (p[1] + p[3]) / 2], [1, 0, 0], [0, 0, 1]), r = (p[2] - p[0]) / 2;
+    pf.box(g, -r - 0.06, r + 0.06, 0, 0.35, -r - 0.06, r + 0.06, Mat.Stone, { skip: 2 });
+    pf.box(g, -r - 0.05, r + 0.05, H - 0.95, H - 0.6, -r - 0.05, r + 0.05, Mat.Frame, {});
+  }
+  // beams round the top, and a crossbeam the bell hangs from
+  F.box(g, -hx, hx, H - 0.6, H - 0.25, -hz, -hz + 0.5, Mat.Plank, {});
+  F.box(g, -hx, hx, H - 0.6, H - 0.25, hz - 0.5, hz, Mat.Plank, {});
+  F.box(g, -hx, -hx + 0.5, H - 0.6, H - 0.25, -hz + 0.5, hz - 0.5, Mat.Plank, {});
+  F.box(g, hx - 0.5, hx, H - 0.6, H - 0.25, -hz + 0.5, hz - 0.5, Mat.Plank, {});
+  F.box(g, -hx + 0.5, hx - 0.5, H - 0.55, H - 0.3, -0.18, 0.18, Mat.Plank, {});
+  // painted frieze under the eaves: blue with a gilded line
+  for (const { f, len } of faces(x0, z0, x1, z1)) {
+    f.box(g, -len / 2, len / 2, H - 0.25, H, 0, 0.04, Mat.Accent, { skip: 1 });
+    f.box(g, -len / 2, len / 2, H - 0.07, H - 0.02, 0.04, 0.07, Mat.Frame, { skip: 1 });
+  }
+  // the roof: two hipped tiers of gilded tiles with flared corners
+  const tier = (y: number, ox: number, oz: number, rise: number, top: number) => {
+    const e = 0.35; // corner flare
+    const A: V3 = [cx - ox, y + e, cz - oz], B: V3 = [cx + ox, y + e, cz - oz], C: V3 = [cx + ox, y + e, cz + oz], D: V3 = [cx - ox, y + e, cz + oz];
+    const mA: V3 = [cx, y, cz - oz], mB: V3 = [cx + ox, y, cz], mC: V3 = [cx, y, cz + oz], mD: V3 = [cx - ox, y, cz];
+    const rx = Math.max(0.2, ox - rise * 1.1), rz = Math.max(0.2, oz - rise * 1.1);
+    const P: V3 = [cx - rx * top, y + rise, cz - rz * top], Q: V3 = [cx + rx * top, y + rise, cz - rz * top];
+    const Rr: V3 = [cx + rx * top, y + rise, cz + rz * top], S: V3 = [cx - rx * top, y + rise, cz + rz * top];
+    // each side: the eave dips to its middle and the corners flare up, so it reads as a curved eave
+    const side = (a: V3, mid: V3, b: V3, p: V3, q: V3, n: V3) => {
+      const pq: V3 = [(p[0] + q[0]) / 2, p[1], (p[2] + q[2]) / 2];
+      g.quad(a, mid, pq, p, n, Mat.RoofTile, [[0, 0], [ox, 0], [ox, rise], [0, rise]]);
+      g.quad(mid, b, q, pq, n, Mat.RoofTile, [[0, 0], [ox, 0], [ox, rise], [0, rise]]);
+    };
+    const up = 0.75;
+    side(A, mA, B, P, Q, [0, up, -1]);
+    side(B, mB, C, Q, Rr, [1, up, 0]);
+    side(C, mC, D, Rr, S, [0, up, 1]);
+    side(D, mD, A, S, P, [-1, up, 0]);
+    // a cap over the top, then the underside of the eaves, in maroon
+    g.quad(P, Q, Rr, S, [0, 1, 0], Mat.RoofTile, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    g.quad(A, B, C, D, [0, -1, 0], Mat.Plank, [[0, 0], [ox * 2, 0], [ox * 2, oz * 2], [0, oz * 2]]);
+    return [P, Q, Rr, S];
+  };
+  tier(H, hx + 0.95, hz + 0.95, 1.1, 1);
+  // a short drum between the tiers, then the upper tier and a gilded finial
+  F.box(g, -hx * 0.45, hx * 0.45, H + 0.9, H + 1.6, -hz * 0.45, hz * 0.45, Mat.Accent, {});
+  tier(H + 1.6, hx * 0.75, hz * 0.75, 0.9, 0.2);
+  lathe(g, cx, cz, [[0.3, H + 2.4], [0.36, H + 2.6], [0.2, H + 2.9], [0.3, H + 3.1], [0.0, H + 3.6]], 10, Mat.Frame);
+  // the bell: a gilded bronze bell on an iron hanger
+  const r = bellRadius(m), lip = BELL_LIP, top = BELL_TOP;
+  lathe(g, cx, cz, [[r * 1.02, lip], [r, lip + 0.12], [r * 0.86, lip + 0.35], [r * 0.7, lip + 0.85], [r * 0.64, top - 0.4], [r * 0.5, top - 0.15], [r * 0.2, top - 0.02], [0, top]], 16, Mat.Frame);
+  lathe(g, cx, cz, [[r * 1.03, lip + 0.16], [r * 1.03, lip + 0.24]], 16, Mat.Plank);
+  F.box(g, -0.06, 0.06, top, H - 0.55, -0.06, 0.06, Mat.Metal, {});
+  // inside, the clapper hangs below the lip
+  lathe(g, cx, cz, [[0.04, lip + 0.6], [0.04, lip + 0.12], [0.14, lip + 0.05], [0.0, lip - 0.08]], 8, Mat.Metal);
+}
+
+/** A row of prayer wheels on a stone sill: gilded drums with a maroon band, under a little timber roof. */
+function prayerWheels(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, H = m.h;
+  const alongX = x1 - x0 >= z1 - z0, len = alongX ? x1 - x0 : z1 - z0, w = alongX ? z1 - z0 : x1 - x0;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const r = Math.min(0.32, w * 0.4), step = Math.max(0.7, r * 2.3);
+  const n = Math.max(1, Math.floor((len - 0.3) / step));
+  const at = (s: number): [number, number] => (alongX ? [cx + s, cz] : [cx, cz + s]);
+  // a gilded lip on the sill
+  for (const { f, len: l } of faces(x0, z0, x1, z1)) f.box(g, -l / 2, l / 2, 0.39, 0.45, 0, 0.04, Mat.Frame, { skip: 1 });
+  for (let k = 0; k < n; k++) {
+    const s = -len / 2 + (len - n * step) / 2 + step * (k + 0.5);
+    const [px, pz] = at(s);
+    lathe(g, px, pz, [[r * 0.6, 0.45], [r * 0.6, 0.5], [r, 0.56], [r, H - 0.32], [r * 0.6, H - 0.22], [0.04, H - 0.18], [0.04, H - 0.02], [0, H]], 10, Mat.Frame);
+    lathe(g, px, pz, [[r + 0.01, 0.78], [r + 0.01, 0.98]], 10, Mat.Plank);
+    lathe(g, px, pz, [[r + 0.01, H - 0.55], [r + 0.01, H - 0.45]], 10, Mat.Accent);
+  }
+  // posts at the ends, and a lean-to roof over the row above head height
+  const F = alongX ? new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]) : new Frame([cx, 0, cz], [0, 0, 1], [1, 0, 0]);
+  const hw = w / 2;
+  for (const s of [-len / 2, len / 2 - 0.12]) F.box(g, s, s + 0.12, H, 2.5, -0.06, 0.06, Mat.Plank, {});
+  F.box(g, -len / 2 - 0.2, len / 2 + 0.2, 2.45, 2.6, -hw - 0.3, hw + 0.3, Mat.Plank, {});
+  g.quad(F.p(-len / 2 - 0.3, 2.6, -hw - 0.55), F.p(len / 2 + 0.3, 2.6, -hw - 0.55), F.p(len / 2 + 0.3, 2.95, 0), F.p(-len / 2 - 0.3, 2.95, 0), F.dir(0, 1, -0.6), Mat.RoofTile, [[0, 0], [len, 0], [len, 1], [0, 1]]);
+  g.quad(F.p(-len / 2 - 0.3, 2.95, 0), F.p(len / 2 + 0.3, 2.95, 0), F.p(len / 2 + 0.3, 2.6, hw + 0.55), F.p(-len / 2 - 0.3, 2.6, hw + 0.55), F.dir(0, 1, 0.6), Mat.RoofTile, [[0, 0], [len, 0], [len, 1], [0, 1]]);
+}
+
+/**
+ * Snow peaks round the horizon, rising out of the cloud sea: one ring of great peaks and,
+ * nearer, ridges that only just break the cloud. Seeded, so they never move.
+ */
+function peaks(g: Geo): void {
+  let seed = 7919;
+  const R = () => { seed = (Math.imul(seed ^ (seed >>> 13), 1274126177) + 0x6d2b79f5) >>> 0; return seed / 4294967296; };
+  const C: V3 = [0, 0, -12];
+  const mountain = (ang: number, dist: number, height: number, width: number, snow: number) => {
+    const base = -34;
+    const ax = C[0] + Math.cos(ang) * dist, az = C[2] + Math.sin(ang) * dist;
+    const apex: V3 = [ax + (R() - 0.5) * width * 0.3, base + height, az + (R() - 0.5) * width * 0.3];
+    const n = 6, pts: V3[] = [];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + R() * 0.5, rr = width * (0.55 + R() * 0.5);
+      pts.push([ax + Math.cos(a) * rr, base, az + Math.sin(a) * rr]);
+    }
+    for (let k = 0; k < n; k++) {
+      const a = pts[k], b = pts[(k + 1) % n];
+      // a shoulder part way up each face, so the faces break into ridges
+      const sh = 0.45 + R() * 0.2;
+      const mid: V3 = [(a[0] + b[0]) / 2, base + height * sh * (0.6 + R() * 0.3), (a[2] + b[2]) / 2];
+      const push = 0.15 + R() * 0.2;
+      mid[0] += (mid[0] - ax) * push; mid[2] += (mid[2] - az) * push;
+      for (const [p, q] of [[a, mid], [mid, b]] as [V3, V3][]) {
+        const e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [apex[0] - p[0], apex[1] - p[1], apex[2] - p[2]];
+        let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+        const out = (nx * (p[0] - ax) + nz * (p[2] - az)) < 0 ? -1 : 1;
+        const l = Math.hypot(nx, ny, nz) || 1; nx *= out / l; ny *= out / l; nz *= out / l;
+        const nn: V3 = [nx, ny, nz];
+        const s = snow + (R() - 0.5) * 0.12;
+        const lerp = (u: V3, t: number): V3 => [u[0] + (apex[0] - u[0]) * t, u[1] + (apex[1] - u[1]) * t, u[2] + (apex[2] - u[2]) * t];
+        const sp = (u: V3, base0: number) => Math.min(0.98, Math.max(0, (base + height * s - u[1]) / (apex[1] - u[1] || 1) + base0 * 0));
+        const tp = sp(p, 0), tq = sp(q, 0);
+        const P1 = lerp(p, tp), Q1 = lerp(q, tq);
+        const uv = (u: V3): [number, number] => [(u[0] + u[2]) * 0.05, u[1] * 0.05];
+        g.quad(p, q, Q1, P1, nn, Mat.Bark, [uv(p), uv(q), uv(Q1), uv(P1)], 0.9);
+        g.tri(P1, Q1, apex, nn, Mat.Stone, [uv(P1), uv(Q1), uv(apex)], 1);
+      }
+    }
+  };
+  // the great peaks: biggest to the north, behind the monastery
+  for (let k = 0; k < 15; k++) {
+    const ang = (k / 15) * Math.PI * 2 + R() * 0.25;
+    const north = Math.max(0, -Math.sin(ang));
+    mountain(ang, 250 + R() * 70, 90 + R() * 70 + north * 60, 70 + R() * 50, 0.5 + R() * 0.12);
+  }
+  // nearer ridges just breaking the cloud
+  for (let k = 0; k < 18; k++) {
+    const ang = (k / 18) * Math.PI * 2 + R() * 0.3;
+    mountain(ang, 150 + R() * 40, 30 + R() * 28, 30 + R() * 25, 0.78);
   }
 }

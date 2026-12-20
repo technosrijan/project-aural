@@ -24,11 +24,18 @@ export const DECK_T = 0.35;
  *  - boat: a moored boat hull (h is the deck rail), long along z
  *  - billboard: a lit board high on two steel legs (h is its top); only the legs block
  */
-export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard';
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels';
 export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
 
 /** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
 export interface CalloutDef { text: string; x: number; z: number; }
+
+/** the four posts of a bell house, inset from its corners */
+export const BELL_POST = 0.42;
+export function bellPosts(m: LandmarkDef): Rect[] {
+  const [x0, z0, x1, z1] = m.r, p = BELL_POST, i = 0.2;
+  return [[x0 + i, z0 + i], [x1 - i - p, z0 + i], [x0 + i, z1 - i - p], [x1 - i - p, z1 - i - p]].map(([x, z]) => [x, z, x + p, z + p] as const);
+}
 
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {
@@ -38,6 +45,8 @@ export function blockers(L: Layout): CoverDef[] {
 /** what of a landmark stands on the ground: the whole footprint, or for a billboard its two legs */
 export function landmarkFeet(m: LandmarkDef): CoverDef[] {
   const [x0, z0, x1, z1] = m.r;
+  // a bell house stands on four posts; the bell hangs above head height
+  if (m.kind === 'bellhouse') return bellPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind !== 'billboard') return [[x0, z0, x1, z1, m.h]];
   const alongX = x1 - x0 >= z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = (alongX ? x1 - x0 : z1 - z0) / 2 - 0.6;
   return [-1, 1].map((k) => (alongX
@@ -66,6 +75,8 @@ export interface Layout {
   canopy: readonly Rect[];
   /** stone bridges spanning a street high overhead (deck from 4.6 to 5.6 m), dressed with an arch underneath */
   bridges?: readonly Rect[];
+  /** strings of prayer flags overhead: from (x0, z0) to (x1, z1), hung at height y (to y1 at the far end if given; render only) */
+  flags?: readonly (readonly [number, number, number, number, number] | readonly [number, number, number, number, number, number])[];
   landmarks?: readonly LandmarkDef[];
   callouts?: readonly CalloutDef[];
   /** town blocks whose centre is inside one of these rects get this height: [x0, z0, x1, z1, h] */

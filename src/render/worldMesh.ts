@@ -10,6 +10,7 @@ import { buildTownKit } from '../world/townKit';
 import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
 import { buildSignMesh } from './signMesh';
+import { buildFlagMesh } from './flagMesh';
 import { appendGeo } from '../world/geo';
 import { buildFoliage } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
@@ -488,11 +489,11 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
   const pr = buildProps(MAP_BOXES), pg = pr.geo;
   const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern }, signBoxes(plates)) : null;
-  const fol = buildFoliage(K.roofs === 'flat' ? 'palm' : 'olive', kit?.foliage);
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery }, signBoxes(plates)) : null;
+  const fol = buildFoliage(K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive', kit?.foliage);
   addTrunks(pg, fol.trunks);
   if (kit) appendGeo(pg, kit.geo);
-  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs }, pg); signBrackets(plates, pg); }
+  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, peaks: K.backdrop === 'peaks' }, pg); signBrackets(plates, pg); }
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
   gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
@@ -507,6 +508,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
   mesh.add(world, props, foliage.mesh);
+  if (MAP.geom?.layout.flags?.length) mesh.add(buildFlagMesh(MAP.geom.layout.flags));
   const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy);
   if (signs) mesh.add(signs);
   mesh.matrixAutoUpdate = false;

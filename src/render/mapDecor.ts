@@ -25,9 +25,29 @@ function rng(seed: number): () => number {
 
 export interface Lamp { x: number; y: number; z: number; nx: number; nz: number; }
 
-export function buildDecor(): { decor: Box[]; lamps: Lamp[] } {
+export function buildDecor(backdrop: 'town' | 'peaks' = 'town'): { decor: Box[]; lamps: Lamp[] } {
   const decor: Box[] = [];
   const lamps: Lamp[] = [];
+  if (backdrop === 'peaks') {
+    // the arena stands on a cliff top: sheer rock falls away on every side to a sea of cloud
+    // far below (the snow peaks beyond it are dressing, src/world/landmarks.ts)
+    const d = 60, x0 = ARENA.x0, x1 = ARENA.x1, z0 = ARENA.z0, z1 = 50;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, l = z1 - z0;
+    decor.push(mk(cx, -d / 2 - 0.05, cz, w + 2, d, l + 2, Mat.Bark));
+    // a ledge of rock steps down and out under the walls, so the edge reads as a cliff, not a cut
+    const r = rng(20261220);
+    for (let k = 0; k < 26; k++) {
+      const side = k % 4, t = r(), dd = 3 + r() * 6, hh = 4 + r() * 10, ww = 6 + r() * 10;
+      const y = -2 - r() * 8 - hh / 2;
+      if (side === 0) decor.push(mk(x0 + t * w, y, z0 - dd / 2, ww, hh, dd, Mat.Bark));
+      else if (side === 1) decor.push(mk(x0 + t * w, y, z1 + dd / 2, ww, hh, dd, Mat.Bark));
+      else if (side === 2) decor.push(mk(x0 - dd / 2, y, z0 + t * l, dd, hh, ww, Mat.Bark));
+      else decor.push(mk(x1 + dd / 2, y, z0 + t * l, dd, hh, ww, Mat.Bark));
+    }
+    // the cloud sea
+    decor.push(mk(0, -34, cz, 900, 1, 900, Mat.Stone));
+    return { decor, lamps };
+  }
   // skyline: blocks of buildings around the outside, taller further out
   const r = rng(20261217);
   const ring = (fixed: number, from: number, to: number, alongX: boolean, out: number) => {

@@ -50,8 +50,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
     }
     expect(bad).toEqual([]);
     // and the check itself catches a route through the buildings (mid street to the A lane)
-    const wall: Record<string, [string, string]> = { piazza: ['MIDST', 'AMAIN'], bazaar: ['MIDST', 'ALONG'], relay: ['RAMP', 'ARCADE'] };
-    const [wa, wb] = wall[map.id];
+    const [wa, wb] = map.geom!.layout.wallCheck;
     expect(walk(sim, nav.names.indexOf(wa), nav.names.indexOf(wb))).toBeGreaterThan(1);
   });
 
@@ -68,6 +67,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
     const { sim } = setup(map);
     const y = (n: string) => sim.nav.y[sim.nav.names.indexOf(n)];
     if (id === 'piazza') { expect(y('AHEAVEN')).toBeCloseTo(1.8, 1); expect(y('BBALC')).toBeCloseTo(1.6, 1); }
+    if (id === 'kora') { expect(y('AHEAVEN')).toBeCloseTo(2.4, 1); expect(y('BBALC')).toBeCloseTo(3.0, 1); expect(y('TERRACE')).toBeCloseTo(1.2, 1); }
     if (id === 'bazaar') { expect(y('AROOF')).toBeCloseTo(2.6, 1); expect(y('BDOCK')).toBeCloseTo(1.2, 1); expect(y('GALLERY')).toBeCloseTo(3.0, 1); }
   });
 

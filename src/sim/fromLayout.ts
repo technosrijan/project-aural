@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { DECK_T, blockers, landmarkFeet, type Layout } from './layouts';
+import { DECK_T, bellPosts, blockers, landmarkFeet, type LandmarkDef, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -27,6 +27,21 @@ export interface LayoutGeom {
 
 const ROOF_Y = 4.2, ROOF_T = 0.3;
 const CANOPY_Y = 5.6;
+/** the bell of a bell house: its lip (above head height) and the top of its crown */
+export const BELL_LIP = 2.35, BELL_TOP = 4.1;
+
+/** a stupa's plinth steps (inset, bottom, top), the dome's square core and heights */
+export function stupaTiers(m: LandmarkDef): { steps: [number, number, number][]; base: number; core: number; dome: number; coreTop: number; domeTop: number } {
+  const half = Math.min(m.r[2] - m.r[0], m.r[3] - m.r[1]) / 2;
+  const steps: [number, number, number][] = [[0, 0, 1.0], [0.9, 1.0, 2.0], [1.7, 2.0, 3.0]];
+  const base = 3.0, dome = half - 2.2;
+  // the dome swells out from the plinth; its square core box stays inside it
+  return { steps, base, dome, core: dome * 0.6, coreTop: base + dome * 0.7, domeTop: base + dome * 0.96 };
+}
+
+/** the radius of a bell house's bell at its lip */
+export const bellRadius = (m: LandmarkDef): number => Math.min(m.r[2] - m.r[0], m.r[3] - m.r[1]) * 0.2;
+
 export const BRIDGE_Y = 4.6;
 
 function hash2(a: number, b: number, s: number): number {
@@ -136,7 +151,9 @@ function generateNav(L: Layout): NavOut {
   };
   // things standing on a platform: covers taller than it (a deck's pillars underneath don't count)
   const allCovers = blockers(L);
-  const platCovers: Rect[][] = L.plat.map((p) => allCovers.filter((q) => q[4] > p.h && q[0] < p.r[2] && q[2] > p.r[0] && q[1] < p.r[3] && q[3] > p.r[1]).map((q) => [q[0], q[1], q[2], q[3]] as const));
+  // (and solid blocks standing on it, like a chapel in the middle of a terrace)
+  const tallSolids = L.solid.map((r) => [r[0], r[1], r[2], r[3], 99] as const);
+  const platCovers: Rect[][] = L.plat.map((p) => [...allCovers, ...tallSolids].filter((q) => q[4] > p.h && q[0] < p.r[2] && q[2] > p.r[0] && q[1] < p.r[3] && q[3] > p.r[1]).map((q) => [q[0], q[1], q[2], q[3]] as const));
   const onDeck = new Set(L.deckNodes ?? []);
   const levelOf = (x: number, z: number, name = '') => {
     const p = L.plat.findIndex((q) => (!q.deck || onDeck.has(name)) && x > q.r[0] && x < q.r[2] && z > q.r[1] && z < q.r[3]);
@@ -361,6 +378,22 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
     else if (m.kind === 'billboard') {
       for (const f of landmarkFeet(m)) b.rect(f[0], f[1], f[2], f[3], m.h - 3.6, Mat.Metal);
       b.rect(x0, z0, x1, z1, 3.6, Mat.Metal, m.h - 3.6);                // the board itself, high overhead
+    }
+    else if (m.kind === 'stupa') {
+      // a stepped white plinth (drawn as it is), then a dome and a gilded spire (dressed)
+      const t = stupaTiers(m);
+      t.steps.forEach(([i, y0, y1]) => b.rect(x0 + i, z0 + i, x1 - i, z1 - i, y1 - y0, Mat.Stone, y0));
+      b.hidden(cx - t.core, cz - t.core, cx + t.core, cz + t.core, t.coreTop - t.base, t.base);
+      b.hidden(cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, m.h - t.coreTop, t.coreTop);
+    } else if (m.kind === 'bellhouse') {
+      // four timber posts; the bell hangs between them above head height
+      for (const p of bellPosts(m)) b.rect(p[0], p[1], p[2], p[3], m.h - 0.6, Mat.Plank);
+      const r = bellRadius(m) * 0.6;
+      b.hidden(cx - r, cz - r, cx + r, cz + r, BELL_TOP - BELL_LIP, BELL_LIP);
+    } else if (m.kind === 'wheels') {
+      // a row of prayer wheels on a stone sill: chest-high cover
+      b.rect(x0, z0, x1, z1, 0.45, Mat.Stone);
+      b.hidden(x0 + 0.05, z0 + 0.05, x1 - 0.05, z1 - 0.05, m.h - 0.45, 0.45);
     }
     else b.rect(x0, z0, x1, z1, m.h, Mat.Trim);
   }

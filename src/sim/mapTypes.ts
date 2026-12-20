@@ -45,6 +45,8 @@ export interface Box {
   rx: number;
   mat: Mat;
   collide: boolean;
+  /** collision only: the render draws a dressed shape around it instead (a dome, a bell) */
+  hide?: boolean;
 }
 
 /** Target dummies in the practice range; some strafe. (Bots hold the map itself.) */
@@ -95,6 +97,10 @@ export interface MapLook {
   roofs: 'pitched' | 'flat';
   /** the modern set: glass fronts, ribbon windows, neon and rooftop plant (with flat roofs) */
   modern?: boolean;
+  /** the monastery set: a timber frieze under the roofline, black window surrounds, gilded trim */
+  monastery?: boolean;
+  /** what lies outside the arena: a town skyline, or a cliff edge over a sea of cloud with snow peaks */
+  backdrop?: 'town' | 'peaks';
   /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
   floor: 'concrete' | 'terracotta';
   /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */
@@ -171,6 +177,11 @@ export class MapBuilder {
   /** Axis-aligned box given by its corners. */
   rect(x0: number, z0: number, x1: number, z1: number, h: number, mat: Mat, y0 = 0): void {
     this.block((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), h, mat, y0);
+  }
+  /** A collision-only box (corners, height, bottom): the render dresses it instead of drawing it. */
+  hidden(x0: number, z0: number, x1: number, z1: number, h: number, y0 = 0): void {
+    this.rect(x0, z0, x1, z1, h, Mat.Stone, y0);
+    this.boxes[this.boxes.length - 1].hide = true;
   }
   /** Wall along x (constant z) from x0 to x1. */
   wallX(z: number, x0: number, x1: number, h = 6, t = 1): void {

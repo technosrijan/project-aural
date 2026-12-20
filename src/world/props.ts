@@ -1,4 +1,4 @@
-import { Mat, type Box } from '../sim/map';
+import { MAP, Mat, type Box } from '../sim/map';
 import { Frame, Geo, type V3 } from './geo';
 
 /**
@@ -11,9 +11,9 @@ export interface Planter { f: Frame; s0: number; s1: number; y: number }
 
 export interface Props { geo: Geo; planters: Planter[] }
 
-/** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes. */
+/** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes (the monastery keeps its wooden chests). */
 export function isCase(b: Box): boolean {
-  if (b.mat !== Mat.Cover || !b.collide) return false;
+  if (b.mat !== Mat.Cover || !b.collide || MAP.look.monastery) return false;
   const h = Math.abs(Math.sin(b.cx * 12.9898 + b.cz * 78.233) * 43758.5453) % 1;
   return h < 0.67;
 }
