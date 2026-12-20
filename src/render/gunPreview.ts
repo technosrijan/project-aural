@@ -64,7 +64,7 @@ export class GunPreview {
     }).catch(() => undefined);
   }
 
-  /** Draws into the screen rectangle r (CSS px, from the top left of the canvas). */
+  /** Draws into the screen rectangle r (backing-store px, from the top left of the canvas; canvasH likewise). */
   render(renderer: WebGLRenderer, r: { x: number; y: number; w: number; h: number }, canvasH: number, dt: number): void {
     if (r.w < 8 || r.h < 8) return;
     this.t += dt;
@@ -92,7 +92,7 @@ export class GunPreview {
     if (this.gun >= 0 && this.want === this.gun) renderer.render(this.scene, this.camera);
     renderer.setScissorTest(false);
     const full = renderer.domElement;
-    renderer.setViewport(0, 0, full.clientWidth, full.clientHeight);
+    renderer.setViewport(0, 0, full.width, full.height);
     renderer.autoClear = ac;
   }
 }

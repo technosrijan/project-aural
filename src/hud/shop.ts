@@ -170,16 +170,18 @@ export class ShopPanel {
       html += `<div class="s-name"><b>${spec.name}</b><small>${CLASS_LABEL[spec.cls]} · ${d.mag} rounds · goes through ${PEN_LABEL[spec.pen].toLowerCase()} cover</small></div>`;
       html += `<p class="s-blurb">${spec.blurb}</p>`;
       const mine = finishOf(g);
-      html += '<div class="s-finishes">' + spec.finishes.map((f, i) => {
+      this.view.innerHTML = '<div class="s-finishes">' + spec.finishes.map((f, i) => {
         const a = f.colors.paintA ?? spec.finishes[0].colors.paintA ?? 0x2b3038, b = f.colors.paintB ?? spec.finishes[0].colors.paintB ?? 0x5a616b;
         const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
         return `<button data-finish="${i}" class="${i === mine ? 'on' : ''}"><i style="background:linear-gradient(135deg,${hex(a)} 55%,${hex(b)} 55%)"></i>${f.name}</button>`;
-      }).join('') + '</div><div class="s-stats">';
+      }).join('') + '</div>';
+      html += '<div class="s-stats">';
       for (const [label, v, num] of gunStats(d, spec.mobility)) {
         html += `<div class="s-stat"><span>${label}</span><i><s style="width:${Math.round(v * 100)}%"></s></i><em>${num}</em></div>`;
       }
       html += '</div>';
     } else {
+      this.view.innerHTML = '';
       const text = id === Item.LightShield ? 'Soaks up part of every hit, 25 points.' : id === Item.HeavyShield ? 'Soaks up part of every hit, 50 points.' : 'Throw it to block sight for 15 seconds.';
       html += `<div class="s-name"><b>${it.name}</b><small>Gear</small></div><p class="s-blurb">${text}</p>`;
     }

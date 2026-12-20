@@ -172,8 +172,10 @@ const shopGun = new GunPreview(gfx.renderer);
 matchHud.shopPanel.onShow = (g) => shopGun.show(g, finishOf(g));
 matchHud.shopPanel.onFinish = (g, f) => { pickFinish(g, f); shopGun.show(g, f); vm.refreshFinish(); };
 function drawShopGun(dt: number): void {
-  const rr = matchHud.shopPanel.view.getBoundingClientRect(), cr = gfx.renderer.domElement.getBoundingClientRect();
-  shopGun.render(gfx.renderer, { x: rr.left - cr.left, y: rr.top - cr.top, w: rr.width, h: rr.height }, cr.height, dt);
+  // the renderer works in backing-store pixels (pixel ratio 1, sized by hand), so scale the CSS box
+  const cv = gfx.renderer.domElement, rr = matchHud.shopPanel.view.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  const k = cv.height / Math.max(1, cr.height);
+  shopGun.render(gfx.renderer, { x: (rr.left - cr.left) * k, y: (rr.top - cr.top) * k, w: rr.width * k, h: rr.height * k }, cv.height, dt);
 }
 
 const hud = new Hud(tuning);

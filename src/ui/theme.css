@@ -528,3 +528,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .s-finishes button { display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 4px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(10,14,22,0.55); color: var(--mute); font: 600 9px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
 .s-finishes button i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
 .s-finishes button.on { color: #fff; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.1); }
+/* the finish chips sit over the bottom of the turning gun, so they take no room from the stats */
+.s-view .s-finishes { position: absolute; left: 8px; bottom: 8px; right: 8px; z-index: 2; pointer-events: auto; gap: 5px; }
+.s-view .s-finishes button { padding: 3px 8px 3px 3px; font-size: 8px; }
+.s-view .s-finishes button i { width: 14px; height: 14px; }
