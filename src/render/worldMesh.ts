@@ -389,6 +389,8 @@ export interface WorldMesh {
   baked: Promise<number>;
   /** resolves when the painted textures are in (false if they failed to load) */
   textures: Promise<boolean>;
+  /** start loading the sharp texture set (once play starts); safe to call again */
+  sharpen(): void;
   /** wind: seconds since start */
   tick(t: number): void;
   /** a muzzle flash at (x, y, z) lighting the map; intensity 0 turns it off */
@@ -462,14 +464,23 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     mat.uniforms.uTex.value = t;
     // leaves need their cut-outs for the shadow pass
     drawShadow();
-    // then the sharp set, a moment later so it never holds up the first frames
-    setTimeout(() => {
-      loadSharpTextures(maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
-        .catch((e) => console.warn('sharp textures', e));
-    }, 1500);
     return true;
   })
     .catch((e) => { console.error('world textures', e); return false; });
+  // the sharp set loads once play starts (never on the menu, where a map switch reloads the
+  // page mid-download), a moment after so it never holds up the first frames
+  let sharpAsked = false;
+  const sharpen = () => {
+    if (sharpAsked) return;
+    sharpAsked = true;
+    void textures.then((ok) => {
+      if (!ok) return;
+      setTimeout(() => {
+        loadSharpTextures(maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+          .catch((e) => console.warn('sharp textures', e));
+      }, 1500);
+    });
+  };
   const world = new Mesh(g, mat);
   world.matrixAutoUpdate = false;
   world.name = 'world';
@@ -545,6 +556,6 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       onMain();
     }
   });
-  return { mesh, baked, textures, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; },
+  return { mesh, baked, textures, sharpen, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; },
     flash: (x: number, y: number, z: number, k: number) => { (mat.uniforms.uFlash.value as Vector4).set(x, y, z, k); } };
 }

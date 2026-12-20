@@ -309,6 +309,7 @@ const overlayInfo: OverlayInfo = {
 };
 
 function startMatch(): void {
+  world.sharpen();
   if (choice.kind === 'practice') { startPractice(); return; }
   controls.releaseAll();
   matchHud.hideOver();
@@ -351,6 +352,7 @@ function startPractice(): void {
 function startBench(seconds: number): void {
   if (sim.match) startPractice();
   controls.releaseAll();
+  world.sharpen();
   bench.start(sim, seconds);
   lastEvent = sim.events.written;
   prevNote = 'bench start: settings closed, 5 bots placed';
