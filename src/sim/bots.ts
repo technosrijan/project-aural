@@ -1,4 +1,7 @@
-import { BTN_ABILITY, BTN_ACT, BTN_FIRE, BTN_JUMP, BTN_RELOAD, BTN_WALK, EYE_HEIGHT, TICK_DT, TICK_RATE } from './core';
+import { BTN_ABILITY, BTN_ACT, BTN_CROUCH, BTN_FIRE, BTN_JUMP, BTN_RELOAD, BTN_WALK, EYE_HEIGHT, TICK_DT, TICK_RATE, eyeHeight } from './core';
+import { aimPoint } from './body';
+import { Vector3 } from 'three';
+const aimAt = new Vector3(), seeH = new Vector3(), seeC = new Vector3();
 import { BODY } from './body';
 import type { Actor, Sim } from './sim';
 
@@ -119,6 +122,8 @@ export class BotBrain {
   lastKnownX = 0; lastKnownY = 0; lastKnownZ = 0;
   hasLastKnown = false;
   canFireAt = 0;
+  /** crouches to shoot in this fight */
+  crouchFight = false;
   errYaw = 0; errPitch = 0;
   aimHead = false;
   aimYaw = 0; aimPitch = 0;
@@ -207,7 +212,7 @@ export class BotBrain {
 
     if (this.seen && tgt) {
       // ---------------- engage
-      const ex = p.pos.x, ey = p.pos.y + EYE_HEIGHT, ez = p.pos.z;
+      const ex = p.pos.x, ey = p.pos.y + eyeHeight(p), ez = p.pos.z;
       const rm = rangeMul(Math.hypot(tgt.s.pos.x - ex, tgt.s.pos.z - ez));
       if (this.mode !== Mode.Engage) {
         this.mode = Mode.Engage;
@@ -218,10 +223,13 @@ export class BotBrain {
         this.errPitch = sim.rng.range(-0.6, 0.6) * s.aimErrDeg * rm * DEG;
         // headshots get rarer with range
         this.aimHead = sim.rng.next() < s.headChance / rm;
+        this.crouchFight = sim.rng.next() < Math.min(0.45, s.headChance * 2.5);
         this.burstLeft = 0; this.pauseUntil = 0;
       }
-      const ty = tgt.s.pos.y + (this.aimHead ? BODY.headY : BODY.chestY);
-      const dx = tgt.s.pos.x - ex, dy = ty - ey, dz = tgt.s.pos.z - ez;
+      // aim where the target really is: crouched lower, a peek's head out to the side
+      aimPoint(tgt.s, this.aimHead, aimAt);
+      const ty = aimAt.y;
+      const dx = aimAt.x - ex, dy = ty - ey, dz = aimAt.z - ez;
       const hd = Math.hypot(dx, dz), dist = Math.hypot(hd, dy);
       const exactYaw = Math.atan2(-dx, -dz), exactPitch = Math.atan2(dy, hd);
       const k = Math.exp(-TICK_DT / s.errTau);
@@ -273,6 +281,8 @@ export class BotBrain {
         this.strafeUntil = t + Math.round(sim.rng.range(0.35, 0.75) * TICK_RATE);
       }
       const shooting = this.burstLeft > 0 && this.standStill;
+      // some fights a bot drops into a crouch while it plants and shoots (more often the better it is)
+      if (this.crouchFight && shooting && this.coverUntil < t) c.buttons |= BTN_CROUCH;
       if (this.coverUntil >= t) {
         // run for the cover point, gun still on the enemy
         const cx = this.coverX - p.pos.x, cz = this.coverZ - p.pos.z, cd = Math.hypot(cx, cz);
@@ -503,7 +513,7 @@ export class BotBrain {
 
   private perceive(sim: Sim, a: Actor): void {
     const s = this.skill, p = a.s, t = sim.tick;
-    const ex = p.pos.x, ey = p.pos.y + EYE_HEIGHT, ez = p.pos.z;
+    const ex = p.pos.x, ey = p.pos.y + eyeHeight(p), ez = p.pos.z;
     const halfFov = s.fovDeg * 0.5 * DEG;
     let best = -1, bestD = Infinity;
     for (let i = 0; i < sim.actors.length; i++) {
@@ -522,8 +532,9 @@ export class BotBrain {
         if (loud) this.heard(sim, e);
         continue;
       }
-      const head = e.s.pos.y + BODY.headY, chest = e.s.pos.y + BODY.chestY;
-      if (sim.lineClear(ex, ey, ez, e.s.pos.x, head, e.s.pos.z) || sim.lineClear(ex, ey, ez, e.s.pos.x, chest, e.s.pos.z)) {
+      // a peeking head or shoulder round a corner is seen
+      const hp = aimPoint(e.s, true, seeH), cp = aimPoint(e.s, false, seeC);
+      if (sim.lineClear(ex, ey, ez, hp.x, hp.y, hp.z) || sim.lineClear(ex, ey, ez, cp.x, cp.y, cp.z)) {
         if (d < bestD) { bestD = d; best = i; }
       } else if (hitByThem || loud) this.heard(sim, e);
     }

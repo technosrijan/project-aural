@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
+  BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
@@ -38,7 +39,7 @@ import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
 import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
-import { TuningPanel } from './debug/panel';
+import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -188,17 +189,22 @@ const audio = new Audio();
 const bench = new Benchmark();
 const drs = new ResolutionController();
 
-const panel = new TuningPanel(tuning, {
+audio.setVolumes(tuning.audio.master, tuning.audio.ui);
+const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => gfx.resize(),
+  audioChanged: () => audio.setVolumes(tuning.audio.master, tuning.audio.ui),
   requestGyro: () => controls.requestGyro(),
-  editHud: () => hud.setEditing(true),
+  // from the main menu, the layout editor opens over the practice range (as the menu's Controls button does)
+  editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
   runBenchmark: () => startBench(60),
-  respawn: () => { if (!sim.match) sim.respawn(); },
-  startMatch: () => startMatch(),
-  practice: () => startPractice(),
   setOverlay: (v) => overlay.setVisible(v),
-  pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`,
+  pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
+  playing: () => started && !menuOpen,
+  inPractice: () => started && !menuOpen && !sim.match && !net,
+  respawn: () => { if (!sim.match) sim.respawn(); },
+  toMenu: () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); },
+  sound: (k) => audio.ui(k),
 });
 // one-tick button presses (reload, swap, ability) and a buy waiting for the next sim tick
 let pendingButtons = 0;
@@ -232,6 +238,8 @@ let streak = 0, streakAt = 0;
 // a red flash over the picture when you're hit; fades in the frame loop
 let hurtFlash = 0;
 let firingPrev = false;
+// the view's tilt into a peek, eased
+let leanRoll = 0;
 // the latest muzzle flash lighting the map: where, and how bright (fades in a few frames)
 let flashI = 0;
 const flashP = new Vector3();
@@ -735,6 +743,7 @@ function frame(now: number): void {
   const firing = bench.running ? bench.fire : (controls.fireHeld || tapped) && !panel.open && !matchHud.shopShowing;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
     (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint && !firing ? BTN_SPRINT : 0) |
+    (controls.crouching ? BTN_CROUCH : 0) | (controls.leanLeft ? BTN_LEAN_L : 0) | (controls.leanRight ? BTN_LEAN_R : 0) |
     (!bench.running && (controls.actKey || matchHud.actHeld) ? BTN_ACT : 0);
   while (acc >= TICK_DT && ticks < 4) {
     const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
@@ -764,11 +773,14 @@ function frame(now: number): void {
   // 3. interpolate positions; the camera uses this frame's view angles directly
   const p = sim.player;
   const you = sim.you;
+  // crouch lowers the eye and a peek moves it sideways (and tilts the view into the lean)
+  const crI = p.prevCrouch + (p.crouch - p.prevCrouch) * alpha, leanI = p.prevLeanOff + (p.leanOff - p.prevLeanOff) * alpha;
   eye.set(
-    p.prevPos.x + (p.pos.x - p.prevPos.x) * alpha,
-    p.prevPos.y + (p.pos.y - p.prevPos.y) * alpha + EYE_HEIGHT,
-    p.prevPos.z + (p.pos.z - p.prevPos.z) * alpha,
+    p.prevPos.x + (p.pos.x - p.prevPos.x) * alpha + Math.cos(yaw) * leanI,
+    p.prevPos.y + (p.pos.y - p.prevPos.y) * alpha + EYE_HEIGHT - CROUCH_DROP * crI - 0.05 * Math.abs(p.lean),
+    p.prevPos.z + (p.pos.z - p.prevPos.z) * alpha - Math.sin(yaw) * leanI,
   );
+  leanRoll += (-p.lean * 0.16 - leanRoll) * Math.min(1, (Math.min(dtMs, 100) / 1000) * 14);
   // camera life (bob, landing dip, sprint FOV): the render camera only; shots use `eye`
   const dtSec = Math.min(dtMs, 100) / 1000;
   if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
@@ -794,7 +806,7 @@ function frame(now: number): void {
   const recP = you.w.prevRecoilP + (you.w.recoilP - you.w.prevRecoilP) * alpha;
   const recY = you.w.prevRecoilY + (you.w.recoilY - you.w.prevRecoilY) * alpha;
   if (spec) gfx.camera.rotation.set(specPitch, specYaw, 0);
-  else gfx.camera.rotation.set(pitch + recP * kick + feel.shakePitch, yaw + recY * kick + feel.shakeYaw, feel.roll);
+  else gfx.camera.rotation.set(pitch + recP * kick + feel.shakePitch, yaw + recY * kick + feel.shakeYaw, feel.roll + leanRoll);
   const gdef = sim.gunDef(you.w.current);
   controls.zoom = gdef.zoom;
   // the zoom eases in with the gun coming up, instead of jumping on the first frame
@@ -933,7 +945,7 @@ function frame(now: number): void {
   gfx.hurt = you.alive ? hurtFlash : 0;
   const lowHp = you.alive && you.hp <= 35 ? 0.35 + 0.65 * (35 - you.hp) / 35 : 0;
   gfx.lowHealth += (lowHp - gfx.lowHealth) * (1 - Math.exp(-4 * dtSec));
-  if (lowHp > 0 && !bench.running && now - heartAt > 1100 - 450 * lowHp) { heartAt = now; audio.heartbeat(0.35 + 0.4 * lowHp); }
+  if (lowHp > 0 && tuning.audio.heartbeat && !bench.running && now - heartAt > 1100 - 450 * lowHp) { heartAt = now; audio.heartbeat(0.35 + 0.4 * lowHp); }
 
   const speed = speedH;
   const accurate = p.grounded && speed <= tuning.movement.accurateBelow;
@@ -1013,7 +1025,7 @@ function spectateTarget(alpha: number): Actor | null {
   const a = sim.actors[specIdx];
   if (!ok(a)) return null;
   const s = a.s;
-  specEye.set(s.prevPos.x + (s.pos.x - s.prevPos.x) * alpha, s.prevPos.y + (s.pos.y - s.prevPos.y) * alpha + EYE_HEIGHT, s.prevPos.z + (s.pos.z - s.prevPos.z) * alpha);
+  specEye.set(s.prevPos.x + (s.pos.x - s.prevPos.x) * alpha, s.prevPos.y + (s.pos.y - s.prevPos.y) * alpha + EYE_HEIGHT - CROUCH_DROP * s.crouch, s.prevPos.z + (s.pos.z - s.prevPos.z) * alpha);
   let dy = s.yaw - s.prevYaw;
   if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
   specYaw = s.prevYaw + dy * alpha;

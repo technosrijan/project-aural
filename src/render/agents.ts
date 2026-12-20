@@ -251,7 +251,7 @@ export function thirdPersonGun(kind: number): BufferGeometry {
 const enum A {
   Idle, Walk, Jog, Sprint, Jump,
   AimN, AimU, AimD, Reload, Hit,
-  Death, Kneel,
+  Death, Kneel, CrouchIdle, CrouchFwd,
   N,
 }
 const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
@@ -260,6 +260,7 @@ const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
   [A.AimN, 'Pistol_Aim_Neutral', 'upper', true], [A.AimU, 'Pistol_Aim_Up', 'upper', true], [A.AimD, 'Pistol_Aim_Down', 'upper', true],
   [A.Reload, 'Pistol_Reload', 'upper', false], [A.Hit, 'Hit_Chest', 'upper', false],
   [A.Death, 'Death01', 'full', false], [A.Kneel, 'Fixing_Kneeling', 'full', true],
+  [A.CrouchIdle, 'Crouch_Idle_Loop', 'lower', true], [A.CrouchFwd, 'Crouch_Fwd_Loop', 'lower', true],
 ];
 
 function part(c: AnimationClip, which: 'lower' | 'upper' | 'full'): AnimationClip {
@@ -355,8 +356,12 @@ export class Agent {
           const wWalk = k(s, 0.3, 1.4) * (1 - k(s, 2.6, 4.4));
           const wJog = k(s, 2.6, 4.4) * (1 - k(s, 6.2, 7.4));
           const wSpr = k(s, 6.2, 7.4);
-          T[A.Idle] = Math.max(0, 1 - wWalk - wJog - wSpr);
-          T[A.Walk] = wWalk; T[A.Jog] = wJog; T[A.Sprint] = wSpr;
+          // crouched: the crouch idle and crouch walk take the legs, by how far down they are
+          const c = a.s.crouch, up = 1 - c, mv = k(s, 0.2, 1.0);
+          T[A.Idle] = Math.max(0, 1 - wWalk - wJog - wSpr) * up;
+          T[A.Walk] = wWalk * up; T[A.Jog] = wJog * up; T[A.Sprint] = wSpr * up;
+          T[A.CrouchIdle] = c * (1 - mv); T[A.CrouchFwd] = c * mv;
+          this.act[A.CrouchFwd].timeScale = dir * Math.max(0.6, Math.min(2, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)['Crouch_Fwd_Loop'] ?? 0.75)));
           const pace = (clip: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)[clip] ?? 1)));
           this.act[A.Walk].timeScale = dir * pace('Walk_Loop', 0.6, 2.2);
           this.act[A.Jog].timeScale = dir * pace('Jog_Fwd_Loop', 0.6, 1.4);
@@ -400,7 +405,7 @@ export class Agent {
     for (let i = 0; i < this.spine.length; i++) this.mixed[i].copy(this.spine[i].quaternion);
     void deathT;
     // the spine turns back toward the aim while the legs follow the move, and kicks on a shot
-    if (alive && !a.acting) this.twist(-legYaw, this.kick);
+    if (alive && !a.acting) this.twist(-legYaw, this.kick, a.s.lean, a.s.yaw);
     this.kick *= Math.exp(-dt * 14);
   }
 
@@ -409,7 +414,7 @@ export class Agent {
   private readonly q = new Quaternion();
   private readonly pq = new Quaternion();
   private readonly ax = new Vector3();
-  private twist(yaw: number, kick: number): void {
+  private twist(yaw: number, kick: number, lean = 0, aimYaw = 0): void {
     if (this.spine.length < 3) return;
     this.model.updateMatrixWorld(true);
     // yaw shared over the three spine bones, about the world up axis
@@ -420,6 +425,17 @@ export class Agent {
       this.q.setFromAxisAngle(this.ax, yaw / 3);
       b.quaternion.premultiply(this.q);
       b.updateMatrixWorld(true);
+    }
+    if (Math.abs(lean) > 0.01) {
+      // a peek: the upper body tilts toward the lean about the aim's forward axis, shared over the spine
+      for (let i = 0; i < 3; i++) {
+        const b = this.spine[i];
+        b.parent!.getWorldQuaternion(this.pq).invert();
+        this.ax.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw)).applyQuaternion(this.pq).normalize();
+        this.q.setFromAxisAngle(this.ax, lean * 0.15);
+        b.quaternion.premultiply(this.q);
+        b.updateMatrixWorld(true);
+      }
     }
     if (kick > 0.002) {
       // recoil: the chest rocks back about the body's side axis

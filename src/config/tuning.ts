@@ -17,6 +17,7 @@ export interface HudItem {
 }
 
 export type JoystickMode = 'floating' | 'fixed';
+export type PressMode = 'tap' | 'hold' | 'mixed';
 export type CrosshairStyle = 'cross' | 'dot' | 'circle' | 'cross-dot' | 't';
 
 /** A whole control layout, as saved in one of the three layout slots. */
@@ -210,6 +211,24 @@ export interface Tuning {
   debug: {
     overlay: boolean;
   };
+  audio: {
+    /** everything, 0..1 */
+    master: number;
+    /** menu and interface sounds, 0..1 */
+    ui: number;
+    /** heartbeat at low health */
+    heartbeat: boolean;
+  };
+  /** how the aim, crouch and peek buttons behave: tap flips, hold is on while held, mixed does both */
+  input: {
+    adsMode: PressMode;
+    crouchMode: PressMode;
+    peekMode: PressMode;
+  };
+  /** how the settings screen was left: which view, so it opens the way the player likes it */
+  prefs: {
+    advanced: boolean;
+  };
 }
 
 export const HUD_DEFAULTS: Record<string, HudItem> = PRESETS[0].items;
@@ -265,6 +284,9 @@ export function defaultTuning(): Tuning {
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
     debug: { overlay: false },
+    audio: { master: 1, ui: 1, heartbeat: true },
+    input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed' },
+    prefs: { advanced: false },
   };
 }
 

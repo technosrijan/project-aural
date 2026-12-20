@@ -3,7 +3,7 @@ import { CollisionWorld } from './collision';
 import { MAP, type MapDef } from './map';
 import type { Tuning } from '../config/tuning';
 import {
-  BTN_ABILITY, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EYE_HEIGHT, PlayerState, TICK_DT, TICK_RATE,
+  BTN_ABILITY, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, PlayerState, TICK_DT, TICK_RATE, eyePos,
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
@@ -165,6 +165,7 @@ export interface TraceHit {
 
 // scratch
 const zoneOut = new Uint8Array(1);
+const smokeEye = new Vector3();
 const sOrigin = new Vector3();
 const sDir = new Vector3();
 const losO = new Vector3();
@@ -1218,7 +1219,8 @@ export class Sim {
     if (!a.abilityOut) return a.abilityBusy > 0;
     if ((pressed & BTN_FIRE) && !blocked && a.load.smokes > 0) {
       const p = a.s;
-      const ox = p.pos.x, oy = p.pos.y + EYE_HEIGHT - 0.15, oz = p.pos.z;
+      eyePos(p, smokeEye);
+      const ox = smokeEye.x, oy = smokeEye.y - 0.15, oz = smokeEye.z;
       smokeTarget(this.world, ox, oy + 0.15, oz, c.yaw, c.pitch, this.smokes.def.range, smokeAt);
       const slot = this.smokes.cast(a.index, this.tick, ox, oy, oz, smokeAt.x, smokeAt.y, smokeAt.z);
       a.load.smokes--;
@@ -1289,8 +1291,9 @@ export class Sim {
       if (w.mag[w.slot] === 0 && w.startReload(def)) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
     const sp = a.s;
+    // crouched shots are steadier
     w.spread = spreadFor(def, w.bloom, Math.hypot(sp.vel.x, sp.vel.z), sp.grounded, a.ads,
-      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed);
+      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * sp.crouch);
   }
 
   /** Current aim direction of an actor including recoil (no spread), into out. */
@@ -1304,7 +1307,7 @@ export class Sim {
     const w = a.w, p = a.s;
     a.lastShotTick = this.tick;
     const spread = spreadFor(def, w.bloom, Math.hypot(p.vel.x, p.vel.z), p.grounded, a.ads,
-      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * DEG;
+      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * p.crouch) * DEG;
     const pellets = def.pellets > 1 ? def.pellets : 1;
     for (let k = 0; k < pellets; k++) {
       // cone sample: a single bullet is weighted toward the centre, pellets fill the cone evenly
@@ -1316,7 +1319,7 @@ export class Sim {
       if (pitch > 1.55) pitch = 1.55; else if (pitch < -1.55) pitch = -1.55;
       const cp = Math.cos(pitch);
       sDir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
-      sOrigin.set(p.pos.x, p.pos.y + EYE_HEIGHT, p.pos.z);
+      eyePos(p, sOrigin);
       this.resolveShot(a, def, k > 0);
     }
     w.kick(def, a.ads);
@@ -1425,7 +1428,8 @@ export class Sim {
       if (i === shooter || !t.alive || t.squad === squad || t.guardUntil > this.tick) continue;
       // a shooter on another phone saw targets a moment in the past: hit them where they were seen
       const tp = rw && rw(shooter, i, rwPos) ? rwPos : t.s.pos;
-      const dist = rayBody(o, d, tp.x, tp.y, tp.z, zoneOut);
+      const ts = t.s, lo = ts.leanOff;
+      const dist = rayBody(o, d, tp.x, tp.y, tp.z, zoneOut, ts.crouch, Math.cos(ts.yaw) * lo, -Math.sin(ts.yaw) * lo);
       if (dist < h.dist) { h.dist = dist; h.kind = 2; h.index = i; h.zone = zoneOut[0]; }
     }
     if (shooter === 0) {

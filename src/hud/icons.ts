@@ -37,6 +37,9 @@ export const CONTROL_ICONS: Record<string, string> = {
     `<circle ${F} cx="12" cy="12" r="1.6"/>`),
   jump: svg(`<path ${S} stroke-width="2.6" d="M5.5 12.5 12 6l6.5 6.5M5.5 19 12 12.5l6.5 6.5"/>`),
   crouch: svg(`<path ${S} stroke-width="2.6" d="M5.5 5 12 11.5 18.5 5M5.5 11.5 12 18l6.5-6.5"/>`),
+  // a figure leaning past a wall edge, toward the side it peeks
+  leanL: svg(`<path ${S} d="M19 3v18"/><circle ${F} cx="8.4" cy="6.6" r="2.4"/><path ${S} stroke-width="2.4" d="M15.5 21 10.6 10.4"/><path ${S} d="M4.5 13.5 2.4 11.4 4.5 9.3"/>`),
+  leanR: svg(`<path ${S} d="M5 3v18"/><circle ${F} cx="15.6" cy="6.6" r="2.4"/><path ${S} stroke-width="2.4" d="M8.5 21l4.9-10.6"/><path ${S} d="M19.5 13.5l2.1-2.1-2.1-2.1"/>`),
   // a magazine inside a turning arrow
   reload: svg(
     `<path ${S} d="M20 12.6A8 8 0 1 1 17.4 6.2"/>` +
