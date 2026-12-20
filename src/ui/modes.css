@@ -77,3 +77,11 @@
 .mu-card-gear span { white-space: nowrap; }
 .ico-ladder::before { left: 8px; top: 7px; width: 4px; height: 20px; background: #fff; box-shadow: 13px 0 0 #fff; }
 .ico-ladder::after { left: 8px; top: 10px; width: 17px; height: 3px; background: #ffd166; box-shadow: 0 6px 0 #ffd166, 0 12px 0 #ffd166; }
+
+/* seven modes on a short screen: smaller icon tiles and tighter cards (the icon keeps its drawing, scaled) */
+@media (max-height: 420px) {
+  .start-screen .mode-card { padding-top: 4px !important; padding-bottom: 4px !important; }
+  .start-screen .mode-card .mode-ico { transform: scale(0.75); margin: -4px; }
+  .start-screen .mode-card b { font-size: 14px; }
+  .start-screen .modes { gap: 3px; }
+}
