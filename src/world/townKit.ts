@@ -88,6 +88,9 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const street = (sd: Side, s: number): boolean => {
     const p = sd.f.p(s, 0, 0.3);
     if (p[0] < BOUNDS.x0 || p[0] > BOUNDS.x1 || p[2] < BOUNDS.z0 || p[2] > BOUNDS.z1) return false;
+    // a wall pierced by a window (a sill and a lintel with a gap between) takes no dressing
+    const q = sd.f.p(s, 0, -0.3);
+    if (geom.layout.window.some((w) => q[0] > w[0] - 0.05 && q[0] < w[2] + 0.05 && q[2] > w[1] - 0.05 && q[2] < w[3] + 0.05)) return false;
     return geom.heightAt(p[0], p[2]) === 0;
   };
   const anchor = (kind: string, sd: Side, s: number, y: number) => {

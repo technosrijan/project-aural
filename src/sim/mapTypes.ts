@@ -105,6 +105,8 @@ export interface MapLook {
   foliage?: 'palm' | 'olive';
   /** crates: mostly modern cargo cases, or all wooden */
   crates?: 'cases' | 'wood';
+  /** the inner edge of the bomb sites: hazard stripes, or a brass inlay */
+  siteTrim?: 'hazard' | 'brass';
   /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
   floor: 'concrete' | 'terracotta';
   /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */
