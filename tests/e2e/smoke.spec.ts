@@ -121,7 +121,8 @@ test('sprinting on the stick, a tap of fire still shoots, and the sprint comes b
   await page.waitForTimeout(500);
   const r = await page.evaluate(() => { const a = (window as any).__aural; const w = a.sim.you.w; return { mag: w.mag[w.slot], sprint: a.controls.sprint }; });
   expect(r.mag).toBeLessThan(mag0);
-  expect(r.sprint).toBe(true);
+  // the sprint comes back once the shot is out; on CI's slow software GPU that can take a few frames
+  await page.waitForFunction(() => (window as any).__aural.controls.sprint === true, null, { timeout: 15000 });
   await pointer(page, 'pointerup', 41, jx, jy - 168);
   expect(errors).toEqual([]);
 });
