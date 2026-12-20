@@ -74,6 +74,7 @@ export class MatchHud {
   private readonly actLbl: HTMLSpanElement;
   /** the plant/defuse button is held down */
   actHeld = false;
+  private actGun = '';
   private actPointer = -1;
   private actMode = -1;
   private actP = -1;
@@ -240,12 +241,12 @@ export class MatchHud {
 
   hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
 
-  /** The hold button: 0 hidden, 1 plant, 2 defuse; progress 0..1 fills its ring. */
-  setAct(mode: number, progress: number): void {
-    if (mode !== this.actMode) {
-      this.actMode = mode;
-      this.actBtn.className = 'm-act' + (mode ? ' show' : '') + (mode === 2 ? ' defuse' : '') + (this.actHeld ? ' held' : '');
-      this.actLbl.textContent = mode === 1 ? 'HOLD · PLANT' : mode === 2 ? 'HOLD · DEFUSE' : '';
+  /** The act button: 0 hidden, 1 plant, 2 defuse (held), 3 pick up the gun named by `gun` (a tap); progress 0..1 fills its ring. */
+  setAct(mode: number, progress: number, gun = ''): void {
+    if (mode !== this.actMode || (mode === 3 && gun !== this.actGun)) {
+      this.actMode = mode; this.actGun = gun;
+      this.actBtn.className = 'm-act' + (mode ? ' show' : '') + (mode === 2 ? ' defuse' : '') + (mode === 3 ? ' pick' : '') + (this.actHeld ? ' held' : '');
+      this.actLbl.textContent = mode === 1 ? 'HOLD · PLANT' : mode === 2 ? 'HOLD · DEFUSE' : mode === 3 ? `TAP · TAKE ${gun.toUpperCase()}` : '';
       if (!mode) { this.actHeld = false; this.actPointer = -1; }
     }
     const q = Math.round(progress * 60) / 60;

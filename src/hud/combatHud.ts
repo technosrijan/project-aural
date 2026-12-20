@@ -27,9 +27,15 @@ export class CombatHud {
   private readonly scopeEl: HTMLDivElement;
   private readonly calloutEl: HTMLDivElement;
   private calloutUntil = 0;
+  private readonly noticeEl: HTMLDivElement;
+  private noticeUntil = 0;
+  private readonly ammoEl: HTMLDivElement;
+  private readonly deathWatch: HTMLDivElement;
+  private out = false;
+  private watching = '';
   private scoped = false;
 
-  private hp = -1; private mag = -1; private res = -1; private slot = -1; private k = -1; private d = -1;
+  private hp = -1; private mag = -1; private res = -2; private slot = -1; private k = -1; private d = -1;
   private reloadShown = false;
   private markerUntil = 0;
   private dmgUntil = 0;
@@ -56,7 +62,7 @@ export class CombatHud {
     this.hpText = el('c-hp-num', hp, 'span');
     const bar = el('c-hp-bar', hp);
     this.hpFill = el('c-hp-fill', bar);
-    const ammo = el('c-ammo', status);
+    const ammo = this.ammoEl = el('c-ammo', status);
     this.ammoMag = el('c-mag', ammo, 'span');
     this.ammoRes = el('c-res', ammo, 'span');
     this.gunName = el('c-gun', ammo, 'span');
@@ -72,11 +78,22 @@ export class CombatHud {
     this.feed = el('c-feed', this.root);
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
     this.calloutEl = el('c-callout', this.root);
+    this.noticeEl = el('c-notice', this.root);
     this.scopeEl = el('c-scope', this.root);
     this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
+    this.deathWatch = el('c-death-watch', this.death);
+  }
+
+  /** A short line under the crosshair for a moment: out of ammo, a gun picked up. warn: shown in red. */
+  notice(now: number, text: string, warn = false): void {
+    this.noticeEl.textContent = text;
+    this.noticeEl.className = 'c-notice';
+    void this.noticeEl.offsetWidth; // restart the pop
+    this.noticeEl.className = 'c-notice on' + (warn ? ' warn' : '');
+    this.noticeUntil = now + 1400;
   }
 
   /** A kill of yours: a confirm mark, and the streak named from the second kill on. */
@@ -92,7 +109,11 @@ export class CombatHud {
 
   setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
 
-  status(hp: number, mag: number, reserve: number, slot: number, kills: number, deaths: number): void {
+  /**
+   * reserve -1: spare ammo never runs out (shown as ∞). out: the gun in hand and its
+   * spare ammo are both empty (the ammo box turns red and says so).
+   */
+  status(hp: number, mag: number, reserve: number, slot: number, kills: number, deaths: number, out = false): void {
     if (hp !== this.hp) {
       this.hp = hp;
       this.hpText.textContent = String(Math.max(0, hp));
@@ -100,7 +121,8 @@ export class CombatHud {
       this.hpFill.classList.toggle('low', hp <= 30);
     }
     if (mag !== this.mag) { this.mag = mag; this.ammoMag.textContent = String(mag); this.ammoMag.classList.toggle('low', mag <= 5); }
-    if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = '/ ' + reserve; }
+    if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = '/ ' + (reserve < 0 ? '∞' : reserve); }
+    if (out !== this.out) { this.out = out; this.ammoEl.classList.toggle('out', out); }
     if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = (GUN_NAMES[slot] ?? '').toUpperCase(); }
     if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
   }
@@ -153,12 +175,19 @@ export class CombatHud {
     }
   }
 
-  dead(on: boolean, killer: string, head: boolean, secondsLeft: number): void {
+  /** watching: the teammate you're watching after a Strike death ('' for none): the screen clears to show their view. */
+  dead(on: boolean, killer: string, head: boolean, secondsLeft: number, watching = ''): void {
     if (on !== this.deadShown) {
       this.deadShown = on;
       this.death.classList.toggle('on', on);
-      if (on) this.deathText.textContent = `Killed by ${killer}${head ? ' (headshot)' : ''}`;
+      if (on) this.deathText.textContent = killer === 'a fall' ? 'You fell' : `Killed by ${killer}${head ? ' (headshot)' : ''}`;
       this.deathLeft = -1;
+    }
+    if (!on) watching = '';
+    if (watching !== this.watching) {
+      this.watching = watching;
+      this.death.classList.toggle('spectate', watching !== '');
+      this.deathWatch.innerHTML = watching ? `Watching <b>${watching}</b><small>Tap fire for the next teammate</small>` : '';
     }
     if (on) {
       const s = secondsLeft < 0 ? -1 : Math.max(0, Math.ceil(secondsLeft));
@@ -172,6 +201,7 @@ export class CombatHud {
    */
   update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
     if (this.calloutUntil && now > this.calloutUntil) { this.calloutUntil = 0; this.calloutEl.classList.remove('on'); }
+    if (this.noticeUntil && now > this.noticeUntil) { this.noticeUntil = 0; this.noticeEl.classList.remove('on'); }
     for (let i = 0; i < 4; i++) {
       if (this.feedText[i] && now - this.feedAt[i] > 4000) {
         this.feedText[i] = '';

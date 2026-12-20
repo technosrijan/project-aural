@@ -116,7 +116,8 @@ describe('weapons', () => {
     expect(sim.you.w.reloading || sim.you.w.mag[0] === t.weapons.rifle.mag).toBe(true);
     shoot(sim, 0, 1.6, -100, 200, 0);
     expect(sim.you.w.mag[0]).toBe(t.weapons.rifle.mag);
-    expect(sim.you.w.reserve[0]).toBe(t.weapons.rifle.reserve - 25);
+    // the practice range never runs out of spare ammo: only the magazine reloads
+    expect(sim.you.w.reserve[0]).toBe(t.weapons.rifle.reserve);
 
     shoot(sim, 0, 1.6, -100, 1, BTN_SWAP);
     shoot(sim, 0, 1.6, -100, 60, 0);

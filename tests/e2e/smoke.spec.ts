@@ -833,5 +833,45 @@ test('duel: 1 v 1 inside the fence, and the menu fits all six modes', async ({ p
   await page.screenshot({ path: 'test-results/screens/duel-fence.png' });
   const d = await page.evaluate(() => (window as any).__aural.draws());
   console.log('duel draws', JSON.stringify(d));
+
+test('gameplay rules: guns drop and can be taken, endless spare ammo in deathmatch, watching a teammate after a Strike death', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./?autostart=match&size=3');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.evaluate(() => { const a = (window as any).__aural; a.matchHud.setShop(false); a.sim.match.phaseEnd = a.sim.tick + 1; });
+  await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
+  // a foe with a rifle dies a few metres in front of you: its rifle lies on the floor
+  await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim;
+    sim.you.godMode = true;
+    for (const b of sim.actors) if (b.brain) { b.brain = null; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; }
+    const foe = sim.actors.find((b: any) => b.squad !== 0);
+    const p = sim.player;
+    foe.s.pos.set(p.pos.x - Math.sin(p.yaw) * 3, p.pos.y, p.pos.z - Math.cos(p.yaw) * 3); foe.s.prevPos.copy(foe.s.pos); foe.safe.copy(foe.s.pos);
+    foe.w.owned = 3; foe.w.gun[0] = 0; foe.w.mag[0] = 20; foe.w.reserve[0] = 50;
+    sim.kill(foe, sim.actors[1], false);
+    a.setView(p.yaw, -0.45);
+  });
+  expect(await page.evaluate(() => (window as any).__aural.sim.drops.count())).toBe(1);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/screens/rules-drop.png' });
+  // you have only a pistol (round 1): walking onto it picks it up
+  await page.evaluate(() => {
+    const sim = (window as any).__aural.sim, d = sim.drops, p = sim.player;
+    let i = 0; while (!d.active[i]) i++;
+    p.pos.set(d.x[i], d.y[i] + 0.1, d.z[i] + 0.3); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+  });
+  await page.waitForFunction(() => (window as any).__aural.sim.you.w.has(0), null, { timeout: 10000 });
+  expect(await page.evaluate(() => (window as any).__aural.sim.you.w.gun[0])).toBe(0);
+  await expect(page.locator('.c-notice.on')).toHaveCount(1, { timeout: 5000 });
+  // die with a teammate alive: after a moment the view is theirs
+  await page.evaluate(() => { const sim = (window as any).__aural.sim; sim.you.godMode = false; sim.kill(sim.you, sim.actors.find((b: any) => b.squad !== 0), false); });
+  await expect(page.locator('.c-death.spectate')).toHaveCount(1, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/screens/rules-spectate.png' });
+  // team deathmatch: the spare ammo reads as endless
+  await page.goto('./?autostart=match&mode=tdm&size=3');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await expect(page.locator('.c-res')).toHaveText('/ ∞', { timeout: 10000 });
   expect(errors).toEqual([]);
 });

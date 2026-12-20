@@ -1,0 +1,36 @@
+name: Branch tests (no deploy)
+
+# Every branch except main gets the same unit tests, build and WebKit phone tests as
+# main, without deploying, so a branch can be checked before it lands.
+on:
+  push:
+    branches-ignore: [main, ci-shots]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test
+        env:
+          BENCH_SECONDS: '20'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-report-${{ github.ref_name }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
