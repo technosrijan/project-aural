@@ -137,6 +137,8 @@ export class WeaponState {
   triggerPrev = false;
   /** seconds you can't fire after a sprint ends */
   sprintBlock = 0;
+  /** a trigger tap that came while the gun couldn't fire yet (out of a sprint, between shots): it fires as soon as it can */
+  tapBuf = 0;
   /** spread the last shot used (or would use), for the HUD */
   spread = 0;
 
@@ -154,7 +156,7 @@ export class WeaponState {
     for (let i = 0; i < 2; i++) { const d = defs[this.gun[i]]; this.mag[i] = d.mag; this.reserve[i] = d.reserve; }
     this.slot = (owned & 1) ? Slot.Rifle : Slot.Pistol;
     this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
-    this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0;
+    this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0; this.tapBuf = 0;
     this.pendP = 0; this.pendY = 0; this.prevRecoilP = 0; this.prevRecoilY = 0;
   }
 
@@ -222,9 +224,12 @@ export class WeaponState {
     }
     if (this.sinceShot * 1000 > def.patternResetMs) this.shotIdx = 0;
 
-    const wants = def.auto ? trigger : pressed;
+    if (pressed) this.tapBuf = 0.25; else if (this.tapBuf > 0) this.tapBuf -= dt;
+    if (this.reloadT > 0) this.tapBuf = 0;
+    const wants = (def.auto ? trigger : pressed) || this.tapBuf > 0;
     if (!wants || this.cooldown > 0 || this.equipT > 0 || this.reloadT > 0 || this.sprintBlock > 0) return 0;
-    if (this.mag[s] <= 0) return pressed ? 2 : 0;
+    if (this.mag[s] <= 0) { this.tapBuf = 0; return pressed ? 2 : 0; }
+    this.tapBuf = 0;
     this.mag[s]--;
     this.cooldown += 60 / def.rpm;
     if (this.cooldown < 0) this.cooldown = 0;

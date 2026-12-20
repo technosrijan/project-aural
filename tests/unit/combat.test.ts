@@ -206,3 +206,25 @@ describe('recoil delivery', () => {
     expect(w.recoilP).toBeGreaterThan(first * 1.5); // still arriving after the first tick
   });
 });
+
+import { WeaponState } from '../../src/sim/weapons';
+describe('trigger taps', () => {
+  it('a quick tap out of a sprint still fires once the sprint-to-fire delay is over', () => {
+    const w = new WeaponState();
+    w.mag[w.slot] = 10; w.cooldown = 0; w.equipT = 0;
+    w.sprintBlock = 0.12;
+    const dt = 1 / 60;
+    // a 3-frame tap, released long before the delay ends
+    let shots = 0;
+    for (let i = 0; i < 30; i++) if (w.tick(RIFLE_DEFAULTS, dt, i < 3) === 1) shots++;
+    expect(shots).toBe(1);
+  });
+  it('a tap that comes too late to count (over a quarter second blocked) is dropped', () => {
+    const w = new WeaponState();
+    w.mag[w.slot] = 10; w.equipT = 0;
+    w.sprintBlock = 0.6;
+    let shots = 0;
+    for (let i = 0; i < 60; i++) if (w.tick(RIFLE_DEFAULTS, 1 / 60, i < 2) === 1) shots++;
+    expect(shots).toBe(0);
+  });
+});

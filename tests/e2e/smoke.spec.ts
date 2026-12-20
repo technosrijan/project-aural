@@ -99,6 +99,33 @@ test('lost pointerup is recovered when the last touch ends', async ({ page }) =>
   expect(s.moveY).toBe(0);
 });
 
+test('sprinting on the stick, a tap of fire still shoots, and the sprint comes back after', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const vp = page.viewportSize()!;
+  const jx = vp.width * 0.15, jy = vp.height * 0.72;
+  await pointer(page, 'pointerdown', 41, jx, jy);
+  // push straight up, far past the edge: the sprint locks
+  for (let i = 1; i <= 14; i++) { await pointer(page, 'pointermove', 41, jx, jy - i * 12); await page.waitForTimeout(20); }
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).__aural.controls.sprint)).toBe(true);
+  const mag0 = await page.evaluate(() => { const w = (window as any).__aural.sim.you.w; return w.mag[w.slot]; });
+  const box = (await page.locator('.hud-fire').boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // a short tap while the thumb keeps wiggling the stick past the edge
+  await pointer(page, 'pointerdown', 42, cx, cy);
+  await pointer(page, 'pointermove', 41, jx + 2, jy - 170);
+  await page.waitForTimeout(60);
+  await pointer(page, 'pointermove', 41, jx, jy - 168);
+  await pointer(page, 'pointerup', 42, cx, cy);
+  await page.waitForTimeout(500);
+  const r = await page.evaluate(() => { const a = (window as any).__aural; const w = a.sim.you.w; return { mag: w.mag[w.slot], sprint: a.controls.sprint }; });
+  expect(r.mag).toBeLessThan(mag0);
+  expect(r.sprint).toBe(true);
+  await pointer(page, 'pointerup', 41, jx, jy - 168);
+  expect(errors).toEqual([]);
+});
+
 test('fire button shoots and keeps aiming while dragged', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

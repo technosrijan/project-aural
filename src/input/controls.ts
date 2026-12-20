@@ -78,6 +78,8 @@ export class Controls {
   private readonly sprintBadge: HTMLDivElement;
   /** thumb is past the edge in the sprint direction this instant (badge preview) */
   private sprintArmed = false;
+  /** the stick is pushed past the sprint edge right now (sprint comes back on when the trigger lets go) */
+  private joyOver = false;
   private readonly gyroRs = new GyroResampler();
   private readonly gyroTake = { yaw: 0, pitch: 0 };
   private mouseLocked = false;
@@ -228,10 +230,16 @@ export class Controls {
       this.joyActive = false; this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'none';
       this.hud.setJoystickActive(false);
-      this.sprintArmed = false;
+      this.sprintArmed = false; this.joyOver = false;
       this.updateBadge();
     } else if (s.role === Role.Button || s.role === Role.Fire) {
       this.hud.setPressed(s.button, false);
+      if (s.role === Role.Fire) {
+        s.id = -1; s.role = Role.None;
+        this.recompute();
+        // the thumb kept the stick past the edge through the burst: back to sprinting
+        if (!this.fireHeld && this.joyActive && this.joyOver && !this.ads && !this.walk) { this.sprint = true; this.updateBadge(); }
+      }
     } else if (s.role === Role.Edit) {
       this.hud.editUp(e.pointerId);
     }
@@ -287,7 +295,9 @@ export class Controls {
     if (d > R) {
       if (j.sprintPull > 0 && forward) {
         // past the edge going forward: the base stays put so the overshoot can be measured
-        if (d > R * (1 + j.sprintPull)) this.sprint = true;
+        // while the trigger is held the stick runs but never re-locks a sprint, or the shot would be swallowed
+        this.joyOver = d > R * (1 + j.sprintPull);
+        if (this.joyOver && !this.fireHeld) this.sprint = true;
         this.sprintArmed = true;
       } else if (j.follow && this.hud.joystickMode() === 'floating') {
         // drag the base along so reversing direction responds immediately
@@ -296,7 +306,9 @@ export class Controls {
       dx = (dx / d) * R; dy = (dy / d) * R;
     } else {
       this.sprintArmed = false;
+      this.joyOver = false;
     }
+    if (!(d > R && j.sprintPull > 0 && forward)) this.joyOver = false;
     let mx = dx / R, my = -dy / R;
     const m = Math.hypot(mx, my), dz = j.deadzone;
     if (m < dz) { mx = 0; my = 0; } else { const k = (m - dz) / (1 - dz) / m; mx *= k; my *= k; }
