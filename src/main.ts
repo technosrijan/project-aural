@@ -6,13 +6,14 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadTuning } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, Team, Actor,
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item } from './sim/match';
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
 import { ChargeView } from './render/charge';
+import { DropView } from './render/drops';
 import { ALLY } from './render/soldier';
 import type { RoundView } from './hud/matchHud';
 import { smokeTarget } from './sim/smoke';
@@ -129,6 +130,9 @@ const chargeView = new ChargeView();
 gfx.scene.add(chargeView.mesh, chargeView.blast);
 const fence = new ArenaFence();
 gfx.scene.add(fence.mesh);
+// guns on the floor (Strike, Retake)
+const dropView = new DropView(sim.drops.cap);
+gfx.scene.add(dropView.group);
 const shadows = new BlobShadows(16);
 gfx.scene.add(shadows.mesh);
 const fx = new Effects();
@@ -242,6 +246,9 @@ let shots = 0, hits = 0, heads = 0;
 let killedBy = '';
 let killedByHead = false;
 let deathEye = 0;
+// round modes: the teammate you watch after you die (-1 none), and the fire button last frame (a tap moves on)
+let specIdx = -1;
+let specFirePrev = false;
 let botsInView = 0;
 let lastClock = -1;
 // the menu hid the characters and props; they come back when play starts
@@ -250,7 +257,7 @@ let menuFrames = 0;
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
   menuHidden = false;
-  dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true;
+  dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true; dropView.setVisible(true);
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
   menuAgents.mesh.visible = false;
@@ -482,8 +489,9 @@ function handleEvents(now: number): void {
       const victim = ev.target[e];
       const head = (ev.flags[e] & EVF_HEAD) !== 0;
       const k = sim.actors[who], vi = sim.actors[victim];
-      const blast = who === victim; // the charge went off
-      if (k && vi) combat.kill(now, blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi));
+      const fell = who === victim && (ev.flags[e] & EVF_WORLD) !== 0; // fell out of the map
+      const blast = who === victim; // the charge went off (or a fall)
+      if (k && vi) combat.kill(now, fell ? 'Fall' : blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi));
       if (who === 0 && !blast) {
         if (!bench.running) audio.kill(); else bench.kills++;
         // kill streaks: within 4 s of each other, or all in one Strike round
@@ -492,11 +500,17 @@ function handleEvents(now: number): void {
         combat.callout(now, streak, head);
         if (streak >= 2 && !bench.running) audio.streak(streak);
       }
-      if (victim === 0) { killedBy = blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; streak = 0; }
+      if (victim === 0) { killedBy = fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; streak = 0; specIdx = -1; }
     } else if (who === 0 && !bench.running) {
       if (type === Ev.Reload) audio.reload(ev.slot[e], sim.gunDef(ev.slot[e]).reloadMs / 1000);
       else if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
+      else if (type === Ev.OutOfAmmo) combat.notice(now, `Out of ammo · ${GUN_NAMES[ev.slot[e]] ?? ''} out`, true);
+      else if (type === Ev.Pickup) {
+        const f = ev.flags[e], name = GUN_NAMES[ev.slot[e]] ?? '';
+        combat.notice(now, f & PICK_AMMO ? `+ ${name} ammo` : f & PICK_SWAP ? `Swapped for ${name}` : `Picked up ${name}`);
+        audio.ui('select');
+      }
     }
     else if (type === Ev.Phase) onPhase(now, ev.zone[e], ev.target[e], ev.slot[e]);
     else if (type === Ev.Charge) onCharge(now, who, ev.zone[e], ev.target[e]);
@@ -509,7 +523,7 @@ function handleEvents(now: number): void {
     else if (type === Ev.Ability && who === 0 && !bench.running) audio.swap();
     if (type === Ev.Respawn) fRespawns++;
     if (type === Ev.Respawn && who === 0 && !bench.running) {
-      yaw = sim.player.yaw; pitch = 0; deathEye = 0;
+      yaw = sim.player.yaw; pitch = 0; deathEye = 0; specIdx = -1;
     }
   }
 }
@@ -556,7 +570,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
   } else if (!isRoundMode(m.kind)) {
     // team deathmatch and free-for-all end straight to the results
     const won = winner === 0;
-    const draw = m.kind === 'tdm' && winner < 0;
+    const draw = winner < 0;
     matchHud.showBanner(now, 'MATCH OVER', draw ? 'Level on kills' : won ? 'You win' : m.kind === 'ffa' ? `${sim.actors[winner]?.name ?? '?'} wins` : 'They win',
       draw ? 'round' : won ? 'won' : 'lost', 1800);
     if (!bench.running) audio.roundEnd(won);
@@ -586,8 +600,8 @@ function showResults(): void {
   else {
     const order = [...sim.actors].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const rank = order.indexOf(you) + 1, top = order[0];
-    matchHud.matchOver(m.winner === 0 ? 1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
-      m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`, rows, ffa);
+    matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
+      m.winner < 0 ? `Level at the top on ${top.kills} kills` : m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`, rows, ffa);
   }
   audio.ui('whoosh');
 }
@@ -701,19 +715,24 @@ function frame(now: number): void {
   feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads, lateral);
   if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame);
   camRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
-  if (!you.alive) {
+  const spec = spectateTarget(alpha);
+  if (spec) {
+    // out for the round in Strike: see the round through a teammate's eyes
+    eye.copy(specEye);
+  } else if (!you.alive) {
     // dead: the view sinks toward the floor where you fell
     deathEye += (1.2 - deathEye) * (1 - Math.exp(-6 * dtSec));
     eye.y -= deathEye;
   }
-  gfx.camera.position.copy(eye).addScaledVector(camRight, feel.offsetX);
-  gfx.camera.position.y += feel.offsetY;
+  gfx.camera.position.copy(eye);
+  if (!spec) { gfx.camera.position.addScaledVector(camRight, feel.offsetX); gfx.camera.position.y += feel.offsetY; }
   // recoil: the view follows the bullets (viewKick 1 = the crosshair is where they go)
   const kick = tuning.weapons.viewKick * DEG;
   // blended between ticks, so the climb reads as a smooth punch at any frame timing
   const recP = you.w.prevRecoilP + (you.w.recoilP - you.w.prevRecoilP) * alpha;
   const recY = you.w.prevRecoilY + (you.w.recoilY - you.w.prevRecoilY) * alpha;
-  gfx.camera.rotation.set(pitch + recP * kick + feel.shakePitch, yaw + recY * kick + feel.shakeYaw, feel.roll);
+  if (spec) gfx.camera.rotation.set(specPitch, specYaw, 0);
+  else gfx.camera.rotation.set(pitch + recP * kick + feel.shakePitch, yaw + recY * kick + feel.shakeYaw, feel.roll);
   const gdef = sim.gunDef(you.w.current);
   controls.zoom = gdef.zoom;
   // the zoom eases in with the gun coming up, instead of jumping on the first frame
@@ -739,7 +758,8 @@ function frame(now: number): void {
   }
   const foes = foeView(), mates = allyViewNow();
   foes.update(sim.actors, alpha, sim.tick, now, isFoe);
-  mates.update(sim.actors, alpha, sim.tick, now, isAlly);
+  // the teammate you're watching isn't drawn (you're looking out of their eyes)
+  mates.update(sim.actors, alpha, sim.tick, now, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);
   for (let i = 0; i < foes.visibleCount; i++) {
     const bx = foes.xyz[i * 3], by = foes.xyz[i * 3 + 1], bz = foes.xyz[i * 3 + 2];
     // a bot inside or behind smoke can't be aimed at: no aim slowdown, no red crosshair
@@ -783,6 +803,7 @@ function frame(now: number): void {
     const show = !!mt && !!ch && hasCharge(mt.kind) && (mt.phase !== Phase.Buy || mt.kind === 'retake') && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
     fence.update(now, !!mt && mt.kind === 'duel', mt?.arena ?? [0, 0, 0, 0], eye.x, eye.y, eye.z);
     chargeView.update(now, show, ch?.x ?? 0, ch?.y ?? 0, ch?.z ?? 0, ch && ch.state === ChargeState.Planted ? (ch.detonateAt - simT) / TICK_RATE : -1);
+    dropView.update(now, sim.drops);
   }
   shadows.end();
   botsInView = 0;
@@ -819,7 +840,13 @@ function frame(now: number): void {
   if (bench.running && botsInView > bench.maxBotsInView) bench.maxBotsInView = botsInView;
 
   // fight HUD
-  combat.status(you.hp, w.mag[w.slot], w.reserve[w.slot], w.current, you.kills, you.deaths);
+  {
+    const bottomless = sim.bottomless, def = sim.gunDef(w.current);
+    const out = !bottomless && w.mag[w.slot] <= 0 && w.reserve[w.slot] <= 0;
+    combat.status(you.hp, w.mag[w.slot], bottomless ? -1 : w.reserve[w.slot], w.current, you.kills, you.deaths, out);
+    // reload only lights up when a reload can happen
+    hud.setDisabled('reload', w.reloadT <= 0 && (w.mag[w.slot] >= def.mag || (!bottomless && w.reserve[w.slot] <= 0)));
+  }
   if (controls.rescopePending) {
     // back on the scope once the bolt is worked; a swap, reload, death or empty mag cancels it
     if (gdef.zoom <= 2 || !you.alive || w.reloadT > 0 || w.equipT > 0 || w.mag[w.slot] <= 0) controls.rescopePending = false;
@@ -828,7 +855,8 @@ function frame(now: number): void {
   const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
   combat.scope(scoped);
   combat.reloading(reloadP);
-  combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE);
+  combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
+    spec ? spec.name : '');
   const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
@@ -899,6 +927,37 @@ function enemySteps(dt: number): void {
   }
 }
 
+/**
+ * Strike, out for the round: after a moment the camera moves into a living teammate's
+ * eyes; a tap of fire moves on to the next one. Returns the teammate (or null) and sets
+ * specEye / specYaw / specPitch, interpolated like everything else drawn.
+ */
+const specEye = new Vector3();
+let specYaw = 0, specPitch = 0;
+function spectateTarget(alpha: number): Actor | null {
+  const you = sim.you, m = sim.match;
+  const fire = controls.fireHeld;
+  const tap = fire && !specFirePrev;
+  specFirePrev = fire;
+  if (you.alive || !m || !isRoundMode(m.kind) || bench.running || sim.tick - you.diedAt < 1.8 * TICK_RATE) { specIdx = -1; return null; }
+  const ok = (a: Actor | undefined) => !!a && a.alive && a.index !== 0 && isAlly(a);
+  if (!ok(sim.actors[specIdx]) || tap) {
+    const n = sim.actors.length;
+    let next = -1;
+    for (let k = 1; k <= n; k++) { const i = ((specIdx < 0 ? 0 : specIdx) + k) % n; if (ok(sim.actors[i])) { next = i; break; } }
+    specIdx = next;
+  }
+  const a = sim.actors[specIdx];
+  if (!ok(a)) return null;
+  const s = a.s;
+  specEye.set(s.prevPos.x + (s.pos.x - s.prevPos.x) * alpha, s.prevPos.y + (s.pos.y - s.prevPos.y) * alpha + EYE_HEIGHT, s.prevPos.z + (s.pos.z - s.prevPos.z) * alpha);
+  let dy = s.yaw - s.prevYaw;
+  if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
+  specYaw = s.prevYaw + dy * alpha;
+  specPitch += (s.pitch - specPitch) * 0.35;
+  return a;
+}
+
 /** Match HUD, the hold button, the clock ticks of the last ten seconds (every second once planted). */
 function matchTick(now: number): void {
   const m = sim.match, you = sim.you, v = view;
@@ -907,7 +966,7 @@ function matchTick(now: number): void {
     if (a.squad === you.squad) { v.totalA++; if (a.alive) v.aliveA++; } else { v.totalB++; if (a.alive) v.aliveB++; }
   }
   v.obj = ''; v.planted = false;
-  let act = 0, actP = 0;
+  let act = 0, actP = 0, actGun = '';
   if (m && hasCharge(m.kind)) {
     v.sA = m.score[0]; v.sB = m.score[1];
     const attacking = you.team === Team.Attack, ch = m.charge, retake = m.kind === 'retake';
@@ -923,6 +982,7 @@ function matchTick(now: number): void {
       }
     }
     act = sim.canAct(you);
+    if (act === 3) actGun = GUN_NAMES[sim.drops.gun[sim.swapDrop(you)]] ?? '';
     if (act === 1 && ch.plantBy === 0) actP = ch.plantT / m.rules.plantS;
     if (act === 2 && ch.defuseBy === 0) actP = ch.defuseT / m.rules.defuseS;
   } else if (m && m.kind === 'duel') {
@@ -942,7 +1002,7 @@ function matchTick(now: number): void {
   modeUi.cards(pick, pick ? LOADOUT_CARDS[m!.cards[0]] : null, pick ? LOADOUT_CARDS[m!.cards[1]] : null, you.card,
     pick ? Math.max(0, Math.ceil((m!.phaseEnd - sim.tick) / TICK_RATE)) : 0);
   if (pick) v.obj = 'Pick a loadout';
-  matchHud.setAct(act, actP);
+  matchHud.setAct(act, actP, actGun);
   matchHud.update(now, m, sim.tick, v, {
     credits: you.load.credits, primary: you.w.has(0) ? ITEM_OF_GUN[you.w.gun[0]] : 0, shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
   });
@@ -1042,7 +1102,7 @@ function menuFrame(now: number): void {
   // a little lower with the squad up, near their eye line, so they stand whole in the middle of the screen
   if (squad) { gfx.camera.position.x = v[0] + Math.sin(t * 0.05) * 0.12; gfx.camera.position.y -= 0.35; }
   gfx.updateProjection(false);
-  for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh]) o.visible = false;
+  for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh, dropView.group]) o.visible = false;
   menuAgents.mesh.visible = squad;
   if (squad) {
     if (menuSquadPlaced !== MAP.id) placeMenuSquad();
