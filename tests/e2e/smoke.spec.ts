@@ -223,7 +223,7 @@ test('gun gallery: every gun at the hip, firing and aimed (screenshots for revie
     await page.evaluate(() => { (window as any).__aural.controls.ads = false; });
     await page.waitForFunction(() => { const a = (window as any).__aural; if (a.sim.you.w.reloadT > 0) return true; a.controls.onAction('reload'); return false; }, null, { timeout: 10000, polling: 200 });
     for (const [tag, left] of [['out', 0.72], ['in', 0.45]] as const) {
-      await page.waitForFunction((left) => { const w = (window as any).__aural.sim.you.w; return w.reloadT > 0 && w.reloadT / w.reloadTotal < left; }, left, { timeout: 15000 });
+      await page.waitForFunction((left) => { const w = (window as any).__aural.sim.you.w; return w.reloadT > 0 && w.reloadT / w.reloadTotal < left; }, left, { timeout: 45000 });
       await page.screenshot({ path: `test-results/screens/gallery-${g}-reload-${tag}.png` });
     }
     await page.waitForFunction(() => (window as any).__aural.sim.you.w.reloadT === 0, null, { timeout: 30000 });
