@@ -84,6 +84,10 @@ export class Controls {
   private readonly gyroTake = { yaw: 0, pitch: 0 };
   private mouseLocked = false;
   private mouseFire = false;
+  /** a fire press since the game last looked: a tap that starts and ends between two frames still counts */
+  private fireTapped = false;
+  /** True once per fire press, even if the finger has already lifted. */
+  takeFireTap(): boolean { const t = this.fireTapped; this.fireTapped = false; return t; }
 
   constructor(private readonly layer: HTMLElement, private readonly tuning: Tuning, private readonly hud: HudLike) {
     for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0 });
@@ -139,7 +143,7 @@ export class Controls {
     this.joyActive = false; this.joyX = this.joyY = 0;
     this.joyBase.style.display = 'none';
     this.hud.setJoystickActive(false);
-    this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false;
+    this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false; this.fireTapped = false;
     this.sprint = false; this.sprintArmed = false;
     this.keys.clear();
     this.recompute();
@@ -175,6 +179,7 @@ export class Controls {
     if (hit === 'fire' || hit === 'fireLeft') {
       s.role = Role.Fire; s.button = hit;
       this.hud.setPressed(hit, true);
+      this.fireTapped = true;
       this.cancelSprint();
     } else if (hit) {
       s.role = Role.Button; s.button = hit;
@@ -378,7 +383,7 @@ export class Controls {
 
   private onMouseButton = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
-    if (e.button === 0) { this.mouseFire = e.type === 'mousedown'; if (this.mouseFire) this.cancelSprint(); }
+    if (e.button === 0) { this.mouseFire = e.type === 'mousedown'; if (this.mouseFire) { this.fireTapped = true; this.cancelSprint(); } }
     if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
     this.recompute();
   };

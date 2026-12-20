@@ -1134,7 +1134,8 @@ export class Sim {
       if (w.startReload(this.defs[w.current])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
     const def = this.defs[w.current];
-    const trigger = (c.buttons & BTN_FIRE) !== 0 && !a.s.sprinting && !busy && !buying;
+    // a press while sprinting still counts: the sprint-to-fire delay holds the shot back, and the tap is kept until it can go
+    const trigger = (c.buttons & BTN_FIRE) !== 0 && !busy && !buying;
     const r = w.tick(def, TICK_DT, trigger);
     if (r === 2) {
       const e = ev.push(Ev.Dry, a.index); ev.slot[e] = w.current;

@@ -676,9 +676,11 @@ function frame(now: number): void {
   sim.syncBots();
   acc += Math.min(dtMs, 100) / 1000;
   let ticks = 0;
-  const firing = bench.running ? bench.fire : controls.fireHeld && !panel.open && !matchHud.shopShowing;
+  // a tap that came and went between frames still pulls the trigger for a tick
+  const tapped = controls.takeFireTap();
+  const firing = bench.running ? bench.fire : (controls.fireHeld || tapped) && !panel.open && !matchHud.shopShowing;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
-    (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint ? BTN_SPRINT : 0) |
+    (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint && !firing ? BTN_SPRINT : 0) |
     (!bench.running && (controls.actKey || matchHud.actHeld) ? BTN_ACT : 0);
   while (acc >= TICK_DT && ticks < 4) {
     const cmd = sim.commands.write(sim.tick + 1, moveX, moveY, yaw, pitch, buttons | pendingButtons, pendingBuy);
