@@ -1,0 +1,76 @@
+{
+  "frames": 9,
+  "seconds": 21.5,
+  "avgFps": 0.4,
+  "p50Ms": 1535,
+  "p95Ms": 8452,
+  "p99Ms": 8452,
+  "maxMs": 8452,
+  "droppedFrames": 8,
+  "droppedPct": 88.89,
+  "framesOver33ms": 8,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 8.47,
+      "ms": 8452,
+      "cpuMs": 2481,
+      "before": "-"
+    },
+    {
+      "atS": 12.32,
+      "ms": 3856,
+      "cpuMs": 1707,
+      "before": "-"
+    },
+    {
+      "atS": 14.28,
+      "ms": 1954,
+      "cpuMs": 1121,
+      "before": "-"
+    },
+    {
+      "atS": 15.72,
+      "ms": 1446,
+      "cpuMs": 1322,
+      "before": "-"
+    },
+    {
+      "atS": 17.18,
+      "ms": 1451,
+      "cpuMs": 1246,
+      "before": "-"
+    },
+    {
+      "atS": 18.74,
+      "ms": 1569,
+      "cpuMs": 955,
+      "before": "-"
+    },
+    {
+      "atS": 19.99,
+      "ms": 1243,
+      "cpuMs": 1233,
+      "before": "-"
+    },
+    {
+      "atS": 21.52,
+      "ms": 1535,
+      "cpuMs": 1616,
+      "before": "-"
+    }
+  ],
+  "rafHz": 60,
+  "drawCalls": 25,
+  "triangles": 205999,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "8f4b15e 2026-12-20 22:19Z",
+  "dynamicResolution": true
+}
