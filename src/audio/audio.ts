@@ -42,6 +42,13 @@ export class Audio {
   private verb: ConvolverNode | null = null;
   private verbSend: GainNode | null = null;
   private master: GainNode | null = null;
+  private vol = 1;
+  private uiVol = 1;
+  /** Master and interface volume, 0..1 each (Settings > Audio). */
+  setVolumes(master: number, ui: number): void {
+    this.vol = Math.max(0, Math.min(1, master)); this.uiVol = Math.max(0, Math.min(1, ui));
+    if (this.master) this.master.gain.value = 0.5 * this.vol;
+  }
   sessionType = 'unset';
 
   unlock(): void {
@@ -55,7 +62,7 @@ export class Audio {
       if (!AC) return;
       this.ctx = new AC({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
+      this.master.gain.value = 0.5 * this.vol;
       // a fast compressor on everything: a spray's shots duck each other instead of piling into
       // clipping, which keeps every shot punchy
       const comp = this.ctx.createDynamicsCompressor();
@@ -240,10 +247,12 @@ export class Audio {
   roundStart(): void { this.play(this.startBuf, 0.45); }
   /** interface sounds: tap, select, confirm, a screen sweeping in */
   ui(kind: 'tap' | 'select' | 'confirm' | 'whoosh'): void {
-    if (kind === 'tap') this.play(this.uiTap, 0.18);
-    else if (kind === 'select') this.play(this.uiSelect, 0.22);
-    else if (kind === 'confirm') this.play(this.uiConfirm, 0.3);
-    else this.play(this.uiWhoosh, 0.25);
+    const u = this.uiVol;
+    if (u <= 0) return;
+    if (kind === 'tap') this.play(this.uiTap, 0.18 * u);
+    else if (kind === 'select') this.play(this.uiSelect, 0.22 * u);
+    else if (kind === 'confirm') this.play(this.uiConfirm, 0.3 * u);
+    else this.play(this.uiWhoosh, 0.25 * u);
   }
   /** one heartbeat (low health) */
   heartbeat(gain: number): void { this.play(this.heartBuf, gain); }

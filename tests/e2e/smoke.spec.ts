@@ -707,6 +707,70 @@ test('the loading screen paints the mark, the bar and a tip', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('settings: categories, presets with apply and revert, advanced view, saving and resets', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.locator('.ss-act[data-a=settings]').click();
+  const st = page.locator('.settings');
+  await expect(st).toBeVisible();
+  await expect(st.locator('.st-cat')).toHaveCount(6); // Developer shows only in Advanced
+  await page.screenshot({ path: 'test-results/screens/settings-gameplay.png' });
+  // a switch applies and saves at once, and marks the row as changed
+  await st.locator('.st-row[data-id=dmg] .st-switch').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(false);
+  await expect(st.locator('.st-row[data-id=dmg]')).toHaveClass(/mod/);
+  await expect(st.locator('.st-cat[data-cat=gameplay] i')).toHaveText('1');
+  // graphics: a preset waits for Apply, then asks to be kept
+  await st.locator('.st-cat[data-cat=graphics]').click();
+  await st.locator('.st-row[data-id=quality] button[data-v=low]').click();
+  await expect(st.locator('.st-bar')).toHaveClass(/on/);
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(2);
+  await page.screenshot({ path: 'test-results/screens/settings-graphics.png' });
+  await st.locator('.st-bar [data-a=apply]').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(1.5);
+  await expect(st.locator('.st-modal')).toHaveClass(/on/);
+  await st.locator('.st-modal [data-a=revert]').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(2);
+  await st.locator('.st-row[data-id=quality] button[data-v=ultra]').click();
+  await st.locator('.st-bar [data-a=apply]').click();
+  await st.locator('.st-modal [data-a=keep]').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(3);
+  // a slider: field of view
+  const fov = st.locator('.st-row[data-id=fov] input');
+  await fov.evaluate((el: HTMLInputElement) => { el.value = '110'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
+  expect(await page.evaluate(() => (window as any).__aural.tuning.camera.hfov)).toBe(110);
+  // advanced: the granular rows and the Developer page appear
+  await st.locator('.st-mode button[data-m=adv]').click();
+  await expect(st.locator('.st-row[data-id=dpr]')).toBeVisible();
+  await expect(st.locator('.st-cat')).toHaveCount(7);
+  await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced.png' });
+  await st.locator('.st-cat[data-cat=controls]').click();
+  await page.screenshot({ path: 'test-results/screens/settings-controls-advanced.png' });
+  await st.locator('.st-mode button[data-m=std]').click();
+  await expect(st.locator('.st-row[data-id=dpr]')).toHaveCount(0);
+  // saved across a reload
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__aural?.tuning, null, { timeout: 60000 });
+  const kept = await page.evaluate(() => { const t = (window as any).__aural.tuning; return { dmg: t.game.damageNumbers, dpr: t.render.maxDpr, fov: t.camera.hfov }; });
+  expect(kept).toEqual({ dmg: false, dpr: 3, fov: 110 });
+  // reset one category, then everything
+  await page.waitForFunction(() => (window as any).__aural.bootDone(), null, { timeout: 60000 });
+  await page.locator('.ss-act[data-a=settings]').click();
+  await st.locator('.st-resetcat').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(true);
+  expect(await page.evaluate(() => (window as any).__aural.tuning.camera.hfov)).toBe(110);
+  await st.locator('.st-resetall').click();
+  await expect(st.locator('.st-modal')).toHaveClass(/on/);
+  await st.locator('.st-modal [data-a=yes]').click();
+  const reset = await page.evaluate(() => { const t = (window as any).__aural.tuning; return { dpr: t.render.maxDpr, fov: t.camera.hfov }; });
+  expect(reset).toEqual({ dpr: 2, fov: 100 });
+  await st.locator('.st-close').click();
+  await expect(st).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('the start screen switches maps', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.map-chip.on')).toHaveText(/piazza/i);

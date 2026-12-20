@@ -210,6 +210,18 @@ export interface Tuning {
   debug: {
     overlay: boolean;
   };
+  audio: {
+    /** everything, 0..1 */
+    master: number;
+    /** menu and interface sounds, 0..1 */
+    ui: number;
+    /** heartbeat at low health */
+    heartbeat: boolean;
+  };
+  /** how the settings screen was left: which view, so it opens the way the player likes it */
+  prefs: {
+    advanced: boolean;
+  };
 }
 
 export const HUD_DEFAULTS: Record<string, HudItem> = PRESETS[0].items;
@@ -265,6 +277,8 @@ export function defaultTuning(): Tuning {
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
     debug: { overlay: false },
+    audio: { master: 1, ui: 1, heartbeat: true },
+    prefs: { advanced: false },
   };
 }
 

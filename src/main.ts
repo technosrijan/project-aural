@@ -38,7 +38,7 @@ import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
 import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
-import { TuningPanel } from './debug/panel';
+import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -188,17 +188,22 @@ const audio = new Audio();
 const bench = new Benchmark();
 const drs = new ResolutionController();
 
-const panel = new TuningPanel(tuning, {
+audio.setVolumes(tuning.audio.master, tuning.audio.ui);
+const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => gfx.resize(),
+  audioChanged: () => audio.setVolumes(tuning.audio.master, tuning.audio.ui),
   requestGyro: () => controls.requestGyro(),
-  editHud: () => hud.setEditing(true),
+  // from the main menu, the layout editor opens over the practice range (as the menu's Controls button does)
+  editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
   runBenchmark: () => startBench(60),
-  respawn: () => { if (!sim.match) sim.respawn(); },
-  startMatch: () => startMatch(),
-  practice: () => startPractice(),
   setOverlay: (v) => overlay.setVisible(v),
-  pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`,
+  pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
+  playing: () => started && !menuOpen,
+  inPractice: () => started && !menuOpen && !sim.match && !net,
+  respawn: () => { if (!sim.match) sim.respawn(); },
+  toMenu: () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); },
+  sound: (k) => audio.ui(k),
 });
 // one-tick button presses (reload, swap, ability) and a buy waiting for the next sim tick
 let pendingButtons = 0;
@@ -933,7 +938,7 @@ function frame(now: number): void {
   gfx.hurt = you.alive ? hurtFlash : 0;
   const lowHp = you.alive && you.hp <= 35 ? 0.35 + 0.65 * (35 - you.hp) / 35 : 0;
   gfx.lowHealth += (lowHp - gfx.lowHealth) * (1 - Math.exp(-4 * dtSec));
-  if (lowHp > 0 && !bench.running && now - heartAt > 1100 - 450 * lowHp) { heartAt = now; audio.heartbeat(0.35 + 0.4 * lowHp); }
+  if (lowHp > 0 && tuning.audio.heartbeat && !bench.running && now - heartAt > 1100 - 450 * lowHp) { heartAt = now; audio.heartbeat(0.35 + 0.4 * lowHp); }
 
   const speed = speedH;
   const accurate = p.grounded && speed <= tuning.movement.accurateBelow;
