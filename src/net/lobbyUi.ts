@@ -48,8 +48,8 @@ const css = `
 .fr button:active { transform: scale(0.97); }
 .fr button.go { background: var(--gold, #ffc94a); color: #1a1305; border-color: var(--gold, #ffc94a); font-size: 14px; padding: 13px 22px; }
 .fr button.on { background: rgba(255, 201, 74, 0.22); border-color: rgba(255, 201, 74, 0.6); color: var(--gold, #ffc94a); }
-.fr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; }
-.fr-card { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line, rgba(214,232,255,0.14)); padding: 12px 14px; clip-path: var(--cut, none); min-height: 0; }
+.fr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; flex: none; align-items: start; }
+.fr-card { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line, rgba(214,232,255,0.14)); padding: 12px 14px; clip-path: var(--cut, none); }
 .fr-label { font: 600 9.5px/1 var(--display, system-ui); letter-spacing: 0.3em; text-transform: uppercase; color: var(--faint, #5d6878); margin: 0 0 8px; }
 .fr-code { font: 700 40px/1 var(--display, ui-monospace); letter-spacing: 0.3em; color: var(--gold, #ffc94a); }
 .fr-qr { width: 112px; height: 112px; background: #fff; padding: 6px; flex: none; }
@@ -153,9 +153,9 @@ export class FriendsScreen {
     this.renderLobby();
   }
 
-  private top(sub: string): string {
+  private top(sub: string, start = ''): string {
     return `<header class="fr-top"><div><h2>Play with friends</h2><small>${sub}</small></div>
-      <div class="fr-row">${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">Menu</button></div></header>`;
+      <div class="fr-row">${start}${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">Menu</button></div></header>`;
   }
 
   private renderStart(): void {
@@ -221,7 +221,8 @@ export class FriendsScreen {
       <div class="fr-label">Bots</div>
       <div class="fr-chips">${chip('fill', 1, 'Fill empty places', s.fill)}${chip('fill', 0, 'No bots', !s.fill)}
         ${s.fill ? ['easy', 'normal', 'hard'].map((k) => chip('diff', k, k, s.difficulty === k)).join('') : ''}</div>`;
-    this.el.innerHTML = this.top(`${info.name} · ${esc(this.mapLabel(s.map))}`) + `
+    const startBtn = host ? `<button class="go" data-a="start">${s.playing ? 'Restart match' : 'Start match'}</button>` : '';
+    this.el.innerHTML = this.top(`${info.name} · ${esc(this.mapLabel(s.map))}`, startBtn) + `
       <div class="fr-cols">
         <div class="fr-card">
           <div class="fr-row" style="align-items:flex-start;gap:14px">
@@ -234,7 +235,7 @@ export class FriendsScreen {
         </div>
         <div class="fr-card">${settings}
           <div class="fr-row" style="margin-top:6px">${host
-            ? `<button class="go" data-a="start">${s.playing ? 'Restart match' : 'Start match'}</button>${s.playing ? '<button data-a="stop">Back to lobby</button>' : ''}`
+            ? (s.playing ? '<button data-a="stop">End the match for everyone</button>' : '')
             : '<span class="fr-note">Waiting for the host to start…</span>'}</div>
           <p class="fr-note">Map: ${esc(this.mapLabel(s.map))}${host ? ' · pick another map in the main menu before hosting' : ''}</p>
         </div>

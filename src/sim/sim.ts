@@ -479,6 +479,7 @@ export class Sim {
     if (a.acting) { cmd.moveX = 0; cmd.moveY = 0; cmd.buttons &= ~BTN_FIRE; }
     moveActor(a.s, cmd, this.tuning.movement, this.world, this.tick);
     if (buying) this.keepInSpawn(a);
+    else if (match && match.kind === 'duel') this.keepInArena(a, match);
     a.ads = (cmd.buttons & BTN_ADS) !== 0;
     this.stepWeapon(a, cmd, buying || a.acting);
     this.stepSmokes();
@@ -491,6 +492,7 @@ export class Sim {
     const c = a.acting ? { ...cmd, moveX: 0, moveY: 0 } : cmd;
     moveActor(a.s, c, this.tuning.movement, this.world, tick);
     if (this.match?.phase === Phase.Buy) this.keepInSpawn(a);
+    else if (this.match?.kind === 'duel') this.keepInArena(a, this.match);
   }
 
   /**

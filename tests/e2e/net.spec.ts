@@ -58,6 +58,8 @@ test('play with friends: host a match, a second phone joins and plays it', async
   await guest.goto(`./?sig=local&join=${code}`);
   // the guest shows up in the host's lobby
   await expect(host.locator('.fr-p', { hasNotText: 'host' }).filter({ hasText: /Player/ }).first()).toBeVisible({ timeout: 60000 });
+  await host.screenshot({ path: 'test-results/screens/lobby-host.png' });
+  await guest.screenshot({ path: 'test-results/screens/lobby-guest.png' });
   await host.locator('.fr button[data-a="start"]').click();
   await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client' && (window as any).__aural.sim.actors.length >= 2, null, { timeout: 60000 });
   // let a few seconds of match go by on both
@@ -65,6 +67,7 @@ test('play with friends: host a match, a second phone joins and plays it', async
   const h = await host.evaluate(() => { const s = (window as any).__aural.sim; return { n: s.actors.length, pos: s.actors[0].s.pos.toArray(), remote: s.actors.filter((a: any) => a.remote).length, tick: s.tick }; });
   const g = await guest.evaluate(() => { const s = (window as any).__aural.sim; const host = s.actors.find((a: any) => a.name !== 'You' && a.remote && a.index !== 0); return { n: s.actors.length, hostPos: host ? host.s.pos.toArray() : null, alive: s.actors[0].alive, tick: s.tick }; });
   console.log('MP host', JSON.stringify(h), 'guest', JSON.stringify(g));
+  await guest.screenshot({ path: 'test-results/screens/match-guest.png' });
   expect(h.remote).toBe(1);
   expect(g.n).toBe(h.n);
   expect(g.alive).toBe(true);

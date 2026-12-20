@@ -10,7 +10,7 @@ import type { Room } from '../../src/net/room';
 const TMS = 1000 / TICK_RATE;
 
 /** Two phones in one process: messages arrive `delayTicks` later; `loss` of fast-channel packets vanish. */
-function pair(delayTicks: number, loss = 0, kind: 'tdm' | 'ffa' = 'tdm') {
+function pair(delayTicks: number, loss = 0, kind: 'tdm' | 'ffa' | 'strike' = 'tdm', squad = 1) {
   const map = MAPS[0];
   const host = new Sim(defaultTuning(), undefined, 3, map);
   const guest = new Sim(defaultTuning(), undefined, 9, map);
@@ -26,7 +26,7 @@ function pair(delayTicks: number, loss = 0, kind: 'tdm' | 'ffa' = 'tdm') {
   const link = { send: (chan: Chan, data: ArrayBuffer | string) => { if (!lossy(chan)) toHost.push({ at: now + delayTicks * TMS, chan, data }); return true; } };
   const guestRoom = { hostLink: () => link } as unknown as Room;
 
-  host.startMatch(0, 'normal', { ...RULES_DEFAULTS, killTarget: 40, timeS: 300, respawnS: 3 }, { kind, humans: [{ name: 'Guest', squad: 1 }] });
+  host.startMatch(kind === 'strike' ? 1 : 0, 'normal', { ...RULES_DEFAULTS, killTarget: 40, timeS: 300, respawnS: 3 }, { kind, humans: [{ name: 'Guest', squad }] });
   const hs = new HostSession(hostRoom, host, [{ id: 'g', name: 'Guest', actor: 1 }]);
   const cs = new ClientSession(guestRoom, guest, { onStart: () => {}, onLeave: () => {}, onStall: () => {} });
   hs.clock = () => now; cs.clock = () => now;
@@ -38,14 +38,14 @@ function pair(delayTicks: number, loss = 0, kind: 'tdm' | 'ffa' = 'tdm') {
   };
   const hostCmd = makeCommand();
   /** one tick on both phones; guest plays `g` */
-  const tick = (g: { moveX?: number; moveY?: number; yaw?: number; pitch?: number; buttons?: number }) => {
+  const tick = (g: { moveX?: number; moveY?: number; yaw?: number; pitch?: number; buttons?: number; buy?: number }) => {
     now += TMS;
     deliver();
     hs.preTick();
     hostCmd.tick = host.tick + 1; hostCmd.yaw = host.player.yaw;
     host.step(hostCmd);
     hs.postTick();
-    const c = guest.commands.write(guest.tick + 1, g.moveX ?? 0, g.moveY ?? 0, g.yaw ?? guest.player.yaw, g.pitch ?? 0, g.buttons ?? 0, 0);
+    const c = guest.commands.write(guest.tick + 1, g.moveX ?? 0, g.moveY ?? 0, g.yaw ?? guest.player.yaw, g.pitch ?? 0, g.buttons ?? 0, g.buy ?? 0);
     guest.step(c);
     cs.postTick(c);
     cs.beforeRender(now);
@@ -112,5 +112,20 @@ describe('multiplayer netcode', () => {
     expect(fired).toBe(40);
     // hit, or killed and already back up with full health
     expect(host.actors[0].hp < hp0 || host.actors[0].deaths > 0).toBe(true);
+  });
+
+  it('Strike with a guest on your side: buying on the guest phone spends their money on the host', () => {
+    const { host, guest, tick } = pair(3, 0, 'strike', 0);
+    for (let i = 0; i < 20; i++) tick({});
+    expect(host.match!.phase).toBe(0); // buy phase
+    expect(guest.actors[0].squad).toBe(0);
+    expect(guest.actors[1].squad).toBe(0); // the host is on the guest's team
+    const before = host.actors[1].load.credits;
+    expect(guest.you.load.credits).toBe(before);
+    tick({ buy: 2 }); // a light shield
+    for (let i = 0; i < 20; i++) tick({});
+    expect(host.actors[1].load.credits).toBeLessThan(before);
+    expect(guest.you.load.credits).toBe(host.actors[1].load.credits);
+    expect(host.actors[1].load.shield).toBeGreaterThan(0);
   });
 });
