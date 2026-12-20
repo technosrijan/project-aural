@@ -1,10 +1,14 @@
-import { ITEMS, Item, MAX_SMOKES, Phase, SHIELD_OF, isGunItem, type Match } from '../sim/match';
+import { Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
+import type { WeaponDef } from '../sim/weapons';
+import { ShopPanel } from './shop';
 import { mvp, scoreTables, type ScoreRow } from '../ui/scoreboard';
 
 export interface ShopState {
   credits: number;
   /** shop item of the primary gun you carry, Item.None if none */
   primary: Item;
+  /** shop item of the sidearm you carry, Item.None for the free one */
+  sidearm: Item;
   shield: number;
   smokes: number;
   /** items bought this buy phase (can be sold back), by Item */
@@ -58,9 +62,10 @@ export class MatchHud {
   private readonly moneyNum: HTMLSpanElement;
   private readonly buyBtn: HTMLButtonElement;
   private readonly shop: HTMLDivElement;
-  private readonly shopCredits: HTMLSpanElement;
   private readonly shopClock: HTMLSpanElement;
-  private readonly cards = new Map<Item, HTMLButtonElement>();
+  readonly shopPanel: ShopPanel;
+  /** every gun's numbers, for the shop's stat bars (main sets it from the sim) */
+  gunDefs: () => readonly WeaponDef[] = () => [];
   private readonly over: HTMLDivElement;
   private readonly board: HTMLDivElement;
   private boardUntil = 0;
@@ -92,7 +97,6 @@ export class MatchHud {
   private veilOp = -1;
   private shieldV = -1;
   private smokeV = -1;
-  private shopKey = '';
 
   constructor() {
     const el = <T extends HTMLElement = HTMLDivElement>(cls: string, parent: HTMLElement, tag = 'div'): T => {
@@ -142,33 +146,11 @@ export class MatchHud {
     this.hint.textContent = 'Fire to throw the smoke · SMOKE again to put it away';
 
     // shop
-    this.shop = el('m-shop', document.body);
-    const head = el('m-shop-head', this.shop);
-    const title = el<HTMLSpanElement>('m-shop-title', head, 'span');
-    title.textContent = 'Armory';
-    this.shopClock = el<HTMLSpanElement>('m-shop-clock', head, 'span');
-    this.shopCredits = el<HTMLSpanElement>('m-shop-credits', head, 'span');
-    const grid = el('m-shop-grid', this.shop);
-    for (const it of ITEMS) {
-      const b = el<HTMLButtonElement>('m-card', grid, 'button');
-      b.dataset.item = String(it.id);
-      b.innerHTML = `<i class="m-ico ico-${it.id}"></i><b>${it.name}</b><small>${blurb(it.id)}</small><em>${it.price}</em><u></u>`;
-      this.cards.set(it.id, b);
-    }
-    const foot = el('m-shop-foot', this.shop);
-    foot.innerHTML = '<button data-a="close">Close</button><button data-a="ready" class="primary">Ready</button>';
-    this.shop.addEventListener('click', (e) => {
-      const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
-      if (!t) return;
-      e.preventDefault();
-      if (t.dataset.a === 'close') this.setShop(false);
-      else if (t.dataset.a === 'ready') { this.onBuy(0x7e); this.setShop(false); }
-      else if (t.dataset.item) {
-        const id = Number(t.dataset.item) as Item;
-        // tapping something you bought this round sells it back
-        this.onBuy(t.classList.contains('sellable') ? (id | 0x80) : id);
-      }
-    });
+    this.shopPanel = new ShopPanel(() => this.gunDefs());
+    this.shop = this.shopPanel.el;
+    this.shopClock = this.shopPanel.clock;
+    this.shopPanel.onBuy = (c) => this.onBuy(c);
+    this.shopPanel.onClose = () => this.setShop(false);
 
     // end of match
     this.over = el('m-over', document.body);
@@ -185,6 +167,7 @@ export class MatchHud {
   setShop(open: boolean): void {
     if (open === this.shopOpen) return;
     this.shopOpen = open;
+    if (open) this.shopPanel.opened(this.credits);
     this.shop.classList.toggle('on', open);
     document.body.classList.toggle('shop-open', open);
     this.onShop(open);
@@ -294,26 +277,8 @@ export class MatchHud {
     if (shop.credits !== this.credits) {
       this.credits = shop.credits;
       this.moneyNum.textContent = `¤ ${shop.credits}`;
-      this.shopCredits.textContent = `¤ ${shop.credits}`;
     }
-    if (this.shopOpen) {
-      const key = `${shop.credits}|${shop.primary}|${shop.shield}|${shop.smokes}|${shop.bought.join('')}`;
-      if (key !== this.shopKey) {
-        this.shopKey = key;
-        for (const it of ITEMS) {
-          const b = this.cards.get(it.id)!;
-          const sellable = shop.bought[it.id] > 0;
-          const owned = isGunItem(it.id) ? shop.primary === it.id
-            : it.id === Item.Smoke ? shop.smokes >= MAX_SMOKES
-              : shop.shield >= SHIELD_OF[it.id];
-          b.classList.toggle('sellable', sellable);
-          b.classList.toggle('owned', owned && !sellable);
-          b.classList.toggle('poor', !owned && !sellable && shop.credits < it.price);
-          b.querySelector('u')!.textContent = sellable ? 'Tap to sell' : owned ? 'Owned'
-            : it.id === Item.Smoke ? `${shop.smokes}/${MAX_SMOKES}` : '';
-        }
-      }
-    }
+    if (this.shopOpen) this.shopPanel.update(shop);
   }
 
   /** The smoke is ready to throw. */
@@ -338,15 +303,3 @@ function pips(total: number, alive: number): string {
   return s;
 }
 
-function blurb(id: Item): string {
-  switch (id) {
-    case Item.Rifle: return 'Rifle · full auto · 25 rounds';
-    case Item.Smg: return 'SMG · fast fire · 30 rounds';
-    case Item.Shotgun: return 'Shotgun · pump · close range';
-    case Item.Sniper: return 'Sniper · scoped · 150 damage';
-    case Item.LightShield: return '+25 armor';
-    case Item.HeavyShield: return '+50 armor';
-    case Item.Smoke: return 'Blocks sight 15 s';
-    default: return '';
-  }
-}

@@ -91,6 +91,8 @@ export function bulwark(): GunModel {
   k.box([0.05, 0.006, 0.01], [0, -0.019, -0.195], M.accent, undefined, 0.002);
   k.box([0.05, 0.006, 0.01], [0, -0.019, -0.365], M.accent, undefined, 0.002);
   for (const s of [1, -1]) k.tube([s * 0.008, -0.02, -0.19], [s * 0.008, -0.02, -0.08], 0.0022, M.steel, 0.0022, 6);
+  // the left hand rides the pump (the game moves it with the action)
+  k.to('lhand');
   supportHand(k, place([0, -0.048, -0.28]), 0.048, 0.05);
   forearm(k, [-0.05, -0.09, -0.245], [-0.28, -0.34, 0.0]);
   return {

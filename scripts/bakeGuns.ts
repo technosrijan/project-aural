@@ -19,10 +19,22 @@ import type { BufferGeometry } from 'three';
 import { CATALOG } from '../src/arsenal/catalog';
 import { MODELS } from '../src/arsenal/models';
 import { weldAndBake } from './gunBake';
+import { render, sideView } from './gunRaster';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
-async function bakeOne(key: string): Promise<Uint8Array> {
+/** The shop's picture of a gun: a lit side view on a clear background, as WebP. */
+function thumb(key: string, gun: number, parts: Map<string, BufferGeometry>, out: string): void {
+  const png = join(tmpdir(), `aural-${key}.png`);
+  const gunOnly = new Map([...parts].filter(([k]) => k !== 'rhand' && k !== 'lhand'));
+  render(gunOnly, gun, [sideView(gunOnly)], png, { w: 420, h: 150, ss: 3, transparent: true, fit: 0.86 });
+  execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nImage.open(sys.argv[1]).save(sys.argv[2], "WEBP", quality=88, method=6)', png, out]);
+}
+
+async function bakeOne(key: string, gun: number, out: string): Promise<Uint8Array> {
   const model = MODELS[key]();
   const parts = weldAndBake(model.parts);
+  thumb(key, gun, parts, join(out, key + '.webp'));
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(key);
@@ -55,9 +67,9 @@ async function bakeOne(key: string): Promise<Uint8Array> {
   const out = 'public/guns';
   mkdirSync(out, { recursive: true });
   let total = 0;
-  for (const spec of CATALOG) {
+  for (const [gun, spec] of CATALOG.entries()) {
     if (!MODELS[spec.key]) { console.warn('no model for', spec.key); continue; }
-    const bin = await bakeOne(spec.key);
+    const bin = await bakeOne(spec.key, gun, out);
     writeFileSync(join(out, spec.key + '.glb'), bin);
     total += bin.length;
     console.log(spec.key.padEnd(10), (bin.length / 1024).toFixed(1), 'KB');

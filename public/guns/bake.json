@@ -1,10 +1,20 @@
 {
- "hash": "85648be52f56c3f3",
+ "hash": "ebc19f7c32456396",
  "guns": [
   "rifle",
   "pistol",
   "smg",
   "shotgun",
-  "sniper"
+  "sniper",
+  "needle",
+  "flicker",
+  "warden",
+  "rattler",
+  "brawler",
+  "quill",
+  "verdict",
+  "saber",
+  "kestrel",
+  "anvil"
  ]
 }

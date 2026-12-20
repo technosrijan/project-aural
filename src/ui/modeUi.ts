@@ -1,12 +1,14 @@
 import './modes.css';
-import { ITEM_OF_GUN, Item, itemDef } from '../sim/match';
+import { ITEM_OF_GUN, Item, gunOf, itemDef } from '../sim/match';
+import { GUN_IDS } from '../arsenal/catalog';
 import type { LoadoutCard } from '../sim/modes';
 import { GUN_KINDS, GUN_NAMES } from '../sim/weapons';
 
 /* picked buttons use 'sel', not 'on': the app's old global button.on style paints any button gold */
 /** the guns you can come back with in the deathmatch modes, in menu order */
-const DM_GUNS: readonly Item[] = [Item.Rifle, Item.Smg, Item.Shotgun, Item.Sniper];
-const KIND: Partial<Record<Item, string>> = { [Item.Rifle]: 'Rifle', [Item.Smg]: 'SMG', [Item.Shotgun]: 'Shotgun', [Item.Sniper]: 'Sniper' };
+const DM_GUNS: readonly Item[] = ['rifle', 'saber', 'quill', 'verdict', 'smg', 'rattler', 'shotgun', 'brawler', 'kestrel', 'sniper', 'anvil']
+  .map((k) => ITEM_OF_GUN[GUN_IDS[k]]);
+const KIND: Partial<Record<Item, string>> = Object.fromEntries(DM_GUNS.map((id) => [id, GUN_KINDS[gunOf(id)]]));
 
 /**
  * Screens that belong to one mode rather than to every match: the gun picker on the

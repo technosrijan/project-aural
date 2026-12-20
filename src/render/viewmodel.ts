@@ -103,6 +103,8 @@ export class ViewModel {
   /** seconds since the last shot, for the action cycling */
   private actT = 9;
   private ejectPending = false;
+  /** shots fired with a revolver in hand, so its cylinder keeps turning */
+  private cylTurns = 1;
   private seed = 7;
   // ejected shell casings, in view space
   private readonly shells: InstancedMesh;
@@ -264,6 +266,8 @@ export class ViewModel {
     const fs = ps.flashSize * (0.8 + this.rnd() * 0.5) * (1 - this.adsW * 0.35);
     this.flash.scale.set(fs, fs, fs);
     this.actT = 0;
+    this.cylTurns++;
+    if (ps.shell <= 0) return;
     if (ps.ejectAt <= 0) this.eject(); else this.ejectPending = true;
   }
 
@@ -327,9 +331,15 @@ export class ViewModel {
         roll = 1.1 * (smooth(0.22, 0.36, t) - smooth(0.74, 0.88, t));
         z = 0.075 * (smooth(0.38, 0.52, t) - smooth(0.58, 0.72, t));
         break;
+      case Action.Cylinder:
+        // a revolver's cylinder steps one chamber per shot
+        roll = -(Math.PI / 3) * (this.cylTurns - 1 + smooth(0.0, 0.1, t));
+        break;
     }
     a.position.set(pv[0], pv[1], pv[2] + z);
     a.rotation.z = roll;
+    // the support hand rides a pump
+    if (g.model.action === Action.Pump && g.lhand) g.lhand.position.z += z;
   }
 
   /**

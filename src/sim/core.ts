@@ -95,7 +95,7 @@ const nB = new Vector3();
  * capsule collide-and-slide with step-up and ground snap. Shared by the player and
  * the bots, so bots move exactly like you do. Returns false if it fell out of the world.
  */
-export function moveActor(p: PlayerState, cmd: InputCommand, m: Tuning['movement'], w: CollisionWorld, tick: number): boolean {
+export function moveActor(p: PlayerState, cmd: InputCommand, m: Tuning['movement'], w: CollisionWorld, tick: number, speedMul = 1): boolean {
 const dt = TICK_DT;
   const cosWalk = Math.cos(m.maxSlopeDeg * Math.PI / 180);
   p.prevPos.copy(p.pos);
@@ -118,6 +118,8 @@ const dt = TICK_DT;
     if (sprintNow) wishSpeed = m.sprintSpeed;
     else if (walkHeld || mag <= m.walkZone) wishSpeed = m.walkSpeed;
     else wishSpeed = m.runSpeed;
+    // the gun in hand: heavy guns slow you, light ones don't
+    wishSpeed *= speedMul;
   }
   if (p.grounded) p.sprinting = sprintNow;
   else if (!sprintNow) p.sprinting = false;

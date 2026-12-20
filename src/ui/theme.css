@@ -478,3 +478,48 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .m-act.pick .ico { left: 20px; top: 31px; width: 36px; height: 10px; border-radius: 2px; background: #fff;
   clip-path: polygon(0 20%, 72% 20%, 72% 0, 100% 0, 100% 60%, 40% 60%, 32% 100%, 14% 100%, 20% 60%, 0 60%); }
 .m-act.pick .ico::after { display: none; }
+/* ---------------------------------------------------------------- armory v2: tabs, gun list, turning gun, stat bars */
+.m-shop.s-armory { background: none; overflow: hidden; }
+.s-armory > *:not(.s-body) { position: relative; z-index: 1; }
+.s-armory .s-body { flex: 1; display: flex; gap: 14px; min-height: 0; }
+.s-tabs { display: flex; gap: 4px; flex-wrap: nowrap; }
+.s-tab { font: 700 10px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); padding: 9px 12px 8px;
+  background: rgba(255, 255, 255, 0.04); border: 0; box-shadow: inset 0 -2px 0 transparent; clip-path: var(--cut-s); }
+.s-tab.on { color: #fff; background: rgba(255, 201, 74, 0.12); box-shadow: inset 0 -2px 0 var(--gold); }
+.s-list { position: relative; z-index: 1; width: 48%; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(84px, 1fr);
+  gap: 8px; overflow-y: auto; align-content: start; }
+.s-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; padding: 8px 10px;
+  border: 0; clip-path: var(--cut); color: #fff; text-align: left; box-shadow: inset 0 0 0 1px var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); transition: transform 0.12s var(--ease); }
+.s-card .m-ico { flex: 1; min-height: 34px; opacity: 1; }
+.s-card b { font: 700 13px/1.1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; }
+.s-card em { position: absolute; right: 10px; bottom: 9px; font: 700 13px/1 var(--display); font-style: normal; color: var(--gold); }
+.s-card u { position: absolute; right: 10px; top: 8px; text-decoration: none; font: 600 8px/1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ally); }
+.s-card:active { transform: scale(0.97); }
+.s-card.sel { box-shadow: inset 0 0 0 2px var(--gold); background: linear-gradient(160deg, rgba(255, 201, 74, 0.18), rgba(255, 201, 74, 0.03)); }
+.s-card.sellable { box-shadow: inset 0 0 0 2px var(--ally); }
+.s-card.owned { opacity: 0.6; }
+.s-card.poor { opacity: 0.45; }
+.s-card.poor em { color: var(--enemy, #ff5a5a); }
+.s-detail { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.s-view { position: relative; z-index: 0; flex: 1; min-height: 96px; box-shadow: 0 0 0 300vmax rgba(5, 8, 13, 0.96); pointer-events: none; }
+.s-view::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--line);
+  background: radial-gradient(ellipse at 50% 60%, transparent 45%, rgba(5, 8, 13, 0.55)); }
+.s-detail > *:not(.s-view) { position: relative; z-index: 1; }
+.s-name { display: flex; align-items: baseline; gap: 10px; }
+.s-name b { font: 700 19px/1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; }
+.s-name small { font: 600 9px/1.3 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.s-blurb { margin: 0; font-size: 11px; color: #c8d0db; }
+.s-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 14px; }
+.s-stat { display: grid; grid-template-columns: 62px 1fr 56px; align-items: center; gap: 6px; font: 600 8.5px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.s-stat i { height: 4px; background: rgba(255, 255, 255, 0.1); }
+.s-stat s { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #fff2c4); text-decoration: none; }
+.s-stat em { font-style: normal; color: #fff; text-align: right; }
+.s-buy { align-self: flex-end; font: 700 12px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; padding: 11px 22px; border: 0;
+  background: var(--gold); color: #1b1405; clip-path: var(--cut-s); }
+.s-buy.sell { background: var(--ally); color: #04221d; }
+.s-buy:disabled { background: rgba(255, 255, 255, 0.12); color: var(--mute); }
+
+/* deathmatch picker: the whole primary lineup wraps onto two rows */
+.mu-pick-row { flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+.mu-pick-row .mu-gun { min-width: 70px; padding: 7px 8px 6px; }

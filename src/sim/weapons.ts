@@ -68,6 +68,13 @@ export interface WeaponDef {
   pellets: number;
   /** a scoped gun: aiming zooms the view this many times and shows the scope */
   zoom: number;
+  /** rounds per trigger pull (burst guns), fired at rpm; the next burst waits burstGapMs */
+  burst?: number;
+  burstGapMs?: number;
+  /** fire rate climbs from rpm to this over the first dozen shots of a string (spin-up) */
+  rpmMax?: number;
+  /** after this many shots in a string the recoil settles to a third and bloom stops growing */
+  steady?: number;
 }
 
 /** Damage multiplier for a hit at d metres. */
@@ -141,6 +148,8 @@ export class WeaponState {
   tapBuf = 0;
   /** spread the last shot used (or would use), for the HUD */
   spread = 0;
+  /** rounds left in the burst being fired (burst guns) */
+  burstLeft = 0;
 
   /** which slots hold a gun: bit 0 primary, bit 1 sidearm */
   owned = 3;
@@ -157,7 +166,7 @@ export class WeaponState {
     this.slot = (owned & 1) ? Slot.Rifle : Slot.Pistol;
     this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
     this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0; this.tapBuf = 0;
-    this.pendP = 0; this.pendY = 0; this.prevRecoilP = 0; this.prevRecoilY = 0;
+    this.pendP = 0; this.pendY = 0; this.prevRecoilP = 0; this.prevRecoilY = 0; this.burstLeft = 0;
   }
 
   get reloading(): boolean { return this.reloadT > 0; }
@@ -167,6 +176,7 @@ export class WeaponState {
     const s = this.slot;
     if (this.reloadT > 0 || this.equipT > 0 || this.mag[s] >= def.mag || this.reserve[s] <= 0) return false;
     this.reloadTotal = this.reloadT = def.reloadMs / 1000;
+    this.burstLeft = 0;
     return true;
   }
 
@@ -178,7 +188,7 @@ export class WeaponState {
     this.slot = to;
     this.reloadT = 0; // switching cancels a reload
     this.equipTotal = this.equipT = def.equipMs / 1000;
-    this.shotIdx = 0; this.bloom = 0; this.pendP = 0; this.pendY = 0;
+    this.shotIdx = 0; this.bloom = 0; this.pendP = 0; this.pendY = 0; this.burstLeft = 0;
     return true;
   }
 
@@ -226,12 +236,24 @@ export class WeaponState {
 
     if (pressed) this.tapBuf = 0.25; else if (this.tapBuf > 0) this.tapBuf -= dt;
     if (this.reloadT > 0) this.tapBuf = 0;
-    const wants = (def.auto ? trigger : pressed) || this.tapBuf > 0;
+    let wants = (def.auto ? trigger : pressed) || this.tapBuf > 0;
+    const burst = def.burst ?? 1;
+    if (burst > 1) {
+      // a pull fires the whole burst, held or not; the next pull waits for the gap
+      if (wants && this.burstLeft === 0 && this.cooldown <= 0 && this.equipT <= 0 && this.reloadT <= 0 && this.sprintBlock <= 0) this.burstLeft = burst;
+      wants = this.burstLeft > 0;
+    }
     if (!wants || this.cooldown > 0 || this.equipT > 0 || this.reloadT > 0 || this.sprintBlock > 0) return 0;
-    if (this.mag[s] <= 0) { this.tapBuf = 0; return pressed ? 2 : 0; }
+    if (this.mag[s] <= 0) { this.tapBuf = 0; this.burstLeft = 0; return pressed ? 2 : 0; }
     this.tapBuf = 0;
     this.mag[s]--;
-    this.cooldown += 60 / def.rpm;
+    // spin-up guns fire faster through the first dozen rounds of a string
+    const rpm = def.rpmMax ? def.rpm + (def.rpmMax - def.rpm) * Math.min(1, this.shotIdx / 12) : def.rpm;
+    this.cooldown += 60 / rpm;
+    if (burst > 1) {
+      this.burstLeft--;
+      if (this.burstLeft === 0) this.cooldown += (def.burstGapMs ?? 250) / 1000;
+    }
     if (this.cooldown < 0) this.cooldown = 0;
     this.sinceShot = 0;
     return 1;
@@ -244,12 +266,15 @@ export class WeaponState {
     let i = this.shotIdx;
     if (i >= n) { const loop = Math.min(8, n); i = n - loop + ((i - n) % loop); }
     if (i < 0) i = 0;
-    const m = def.recoilScale * (ads ? def.adsRecoilMult : 1);
+    // a machine gun settles once it's been firing a while
+    const settled = def.steady !== undefined && this.shotIdx >= def.steady;
+    const m = def.recoilScale * (ads ? def.adsRecoilMult : 1) * (settled ? 0.35 : 1);
     this.pendP += pat[i * 2] * m;
     this.pendY += pat[i * 2 + 1] * m;
     if (this.recoilP + this.pendP > RECOIL_MAX_PITCH) this.pendP = Math.max(0, RECOIL_MAX_PITCH - this.recoilP);
     this.shotIdx++;
-    this.bloom = Math.min(def.bloomMax, this.bloom + def.bloomPerShot);
+    if (!settled) this.bloom = Math.min(def.bloomMax, this.bloom + def.bloomPerShot);
+    else this.bloom = Math.max(0, this.bloom - def.bloomPerShot * 0.5);
   }
 
 }

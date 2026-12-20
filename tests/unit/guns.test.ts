@@ -64,3 +64,31 @@ describe('arsenal', () => {
     for (const g of CATALOG) expect(Object.keys(glbs).some((p) => p.endsWith(`/${g.key}.glb`)), g.key).toBe(true);
   });
 });
+
+import { WeaponState } from '../../src/sim/weapons';
+import { GUN_IDS } from '../../src/arsenal/catalog';
+
+describe('gun behaviours', () => {
+  const defs = CATALOG.map((g) => g.stats);
+  it('a burst gun fires three rounds per pull, then waits for the next pull', () => {
+    const q = GUN_IDS.quill, d = defs[q];
+    const w = new WeaponState();
+    w.gun[0] = q; w.refill(defs);
+    let shots = 0;
+    for (let i = 0; i < 60; i++) { if (w.tick(d, 1 / 60, i < 2) === 1) { shots++; w.kick(d, false); } }
+    expect(shots).toBe(3);
+    // a new pull fires one more burst; holding it down does not start another
+    for (let i = 0; i < 120; i++) if (w.tick(d, 1 / 60, true) === 1) { shots++; w.kick(d, false); }
+    expect(shots).toBe(6);
+  });
+
+  it('the machine gun fires faster as it spins up and settles its recoil', () => {
+    const a = GUN_IDS.anvil, d = defs[a];
+    const w = new WeaponState();
+    w.gun[0] = a; w.refill(defs);
+    const at: number[] = [];
+    for (let i = 0; i < 2400 && at.length < 20; i++) { if (w.tick(d, 1 / 240, true) === 1) { at.push(i); w.kick(d, false); } }
+    const early = at[2] - at[1], late = at[19] - at[18];
+    expect(late).toBeLessThan(early);
+  });
+});

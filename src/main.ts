@@ -22,6 +22,8 @@ import { MatchHud } from './hud/matchHud';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
 import { gunLibrary } from './render/gunLibrary';
+import { GunPreview } from './render/gunPreview';
+import { CATALOG } from './arsenal/catalog';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
@@ -163,6 +165,14 @@ crosshair.id = 'crosshair';
 document.body.appendChild(crosshair);
 const combat = new CombatHud();
 const matchHud = new MatchHud();
+matchHud.gunDefs = () => CATALOG.map((_, i) => sim.gunDef(i));
+// the armory's turning gun, drawn into the hole in the shop panel
+const shopGun = new GunPreview(gfx.renderer);
+matchHud.shopPanel.onShow = (g) => shopGun.show(g);
+function drawShopGun(dt: number): void {
+  const rr = matchHud.shopPanel.view.getBoundingClientRect(), cr = gfx.renderer.domElement.getBoundingClientRect();
+  shopGun.render(gfx.renderer, { x: rr.left - cr.left, y: rr.top - cr.top, w: rr.width, h: rr.height }, cr.height, dt);
+}
 
 const hud = new Hud(tuning);
 const controls = new Controls(layer, tuning, hud);
@@ -934,6 +944,7 @@ function frame(now: number): void {
   sky.update(gfx.camera.position, now / 1000);
   world.tick(now / 1000);
   gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   prevCpu = cpuMs;
@@ -1058,7 +1069,7 @@ function matchTick(now: number): void {
   if (pick) v.obj = 'Pick a loadout';
   matchHud.setAct(act, actP, actGun);
   matchHud.update(now, m, sim.tick, v, {
-    credits: you.load.credits, primary: you.w.has(0) ? ITEM_OF_GUN[you.w.gun[0]] : 0, shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
+    credits: you.load.credits, primary: you.w.has(0) ? ITEM_OF_GUN[you.w.gun[0]] : 0, sidearm: ITEM_OF_GUN[you.w.gun[1]] ?? 0, shield: you.load.shield, smokes: you.load.smokes, bought: you.load.bought,
   });
   if (m && m.phase === Phase.Live) {
     const left = Math.ceil((m.phaseEnd - sim.tick) / TICK_RATE);

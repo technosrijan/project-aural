@@ -7,15 +7,15 @@ import {
   CommandRing, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
+import { CATALOG, GUN_IDS } from '../arsenal/catalog';
 import { GUN_KEYS, Gun, Slot, WeaponState, falloff, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
-import { CATALOG } from '../arsenal/catalog';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import { Drops } from './drops';
 import {
-  CARD_PICK, ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isFfaKind, isGunItem, isRoundMode,
+  CARD_PICK, ChargeState, EndReason, gunOf, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isFfaKind, isGunItem, isRoundMode,
   type Item, type MatchKind, type MatchRules,
 } from './match';
 
@@ -23,6 +23,13 @@ import { DUEL_CARDS, DUEL_PAD, LOADOUT_CARDS, ladderGuns } from './modes';
 
 export * from './core';
 
+/** run speed multiplier and wall penetration per gun id (arsenal/catalog.ts) */
+const GUN_MOBILITY = CATALOG.map((g) => g.mobility);
+const GUN_PEN = CATALOG.map((g) => g.pen);
+/** thickest cover (m) each penetration level shoots through, and what's left of the damage at that thickness */
+const PEN_DEPTH = [0, 0.3, 0.65, 1.25];
+const PEN_KEEP = 0.45;
+const penO = new Vector3();
 const DEG = Math.PI / 180;
 /** team deathmatch: an enemy closer than this (metres) to your spawn moves you elsewhere */
 const TDM_SAFE = 16;
@@ -453,7 +460,7 @@ export class Sim {
       }
       // planting or defusing: hands on the charge, feet still
       if (a.acting) { c.moveX = 0; c.moveY = 0; c.buttons &= ~BTN_FIRE; }
-      if (!moveActor(a.s, c, m, this.world, this.tick)) {
+      if (!moveActor(a.s, c, m, this.world, this.tick, GUN_MOBILITY[a.w.current] ?? 1)) {
         // fell out of the map: in a match that's a death (Strike doesn't bring you back mid-round)
         if (match) { this.fall(a); continue; }
         this.respawnActor(a);
@@ -537,7 +544,7 @@ export class Sim {
       for (const a of this.actors) {
         a.kills = 0; a.deaths = 0;
         a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
-        a.w.owned = 2;
+        a.w.owned = 2; a.w.gun[1] = Gun.Pistol;
         a.alive = false; // everyone comes back at the buy phase with pistols
       }
       if (kind === 'duel') this.setupArena(this.match);
@@ -545,7 +552,7 @@ export class Sim {
       return;
     }
     const mt = this.match;
-    const guns = [Gun.Rifle, Gun.Rifle, Gun.Smg, Gun.Rifle, Gun.Shotgun, Gun.Sniper];
+    const guns = ['rifle', 'saber', 'smg', 'quill', 'shotgun', 'rifle', 'rattler', 'sniper', 'verdict', 'anvil', 'brawler', 'kestrel'].map((k) => GUN_IDS[k]);
     for (const a of this.actors) {
       a.kills = 0; a.deaths = 0;
       a.load.credits = 0; a.load.shield = 0; a.load.smokes = 1;
@@ -584,10 +591,10 @@ export class Sim {
     this.drops.clear();
     for (const a of this.actors) {
       const L = a.load;
-      if (!a.alive) { a.w.owned = 2; L.shield = 0; } // died: back to a pistol, no shield
+      if (!a.alive) { a.w.owned = 2; a.w.gun[1] = Gun.Pistol; L.shield = 0; } // died: back to the free pistol, no shield
       L.bought.fill(0);
       a.ready = false;
-      L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0];
+      L.shieldBefore = L.shield; L.ownedBefore = a.w.owned; L.gunBefore = a.w.gun[0]; L.sideBefore = a.w.gun[1];
       if (L.smokes < 1) L.smokes = 1; // one free smoke every round
     }
     // the round that decides a level match: everyone can buy a full kit
@@ -817,7 +824,7 @@ export class Sim {
     for (const a of this.actors) {
       a.team = a.team === Team.Attack ? Team.Defend : Team.Attack;
       a.load.credits = mt.rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
-      a.w.owned = 2;
+      a.w.owned = 2; a.w.gun[1] = Gun.Pistol;
       a.alive = false;
     }
     this.events.push(Ev.Sides, -1);
@@ -829,8 +836,8 @@ export class Sim {
    */
   pickNextGun(a: Actor, code: number): void {
     const id = (code & 0x7f) as Item;
-    if (!isGunItem(id)) return;
-    a.nextGun = GUN_OF[id];
+    if (!isGunItem(id) || CATALOG[gunOf(id)].slot !== 0) return;
+    a.nextGun = gunOf(id);
     if (!a.alive || this.tick < a.guardUntil) {
       if (a.alive && a.w.gun[0] !== a.nextGun) { a.w.gun[0] = a.nextGun; a.w.refill(this.defs); }
     }
@@ -1319,7 +1326,25 @@ export class Sim {
   private resolveShot(a: Actor, def: WeaponDef, pellet: boolean): void {
     const w = a.w, ev = this.events;
     a.guardUntil = 0; // firing ends spawn protection
-    const h = this.trace(sOrigin, sDir, a.index, a.squad, 250);
+    let h = this.trace(sOrigin, sDir, a.index, a.squad, 250);
+    // through cover: a bullet that hits a wall or crate thin enough for its gun carries on, weaker
+    let through = 1;
+    const depth = PEN_DEPTH[GUN_PEN[w.current] ?? 0];
+    if (h.kind === 1 && depth > 0) {
+      const entry = h.dist, exit = this.world.exitOfHit(sOrigin, sDir), thick = exit - entry;
+      if (thick > 0.01 && thick <= depth) {
+        penO.copy(sOrigin).addScaledVector(sDir, exit + 0.02);
+        const h2 = this.trace(penO, sDir, a.index, a.squad, 250 - exit);
+        if (h2.kind === 2 || h2.kind === 3) {
+          through = 1 - (1 - PEN_KEEP) * (thick / depth);
+          h2.dist += exit + 0.02;
+          h = h2;
+        } else {
+          // nobody behind it: the shot still ends at the wall (and leaves its mark there)
+          h = this.trace(sOrigin, sDir, a.index, a.squad, 250);
+        }
+      }
+    }
 
     const e = ev.push(Ev.Shot, a.index);
     ev.slot[e] = w.current;
@@ -1335,7 +1360,7 @@ export class Sim {
     if (h.kind === 2 || h.kind === 3) {
       ev.zone[e] = h.zone;
       const mult = h.zone === Zone.Head ? def.headMult : h.zone === Zone.Legs ? def.legMult : 1;
-      const dmg = Math.round(def.damage * mult * falloff(def, h.dist));
+      const dmg = Math.round(def.damage * mult * falloff(def, h.dist) * through);
       ev.dmg[e] = dmg;
       if (h.zone === Zone.Head) ev.flags[e] |= EVF_HEAD;
       if (h.kind === 3) ev.target[e] = DUMMY_BASE + h.index;

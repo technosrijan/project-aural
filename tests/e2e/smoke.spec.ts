@@ -486,19 +486,26 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   expect(m.credits).toBe(800);
   expect(m.rifle).toBe(false);
   await page.screenshot({ path: 'test-results/screens/match-shop.png' });
-  // buy a light shield by tapping its card, then sell and rebuy
-  await page.locator('.m-card[data-item="2"]').click();
+  // gear tab: the light shield is selected, so tapping its card buys it; again sells, again rebuys
+  await page.locator('.s-tab[data-tab="gear"]').click();
+  await page.locator('.s-card[data-item="2"]').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
-  await page.locator('.m-card[data-item="2"]').click();
+  await page.locator('.s-card[data-item="2"]').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 800);
-  await page.locator('.m-card[data-item="2"]').click();
-  await page.locator('.m-card[data-item="4"]').click();
+  await page.locator('.s-card[data-item="2"]').click();
+  // a smoke: tap selects it, the buy button buys it
+  await page.locator('.s-card[data-item="4"]').click();
+  await page.locator('.s-buy').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 200);
   m = await page.evaluate(() => (window as any).__aural.match());
   expect(m.shield).toBe(25);
   expect(m.smokes).toBe(2);
-  // the rifle costs too much on the pistol round
-  await page.locator('.m-card[data-item="1"]').click();
+  // the rifle costs too much on the pistol round (and the shop shows it turning)
+  await page.locator('.s-tab[data-tab="rifle"]').click();
+  await page.locator('.s-card[data-item="32"]').click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/screens/match-shop-rifle.png' });
+  await page.locator('.s-card[data-item="32"]').click();
   await page.waitForTimeout(100);
   expect((await page.evaluate(() => (window as any).__aural.match())).rifle).toBe(false);
   // Ready starts the round 3 s later
@@ -549,7 +556,7 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   m = await page.evaluate(() => (window as any).__aural.match());
   expect(m.credits).toBeGreaterThanOrEqual(200 + 3000);
   expect(m.shield).toBe(25);
-  await page.evaluate(() => (window as any).__aural.buy(1));
+  await page.evaluate(() => (window as any).__aural.buy(32));
   await page.waitForFunction(() => (window as any).__aural.match().rifle === true);
 
   // jump to match point and win it
@@ -791,7 +798,7 @@ test('modes: Strike length chips, and the gun picker on the death screen in team
     sim.kill(sim.you, foe, false);
   });
   await expect(page.locator('.mu-pick.on')).toHaveCount(1, { timeout: 10000 });
-  await page.locator('.mu-gun[data-item="6"]').dispatchEvent('pointerdown');
+  await page.locator('.mu-gun[data-item="35"]').dispatchEvent('pointerdown');
   await page.waitForFunction(() => (window as any).__aural.sim.you.nextGun === 3, null, { timeout: 10000 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/tdm-death-picker.png' });

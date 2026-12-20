@@ -187,8 +187,12 @@ export class CollisionWorld {
    * box in its own frame): no allocation at all, unlike the BVH ray query, which
    * makes a new hit object per call. Rays that start inside a box ignore it.
    */
+  /** the box the last raycast() hit (for bullets going through: exitOfHit) */
+  hitBox = -1;
+
   raycast(origin: Vector3, direction: Vector3, far: number): number {
     const rb = this.rb;
+    this.hitBox = -1;
     let best = far, axis = -1, sign = 0, bc = 1, bs = 0;
     for (let i = 0; i < this.rbCount; i++) {
       const k = i * 8, c = rb[k + 6], sn = rb[k + 7];
@@ -227,7 +231,7 @@ export class CollisionWorld {
         if (tmin > tmax) continue;
       }
       if (ax < 0) continue; // started inside this box
-      if (tmin < best) { best = tmin; axis = ax; sign = sg; bc = c; bs = sn; }
+      if (tmin < best) { best = tmin; axis = ax; sign = sg; bc = c; bs = sn; this.hitBox = i; }
     }
     if (axis < 0) return Infinity;
     // face normal in the box frame (sign is the face the ray enters), back to world
@@ -236,6 +240,27 @@ export class CollisionWorld {
     else if (axis === 1) n.set(0, sign * bc, sign * bs);
     else n.set(0, -sign * bs, sign * bc);
     return best;
+  }
+
+  /**
+   * How far along the ray the box hit by the last raycast() ends: the far side of
+   * that wall or crate. Infinity if the last raycast hit nothing.
+   */
+  exitOfHit(origin: Vector3, direction: Vector3): number {
+    const i = this.hitBox;
+    if (i < 0) return Infinity;
+    const rb = this.rb, k = i * 8, c = rb[k + 6], sn = rb[k + 7];
+    const px = origin.x - rb[k], py0 = origin.y - rb[k + 1], pz0 = origin.z - rb[k + 2];
+    const p = [px, py0 * c + pz0 * sn, -py0 * sn + pz0 * c];
+    const d = [direction.x, direction.y * c + direction.z * sn, -direction.y * sn + direction.z * c];
+    const h = [rb[k + 3], rb[k + 4], rb[k + 5]];
+    let tmax = Infinity;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) continue;
+      const t0 = (-h[a] - p[a]) / d[a], t1 = (h[a] - p[a]) / d[a];
+      tmax = Math.min(tmax, Math.max(t0, t1));
+    }
+    return tmax;
   }
 
   /** The same query through the BVH (allocates a hit per call). Kept to check raycast() against. */
