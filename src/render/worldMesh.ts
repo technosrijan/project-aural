@@ -419,6 +419,8 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     const m = MATS[i as Mat] ?? { tint: 0xff00ff, layer: L.Plaster, under: -1 };
     // the map picks its own floor and site colours
     // the map's own wall under-paint: red brick in the hill town, sandstone blocks in the market
+    // poured concrete, painted, with nothing showing through (the modern set)
+    if (i === Mat.Wall && K.wallUnder === 'none') { tint.push(new Color(K.mats[i] ?? m.tint)); layer.push(L.Concrete); under.push(-1); glow.push(0); continue; }
     if (i === Mat.Wall && K.wallUnder === 'stone') { tint.push(new Color(K.mats[i] ?? m.tint)); layer.push(m.layer); under.push(L.StoneBase); glow.push(0); continue; }
     if (i === Mat.Floor) { tint.push(new Color(K.floorTint)); layer.push(K.floor === 'terracotta' ? L.Terracotta : L.Concrete); under.push(L.Dirt); glow.push(0); continue; }
     const hex = i === Mat.Floor ? K.floorTint : i === Mat.SiteA ? K.siteA : i === Mat.SiteB ? K.siteB : K.mats[i] ?? m.tint;
@@ -475,7 +477,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
   const pr = buildProps(MAP_BOXES), pg = pr.geo;
   const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs }, signBoxes(plates)) : null;
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern }, signBoxes(plates)) : null;
   const fol = buildFoliage(K.roofs === 'flat' ? 'palm' : 'olive', kit?.foliage);
   addTrunks(pg, fol.trunks);
   if (kit) appendGeo(pg, kit.geo);

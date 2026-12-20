@@ -8,6 +8,7 @@ export interface MapInfo { id: string; name: string; line: string }
 export const MAP_LIST: readonly MapInfo[] = [
   { id: 'piazza', name: 'Piazza', line: 'Hill town · clock tower' },
   { id: 'bazaar', name: 'Bazaar', line: 'Port market · rooftops' },
+  { id: 'relay', name: 'Relay', line: 'Rooftop station · dusk' },
 ];
 
 export const DEFAULT_MAP = 'piazza';
@@ -20,6 +21,7 @@ type Loader = () => Promise<{ default: () => MapDef }>;
 const LOADERS: Record<string, Loader> = {
   piazza: () => import('./maps/piazza'),
   bazaar: () => import('./maps/bazaar'),
+  relay: () => import('./maps/relay'),
 };
 
 export const knownMap = (id: string | null | undefined): string => (id && LOADERS[id] ? id : DEFAULT_MAP);

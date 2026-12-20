@@ -50,8 +50,9 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bot nav graph: %s', (id, map
     }
     expect(bad).toEqual([]);
     // and the check itself catches a route through the buildings (mid street to the A lane)
-    expect(map.id === 'piazza' || map.id === 'bazaar').toBe(true);
-    expect(walk(sim, nav.names.indexOf('MIDST'), nav.names.indexOf(map.id === 'piazza' ? 'AMAIN' : 'ALONG'))).toBeGreaterThan(1);
+    const wall: Record<string, [string, string]> = { piazza: ['MIDST', 'AMAIN'], bazaar: ['MIDST', 'ALONG'], relay: ['RAMP', 'ARCADE'] };
+    const [wa, wb] = wall[map.id];
+    expect(walk(sim, nav.names.indexOf(wa), nav.names.indexOf(wb))).toBeGreaterThan(1);
   });
 
   it('is connected, and A* finds routes from defender spawn to every node', () => {

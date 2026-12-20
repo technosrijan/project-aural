@@ -10,7 +10,9 @@ const out = MAPS.filter((m) => m.geom).map((m) => {
   return {
     id: L.id, name: L.name,
     open: L.open, solid: L.solid, cover: blockers(L), window: L.window,
-    plat: L.plat.map((p) => [p.r, p.h]), stairs: [...L.stairs, ...(L.stairsSouth ?? [])], roof: [...L.roof, ...(L.bridges ?? [])],
+    plat: L.plat.filter((p) => !p.deck).map((p) => [p.r, p.h]), stairs: [...L.stairs, ...(L.stairsSouth ?? [])],
+    // decks (walkways you can walk under) draw hatched like a roof and don't block sight on the ground
+    roof: [...L.roof, ...(L.bridges ?? []), ...L.plat.filter((p) => p.deck).map((p) => p.r)],
     siteA: L.siteA, siteB: L.siteB, atk: L.atk, dfn: L.dfn,
     landmarks: L.landmarks ?? [],
     labels: (L.callouts ?? []).filter((c) => !/[◀▶▲▼]/.test(c.text)).map((c) => [c.text, c.x, c.z]),

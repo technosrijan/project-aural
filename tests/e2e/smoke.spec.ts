@@ -631,6 +631,23 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['street-up', -3, 0.1, 28, -0.3, 0.35],
     ],
   },
+  relay: {
+    prefix: 'relay',
+    views: [
+      ['spawn', 0, 0.1, 33, 0, 0.05],
+      ['concourse', -12, 0.1, -1, -Math.PI / 2, 0.06],
+      ['the-line', 12, 3.3, -5.5, Math.PI / 2, 0.0],
+      ['a-main', -25, 0.1, -16, 0.35, 0.04],
+      ['a-platform', -23, 1.1, -36, 0.5, 0.0],
+      ['ticket-hall', 4.5, 0.1, -20, 0, 0.08],
+      ['b-main', 25, 0.1, -16, 0, 0.05],
+      ['b-site', 20, 0.1, -36, -1.3, 0.12],
+      ['helipad', 36, 1.5, -46, 1.6, 0.0],
+      ['arcade', -34, 0.1, 38, 0, 0.04],
+      ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
+      ['skyline', 0, 0.1, 24, 0.2, 0.35],
+    ],
+  },
 };
 
 for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {

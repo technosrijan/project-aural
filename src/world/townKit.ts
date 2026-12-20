@@ -19,7 +19,8 @@ import type { Planter } from './props';
  * awnings over shop doors, hanging rugs, rooftop rooms).
  */
 
-export interface KitStyle { roofs: 'pitched' | 'flat' }
+/** 'modern' (with flat roofs): glass shopfronts, ribbon windows, neon, rooftop plant and billboards */
+export interface KitStyle { roofs: 'pitched' | 'flat'; modern?: boolean }
 
 /** where a piece is fixed: a point on a wall face and the way the face looks (for the floating-piece test) */
 export interface Anchor { kind: string; x: number; y: number; z: number; nx: number; nz: number }
@@ -57,6 +58,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const anchors: Anchor[] = [];
   const R = rng(9001);
   const flat = style.roofs === 'flat';
+  const modern = !!style.modern;
 
   // everything a piece could run into: solid boxes (not the floor) and the market canopies
   // (and the space kept for callout signs)
@@ -143,18 +145,20 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         // ground floor: a door every few bays (at least one on a long run), else a window
         const want = (i + Math.floor(R() * 3)) % 3 === 1 || (i === centres.length - 1 && doors === 0 && len >= 6);
         if (want && clear(sd, s - 1.0, s + 1.0, 0.05, 3.0, 0.02, 0.9)) {
-          if (flat) archDoor(g, f, s, R() < 0.5);
+          if (modern) glassDoor(g, f, s);
+          else if (flat) archDoor(g, f, s, R() < 0.5);
           else doorAt(g, f, s);
           anchor('door', sd, s, 1.2);
           doors++;
           // a lit shop sign over some doors (Piazza), beside them as a hanging banner (Bazaar)
-          if (!flat && R() < 0.5 && clear(sd, s - 0.8, s + 0.8, 2.7, 3.1, 0.02, 0.2)) {
+          if ((!flat || modern) && R() < (modern ? 0.8 : 0.5) && clear(sd, s - 0.8, s + 0.8, 2.7, 3.1, 0.02, 0.2)) {
             f.box(g, s - 0.7, s + 0.7, 2.72, 3.06, 0, 0.07, Mat.Sign, { skip: 1, fit: true });
             anchor('sign', sd, s, 2.9);
           }
-          if (flat && R() < 0.55 && clear(sd, s - 1.2, s + 1.2, 2.9, 3.6, 0.02, 1.0)) { shopAwning(g, f, s - 1.0, s + 1.0, 3.25); anchor('awning', sd, s, 3.25); }
+          if (flat && !modern && R() < 0.55 && clear(sd, s - 1.2, s + 1.2, 2.9, 3.6, 0.02, 1.0)) { shopAwning(g, f, s - 1.0, s + 1.0, 3.25); anchor('awning', sd, s, 3.25); }
         } else if (wide && clear(sd, s - 1.3, s + 1.3, 0.9, 2.7, 0.02, 0.5)) {
-          if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
+          if (modern) storefront(g, f, s, Math.min(2.6, len / Math.max(1, centres.length) - 0.5));
+          else if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
           else windowAt(g, f, s, 1.05, 1.0, 1.4, false, false, planters, true);
           anchor('window', sd, s, 1.6);
         }
@@ -162,7 +166,9 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         floors.forEach((y0, k) => {
           const w = flat ? 0.85 : wide ? 1.1 : 0.8, hgt = flat ? 1.25 : 1.5;
           if (!clear(sd, s - 1.3, s + 1.3, y0 - 0.3, y0 + hgt + 0.6, 0.02, 1.0)) return;
-          if (flat) {
+          if (modern) {
+            ribbon(g, f, s, y0, Math.min(2.9, len / Math.max(1, centres.length) - 0.3), 1.45);
+          } else if (flat) {
             screenWindow(g, f, s, y0, w, hgt, R() < 0.45);
             if (k === 0 && R() < 0.12) { rug(g, f, s, y0 - 0.15, R); anchor('rug', sd, s, y0 - 0.8); }
           } else {
@@ -180,7 +186,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
           f.box(g, s - 0.3, s + 0.3, 3.7, 5.7, 0, 0.05, Mat.Sign, { skip: 1, fit: true });
           f.box(g, s - 0.36, s + 0.36, 5.7, 5.78, 0, 0.12, Mat.Metal, { skip: 1 });
           anchor('banner', sd, s, 4.7);
-        } else if (!flat && r < 0.3 && clear(sd, s - 0.5, s + 0.5, STOREY0 + 0.3, STOREY0 + 0.9, 0.02, 0.45)) {
+        } else if ((!flat || modern) && r < (modern ? 0.6 : 0.3) && clear(sd, s - 0.5, s + 0.5, STOREY0 + 0.3, STOREY0 + 0.9, 0.02, 0.45)) {
           const y0 = STOREY0 + 0.35;
           f.box(g, s - 0.42, s + 0.42, y0, y0 + 0.55, 0, 0.38, Mat.Metal, { skip: 1 });
           f.box(g, s - 0.34, s + 0.34, y0 + 0.06, y0 + 0.49, 0.38, 0.39, Mat.Vent, { skip: 1 | 4 | 8 | 16 | 32, fit: true });
@@ -204,14 +210,14 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       // greenery: vines down from the roof and grass along the foot of the wall
       const vineTint = flat ? FTint.Bloom : FTint.Vine;
       for (let s = a + 0.8; s < b - 0.8; s += 2.5 + R() * 4) {
-        if (R() > (flat ? 0.22 : 0.5)) continue;
+        if (modern || R() > (flat ? 0.22 : 0.5)) continue;
         const w = 0.8 + R() * 0.8, hang = 1.8 + R() * Math.min(3.2, top - 2.6);
         if (!clear(sd, s - w / 2, s + w / 2, top - hang, top - 0.1, 0.02, 0.2)) continue;
         vine(fg, f, s, w, top - 0.12, hang, vineTint);
         anchor('vine', sd, s, top - hang / 2);
       }
       for (let s = a + 0.4; s < b - 0.4; s += 0.6 + R() * 1.4) {
-        if (R() > (flat ? 0.25 : 0.45)) continue;
+        if (R() > (modern ? 0.08 : flat ? 0.25 : 0.45)) continue;
         if (!clear(sd, s - 0.3, s + 0.3, 0.05, 0.6, 0.02, 0.3)) continue;
         tuft(fg, f, s, R);
       }
@@ -227,7 +233,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
     const ss = sides(h, box);
 
     // ------------------------------------------------ roof
-    if (flat) flatRoof(g, h, wallMat, R);
+    if (flat) flatRoof(g, h, wallMat, R, modern);
     else {
       const alongX = h.x1 - h.x0 >= h.z1 - h.z0;
       const len = alongX ? h.x1 - h.x0 : h.z1 - h.z0, half = (alongX ? h.z1 - h.z0 : h.x1 - h.x0) / 2;
@@ -292,7 +298,7 @@ function pitchedRoof(g: Geo, f: Frame, len: number, top: number, half: number, w
 }
 
 /** flat roof: a parapet round the edge, merlons on some, and now and then a small room or a water tank on top */
-function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number): void {
+function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number, modern = false): void {
   const top = h.h, t = 0.28, ph = 0.5;
   const f = new Frame([(h.x0 + h.x1) / 2, 0, (h.z0 + h.z1) / 2], [1, 0, 0], [0, 0, 1]);
   const hx = (h.x1 - h.x0) / 2, hz = (h.z1 - h.z0) / 2;
@@ -304,6 +310,7 @@ function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number): void {
   // a stone coping along the top
   f.box(g, -hx - 0.04, hx + 0.04, top + ph, top + ph + 0.07, -hz - 0.04, -hz + t + 0.02, Mat.Stone, { skip: 4 });
   f.box(g, -hx - 0.04, hx + 0.04, top + ph, top + ph + 0.07, hz - t - 0.02, hz + 0.04, Mat.Stone, { skip: 4 });
+  if (modern) { roofPlant(g, h, f, R); return; }
   if (R() < 0.35) {
     // merlons along the long sides
     const along = hx >= hz;
@@ -495,5 +502,75 @@ function tuft(fg: FoliageGeo, f: Frame, s: number, R: () => number): void {
     const ca = Math.cos(a) * w / 2, sa = Math.sin(a) * w / 2;
     fg.card(f.p(s - ca, 0, d - sa), f.p(s + ca, 0, d + sa), f.p(s + ca, h, d + sa), f.p(s - ca, h, d - sa),
       [up, up, up, up], L.Tuft, FTint.Grass, [0.6, 0.6, 1, 1], [0, 0, 0.35, 0.35]);
+  }
+}
+
+// ---------------------------------------------------------------- the modern set
+
+/** a glass door in a steel frame with a lit transom */
+function glassDoor(g: Geo, f: Frame, s: number): void {
+  const w = 1.5, h = 2.4, s0 = s - w / 2, s1 = s + w / 2;
+  g.quad(f.p(s0, 0, 0.015), f.p(s1, 0, 0.015), f.p(s1, h, 0.015), f.p(s0, h, 0.015), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.8);
+  f.box(g, s0 - 0.08, s0, 0, h + 0.08, 0, 0.06, Mat.Metal, { skip: 1 | 4 });
+  f.box(g, s1, s1 + 0.08, 0, h + 0.08, 0, 0.06, Mat.Metal, { skip: 1 | 4 });
+  f.box(g, s0 - 0.08, s1 + 0.08, h, h + 0.1, 0, 0.06, Mat.Metal, { skip: 1 });
+  f.box(g, s - 0.025, s + 0.025, 0, h, 0.015, 0.04, Mat.Metal, { skip: 1 | 4 | 8 });
+  for (const x of [s - 0.12, s + 0.07]) f.box(g, x, x + 0.05, 0.95, 1.25, 0.015, 0.06, Mat.Frame, { skip: 1 });
+  f.box(g, s0, s1, h + 0.12, h + 0.2, 0, 0.04, Mat.Lamp, { skip: 1 });
+}
+
+/** a shop window: one big pane in a thin steel frame, a mullion, a kick plate */
+function storefront(g: Geo, f: Frame, s: number, w: number): void {
+  if (w < 1.2) return;
+  const s0 = s - w / 2, s1 = s + w / 2, y0 = 0.45, y1 = 2.55;
+  g.quad(f.p(s0, y0, 0.012), f.p(s1, y0, 0.012), f.p(s1, y1, 0.012), f.p(s0, y1, 0.012), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.85);
+  f.box(g, s0 - 0.06, s1 + 0.06, y1, y1 + 0.07, 0, 0.05, Mat.Metal, { skip: 1 });
+  f.box(g, s0 - 0.06, s1 + 0.06, y0 - 0.08, y0, 0, 0.05, Mat.Metal, { skip: 1 });
+  f.box(g, s0 - 0.06, s0, y0, y1, 0, 0.05, Mat.Metal, { skip: 1 | 4 | 8 });
+  f.box(g, s1, s1 + 0.06, y0, y1, 0, 0.05, Mat.Metal, { skip: 1 | 4 | 8 });
+  f.box(g, s - 0.02, s + 0.02, y0, y1, 0, 0.035, Mat.Metal, { skip: 1 | 4 | 8 });
+}
+
+/** an upper-floor band of glass, wide and low, split by thin mullions */
+function ribbon(g: Geo, f: Frame, s: number, y0: number, w: number, h: number): void {
+  if (w < 1) return;
+  const s0 = s - w / 2, s1 = s + w / 2, y1 = y0 + h;
+  g.quad(f.p(s0, y0, 0.012), f.p(s1, y0, 0.012), f.p(s1, y1, 0.012), f.p(s0, y1, 0.012), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.85);
+  f.box(g, s0 - 0.05, s1 + 0.05, y1, y1 + 0.05, 0, 0.05, Mat.Metal, { skip: 1 });
+  f.box(g, s0 - 0.05, s1 + 0.05, y0 - 0.1, y0, 0, 0.09, Mat.Frame, { skip: 1 });
+  for (let k = 0; k <= 2; k++) { const x = s0 + (w * k) / 2; f.box(g, x - 0.025, x + 0.025, y0, y1, 0, 0.04, Mat.Metal, { skip: 1 | 4 | 8 }); }
+}
+
+/** rooftop plant on a modern block: AC units, a vent stack, an aerial and, on big roofs, a lit billboard */
+function roofPlant(g: Geo, h: Building, f: Frame, R: () => number): void {
+  const top = h.h, hx = (h.x1 - h.x0) / 2, hz = (h.z1 - h.z0) / 2;
+  const n = 1 + Math.floor(R() * 3);
+  for (let i = 0; i < n && hx > 1.6 && hz > 1.6; i++) {
+    const ox = (R() - 0.5) * (hx * 2 - 2.4), oz = (R() - 0.5) * (hz * 2 - 2.4);
+    f.box(g, ox - 0.6, ox + 0.6, top, top + 0.8, oz - 0.45, oz + 0.45, Mat.Metal, { skip: 4 });
+    f.box(g, ox - 0.45, ox + 0.45, top + 0.8, top + 0.84, oz - 0.3, oz + 0.3, Mat.Vent, { skip: 4, fit: true });
+  }
+  if (R() < 0.45) {
+    const ox = (R() - 0.5) * hx, oz = (R() - 0.5) * hz;
+    f.box(g, ox - 0.03, ox + 0.03, top, top + 4.5, oz - 0.03, oz + 0.03, Mat.Metal, {});
+    f.box(g, ox - 0.07, ox + 0.07, top + 4.5, top + 4.65, oz - 0.07, oz + 0.07, Mat.Lamp, {});
+  }
+  // a billboard along the long side of a big roof, facing out over the street
+  if ((hx > 4 || hz > 4) && R() < 0.5) {
+    const along = hx >= hz, L2 = Math.min(along ? hx : hz, 4.5);
+    const back = (along ? hz : hx) - 0.5;
+    const sg = R() < 0.5 ? -1 : 1;
+    for (const k of [-0.7, 0.7]) {
+      const a = k * L2;
+      if (along) f.box(g, a - 0.08, a + 0.08, top, top + 2.2, sg * back - 0.08, sg * back + 0.08, Mat.Metal, {});
+      else f.box(g, sg * back - 0.08, sg * back + 0.08, top, top + 2.2, a - 0.08, a + 0.08, Mat.Metal, {});
+    }
+    if (along) {
+      f.box(g, -L2, L2, top + 2.2, top + 4.4, sg * back - 0.12, sg * back + 0.12, Mat.Metal, {});
+      f.box(g, -L2 + 0.15, L2 - 0.15, top + 2.35, top + 4.25, sg > 0 ? sg * back + 0.12 : sg * back - 0.14, sg > 0 ? sg * back + 0.14 : sg * back - 0.12, Mat.Sign, { fit: true });
+    } else {
+      f.box(g, sg * back - 0.12, sg * back + 0.12, top + 2.2, top + 4.4, -L2, L2, Mat.Metal, {});
+      f.box(g, sg > 0 ? sg * back + 0.12 : sg * back - 0.14, sg > 0 ? sg * back + 0.14 : sg * back - 0.12, top + 2.35, top + 4.25, -L2 + 0.15, L2 - 0.15, Mat.Sign, { fit: true });
+    }
   }
 }

@@ -7,7 +7,13 @@
 import type { NavNodeDef, Rect } from './mapTypes';
 
 export type CoverDef = readonly [number, number, number, number, number]; // rect + height
-export interface PlatDef { r: Rect; h: number; }
+/**
+ * A raised walkable surface. A plain platform is solid down to the ground; a deck is a
+ * slab (an elevated walkway, a bridge you can walk on) with open ground underneath.
+ */
+export interface PlatDef { r: Rect; h: number; deck?: boolean; }
+/** a deck's slab thickness: walk on top at h, walk underneath below h - DECK_T */
+export const DECK_T = 0.35;
 
 /**
  * A landmark: one big, named, hand-made piece a map is remembered by. Its footprint
@@ -16,8 +22,9 @@ export interface PlatDef { r: Rect; h: number; }
  *  - fountain: a basin (1 m) with a column (3 m) in the middle
  *  - tram: a parked tram car (h is its roof), long along x
  *  - boat: a moored boat hull (h is the deck rail), long along z
+ *  - billboard: a lit board high on two steel legs (h is its top); only the legs block
  */
-export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat';
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard';
 export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
 
 /** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
@@ -25,7 +32,17 @@ export interface CalloutDef { text: string; x: number; z: number; }
 
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {
-  return [...L.cover, ...(L.landmarks ?? []).map((m) => [m.r[0], m.r[1], m.r[2], m.r[3], m.h] as const)];
+  return [...L.cover, ...(L.landmarks ?? []).flatMap((m) => landmarkFeet(m))];
+}
+
+/** what of a landmark stands on the ground: the whole footprint, or for a billboard its two legs */
+export function landmarkFeet(m: LandmarkDef): CoverDef[] {
+  const [x0, z0, x1, z1] = m.r;
+  if (m.kind !== 'billboard') return [[x0, z0, x1, z1, m.h]];
+  const alongX = x1 - x0 >= z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = (alongX ? x1 - x0 : z1 - z0) / 2 - 0.6;
+  return [-1, 1].map((k) => (alongX
+    ? [cx + k * half - 0.3, cz - 0.3, cx + k * half + 0.3, cz + 0.3, m.h] as const
+    : [cx - 0.3, cz + k * half - 0.3, cx + 0.3, cz + k * half + 0.3, m.h] as const));
 }
 
 export interface Layout {
@@ -57,6 +74,8 @@ export interface Layout {
   atk: Rect; dfn: Rect;
   /** named nav points (spawns, defender posts, push targets); the rest of the graph is generated */
   nodes: readonly NavNodeDef[];
+  /** named points that stand on a deck rather than on the ground underneath it */
+  deckNodes?: readonly string[];
   pushTargets: readonly string[];
   /** the nav check must fail between these two (a straight line through buildings) */
   wallCheck: readonly [string, string];
