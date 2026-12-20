@@ -26,7 +26,7 @@ const LOOK: MapDef['look'] = {
     14: 0x6e2019,  // timber: deep maroon
     19: 0xe2ab3e,  // frames and trim: gilded
     20: 0xd9a940,  // roof tiles: gilded
-    21: 0x6a7484,  // the cliffs and the mountains: blue-grey rock
+    21: 0x56606e,  // the cliffs and the mountains: blue-grey rock
     22: 0x7a4b2c,  // chests
     24: 0xffb24a,  // banners: saffron
   },
@@ -41,9 +41,9 @@ const LOOK: MapDef['look'] = {
   attackZ: 36, defendZ: -58, aX: -18, bX: 16,
   walls: { attack: [0.97, 0.93, 0.86], defend: [0.98, 0.96, 0.91], a: [0.96, 0.90, 0.80], b: [0.94, 0.93, 0.96], mid: [0.99, 0.97, 0.93] },
   accents: { attack: [0.95, 0.62, 0.20], defend: [0.55, 0.14, 0.12], a: [0.18, 0.42, 0.78], b: [0.20, 0.55, 0.35], mid: [0.78, 0.20, 0.16] },
-  siteA: 0xe2ab3e, siteB: 0x5f9fd8,
+  siteA: 0xdcc8a0, siteB: 0xcfc8b8,
   siteRectA: [-38, -46, -20, -22], siteRectB: [18, -46, 38, -24],
-  cobbleA: [0.86, 0.74, 0.52], cobbleB: [0.66, 0.76, 0.86], borderA: [0.72, 0.18, 0.12], borderB: [0.18, 0.40, 0.72],
+  cobbleA: [0.93, 0.84, 0.66], cobbleB: [0.82, 0.84, 0.86], borderA: [0.72, 0.18, 0.12], borderB: [0.18, 0.40, 0.72],
   deck: [-14, 36, 14, 47],
   floorTint: 0xcdc1ae,
   skyline: [[0.92, 0.9, 0.86], [0.88, 0.84, 0.78], [0.62, 0.24, 0.2]],

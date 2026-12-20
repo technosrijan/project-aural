@@ -583,11 +583,11 @@ function peaks(g: Geo): void {
   for (let k = 0; k < 15; k++) {
     const ang = (k / 15) * Math.PI * 2 + R() * 0.25;
     const north = Math.max(0, -Math.sin(ang));
-    mountain(ang, 250 + R() * 70, 90 + R() * 70 + north * 60, 70 + R() * 50, 0.5 + R() * 0.12);
+    mountain(ang, 250 + R() * 70, 90 + R() * 70 + north * 60, 70 + R() * 50, 0.7 + R() * 0.1);
   }
   // nearer ridges just breaking the cloud
   for (let k = 0; k < 18; k++) {
     const ang = (k / 18) * Math.PI * 2 + R() * 0.3;
-    mountain(ang, 150 + R() * 40, 30 + R() * 28, 30 + R() * 25, 0.78);
+    mountain(ang, 150 + R() * 40, 30 + R() * 28, 30 + R() * 25, 0.9);
   }
 }
