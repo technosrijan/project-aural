@@ -771,6 +771,30 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   expect(errors).toEqual([]);
 });
 
+test('peek and crouch: the buttons lean the view out and crouch it down (mixed peek toggles on a tap)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  const y0 = await page.evaluate(() => (window as any).__aural.sim.player.pos.y);
+  const tap = async (sel: string, id: number) => {
+    const b = (await page.locator(sel).boundingBox())!;
+    await pointer(page, 'pointerdown', id, b.x + b.width / 2, b.y + b.height / 2);
+    await pointer(page, 'pointerup', id, b.x + b.width / 2, b.y + b.height / 2);
+  };
+  await tap('.hud-leanR', 51);
+  await page.waitForFunction(() => Math.abs((window as any).__aural.sim.player.lean - 1) < 1e-3, null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/peek-right.png' });
+  await tap('.hud-leanR', 52);
+  await page.waitForFunction(() => (window as any).__aural.sim.player.lean === 0, null, { timeout: 15000 });
+  await tap('.hud-crouch', 53);
+  await page.waitForFunction(() => (window as any).__aural.sim.player.crouch === 1, null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/crouch.png' });
+  const p = await page.evaluate(() => (window as any).__aural.sim.player.pos.y);
+  expect(Math.abs(p - y0)).toBeLessThan(0.05); // the feet stay put; only the eye drops
+  expect(errors).toEqual([]);
+});
+
 test('the start screen switches maps', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.map-chip.on')).toHaveText(/piazza/i);

@@ -20,6 +20,8 @@ const twoThumb: Items = {
   swap:     it(0.50, 0.90, 0.9),
   ability:  it(0.61, 0.90, 0.9),
   walk:     it(0.31, 0.90, 0.8),
+  leanL:    it(0.07, 0.38, 0.8),
+  leanR:    it(0.21, 0.38, 0.8),
   settings: it(0.97, 0.06, 0.75),
   debug:    it(0.03, 0.06, 0.75),
 };
@@ -31,6 +33,8 @@ const threeFinger: Items = {
   jump:     it(0.88, 0.20, 1.05),
   crouch:   it(0.96, 0.36, 0.95),
   ads:      it(0.73, 0.88, 1.1),
+  leanL:    it(0.06, 0.47, 0.8),
+  leanR:    it(0.21, 0.47, 0.8),
 };
 
 /**
@@ -48,6 +52,8 @@ const fourFinger: Items = {
   swap:     it(0.50, 0.90, 0.9),
   ability:  it(0.61, 0.90, 0.9),
   walk:     it(0.31, 0.90, 0.8),
+  leanL:    it(0.06, 0.47, 0.8),
+  leanR:    it(0.21, 0.47, 0.8),
   settings: it(0.97, 0.06, 0.75),
   debug:    it(0.03, 0.06, 0.75),
 };
@@ -65,16 +71,16 @@ export const CONTROL_IDS = Object.keys(fourFinger);
 export const CONTROL_NAMES: Record<string, string> = {
   joystick: 'Movement joystick', fire: 'Fire (right)', fireLeft: 'Fire (left)', ads: 'Aim / scope',
   jump: 'Jump', crouch: 'Crouch', reload: 'Reload', swap: 'Switch weapon', ability: 'Ability (smoke)',
-  walk: 'Walk toggle', settings: 'Settings', debug: 'Debug overlay',
+  walk: 'Walk toggle', leanL: 'Peek left', leanR: 'Peek right', settings: 'Settings', debug: 'Debug overlay',
 };
 
 export const CONTROL_LABELS: Record<string, string> = {
   joystick: 'MOVE', fire: 'FIRE', fireLeft: 'FIRE', ads: 'AIM', jump: 'JUMP', crouch: 'CROUCH',
-  reload: 'RELOAD', swap: 'SWAP', ability: 'SMOKE', walk: 'WALK', settings: '⚙', debug: 'ƒ',
+  reload: 'RELOAD', swap: 'SWAP', ability: 'SMOKE', walk: 'WALK', leanL: 'PEEK', leanR: 'PEEK', settings: '⚙', debug: 'ƒ',
 };
 
 /** Controls whose feature arrives in a later milestone: placed in the editor, hidden in play. */
-export const COMING_SOON = new Set(['crouch']);
+export const COMING_SOON = new Set<string>();
 
 /** Size limits in cm. */
 export const sizeRange = (id: string): [number, number] => id === 'joystick' ? [1.6, 5] : [0.5, 3.5];

@@ -94,6 +94,42 @@ export class Controls {
   private mouseFire = false;
   /** a fire press since the game last looked: a tap that starts and ends between two frames still counts */
   private fireTapped = false;
+  /** crouching and leaning, as the buttons (and their tap / hold / mixed modes) leave them */
+  crouch = false;
+  leanL = false;
+  leanR = false;
+  private readonly downAt = new Map<string, number>();
+  private readonly fromOff = new Map<string, boolean>();
+  /** A press of a mode button: hold turns it on, tap flips it, mixed turns it on (or off if on). */
+  private pressMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', now: number): void {
+    const mode = id === 'ads' ? this.tuning.input.adsMode : id === 'crouch' ? this.tuning.input.crouchMode : this.tuning.input.peekMode;
+    const cur = this[id];
+    this.downAt.set(id, now);
+    this.fromOff.set(id, !cur);
+    this.setMode(id, mode === 'hold' ? true : !cur);
+  }
+  /** Its release: hold lets go; mixed lets go only if it was held a moment (a long press acts as hold). */
+  private releaseMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', now: number): void {
+    const mode = id === 'ads' ? this.tuning.input.adsMode : id === 'crouch' ? this.tuning.input.crouchMode : this.tuning.input.peekMode;
+    const held = now - (this.downAt.get(id) ?? now);
+    if (mode === 'hold' || (mode === 'mixed' && this.fromOff.get(id) && held > 260)) this.setMode(id, false);
+  }
+  private setMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', on: boolean): void {
+    if (id === 'ads') { this.ads = on; this.rescopePending = false; if (on) this.cancelSprint(); }
+    else if (id === 'crouch') { this.crouch = on; if (on) this.cancelSprint(); }
+    else {
+      // one lean at a time: leaning the other way switches sides
+      this[id] = on;
+      if (on) { if (id === 'leanL') this.leanR = false; else this.leanL = false; this.cancelSprint(); }
+      this.hud.setToggled('leanL', this.leanL); this.hud.setToggled('leanR', this.leanR);
+    }
+    this.hud.setToggled(id, this[id]);
+  }
+  /** Lean bits for the command: buttons or the keyboard (Q and E). */
+  get leanLeft(): boolean { return this.leanL || this.keys.has('KeyQ'); }
+  get leanRight(): boolean { return this.leanR || this.keys.has('KeyE'); }
+  get crouching(): boolean { return this.crouch || this.keys.has('ControlLeft'); }
+
   /** True once per fire press, even if the finger has already lifted. */
   takeFireTap(): boolean { const t = this.fireTapped; this.fireTapped = false; return t; }
 
@@ -153,6 +189,8 @@ export class Controls {
     this.hud.setJoystickActive(false);
     this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false; this.fireTapped = false;
     this.sprint = false; this.sprintArmed = false;
+    this.crouch = this.leanL = this.leanR = false;
+    for (const id of ['crouch', 'leanL', 'leanR']) this.hud.setToggled(id, false);
     this.keys.clear();
     this.recompute();
   }
@@ -192,9 +230,10 @@ export class Controls {
     } else if (hit) {
       s.role = Role.Button; s.button = hit;
       this.hud.setPressed(hit, true);
-      if (hit === 'ads') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (hit === 'ads' || hit === 'crouch' || hit === 'leanL' || hit === 'leanR') this.pressMode(hit, e.timeStamp);
       else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
-      else if (hit !== 'jump') this.onAction(hit);
+      else if (hit === 'jump') { if (this.crouch) this.setMode('crouch', false); } // jump stands you up
+      else this.onAction(hit);
     } else if (!this.joyActive && this.joystickStarts(e.clientX, e.clientY)) {
       s.role = Role.Joystick;
       this.joyActive = true;
@@ -247,6 +286,8 @@ export class Controls {
       this.updateBadge();
     } else if (s.role === Role.Button || s.role === Role.Fire) {
       this.hud.setPressed(s.button, false);
+      const b = s.button;
+      if (b === 'ads' || b === 'crouch' || b === 'leanL' || b === 'leanR') this.releaseMode(b, e.timeStamp);
       if (s.role === Role.Fire) {
         s.id = -1; s.role = Role.None;
         this.recompute();
@@ -367,7 +408,7 @@ export class Controls {
     const down = e.type === 'keydown';
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     if (down && !e.repeat) {
-      if (e.code === 'KeyQ' || e.code === 'KeyE') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (e.code === 'KeyZ') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
       if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       if (e.code === 'KeyF') { this.sprint = !this.sprint; this.updateBadge(); }
       if (e.code === 'Backquote') this.onAction('debug');

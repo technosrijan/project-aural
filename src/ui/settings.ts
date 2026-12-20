@@ -59,6 +59,8 @@ type Row = Slider | Toggle | Seg | Action | Head | Custom;
 interface Category { id: string; name: string; blurb: string; icon: string; rows: Row[]; adv?: boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const PRESS_OPTS = [{ v: 'tap', label: 'Tap' }, { v: 'hold', label: 'Hold' }, { v: 'mixed', label: 'Mixed' }];
+const PRESS_DESC = 'Tap turns it on and off. Hold keeps it on while your finger is down. Mixed does both: a quick tap toggles, a longer press works while held.';
 const getP = (o: any, p: string): any => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setP = (o: any, p: string, v: any): void => { const ks = p.split('.'); const last = ks.pop()!; const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
 const same = (a: any, b: any) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : a === b);
@@ -385,6 +387,11 @@ export class SettingsScreen {
       kind: 'toggle', id: 'sprintzoom', label: 'Sprint zoom', desc: 'The view widens a little while you sprint.', paths: ['feel.sprintFov'],
       get: () => t.feel.sprintFov > 0, set: (on) => this.put(sprintZoomRow, 'feel.sprintFov', on ? 8 : 0),
     };
+    const peekBtnRow: Toggle = {
+      kind: 'toggle', id: 'peek-btns', label: 'Peek buttons', desc: 'Show the two peek buttons on screen. Place them in Customize.', paths: ['hud.leanL.visible', 'hud.leanR.visible'], after: () => h.layoutChanged(),
+      get: () => t.hud.leanL?.visible !== false && t.hud.leanR?.visible !== false,
+      set: (on) => { if (t.hud.leanL) this.put(peekBtnRow, 'hud.leanL.visible', on); if (t.hud.leanR) this.put(peekBtnRow, 'hud.leanR.visible', on); },
+    };
     const gyroOn = () => t.gyro.mode !== 'off';
     const layout = () => h.layoutChanged();
     const render = () => h.renderChanged();
@@ -428,6 +435,11 @@ export class SettingsScreen {
           { kind: 'slider', id: 'gyro-sens', label: 'Gyro speed', desc: 'How far the view turns for each degree you turn the phone.', paths: ['gyro.sensitivity'], min: 0.2, max: 4, step: 0.05, when: gyroOn, fmt: (v) => v.toFixed(2) },
           { kind: 'slider', id: 'gyro-ads', label: 'Gyro aimed in', desc: 'Gyro speed while aiming down sights, compared with the hip.', paths: ['gyro.adsMult'], min: 0.1, max: 1.5, step: 0.01, when: gyroOn, fmt: pct },
           { kind: 'slider', id: 'gyro-scope', label: 'Gyro sniper scope', desc: 'Gyro speed while scoped in, compared with the hip.', paths: ['gyro.scopeMult'], min: 0.05, max: 1.2, step: 0.01, when: gyroOn, fmt: pct },
+          { kind: 'head', id: 'c-press', label: 'Aim, crouch and peek', paths: [] },
+          { kind: 'seg', id: 'ads-mode', label: 'Aim down sights', desc: PRESS_DESC, paths: ['input.adsMode'], options: PRESS_OPTS },
+          { kind: 'seg', id: 'crouch-mode', label: 'Crouch', desc: 'Crouching lowers you behind cover and steadies your shots, but slows you down.', paths: ['input.crouchMode'], options: PRESS_OPTS },
+          { kind: 'seg', id: 'peek-mode', label: 'Peek', desc: 'Lean out past a corner to the left or right, showing only your head and a shoulder.', paths: ['input.peekMode'], options: PRESS_OPTS },
+          peekBtnRow,
           { kind: 'head', id: 'c-move', label: 'Movement and buttons', paths: [] },
           { kind: 'seg', id: 'joy', label: 'Joystick', desc: 'Floating starts wherever your thumb lands on the left side. Fixed stays where you placed it.', paths: ['hudOpts.joystickMode'], options: [{ v: 'floating', label: 'Floating' }, { v: 'fixed', label: 'Fixed' }], after: layout },
           { kind: 'seg', id: 'sprint', label: 'Sprint lock', desc: 'Push the joystick up past its edge to keep sprinting hands-free. Short locks with a small push.', paths: ['joystick.sprintPull'], options: [{ v: 0, label: 'Off' }, { v: 0.35, label: 'Short' }, { v: 0.55, label: 'Standard' }, { v: 0.9, label: 'Long' }] },

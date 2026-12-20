@@ -223,6 +223,7 @@ export class HostSession {
       w.ang(p.yaw); w.i16(Math.round(p.pitch * 10000));
       w.u8(Math.max(0, a.hp)); w.u8(a.load.shield); w.u8(a.w.current); w.u8(a.w.slot);
       w.u8(a.kills); w.u8(a.deaths); w.u8(a.squad);
+      w.u8(Math.round(p.crouch * 255)); w.i8(Math.round(Math.max(-1, Math.min(1, p.leanOff / 0.4)) * 127));
     }
     // the guest's own character in full, for their prediction and HUD
     const me = sim.actors[g.actor], mw = me.w;
@@ -412,6 +413,7 @@ export class ClientSession {
       const flags = r.u8();
       const x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.ang(), pitch = r.i16() / 10000;
       const hp = r.u8(), shield = r.u8(), gun = r.u8(), slot = r.u8(), kills = r.u8(), deaths = r.u8(), squad = r.u8();
+      const crouch = r.u8() / 255, leanOff = (r.i8() / 127) * 0.4;
       const i = this.idx(h);
       const a = sim.actors[i];
       if (!a) continue;
@@ -420,6 +422,8 @@ export class ClientSession {
       a.squad = this.sq(squad);
       a.guardUntil = flags & F_GUARD ? sim.tick + 2 : 0;
       if (i === 0) { myX = x; myY = y; myZ = z; myYaw = yaw; myFlags = flags; continue; }
+      // others' crouch and peek, for their bodies and their hit shapes here
+      a.s.crouch = a.s.prevCrouch = crouch; a.s.leanOff = a.s.prevLeanOff = leanOff; a.s.lean = leanOff / 0.36;
       a.alive = (flags & F_ALIVE) !== 0;
       a.ads = (flags & F_ADS) !== 0;
       a.s.sprinting = (flags & F_SPRINT) !== 0;

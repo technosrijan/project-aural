@@ -16,6 +16,15 @@ export const BTN_SWAP = 64;
 export const BTN_ABILITY = 128;
 /** held: plant or defuse the charge */
 export const BTN_ACT = 256;
+/** held: crouch */
+export const BTN_CROUCH = 512;
+/** held: lean (peek) left / right */
+export const BTN_LEAN_L = 1024;
+export const BTN_LEAN_R = 2048;
+
+/** how far crouching lowers the eye and head (m), how far a full lean moves them sideways */
+export const CROUCH_DROP = 0.5;
+export const LEAN_DIST = 0.36;
 
 /**
  * One tick of player intent. This is the unit a server would receive later:
@@ -80,7 +89,23 @@ export class PlayerState {
   /** downward speed (m/s) at the last landing, and the tick it happened, for camera dip and sound */
   landSpeed = 0;
   landTick = 0;
+  /** 0 standing to 1 fully crouched, eased over a few ticks */
+  crouch = 0;
+  prevCrouch = 0;
+  /** -1 full lean left to 1 full lean right, eased */
+  lean = 0;
+  /** where the lean puts the head this tick, sideways (m, + right), shortened by any wall beside it */
+  leanOff = 0;
+  prevLeanOff = 0;
 }
+
+/** Eye height above the feet, after crouching and leaning. */
+export function eyeHeight(p: PlayerState): number { return EYE_HEIGHT - CROUCH_DROP * p.crouch - 0.05 * Math.abs(p.lean); }
+/** The eye in world space (feet position plus crouch and lean). */
+export function eyePos(p: PlayerState, out: Vector3): Vector3 {
+  return out.set(p.pos.x + Math.cos(p.yaw) * p.leanOff, p.pos.y + eyeHeight(p), p.pos.z - Math.sin(p.yaw) * p.leanOff);
+}
+const leanO = new Vector3(), leanD = new Vector3();
 
 // scratch
 const wish = new Vector3();
@@ -100,6 +125,7 @@ const dt = TICK_DT;
   const cosWalk = Math.cos(m.maxSlopeDeg * Math.PI / 180);
   p.prevPos.copy(p.pos);
   p.prevYaw = p.yaw;
+  p.prevCrouch = p.crouch; p.prevLeanOff = p.leanOff;
   p.yaw = cmd.yaw;
   p.pitch = cmd.pitch;
 
@@ -112,7 +138,14 @@ const dt = TICK_DT;
   // speed tiers: a light push walks, a full push runs, sprint lock sprints (forward only)
   const walkHeld = (cmd.buttons & BTN_WALK) !== 0, adsHeld = (cmd.buttons & BTN_ADS) !== 0;
   const forwardish = mag > 0.5 && cmd.moveY / mag > 0.7;
-  const sprintNow = (cmd.buttons & BTN_SPRINT) !== 0 && forwardish && !walkHeld && !adsHeld;
+  const crouchHeld = (cmd.buttons & BTN_CROUCH) !== 0;
+  const sprintNow = (cmd.buttons & BTN_SPRINT) !== 0 && forwardish && !walkHeld && !adsHeld && !crouchHeld && p.crouch < 0.3;
+  // crouch and lean ease in over a few ticks; a sprint stands you up and straightens you
+  const cr = (crouchHeld && !sprintNow ? 1 : 0) - p.crouch;
+  p.crouch += Math.max(-dt / 0.16, Math.min(dt / 0.13, cr));
+  const leanWant = sprintNow ? 0 : ((cmd.buttons & BTN_LEAN_R) ? 1 : 0) - ((cmd.buttons & BTN_LEAN_L) ? 1 : 0);
+  const lr = leanWant - p.lean;
+  p.lean += Math.max(-dt / 0.15, Math.min(dt / 0.15, lr));
   let wishSpeed = 0;
   if (mag > 1e-6) {
     if (sprintNow) wishSpeed = m.sprintSpeed;
@@ -120,10 +153,13 @@ const dt = TICK_DT;
     else wishSpeed = m.runSpeed;
     // the gun in hand: heavy guns slow you, light ones don't
     wishSpeed *= speedMul;
+    // crouched you creep; leaning slows you a little
+    wishSpeed *= (1 - 0.55 * p.crouch) * (1 - 0.25 * Math.abs(p.lean));
   }
   if (p.grounded) p.sprinting = sprintNow;
   else if (!sprintNow) p.sprinting = false;
-  const jumpPressed = (cmd.buttons & BTN_JUMP) !== 0 && (p.prevButtons & BTN_JUMP) === 0;
+  // no jumping out of a crouch (the jump button stands you up instead, see Controls)
+  const jumpPressed = (cmd.buttons & BTN_JUMP) !== 0 && (p.prevButtons & BTN_JUMP) === 0 && p.crouch < 0.5;
   p.prevButtons = cmd.buttons;
 
   const wasGrounded = p.grounded;
@@ -199,6 +235,15 @@ const dt = TICK_DT;
   if (p.grounded && !wasGrounded) { p.landSpeed = Math.max(0, -airVelY); p.landTick = tick; }
   if (p.grounded) p.vel.y = 0;
   else if (wasGrounded && p.vel.y === -STICK_SPEED) p.vel.y = 0;
+
+  // the lean: the head goes sideways, but never into a wall
+  if (Math.abs(p.lean) > 1e-3) {
+    const want = LEAN_DIST * p.lean, side = Math.sign(want);
+    leanO.set(p.pos.x, p.pos.y + eyeHeight(p), p.pos.z);
+    leanD.set(Math.cos(p.yaw) * side, 0, -Math.sin(p.yaw) * side);
+    const room = w.raycast(leanO, leanD, Math.abs(want) + 0.2) - 0.2;
+    p.leanOff = side * Math.max(0, Math.min(Math.abs(want), room));
+  } else p.leanOff = 0;
 
   // fell out of the world (should never happen)
   return p.pos.y >= -20;
