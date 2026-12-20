@@ -260,7 +260,7 @@ function restoreAfterMenu(): void {
 function placeMenuSquad(): void {
   const v = MAP.look.menuView, yaw = v[3];
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const spots: [number, number, number][] = [[0, 4.4, 0], [-0.95, 5.1, 0.32], [0.95, 5.1, -0.32]];
+  const spots: [number, number, number][] = [[0, 6.2, 0], [-0.8, 6.9, 0.35], [0.8, 6.9, -0.35]];
   const guns = [0, 2, 4];
   const o = new Vector3(), down = new Vector3(0, -1, 0);
   spots.forEach(([side, ahead, turn], k) => {
@@ -1033,7 +1033,8 @@ function menuFrame(now: number): void {
   // with the squad up, the drift is a slow breath rather than a pan, so they stay in the middle
   const squad = agentsReady;
   gfx.camera.rotation.set(v[4] + Math.sin(t * 0.11) * 0.015, v[3] + Math.sin(t * 0.06) * (squad ? 0.035 : 0.2), 0);
-  if (squad) gfx.camera.position.x = v[0] + Math.sin(t * 0.05) * 0.12;
+  // a little lower with the squad up, near their eye line, so they stand whole in the middle of the screen
+  if (squad) { gfx.camera.position.x = v[0] + Math.sin(t * 0.05) * 0.12; gfx.camera.position.y -= 0.35; }
   gfx.updateProjection(false);
   for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh]) o.visible = false;
   menuAgents.mesh.visible = squad;

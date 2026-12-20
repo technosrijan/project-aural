@@ -525,15 +525,20 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
     return true;
   };
   const baked = new Promise<number>((resolve) => {
-    const onMain = () => setTimeout(() => { const b = bakeMap(); apply(b.light); resolve(b.ms); }, 0);
+    let done = false;
+    const onMain = () => { if (done) return; done = true; setTimeout(() => { const b = bakeMap(); apply(b.light); resolve(b.ms); }, 0); };
     try {
       const worker = new Worker(new URL('./bakeWorker.ts', import.meta.url), { type: 'module', name: MAP.id });
-      worker.onmessage = (e: MessageEvent<{ light: Float32Array; ms: number }>) => {
-        worker.terminate();
-        if (apply(e.data.light)) resolve(e.data.ms); else onMain();
+      // the worker fetches its map before it can listen (a top-level await), and Safari drops a message sent
+      // before then: so it says 'ready' first, and the bake is asked for only after that
+      const giveUp = setTimeout(() => { worker.terminate(); onMain(); }, 12000);
+      worker.onmessage = (e: MessageEvent<'ready' | { light: Float32Array; ms: number }>) => {
+        if (e.data === 'ready') { worker.postMessage(0); return; }
+        clearTimeout(giveUp); worker.terminate();
+        if (done) return;
+        if (apply(e.data.light)) { done = true; resolve(e.data.ms); } else onMain();
       };
-      worker.onerror = () => { worker.terminate(); onMain(); };
-      worker.postMessage(0);
+      worker.onerror = () => { clearTimeout(giveUp); worker.terminate(); onMain(); };
     } catch {
       onMain();
     }

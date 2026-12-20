@@ -6,3 +6,5 @@ self.onmessage = () => {
   const w = bakeMap();
   (self as unknown as Worker).postMessage({ light: w.light, vertexCount: w.vertexCount, ms: w.ms }, [w.light.buffer]);
 };
+// listening now (the map has been fetched): ask for the bake
+(self as unknown as Worker).postMessage('ready');
