@@ -19,7 +19,9 @@ export const enum Phase { Buy = 0, Live = 1, End = 2, Over = 3 }
  * two squads, respawns, first squad to the kill target. Free-for-all: everyone
  * against everyone, respawns, first player to the kill target.
  */
-export type MatchKind = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa';
+export type MatchKind = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa' | 'ladder';
+/** everyone against everyone (Deathmatch, Gun Ladder) */
+export const isFfaKind = (k: MatchKind): boolean => k === 'ffa' || k === 'ladder';
 /** played in rounds with no respawns (Strike, Retake, Duel) */
 export const isRoundMode = (k: MatchKind): boolean => k === 'strike' || k === 'retake' || k === 'duel';
 /** has the charge: Strike (carried and planted) and Retake (planted at the start) */
@@ -109,13 +111,15 @@ export interface MatchRules {
   deciderCredits: number;
   /** sides swap every this many rounds (Retake: 1), 0 never */
   swapEvery: number;
+  /** Gun Ladder: kills on each gun before you move up (the last gun takes one) */
+  ladderKills: number;
 }
 
 export const RULES_DEFAULTS: MatchRules = {
   winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 800, winCredits: 3000,
   lossCredits: 1900, lossBonus: 500, killCredits: 200,
   swapAfter: 0, plantS: 4, defuseS: 7, fuseS: 40, blastR: 12,
-  killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0, swapEvery: 0,
+  killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0, swapEvery: 0, ladderKills: 2,
 };
 
 

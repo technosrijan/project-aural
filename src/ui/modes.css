@@ -75,3 +75,5 @@
 /* the lobby shows the map brightly behind the cards: keep the match length and card gear legible */
 .start-screen .mode-card .mode-len { color: rgba(238, 242, 247, 0.82); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
 .mu-card-gear span { white-space: nowrap; }
+.ico-ladder::before { left: 8px; top: 7px; width: 4px; height: 20px; background: #fff; box-shadow: 13px 0 0 #fff; }
+.ico-ladder::after { left: 8px; top: 10px; width: 17px; height: 3px; background: #ffd166; box-shadow: 0 6px 0 #ffd166, 0 12px 0 #ffd166; }
