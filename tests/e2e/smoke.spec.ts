@@ -833,6 +833,8 @@ test('duel: 1 v 1 inside the fence, and the menu fits all six modes', async ({ p
   await page.screenshot({ path: 'test-results/screens/duel-fence.png' });
   const d = await page.evaluate(() => (window as any).__aural.draws());
   console.log('duel draws', JSON.stringify(d));
+  expect(errors).toEqual([]);
+});
 
 test('gameplay rules: guns drop and can be taken, endless spare ammo in deathmatch, watching a teammate after a Strike death', async ({ page }) => {
   test.setTimeout(120_000);
