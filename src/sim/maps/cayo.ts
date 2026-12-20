@@ -99,8 +99,7 @@ const LAYOUT: Layout = {
     // the Docks: crates, bollards, the harbour office's steps
     [19, -24, 22, -21, 2.2], [24, -46, 27, -43, 1.1], [24, -30, 30, -27, 2.2], [22, -38, 25, -35.5, 2.2], [36.5, -22, 39.5, -19, 1.2], [18, -40, 20.5, -37.5, 1.1], [27, -22, 30, -19, 1.1],
   ],
-  // sea windows: embrasures in the harbour wall, the seawall and behind the beach
-  window: [[40, -48, 41, -20], [-12, 47, 12, 50], [-41, 18, -38, 26], [-41, 30, -38, 38]],
+  window: [],
   plat: [
     { r: [-5, -26, 0, 0], h: 3.4, deck: true },          // the Rampart: an old walkway on the fort wall, over the Cistern
     { r: [-40, -48, -28, -34], h: 1.8 },                 // the bastion at the Fort
