@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { blockers, type Layout } from './layouts';
+import { DECK_T, blockers, landmarkFeet, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -98,12 +98,14 @@ function generateNav(L: Layout): NavOut {
   };
   const covers: Rect[] = blockers(L).map((c) => [c[0], c[1], c[2], c[3]] as const);
   const plats = L.plat.map((p) => p.r);
+  // decks leave the ground under them walkable
+  const solidPlats = L.plat.filter((p) => !p.deck).map((p) => p.r);
   // ground level: open floor minus everything standing on it
   const walk = new Uint8Array(NX * NZ);
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
     const x = BX0 + (i + 0.5) * G, z = BZ0 + (j + 0.5) * G;
     const ok = inRects(L.open, x, z) && !inRects(L.solid, x, z) && !inRects(covers, x, z) &&
-      !inRects(plats, x, z) && !inRects(L.stairs, x, z) && !inRects(L.stairsSouth ?? [], x, z) && !inRects(L.window, x, z);
+      !inRects(solidPlats, x, z) && !inRects(L.stairs, x, z) && !inRects(L.stairsSouth ?? [], x, z) && !inRects(L.window, x, z);
     walk[i * NZ + j] = ok ? 1 : 0;
   }
   // chamfer distance (metres) to the nearest blocked cell
@@ -126,14 +128,20 @@ function generateNav(L: Layout): NavOut {
   const clearance = (x: number, z: number, level: number): number => {
     if (level === 0) { const k = idx(x, z); return k < 0 ? 0 : dist[k] - G / 2; }
     const r = plats[level - 1];
-    if (!(x > r[0] && x < r[2] && z > r[1] && z < r[3]) || inRects(covers, x, z)) return 0;
+    if (!(x > r[0] && x < r[2] && z > r[1] && z < r[3]) || inRects(platCovers[level - 1], x, z)) return 0;
     let c = Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
     // crates standing on the platform
     for (const q of platCovers[level - 1]) c = Math.min(c, Math.hypot(Math.max(q[0] - x, 0, x - q[2]), Math.max(q[1] - z, 0, z - q[3])));
     return c;
   };
-  const platCovers = plats.map((r) => covers.filter((q) => q[0] < r[2] && q[2] > r[0] && q[1] < r[3] && q[3] > r[1]));
-  const levelOf = (x: number, z: number) => { const p = plats.findIndex((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); return p + 1; };
+  // things standing on a platform: covers taller than it (a deck's pillars underneath don't count)
+  const allCovers = blockers(L);
+  const platCovers: Rect[][] = L.plat.map((p) => allCovers.filter((q) => q[4] > p.h && q[0] < p.r[2] && q[2] > p.r[0] && q[1] < p.r[3] && q[3] > p.r[1]).map((q) => [q[0], q[1], q[2], q[3]] as const));
+  const onDeck = new Set(L.deckNodes ?? []);
+  const levelOf = (x: number, z: number, name = '') => {
+    const p = L.plat.findIndex((q) => (!q.deck || onDeck.has(name)) && x > q.r[0] && x < q.r[2] && z > q.r[1] && z < q.r[3]);
+    return p + 1;
+  };
 
   const nodes: NavNodeDef[] = [];
   const level: number[] = [];
@@ -150,7 +158,7 @@ function generateNav(L: Layout): NavOut {
     return { ...n, x: best[0], z: best[1] };
   };
   const add = (n: NavNodeDef, lv: number) => { nodes.push(snap(n, lv)); level.push(lv); };
-  for (const n of L.nodes) add(n, levelOf(n.x, n.z));
+  for (const n of L.nodes) add(n, levelOf(n.x, n.z, n.name));
 
   // stairs: a point at the foot, one on the platform above, and the edge between
   const stairEdges: [string, string][] = [];
@@ -278,7 +286,9 @@ function generateNav(L: Layout): NavOut {
       throw new Error(`${L.id}: nav graph falls apart into ${c} pieces: ${where.join('; ')}`);
     }
   }
-  return { nodes, edges: edges.map(([a, b]) => [nodes[a].name, nodes[b].name]), level };
+  // every point's height, so a point under a deck stands on the ground and one on top on the deck
+  const withY = nodes.map((d, i) => ({ ...d, y: level[i] ? L.plat[level[i] - 1].h : 0 }));
+  return { nodes: withY, edges: edges.map(([a, b]) => [nodes[a].name, nodes[b].name]), level };
 }
 
 /** Shortest route between two named points, as x, z pairs (for the benchmark run). */
@@ -348,6 +358,10 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
       b.rect(x0, z0, x1, z1, m.h, Mat.Stone);                     // the basin
       b.rect(cx - 0.6, cz - 0.6, cx + 0.6, cz + 0.6, 3.0, Mat.Stone); // the column in the middle
     } else if (m.kind === 'clocktower') b.rect(x0, z0, x1, z1, m.h, Mat.Stone);
+    else if (m.kind === 'billboard') {
+      for (const f of landmarkFeet(m)) b.rect(f[0], f[1], f[2], f[3], m.h - 3.6, Mat.Metal);
+      b.rect(x0, z0, x1, z1, 3.6, Mat.Metal, m.h - 3.6);                // the board itself, high overhead
+    }
     else b.rect(x0, z0, x1, z1, m.h, Mat.Trim);
   }
   // bridges: a stone deck high over the street; nobody can jump to it
@@ -355,7 +369,8 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
   for (const p of L.plat) {
     const inA = p.r[0] >= L.siteA[0] - 0.01 && p.r[2] <= L.siteA[2] + 0.01 && p.r[1] >= L.siteA[1] - 0.01 && p.r[3] <= L.siteA[3] + 0.01;
     const inB = p.r[0] >= L.siteB[0] - 0.01 && p.r[2] <= L.siteB[2] + 0.01 && p.r[1] >= L.siteB[1] - 0.01 && p.r[3] <= L.siteB[3] + 0.01;
-    b.rect(p.r[0], p.r[1], p.r[2], p.r[3], p.h, inA ? Mat.SiteA : inB ? Mat.SiteB : Mat.Stone);
+    if (p.deck) b.rect(p.r[0], p.r[1], p.r[2], p.r[3], DECK_T, Mat.Trim, p.h - DECK_T);
+    else b.rect(p.r[0], p.r[1], p.r[2], p.r[3], p.h, inA ? Mat.SiteA : inB ? Mat.SiteB : Mat.Stone);
   }
   for (const s of L.stairs) {
     const p = L.plat.find((q) => Math.abs(q.r[3] - s[1]) < 0.01 && q.r[0] <= s[0] && q.r[2] >= s[2]);

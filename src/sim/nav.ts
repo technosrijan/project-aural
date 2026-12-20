@@ -45,9 +45,11 @@ export class NavGraph {
       idx.set(d.name, i);
       this.x[i] = d.x; this.z[i] = d.z;
       // cast from under any roof (Bazaar's market hall is roofed at 4 m); platforms stay below 3.9 m
-      from.set(d.x, 3.9, d.z);
+      // (a map that knows the floor height says so: cast from just above it, so a point under a walkway finds the ground)
+      const top = d.y !== undefined ? d.y + 0.5 : 3.9;
+      from.set(d.x, top, d.z);
       const dist = world.raycast(from, down, 30);
-      this.y[i] = Number.isFinite(dist) ? 3.9 - dist : 0;
+      this.y[i] = Number.isFinite(dist) ? top - dist : 0;
       if (d.watch) this.holdYaw[i] = Math.atan2(-(d.watch[0] - d.x), -(d.watch[1] - d.z));
       if (d.post) this.posts.push(i);
     });

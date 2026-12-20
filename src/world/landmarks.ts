@@ -30,6 +30,7 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): 
     else if (m.kind === 'fountain') fountain(g, m);
     else if (m.kind === 'tram') tram(g, m, L);
     else if (m.kind === 'boat') boat(g, m);
+    else if (m.kind === 'billboard') billboard(g, m);
     anchors.push({ kind: m.kind, x: (m.r[0] + m.r[2]) / 2, y: 0, z: (m.r[1] + m.r[3]) / 2 });
   }
   for (const r of L.bridges ?? []) bridge(g, r, style);
@@ -150,18 +151,22 @@ function fountain(g: Geo, m: LandmarkDef): void {
 // ---------------------------------------------------------------- tram
 
 function tram(g: Geo, m: LandmarkDef, L: Layout): void {
-  const [x0, z0, x1, z1] = m.r, H = m.h, cz = (z0 + z1) / 2;
-  // rails across the whole street the tram stands in, into the walls at both ends
-  const site = [L.siteA, L.siteB].find((r) => cz > r[1] && cz < r[3] && x0 >= r[0] - 0.01 && x1 <= r[2] + 0.01) ?? [x0 - 4, z0, x1 + 4, z1];
-  const W = new Frame([0, 0, cz], [1, 0, 0], [0, 0, 1]);
+  const [x0, z0, x1, z1] = m.r, H = m.h, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  // it runs along its long side; s below is along the track, d across it
+  const alongX = x1 - x0 >= z1 - z0;
+  const lo = alongX ? x0 : z0, hi = alongX ? x1 : z1;
+  // rails across the whole street the car stands in, into the walls at both ends
+  const site = [L.siteA, L.siteB].find((r) => cx > r[0] && cx < r[2] && cz > r[1] && cz < r[3]);
+  const r0 = site ? (alongX ? site[0] : site[1]) : lo - 4, r1 = site ? (alongX ? site[2] : site[3]) : hi + 4;
+  const W = alongX ? new Frame([0, 0, cz], [1, 0, 0], [0, 0, 1]) : new Frame([cx, 0, 0], [0, 0, 1], [1, 0, 0]);
   for (const o of [-0.72, 0.72]) {
-    W.box(g, site[0], site[2], 0, 0.018, o - 0.045, o + 0.045, Mat.Metal, { skip: 2 });
-    for (let x = site[0] + 0.4; x < site[2] - 0.2; x += 1.6) W.box(g, x - 0.12, x + 0.12, 0, 0.008, -0.95, 0.95, Mat.Plank, { skip: 2, aoLow: 0.8 });
+    W.box(g, r0, r1, 0, 0.018, o - 0.045, o + 0.045, Mat.Metal, { skip: 2 });
+    for (let s = r0 + 0.4; s < r1 - 0.2; s += 1.6) W.box(g, s - 0.12, s + 0.12, 0, 0.008, -0.95, 0.95, Mat.Plank, { skip: 2, aoLow: 0.8 });
   }
   // an overhead wire down the street at 5.6 m, hung from the walls
-  W.box(g, site[0], site[2], 5.6, 5.64, -0.02, 0.02, Mat.Metal, {});
-  for (const x of [site[0], site[2]]) W.box(g, x - 0.35, x + 0.35, 5.5, 5.62, -0.04, 0.04, Mat.Metal, {});
-  // the car: steel skirt, teal lower body, white belt, a band of windows, cream roof band
+  W.box(g, r0, r1, 5.6, 5.64, -0.02, 0.02, Mat.Metal, {});
+  for (const s of [r0, r1]) W.box(g, s - 0.35, s + 0.35, 5.5, 5.62, -0.04, 0.04, Mat.Metal, {});
+  // the car: steel skirt, coloured lower body, white belt, a band of windows, light roof band
   for (const { f, len } of faces(x0, z0, x1, z1)) {
     const a = -len / 2, b = len / 2, end = len < 4;
     f.box(g, a, b, 0.05, 0.5, 0, 0.04, Mat.Metal, { skip: 1 | 16 | 32, aoLow: 0.5 });
@@ -174,14 +179,15 @@ function tram(g: Geo, m: LandmarkDef, L: Layout): void {
       f.box(g, a + 0.5, b - 0.5, 2.6, 2.88, 0.03, 0.06, Mat.Sign, { skip: 1, fit: true });
       for (const s of [a + 0.4, b - 0.65]) f.box(g, s, s + 0.25, 0.75, 0.95, 0.025, 0.07, Mat.Lamp, { skip: 1 });
     } else {
-      // windows in pairs between pillars, and two sets of doors
+      // windows between pillars, and doors along the side
       const n = Math.max(2, Math.round(len / 1.45));
       for (let i = 0; i < n; i++) {
         const s0 = a + (len * i) / n + 0.1, s1 = a + (len * (i + 1)) / n - 0.1;
         g.quad(f.p(s0, 1.72, 0.03), f.p(s1, 1.72, 0.03), f.p(s1, 2.45, 0.03), f.p(s0, 2.45, 0.03), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.85);
       }
       for (let i = 0; i <= n; i++) { const s = a + (len * i) / n; f.box(g, s - 0.07, s + 0.07, 1.68, 2.5, 0, 0.05, Mat.Frame, { skip: 1 | 4 | 8 }); }
-      for (const t of [0.3, 0.7]) {
+      const doors = len > 15 ? [0.18, 0.5, 0.82] : [0.3, 0.7];
+      for (const t of doors) {
         const s = a + len * t;
         g.quad(f.p(s - 0.6, 0.1, 0.04), f.p(s + 0.6, 0.1, 0.04), f.p(s + 0.6, 2.45, 0.04), f.p(s - 0.6, 2.45, 0.04), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.7);
         f.box(g, s - 0.025, s + 0.025, 0.1, 2.45, 0.04, 0.07, Mat.Metal, { skip: 1 | 4 | 8 });
@@ -189,19 +195,19 @@ function tram(g: Geo, m: LandmarkDef, L: Layout): void {
     }
   }
   // roof gear: a long equipment box, and a pantograph reaching for the wire
-  const T = new Frame([(x0 + x1) / 2, 0, cz], [1, 0, 0], [0, 0, 1]);
-  const hl = (x1 - x0) / 2;
+  const T = alongX ? new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]) : new Frame([cx, 0, cz], [0, 0, 1], [1, 0, 0]);
+  const hl = (hi - lo) / 2;
   T.box(g, -hl + 1.2, hl - 1.2, H, H + 0.28, -0.7, 0.7, Mat.Frame, { skip: 2 });
   T.box(g, -0.9, 0.9, H + 0.28, H + 0.4, -0.5, 0.5, Mat.Metal, { skip: 2 });
   const top = 5.58;
   for (const [ax, bx] of [[-0.8, 0.15], [0.15, -0.5]] as const) {
     const ya = ax < 0 ? H + 0.4 : (H + 0.4 + top) / 2, yb = ax < 0 ? (H + 0.4 + top) / 2 : top - 0.06;
     for (const o of [-0.45, 0.45]) {
-      const p: V3 = T.p(ax, ya, o), q: V3 = T.p(bx, yb, o);
-      const tx = q[0] - p[0], ty = q[1] - p[1];
-      const tl = Math.hypot(tx, ty), nx = -ty / tl * 0.035, ny = tx / tl * 0.035;
-      g.quad([p[0] + nx, p[1] + ny, p[2]], [q[0] + nx, q[1] + ny, q[2]], [q[0] - nx, q[1] - ny, q[2]], [p[0] - nx, p[1] - ny, p[2]], [0, 0, 1], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
-      g.quad([p[0] + nx, p[1] + ny, p[2]], [q[0] + nx, q[1] + ny, q[2]], [q[0] - nx, q[1] - ny, q[2]], [p[0] - nx, p[1] - ny, p[2]], [0, 0, -1], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+      const along = (sv: number, y: number, w: number): V3 => T.p(sv, y, o + w);
+      const tl = Math.hypot(bx - ax, yb - ya), ns = -(yb - ya) / tl * 0.035, ny = (bx - ax) / tl * 0.035;
+      for (const sg of [-1, 1]) {
+        g.quad(along(ax + ns, ya + ny, 0), along(bx + ns, yb + ny, 0), along(bx - ns, yb - ny, 0), along(ax - ns, ya - ny, 0), T.dir(0, 0, sg), Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+      }
     }
   }
   T.box(g, -0.6, 0.6, top - 0.06, top - 0.01, -0.55, 0.55, Mat.Metal, {});
@@ -237,6 +243,29 @@ function boat(g: Geo, m: LandmarkDef): void {
     g.quad(T.p(-0.18, ya + 0.32, za), T.p(-0.18, yb + 0.32, zb), T.p(0.18, yb + 0.32, zb), T.p(0.18, ya + 0.32, za), [0, 1, 0], Mat.Frame, [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
   }
   T.box(g, -0.08, 0.08, H + 9, H + 9.4, yz - 0.08, yz + 0.08, Mat.Lamp, {});
+}
+
+// ---------------------------------------------------------------- billboard
+
+/** a big lit board high on two steel legs: a frame, the glowing panel on both faces, a catwalk and lamps */
+function billboard(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, H = m.h, y0 = H - 3.6;
+  const alongX = x1 - x0 >= z1 - z0;
+  const F = alongX ? new Frame([(x0 + x1) / 2, 0, (z0 + z1) / 2], [1, 0, 0], [0, 0, 1]) : new Frame([(x0 + x1) / 2, 0, (z0 + z1) / 2], [0, 0, 1], [1, 0, 0]);
+  const hl = (alongX ? x1 - x0 : z1 - z0) / 2, hd = (alongX ? z1 - z0 : x1 - x0) / 2;
+  // the glowing faces, just proud of the board's box
+  for (const sg of [-1, 1]) {
+    const d = sg * (hd + 0.02);
+    F.box(g, -hl + 0.25, hl - 0.25, y0 + 0.25, H - 0.25, Math.min(d, sg * hd), Math.max(d, sg * hd), Mat.Sign, { fit: true });
+    // a catwalk under each face with a rail and lamps leaning in
+    F.box(g, -hl, hl, y0 - 0.12, y0, sg > 0 ? hd : -hd - 0.8, sg > 0 ? hd + 0.8 : -hd, Mat.Vent, {});
+    F.box(g, -hl, hl, y0 + 0.9, y0 + 0.95, sg > 0 ? hd + 0.75 : -hd - 0.8, sg > 0 ? hd + 0.8 : -hd - 0.75, Mat.Metal, {});
+    for (let s = -hl + 0.8; s < hl; s += 2.4) {
+      F.box(g, s - 0.03, s + 0.03, y0, y0 + 0.9, sg > 0 ? hd + 0.75 : -hd - 0.8, sg > 0 ? hd + 0.8 : -hd - 0.75, Mat.Metal, {});
+      F.box(g, s - 0.12, s + 0.12, H + 0.1, H + 0.25, sg > 0 ? hd + 0.1 : -hd - 0.6, sg > 0 ? hd + 0.6 : -hd - 0.1, Mat.Lamp, {});
+    }
+  }
+  F.box(g, -hl - 0.05, hl + 0.05, H, H + 0.1, -hd - 0.05, hd + 0.05, Mat.Metal, {});
 }
 
 // ---------------------------------------------------------------- bridges

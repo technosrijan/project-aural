@@ -58,6 +58,8 @@ export interface NavNodeDef {
   watch?: [number, number];
   /** defender posts: where bots set up at the start */
   post?: boolean;
+  /** the floor height here, when the map knows it (a point under a walkway and one on top share x and z) */
+  y?: number;
 }
 
 type RGB = readonly [number, number, number];
@@ -91,6 +93,8 @@ export interface MapLook {
   mats: Partial<Record<number, number>>;
   /** roof style for the town blocks */
   roofs: 'pitched' | 'flat';
+  /** the modern set: glass fronts, ribbon windows, neon and rooftop plant (with flat roofs) */
+  modern?: boolean;
   /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
   floor: 'concrete' | 'terracotta';
   /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */
@@ -107,7 +111,7 @@ export interface MapLook {
   /** patterned tile runners laid into the floor (x0, z0, x1, z1) */
   rugs: readonly (readonly [number, number, number, number])[];
   /** what shows where the wall paint has chipped */
-  wallUnder: 'brick' | 'stone';
+  wallUnder: 'brick' | 'stone' | 'none';
   /** walls south of this z are attacker side, north of defendZ defender side */
   attackZ: number; defendZ: number;
   /** walls west of aX are A side, east of bX are B side */
