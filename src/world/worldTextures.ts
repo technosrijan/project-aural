@@ -17,10 +17,34 @@ export function loadSharpTextures(maxAnisotropy: number): Promise<DataArrayTextu
 }
 
 async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number): Promise<DataArrayTexture> {
-  const base = import.meta.env.BASE_URL + 'world/';
-  const [albedo, mask] = await Promise.all([`${prefix}albedo.webp`, `${prefix}mask.webp`].map(async (f) => {
-    const r = await fetch(base + f);
-    if (!r.ok) throw new Error(`${f}: ${r.status}`);
+  const base = new URL(import.meta.env.BASE_URL + 'world/', location.href).href;
+  const albedo = base + `${prefix}albedo.webp`, mask = base + `${prefix}mask.webp`;
+  // decode in a worker where the browser can (OffscreenCanvas); on the main thread otherwise
+  const data = typeof OffscreenCanvas !== 'undefined'
+    ? await new Promise<Uint8Array>((resolve, reject) => {
+      const w = new Worker(new URL('./texWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<{ data?: Uint8Array; error?: string }>) => { w.terminate(); if (e.data.data) resolve(e.data.data); else reject(new Error(e.data.error)); };
+      w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+      w.postMessage({ albedo, mask, size: TEX, count: LAYER_COUNT, cols: ATLAS_COLS });
+    }).catch(() => decodeHere(albedo, mask, TEX, LAYER_COUNT))
+    : await decodeHere(albedo, mask, TEX, LAYER_COUNT);
+  const t = new DataArrayTexture(data, TEX, TEX, LAYER_COUNT);
+  // colour is sRGB; alpha is linear either way
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  // floors seen at a low angle stay sharp into the distance
+  t.anisotropy = Math.min(16, maxAnisotropy);
+  t.needsUpdate = true;
+  return t;
+}
+
+async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER_COUNT: number): Promise<Uint8Array> {
+  const [albedo, mask] = await Promise.all([albedoUrl, maskUrl].map(async (u) => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`${u}: ${r.status}`);
     return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }));
   const W = albedo.width, H = albedo.height;
@@ -33,7 +57,6 @@ async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnis
   g.drawImage(mask, 0, 0);
   const m = g.getImageData(0, 0, W, H).data;
   albedo.close(); mask.close();
-
   const data = new Uint8Array(TEX * TEX * 4 * LAYER_COUNT);
   for (let l = 0; l < LAYER_COUNT; l++) {
     const ox = (l % ATLAS_COLS) * TEX, oy = Math.floor(l / ATLAS_COLS) * TEX;
@@ -44,15 +67,5 @@ async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnis
       }
     }
   }
-  const t = new DataArrayTexture(data, TEX, TEX, LAYER_COUNT);
-  // colour is sRGB; alpha is linear either way
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.magFilter = LinearFilter;
-  t.generateMipmaps = true;
-  // floors seen at a low angle stay sharp into the distance
-  t.anisotropy = Math.min(16, maxAnisotropy);
-  t.needsUpdate = true;
-  return t;
+  return data;
 }
