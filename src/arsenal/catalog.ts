@@ -460,6 +460,18 @@ export const CATALOG: GunSpec[] = [
   },
 ];
 
+/**
+ * Two finishes every gun can wear besides its own: a dark one whose lights take the gun's own glow
+ * colour, and a light ivory-and-gold one with almost no wear.
+ */
+for (const g of CATALOG) {
+  const own = g.finishes[0].colors;
+  g.finishes.push(
+    { name: 'Nightfall', colors: { paintA: 0x1b1e25, paintB: 0x2b3039, accent: 0x5c6470, polymer: 0x17191e, glow: own.glow ?? 0x9d7bff }, wear: 0.18 },
+    { name: 'Ivory', colors: { paintA: 0xe4dfd3, paintB: 0xb8924a, accent: 0xc8a052, polymer: 0x34373e, glow: 0xffd37a, wood: 0x8a5a36 }, wear: 0.1 },
+  );
+}
+
 export const GUN_IDS: Record<string, number> = Object.fromEntries(CATALOG.map((g, i) => [g.key, i]));
 
 export function gunSpec(id: number): GunSpec { return CATALOG[id] ?? CATALOG[0]; }

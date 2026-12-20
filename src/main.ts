@@ -21,6 +21,7 @@ import { SmokeView } from './render/smoke';
 import { MatchHud } from './hud/matchHud';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
+import { finishOf, pickFinish } from './arsenal/finishPick';
 import { gunLibrary } from './render/gunLibrary';
 import { GunPreview } from './render/gunPreview';
 import { CATALOG } from './arsenal/catalog';
@@ -168,7 +169,8 @@ const matchHud = new MatchHud();
 matchHud.gunDefs = () => CATALOG.map((_, i) => sim.gunDef(i));
 // the armory's turning gun, drawn into the hole in the shop panel
 const shopGun = new GunPreview(gfx.renderer);
-matchHud.shopPanel.onShow = (g) => shopGun.show(g);
+matchHud.shopPanel.onShow = (g) => shopGun.show(g, finishOf(g));
+matchHud.shopPanel.onFinish = (g, f) => { pickFinish(g, f); shopGun.show(g, f); vm.refreshFinish(); };
 function drawShopGun(dt: number): void {
   const rr = matchHud.shopPanel.view.getBoundingClientRect(), cr = gfx.renderer.domElement.getBoundingClientRect();
   shopGun.render(gfx.renderer, { x: rr.left - cr.left, y: rr.top - cr.top, w: rr.width, h: rr.height }, cr.height, dt);

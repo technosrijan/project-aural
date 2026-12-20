@@ -506,6 +506,11 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.locator('.s-card[data-item="32"]').click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/screens/match-shop-rifle.png' });
+  // pick another finish: the chip lights up and the turning gun repaints
+  await page.locator(".s-finishes button[data-finish=\"2\"]").click();
+  await expect(page.locator(".s-finishes button.on")).toHaveAttribute("data-finish", "2");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "test-results/screens/match-shop-finish.png" });
   await page.locator('.s-card[data-item="32"]').click();
   await page.waitForTimeout(100);
   expect((await page.evaluate(() => (window as any).__aural.match())).rifle).toBe(false);

@@ -92,3 +92,15 @@ describe('gun behaviours', () => {
     expect(late).toBeLessThan(early);
   });
 });
+
+describe('finishes', () => {
+  it('every gun has at least three, each with a name and different colours', async () => {
+    const { CATALOG } = await import('../../src/arsenal/catalog');
+    const { slotTable } = await import('../../src/arsenal/palette');
+    CATALOG.forEach((g, i) => {
+      expect(g.finishes.length).toBeGreaterThanOrEqual(3);
+      const looks = g.finishes.map((_, f) => slotTable(i, f)[0].color);
+      expect(new Set(looks).size).toBe(looks.length);
+    });
+  });
+});

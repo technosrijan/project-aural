@@ -1,3 +1,4 @@
+import { finishOf } from '../arsenal/finishPick';
 import { CATALOG, type GunClass } from '../arsenal/catalog';
 import { ITEMS, Item, MAX_SMOKES, SHIELD_OF, gunOf, isGunItem, type ItemDef } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
@@ -62,6 +63,7 @@ export class ShopPanel {
   onTap: () => void = () => {};
   /** the gun shown in the preview changed (gun id, or -1 for gear) */
   onShow: (gun: number) => void = () => {};
+  onFinish: (gun: number, finish: number) => void = () => {};
 
   constructor(defs: () => readonly WeaponDef[]) {
     this.defs = defs;
@@ -105,6 +107,11 @@ export class ShopPanel {
       if (t.dataset.a === 'close') this.onClose();
       else if (t.dataset.a === 'ready') { this.onBuy(0x7e); this.onClose(); }
       else if (t.dataset.a === 'buy') this.act(this.selected);
+      else if (t.dataset.finish) {
+        const g = gunOf(this.selected);
+        this.onFinish(g, Number(t.dataset.finish));
+        this.renderDetail();
+      }
       else if (t.dataset.tab && !t.dataset.item) this.setTab(t.dataset.tab as Tab);
       else if (t.dataset.item) {
         const id = Number(t.dataset.item) as Item;
@@ -161,7 +168,13 @@ export class ShopPanel {
     if (isGunItem(id)) {
       const g = gunOf(id), spec = CATALOG[g], d = this.defs()[g] ?? spec.stats;
       html += `<div class="s-name"><b>${spec.name}</b><small>${CLASS_LABEL[spec.cls]} · ${d.mag} rounds · goes through ${PEN_LABEL[spec.pen].toLowerCase()} cover</small></div>`;
-      html += `<p class="s-blurb">${spec.blurb}</p><div class="s-stats">`;
+      html += `<p class="s-blurb">${spec.blurb}</p>`;
+      const mine = finishOf(g);
+      html += '<div class="s-finishes">' + spec.finishes.map((f, i) => {
+        const a = f.colors.paintA ?? spec.finishes[0].colors.paintA ?? 0x2b3038, b = f.colors.paintB ?? spec.finishes[0].colors.paintB ?? 0x5a616b;
+        const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+        return `<button data-finish="${i}" class="${i === mine ? 'on' : ''}"><i style="background:linear-gradient(135deg,${hex(a)} 55%,${hex(b)} 55%)"></i>${f.name}</button>`;
+      }).join('') + '</div><div class="s-stats">';
       for (const [label, v, num] of gunStats(d, spec.mobility)) {
         html += `<div class="s-stat"><span>${label}</span><i><s style="width:${Math.round(v * 100)}%"></s></i><em>${num}</em></div>`;
       }

@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CATALOG } from '../arsenal/catalog';
 import { Action } from '../arsenal/models/types';
 import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
+import { finishOf } from '../arsenal/finishPick';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { FpArms } from './fpArms';
 import { characterMaterial } from './charMat';
@@ -212,6 +213,8 @@ export class ViewModel {
 
   /** True once the gun can be drawn. */
   has(id: number): boolean { return !!this.guns[id]; }
+  /** The player picked another finish: repaint the gun in hand. */
+  refreshFinish(): void { this.mat.setFinish(this.slot, finishOf(this.slot)); }
 
   private attach(model: GunAsset): void {
     if (this.guns[model.id]) return;
@@ -232,7 +235,7 @@ export class ViewModel {
     group.visible = model.id === this.slot;
     this.gun.add(group);
     this.guns[model.id] = { group, model, mag, action, lhand, rhand };
-    if (model.id === this.slot) { this.mat.setFinish(model.id); this.flash.position.set(...model.muzzle); }
+    if (model.id === this.slot) { this.mat.setFinish(model.id, finishOf(model.id)); this.flash.position.set(...model.muzzle); }
     if (!this.compiled) {
       // the gun shader compiles with the first gun, not on the first frame it shows
       this.compiled = true;
@@ -358,7 +361,7 @@ export class ViewModel {
       this.want(slot);
       for (let i = 0; i < this.guns.length; i++) { const v = this.guns[i]; if (v) v.group.visible = i === slot; }
       const now = this.guns[slot];
-      if (now) { this.flash.position.set(...now.model.muzzle); this.mat.setFinish(slot); }
+      if (now) { this.flash.position.set(...now.model.muzzle); this.mat.setFinish(slot, finishOf(slot)); }
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
