@@ -560,6 +560,25 @@ function peaks(g: Geo): void {
       }
     }
   };
+  // the cliffs under the arena: sheer rock walls down from its edge, with ledges stepping out
+  const X0 = -41.2, X1 = 41.2, Z0 = -72.7, Z1 = 50.2, D = -60;
+  const wall = (a: V3, b: V3, n: V3) => g.quad(a, b, [b[0], D, b[2]], [a[0], D, a[2]], n, Mat.Bark, [[0, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 6], [0, 6]], 0.8);
+  wall([X0, -0.05, Z0], [X1, -0.05, Z0], [0, 0, -1]);
+  wall([X1, -0.05, Z1], [X0, -0.05, Z1], [0, 0, 1]);
+  wall([X0, -0.05, Z1], [X0, -0.05, Z0], [-1, 0, 0]);
+  wall([X1, -0.05, Z0], [X1, -0.05, Z1], [1, 0, 0]);
+  const L = new Frame([0, 0, 0], [1, 0, 0], [0, 0, 1]);
+  for (let k = 0; k < 28; k++) {
+    const side = k % 4, t = R(), dd = 3 + R() * 7, hh = 3 + R() * 9, ww = 6 + R() * 12, y1 = -1.5 - R() * 10, y0 = y1 - hh;
+    const along = side < 2, at = along ? X0 + t * (X1 - X0) : Z0 + t * (Z1 - Z0);
+    if (side === 0) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z0 - dd, Z0, Mat.Bark, {});
+    else if (side === 1) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z1, Z1 + dd, Mat.Bark, {});
+    else if (side === 2) L.box(g, X0 - dd, X0, y0, y1, at - ww / 2, at + ww / 2, Mat.Bark, {});
+    else L.box(g, X1, X1 + dd, y0, y1, at - ww / 2, at + ww / 2, Mat.Bark, {});
+  }
+  // the cloud sea, far below
+  const S = 700;
+  g.quad([-S, -34, -S - 12], [S, -34, -S - 12], [S, -34, S - 12], [-S, -34, S - 12], [0, 1, 0], Mat.Stone, [[0, 0], [70, 0], [70, 70], [0, 70]], 1);
   // the great peaks: biggest to the north, behind the monastery
   for (let k = 0; k < 15; k++) {
     const ang = (k / 15) * Math.PI * 2 + R() * 0.25;
