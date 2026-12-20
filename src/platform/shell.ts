@@ -132,7 +132,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       const info = MODE_INFO.find((m) => m.id === b.dataset.kind);
       (b.querySelector('.mode-len') as HTMLElement).textContent = info ? modeMinutes(info, c.length) : '';
     });
-    const extra = mode.sizes.length ? ` · ${size} v ${size}` : c.kind === 'ffa' ? ' · 8 players' : '';
+    const extra = mode.sizes.length ? ` · ${size} v ${size}` : c.kind === 'ffa' || c.kind === 'ladder' ? ' · 8 players' : '';
     const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
     sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }

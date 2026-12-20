@@ -11,14 +11,15 @@ import { GUN_KEYS, Gun, Slot, WeaponState, falloff, spreadFor, type WeaponDef } 
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
+import { CATALOG } from '../arsenal/catalog';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import { Drops } from './drops';
 import {
-  CARD_PICK, ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isGunItem, isRoundMode,
+  CARD_PICK, ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isFfaKind, isGunItem, isRoundMode,
   type Item, type MatchKind, type MatchRules,
 } from './match';
 
-import { DUEL_CARDS, DUEL_PAD, LOADOUT_CARDS } from './modes';
+import { DUEL_CARDS, DUEL_PAD, LOADOUT_CARDS, ladderGuns } from './modes';
 
 export * from './core';
 
@@ -66,6 +67,8 @@ export class Actor {
   guardUntil = 0;
   /** deathmatch modes: the primary to come back with, -1 keep the current one */
   nextGun = -1;
+  /** Gun Ladder: the rung you're on and kills on it so far */
+  ladderStep = 0; ladderKills = 0;
   /** Retake: the loadout card picked this round (0 or 1) */
   card = 0;
   /** where this actor came in this round: Retake keeps you near it until the round goes live */
@@ -290,7 +293,7 @@ export class Sim {
     for (const a of this.actors) {
       const b = a.brain;
       if (!b) continue;
-      b.roam = kind === 'tdm' || kind === 'ffa' || kind === 'duel';
+      b.roam = kind === 'tdm' || kind === 'ffa' || kind === 'ladder' || kind === 'duel';
       b.attacking = !b.roam && a.team === Team.Attack;
       b.act = false;
       if (kind === 'duel' && this.arenaNodes.length) b.post = this.arenaNodes[this.rng.int(this.arenaNodes.length)];
@@ -309,7 +312,7 @@ export class Sim {
   respawnActor(a: Actor): void {
     const p = a.s;
     const kind = this.match?.kind;
-    if (kind === 'ffa') {
+    if (kind === 'ffa' || kind === 'ladder') {
       this.ffaSpawn(a);
     } else if (kind === 'retake' && a.team === Team.Attack) {
       this.guardSpawn(a);
@@ -350,7 +353,8 @@ export class Sim {
     a.prevBtn = 0;
     a.abilityOut = false; a.abilityBusy = 0;
     if (!this.match) { a.load.smokes = 2; a.load.shield = 0; }
-    a.guardUntil = kind === 'tdm' || kind === 'ffa' ? this.tick + 2 * TICK_RATE : 0;
+    if (kind === 'ladder') this.setLadderGun(a);
+    a.guardUntil = kind === 'tdm' || kind === 'ffa' || kind === 'ladder' ? this.tick + 2 * TICK_RATE : 0;
     if (a.brain) a.brain.reset(this, a);
     this.events.push(Ev.Respawn, a.index);
   }
@@ -528,7 +532,7 @@ export class Sim {
     this.smokes.clear();
     this.drops.clear();
     const humans = opts.humans ?? [];
-    this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa', humans);
+    this.roster(bots, difficulty, true, isFfaKind(kind) ? 0 : opts.allies ?? 0, isFfaKind(kind), humans);
     if (isRoundMode(kind)) {
       for (const a of this.actors) {
         a.kills = 0; a.deaths = 0;
@@ -548,7 +552,10 @@ export class Sim {
       a.w.owned = 3;
       a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle
         : a.remote ? humans[a.index - 1]?.primary ?? Gun.Rifle : guns[(a.index * 7) % guns.length];
+      a.ladderStep = 0; a.ladderKills = 0;
+      if (kind === 'ladder') a.load.smokes = 0;
     }
+    this.ladder = kind === 'ladder' ? ladderGuns() : [];
     this.assignPosts();
     for (const a of this.actors) this.respawnActor(a);
     mt.phase = Phase.Live;
@@ -838,6 +845,10 @@ export class Sim {
     if (mt.kind === 'tdm') {
       if (mt.score[0] >= r.killTarget || mt.score[1] >= r.killTarget) over = true;
       if (over) mt.winner = mt.score[0] > mt.score[1] ? 0 : mt.score[1] > mt.score[0] ? 1 : -1;
+    } else if (mt.kind === 'ladder') {
+      // a kill on the last rung ends it at once (kill() sets the winner); at time, highest rung wins
+      if (mt.winner >= 0) over = true;
+      else if (over) mt.winner = this.ladderLeader();
     } else {
       for (const a of this.actors) if (a.kills >= r.killTarget) over = true;
       if (over) mt.winner = this.ffaLeader();
@@ -846,6 +857,41 @@ export class Sim {
     mt.phase = Phase.Over;
     const e = this.events.push(Ev.Phase, -1);
     this.events.zone[e] = Phase.Over; this.events.target[e] = mt.winner; this.events.slot[e] = EndReason.Time;
+  }
+
+  // ------------------------------------------------------------ gun ladder
+
+  /** Gun Ladder: gun ids by rung */
+  ladder: number[] = [];
+
+  /** Gun Ladder: hand an actor the gun of its rung, and only that gun. */
+  setLadderGun(a: Actor): void {
+    if (!this.ladder.length) return;
+    const g = this.ladder[Math.min(a.ladderStep, this.ladder.length - 1)];
+    if (CATALOG[g]?.slot === 1) { a.w.gun[1] = g; a.w.refill(this.defs, 2); }
+    else { a.w.gun[0] = g; a.w.refill(this.defs, 1); }
+  }
+
+  /** Gun Ladder: a kill on a rival. Enough of them move you up; one on the last rung wins. */
+  private ladderKill(mt: Match, killer: Actor): void {
+    const last = this.ladder.length - 1;
+    killer.ladderKills++;
+    const need = killer.ladderStep >= last ? 1 : mt.rules.ladderKills;
+    if (killer.ladderKills < need) return;
+    if (killer.ladderStep >= last) { mt.winner = killer.index; return; }
+    killer.ladderStep++; killer.ladderKills = 0;
+    if (killer.alive) this.setLadderGun(killer);
+    const e = this.events.push(Ev.Buy, killer.index); this.events.slot[e] = 0x40 | killer.ladderStep;
+  }
+
+  /** Gun Ladder at time: highest rung, then kills on it, then fewest deaths. -1 when level. */
+  ladderLeader(): number {
+    const sc = (a: Actor) => a.ladderStep * 100 + a.ladderKills;
+    const better = (a: Actor, b: Actor) => sc(a) > sc(b) || (sc(a) === sc(b) && a.deaths < b.deaths);
+    let top = this.actors[0];
+    for (const a of this.actors) if (better(a, top)) top = a;
+    for (const a of this.actors) if (a !== top && sc(a) === sc(top) && a.deaths === top.deaths) return -1;
+    return top.index;
   }
 
   /**
@@ -1330,6 +1376,7 @@ export class Sim {
     if (mt && mt.phase === Phase.Live && this.foes(killer, victim)) {
       if (mt.kind === 'strike') killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
       else if (mt.kind === 'tdm') mt.score[killer.squad]++;
+      else if (mt.kind === 'ladder') this.ladderKill(mt, killer);
       // deathmatch modes: a kill puts you back to full health for the next fight
       if (!isRoundMode(mt.kind) && killer.alive) killer.hp = 100;
     }

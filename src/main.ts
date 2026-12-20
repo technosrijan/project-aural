@@ -8,7 +8,7 @@ import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
@@ -208,7 +208,7 @@ matchHud.onBoard = () => {
   const m = sim.match;
   if (!m) return;
   audio.ui('tap');
-  matchHud.showBoard(performance.now(), scoreRows(), m.kind === 'ffa', isRoundMode(m.kind) ? `Round ${m.round + 1}` : 'Scoreboard');
+  matchHud.showBoard(performance.now(), scoreRows(), isFfaKind(m.kind), isRoundMode(m.kind) ? `Round ${m.round + 1}` : 'Scoreboard');
 };
 // the minimap, and what it shows this frame
 const radar = new Radar(MAP);
@@ -351,8 +351,9 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
     side: kind === 'duel' ? `Arena around ${sim.match!.arenaSite === 0 ? 'A' : 'B'} · same guns for both · first to ${setup.rules.winRounds}`
       : kind === 'retake' ? `${sim.you.team === Team.Attack ? 'You guard the charge first' : 'You retake first'} · first to ${setup.rules.winRounds}`
       : kind === 'strike' ? `${sim.you.team === Team.Attack ? 'You attack first' : 'You defend first'} · first to ${setup.rules.winRounds}`
-      : kind === 'ffa' ? `Everyone for themselves · first to ${setup.rules.killTarget}` : `First team to ${setup.rules.killTarget}`,
-    allies: kind === 'ffa' ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
+      : kind === 'ladder' ? `${sim.ladder.length} guns · first kill with the ${GUN_NAMES[sim.ladder[sim.ladder.length - 1]]} wins`
+        : kind === 'ffa' ? `Everyone for themselves · first to ${setup.rules.killTarget}` : `First team to ${setup.rules.killTarget}`,
+    allies: isFfaKind(kind) ? [] : sim.actors.filter((a) => isAlly(a)).map(who),
     foes: sim.actors.filter((a) => isFoe(a)).map(who),
   });
   audio.ui('whoosh');
@@ -540,7 +541,15 @@ function handleEvents(now: number): void {
     } else if (type === Ev.Land) {
       const i = ev.target[e], sm = sim.smokes;
       if (!bench.running) audio.smokePop(Math.hypot(sm.x[i] - eye.x, sm.z[i] - eye.z), panOf(sm.x[i], sm.z[i]));
-    } else if (type === Ev.Buy && who === 0) audio.buy((ev.flags[e] & EVF_SELL) !== 0);
+    } else if (type === Ev.Buy && who === 0) {
+      audio.buy((ev.flags[e] & EVF_SELL) !== 0);
+      // Gun Ladder: you moved up a rung
+      const st = ev.slot[e];
+      if (sim.match?.kind === 'ladder' && (st & 0x40) && !bench.running) {
+        const n = sim.ladder.length, g = sim.ladder[Math.min(st & 0x3f, n - 1)];
+        matchHud.showBanner(performance.now(), (st & 0x3f) === n - 1 ? 'LAST GUN' : 'NEXT GUN', `${GUN_NAMES[g]} · ${(st & 0x3f) + 1} of ${n}`, 'go', 1400);
+      }
+    }
     else if (type === Ev.Ability && who === 0 && !bench.running) audio.swap();
     if (type === Ev.Respawn) fRespawns++;
     if (type === Ev.Respawn && who === 0 && !bench.running) {
@@ -586,13 +595,14 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     else if (m.kind === 'retake') matchHud.showBanner(now, 'GO', attacking ? 'Hold the site until it goes off' : `Retake ${m.charge.site === 0 ? 'A' : 'B'} · defuse it`, 'go', 1400);
     else if (m.kind === 'strike') matchHud.showBanner(now, 'GO', attacking ? 'Plant the charge on A or B' : 'Hold A and B · defuse if they plant', 'go', 1400);
     else matchHud.showBanner(now, matchName(m.kind).toUpperCase(),
-      m.kind === 'tdm' ? `First team to ${m.rules.killTarget} kills` : `First to ${m.rules.killTarget} kills`, 'go', 2000);
+      m.kind === 'tdm' ? `First team to ${m.rules.killTarget} kills` : m.kind === 'ladder' ? `${m.rules.ladderKills} kills move you to the next gun`
+        : `First to ${m.rules.killTarget} kills`, 'go', 2000);
     if (!bench.running) audio.roundStart();
   } else if (!isRoundMode(m.kind)) {
     // team deathmatch and free-for-all end straight to the results
     const won = winner === 0;
     const draw = winner < 0;
-    matchHud.showBanner(now, 'MATCH OVER', draw ? 'Level on kills' : won ? 'You win' : m.kind === 'ffa' ? `${sim.actors[winner]?.name ?? '?'} wins` : 'They win',
+    matchHud.showBanner(now, 'MATCH OVER', draw ? 'Level on kills' : won ? 'You win' : isFfaKind(m.kind) ? `${sim.actors[winner]?.name ?? '?'} wins` : 'They win',
       draw ? 'round' : won ? 'won' : 'lost', 1800);
     if (!bench.running) audio.roundEnd(won);
     setTimeout(() => { if (sim.match === m) showResults(); }, 1800);
@@ -615,10 +625,17 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
 function showResults(): void {
   const m = sim.match, you = sim.you;
   if (!m) return;
-  const rows = scoreRows(), ffa = m.kind === 'ffa';
+  const rows = scoreRows(), ffa = isFfaKind(m.kind);
   if (isRoundMode(m.kind)) matchHud.matchOver(m.winner === 0 ? 1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
   else if (m.kind === 'tdm') matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `${m.score[0]} – ${m.score[1]}`, you.kills, you.deaths, '', rows);
-  else {
+  else if (m.kind === 'ladder') {
+    const sc = (a: Actor) => a.ladderStep * 100 + a.ladderKills;
+    const order = [...sim.actors].sort((a, b) => sc(b) - sc(a) || a.deaths - b.deaths);
+    const rank = order.indexOf(you) + 1, top = order[0], n = sim.ladder.length;
+    matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
+      m.winner === 0 ? 'First to the top of the ladder' : m.winner < 0 ? `Level at the top on gun ${top.ladderStep + 1} of ${n}`
+        : `${top.name} won on gun ${top.ladderStep + 1} of ${n}`, rows, ffa);
+  } else {
     const order = [...sim.actors].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const rank = order.indexOf(you) + 1, top = order[0];
     matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
@@ -888,7 +905,7 @@ function frame(now: number): void {
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
     spec ? spec.name : '');
-  const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.phase === Phase.Live;
+  const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.kind !== 'ladder' && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
   const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
@@ -1021,7 +1038,13 @@ function matchTick(now: number): void {
     v.label = m.phase === Phase.Buy ? `ROUND ${m.round} · GET READY` : m.phase === Phase.Live ? `ROUND ${m.round} · DUEL` : '';
   } else if (m) {
     v.label = `${m.kind === 'tdm' ? 'TEAM DM' : 'DEATHMATCH'} · FIRST TO ${m.rules.killTarget}`;
-    if (m.kind === 'tdm') { v.sA = m.score[0]; v.sB = m.score[1]; }
+    if (m.kind === 'ladder') {
+      // your rung and the leader's
+      const n = sim.ladder.length;
+      v.label = `GUN ${you.ladderStep + 1} OF ${n} · ${(GUN_NAMES[sim.ladder[Math.min(you.ladderStep, n - 1)]] ?? '').toUpperCase()}`;
+      v.sA = you.ladderStep + 1; v.sB = 0;
+      for (const a of sim.actors) if (a !== you && a.ladderStep + 1 > v.sB) v.sB = a.ladderStep + 1;
+    } else if (m.kind === 'tdm') { v.sA = m.score[0]; v.sB = m.score[1]; }
     else {
       v.sA = you.kills; v.sB = 0;
       for (const a of sim.actors) if (a !== you && a.kills > v.sB) v.sB = a.kills;
@@ -1118,7 +1141,7 @@ function hostNetMatch(cfg: HostStartConfig): void {
   const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const mine = cfg.humans.filter((h) => h.squad === 0).length, theirs = cfg.humans.length - mine;
   let allies = setup.allies, bots = setup.bots;
-  if (setup.kind === 'ffa') bots = Math.max(0, bots - cfg.humans.length);
+  if (isFfaKind(setup.kind)) bots = Math.max(0, bots - cfg.humans.length);
   else { allies = Math.max(0, allies - mine); bots = Math.max(0, bots - theirs); }
   if (!cfg.fill) { allies = 0; bots = 0; }
   sim.startMatch(bots, cfg.difficulty, setup.rules, { kind: setup.kind, allies, primary: setup.primary, humans: cfg.humans });
@@ -1177,7 +1200,7 @@ if (params.get('bench') === 'auto') {
   // ?autostart (practice), ?autostart=match (Strike) or ?autostart=match&mode=tdm|ffa, &size=3|5, &gun=0..4, &len=quick|full
   const c = loadChoice();
   const mode = params.get('mode') as ModeKind | null;
-  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'duel', 'tdm', 'ffa'].includes(mode) ? mode : 'strike') : 'practice';
+  c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder'].includes(mode) ? mode : 'strike') : 'practice';
   if (params.has('size')) c.size = Math.max(1, Math.min(5, Number(params.get('size')) || 5));
   if (c.kind === 'duel') c.duelSize = c.size <= 1 ? 1 : 2;
   if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;

@@ -821,16 +821,16 @@ test('retake: the charge is down at the start, pick a loadout card, then retake'
   expect(errors).toEqual([]);
 });
 
-test('duel: 1 v 1 inside the fence, and the menu fits all six modes', async ({ page }) => {
+test('duel: 1 v 1 inside the fence, and the menu fits all seven modes', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('./');
-  await expect(page.locator('.mode-card')).toHaveCount(6);
+  await expect(page.locator('.mode-card')).toHaveCount(7);
   await page.locator('.mode-card[data-kind=duel]').click();
   await expect(page.locator('.size-chip[data-size="2"]')).toBeVisible();
   await expect(page.locator('.size-chip[data-size="5"]')).toBeHidden();
   await page.screenshot({ path: 'test-results/screens/start-screen-duel.png' });
   // every card's name is on screen (the list fits a phone held sideways)
-  for (const k of ['strike', 'retake', 'duel', 'tdm', 'ffa', 'practice']) await expect(page.locator(`.mode-card[data-kind=${k}] b`)).toBeInViewport();
+  for (const k of ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder', 'practice']) await expect(page.locator(`.mode-card[data-kind=${k}] b`)).toBeInViewport();
 
   await page.goto('./?autostart=match&mode=duel&size=1');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
@@ -894,5 +894,23 @@ test('gameplay rules: guns drop and can be taken, endless spare ammo in deathmat
   await page.goto('./?autostart=match&mode=tdm&size=3');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   await expect(page.locator('.c-res')).toHaveText('/ ∞', { timeout: 10000 });
+  expect(errors).toEqual([]);
+});
+
+test('gun ladder: eight players, a kill moves you up the guns', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('./?autostart=match&mode=ladder');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  expect((await page.evaluate(() => (window as any).__aural.match())).kind).toBe('ladder');
+  expect(await page.evaluate(() => (window as any).__aural.sim.actors.length)).toBe(8);
+  const g0 = await page.evaluate(() => (window as any).__aural.sim.you.w.current);
+  await page.evaluate(() => {
+    const sim = (window as any).__aural.sim;
+    for (let i = 1; i <= 2; i++) sim.kill(sim.actors[i], sim.you, false);
+  });
+  await page.waitForFunction((g) => (window as any).__aural.sim.you.w.current !== g, g0, { timeout: 10000 });
+  expect(await page.evaluate(() => (window as any).__aural.sim.you.ladderStep)).toBe(1);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/screens/ladder-next-gun.png' });
   expect(errors).toEqual([]);
 });

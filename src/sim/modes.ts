@@ -1,5 +1,6 @@
 import { RULES_DEFAULTS, type MatchKind, type MatchRules } from './match';
 import { Gun } from './weapons';
+import { CATALOG } from '../arsenal/catalog';
 
 /**
  * The game modes as data: what the menu shows for each and the rules a match of it
@@ -9,7 +10,7 @@ import { Gun } from './weapons';
  */
 
 /** what the menu offers (practice is the menu's own) */
-export type ModeId = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa';
+export type ModeId = 'strike' | 'retake' | 'duel' | 'tdm' | 'ffa' | 'ladder';
 export type StrikeLength = 'quick' | 'full';
 
 export interface ModeInfo {
@@ -40,6 +41,8 @@ export const MODE_INFO: readonly ModeInfo[] = [
     ico: 'tdm', minutes: '6 min', sizes: [3, 5], gun: true, lengths: false },
   { id: 'ffa', name: 'Deathmatch', line: 'Eight players, everyone for themselves. First to 25.', tag: 'Aim duel',
     ico: 'ffa', minutes: '6 min', sizes: [], gun: true, lengths: false },
+  { id: 'ladder', name: 'Gun Ladder', line: 'Two kills move you to the next gun. First kill with the last one wins.', tag: 'Party',
+    ico: 'ladder', minutes: '5 min', sizes: [], gun: false, lengths: false },
 ];
 
 export const modeInfo = (id: string): ModeInfo | undefined => MODE_INFO.find((m) => m.id === id);
@@ -113,6 +116,21 @@ export const DUEL_PAD = 10;
 export const TDM_RULES: Partial<MatchRules> = { killTarget: 50, timeS: 360, respawnS: 3 };
 export const FFA_RULES: Partial<MatchRules> = { killTarget: 25, timeS: 360, respawnS: 3 };
 export const FFA_PLAYERS = 8;
+export const LADDER_RULES: Partial<MatchRules> = { timeS: 360, respawnS: 2, ladderKills: 2 };
+
+/**
+ * Gun Ladder order, read from the arsenal so new guns join it: the main guns from
+ * strongest to trickiest (rifle, SMG, shotgun, sniper, then any others in catalog
+ * order), sidearms last. The last rung is the one you win on.
+ */
+export function ladderGuns(): number[] {
+  const first = ['rifle', 'smg', 'shotgun', 'sniper'];
+  const ids = CATALOG.map((_, i) => i);
+  const rank = (i: number) => { const k = first.indexOf(CATALOG[i].key); return k >= 0 ? k : first.length; };
+  const main = ids.filter((i) => CATALOG[i].slot === 0).sort((a, b) => rank(a) - rank(b) || a - b);
+  const side = ids.filter((i) => CATALOG[i].slot === 1);
+  return [...main, ...side];
+}
 
 export function setupMode(id: ModeId, o: ModeOptions): ModeSetup {
   const n = Math.max(1, Math.min(5, o.size | 0));
@@ -125,6 +143,8 @@ export function setupMode(id: ModeId, o: ModeOptions): ModeSetup {
       const d = Math.max(1, Math.min(2, n));
       return { kind: 'duel', rules: { ...RULES_DEFAULTS, ...DUEL_RULES }, bots: d, allies: d - 1 };
     }
+    case 'ladder':
+      return { kind: 'ladder', rules: { ...RULES_DEFAULTS, ...LADDER_RULES }, bots: FFA_PLAYERS - 1, allies: 0 };
     case 'ffa':
       return { kind: 'ffa', rules: { ...RULES_DEFAULTS, ...FFA_RULES }, bots: FFA_PLAYERS - 1, allies: 0, primary: o.primary as Gun };
     default:
