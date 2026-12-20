@@ -11,6 +11,7 @@ import { BODY } from '../sim/body';
 import { AGENTS, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
 import { characterMaterial } from './charMat';
 import CLIP_SPEED from './agentClips.json';
+import { CATALOG } from '../arsenal/catalog';
 
 /**
  * Agents: the bots and your teammates as animated characters. Bodies, hair and
@@ -50,6 +51,8 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export async function loadAgents(): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
   const [male, female, hair, anims] = await Promise.all(['male', 'female', 'hair', 'anims'].map((n) => loader.loadAsync(base + n + '.glb')));
+  // every gun's small third-person version (scripts/bakeGuns.ts); the old chunky shapes if it can't load
+  const tp = await loader.loadAsync(import.meta.env.BASE_URL + 'guns/third-person.glb').catch(() => null);
   const bodies = { male: male.scene, female: female.scene };
 
   const hairGeo = new Map<string, BufferGeometry>();
@@ -87,7 +90,28 @@ export async function loadAgents(): Promise<AgentLib> {
   }
 
   const gunAt = { male: handToGun(bodies.male, clips.male), female: handToGun(bodies.female, clips.female) };
-  return { defs: AGENTS, templates, scales, clips, gunAt, guns: [0, 1, 2, 3, 4].map(thirdPersonGun) };
+  const chunky = [0, 1, 2, 3, 4].map(thirdPersonGun);
+  const byKey = new Map<string, BufferGeometry>();
+  if (tp) {
+    tp.scene.updateMatrixWorld(true);
+    tp.scene.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(o.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
+  }
+  const KIND: Record<string, number> = { rifle: 0, heavy: 0, sidearm: 1, smg: 2, shotgun: 3, sniper: 4 };
+  const guns = CATALOG.map((g) => byKey.get(g.key) ?? chunky[KIND[g.cls] ?? 0]);
+  return { defs: AGENTS, templates, scales, clips, gunAt, guns };
+}
+
+/** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow renamed for the character shader. */
+function floatGeometry(src: BufferGeometry, m: Matrix4): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const [name, a] of Object.entries(src.attributes)) {
+    const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+    for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(i, j);
+    g.setAttribute(name === '_glow' ? 'aGlow' : name, new Float32BufferAttribute(out, k));
+  }
+  if (src.index) g.setIndex(src.index.clone());
+  g.applyMatrix4(m);
+  return g;
 }
 
 /** Paints the body by region, adds hair and gear, all skinned to the body's skeleton. */
@@ -258,6 +282,7 @@ export class Agent {
   readonly mixer: AnimationMixer;
   readonly mat: MeshLambertMaterial;
   readonly gun: Mesh;
+  private readonly gunMat: MeshLambertMaterial;
   private readonly act: AnimationAction[] = [];
   private readonly w = new Float32Array(A.N);
   private readonly spine: Bone[] = [];
@@ -293,7 +318,11 @@ export class Agent {
       this.act[id] = a;
     }
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
-    this.gun = new Mesh(lib.guns[0], this.mat);
+    // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
+    this.gunMat = characterMaterial({ rim, rimColor, glow: 1.7 });
+    this.gunMat.vertexColors = true;
+    this.gunMat.flatShading = true;
+    this.gun = new Mesh(lib.guns[0], this.gunMat);
     this.gun.frustumCulled = false;
     this.gun.matrixAutoUpdate = false;
     this.gun.matrix.copy(lib.gunAt[def.body]);
@@ -305,7 +334,7 @@ export class Agent {
   setGun(kind: number): void {
     if (kind === this.gunKind) return;
     this.gunKind = kind;
-    this.gun.geometry = this.lib.guns[Math.max(0, Math.min(4, kind))];
+    this.gun.geometry = this.lib.guns[Math.max(0, Math.min(this.lib.guns.length - 1, kind))];
   }
 
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad) */

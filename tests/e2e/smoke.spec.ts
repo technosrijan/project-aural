@@ -196,8 +196,8 @@ test('sprint lock: push past the top of the stick, release, and keep sprinting',
 });
 
 test('gun gallery: every gun at the hip, firing and aimed (screenshots for review)', async ({ page }) => {
-  // five guns, each with a full reload, on a slow CI GPU
-  test.setTimeout(300_000);
+  // every gun at the hip, firing and aimed; the first five also reload (a slow CI GPU)
+  test.setTimeout(600_000);
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   const count = await page.evaluate(() => (window as any).__aural.sim.defs.length);
@@ -218,6 +218,7 @@ test('gun gallery: every gun at the hip, firing and aimed (screenshots for revie
     await page.waitForTimeout(900);
     await page.screenshot({ path: `test-results/screens/gallery-${g}-ads.png` });
     // reload: the support hand takes the magazine out, then brings the new one up
+    if (g >= 5) continue;
     await page.evaluate(() => { const a = (window as any).__aural; a.controls.ads = false; a.controls.onAction('reload'); });
     for (const [tag, left] of [['out', 0.72], ['in', 0.45]] as const) {
       await page.waitForFunction((left) => { const w = (window as any).__aural.sim.you.w; return w.reloadT > 0 && w.reloadT / w.reloadTotal < left; }, left, { timeout: 15000 });

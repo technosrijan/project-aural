@@ -20,6 +20,7 @@ import { CATALOG } from '../src/arsenal/catalog';
 import { MODELS } from '../src/arsenal/models';
 import { weldAndBake } from './gunBake';
 import { render, sideView } from './gunRaster';
+import { thirdPersonLod } from './gunLod';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 
@@ -31,10 +32,13 @@ function thumb(key: string, gun: number, parts: Map<string, BufferGeometry>, out
   execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nImage.open(sys.argv[1]).save(sys.argv[2], "WEBP", quality=88, method=6)', png, out]);
 }
 
+const lods: [string, BufferGeometry][] = [];
+
 async function bakeOne(key: string, gun: number, out: string): Promise<Uint8Array> {
   const model = MODELS[key]();
   const parts = weldAndBake(model.parts);
   thumb(key, gun, parts, join(out, key + '.webp'));
+  lods.push([key, await thirdPersonLod(parts, gun, model.points.gripR)]);
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(key);
@@ -73,6 +77,30 @@ async function bakeOne(key: string, gun: number, out: string): Promise<Uint8Arra
     writeFileSync(join(out, spec.key + '.glb'), bin);
     total += bin.length;
     console.log(spec.key.padEnd(10), (bin.length / 1024).toFixed(1), 'KB');
+  }
+  // every gun's third-person version in one small file: agents need them all at once
+  {
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    const scene = doc.createScene('third-person');
+    const acc = (arr: Float32Array, type: 'SCALAR' | 'VEC3') => doc.createAccessor().setArray(arr).setType(type).setBuffer(buffer);
+    let tris = 0;
+    for (const [key, g] of lods) {
+      const prim = doc.createPrimitive()
+        .setAttribute('POSITION', acc(g.getAttribute('position').array as Float32Array, 'VEC3'))
+        .setAttribute('NORMAL', acc(g.getAttribute('normal').array as Float32Array, 'VEC3'))
+        .setAttribute('COLOR_0', acc(g.getAttribute('color').array as Float32Array, 'VEC3'))
+        .setAttribute('_GLOW', acc(g.getAttribute('aGlow').array as Float32Array, 'SCALAR'));
+      const ix = g.getIndex()!.array;
+      prim.setIndices(doc.createAccessor().setArray(ix as Uint16Array).setType('SCALAR').setBuffer(buffer));
+      scene.addChild(doc.createNode(key).setMesh(doc.createMesh(key).addPrimitive(prim)));
+      tris += ix.length / 3;
+    }
+    doc.createExtension(KHRMeshQuantization);
+    await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 8, quantizePosition: 12, quantizeColor: 8 }));
+    const bin = await new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }).writeBinary(doc);
+    writeFileSync(join(out, 'third-person.glb'), bin);
+    console.log('third-person', (bin.length / 1024).toFixed(1), 'KB,', Math.round(tris / lods.length), 'tris a gun');
   }
   const models = readdirSync('src/arsenal/models').filter((f) => f.endsWith('.ts')).map((f) => 'src/arsenal/models/' + f);
   const hash = hashSources([...models, 'src/arsenal/kit.ts', 'scripts/gunBake.ts'].map((f) => [f, readFileSync(f, 'utf8')] as [string, string]));
