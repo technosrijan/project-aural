@@ -98,8 +98,8 @@ const LAYOUT: Layout = {
     // the Docks: crates, bollards, the harbour office's steps
     [19, -24, 22, -21, 2.2], [24, -46, 27, -43, 1.1], [24, -30, 30, -27, 2.2], [22, -38, 25, -35.5, 2.2], [36.5, -22, 39.5, -19, 1.2], [18, -40, 20.5, -37.5, 1.1], [27, -22, 30, -19, 1.1],
   ],
-  // sea windows: embrasures in the seawall, the harbour wall and behind the beach
-  window: [[-41, 16, -38, 40], [40, -46, 41, -22], [-12, 47, 12, 50]],
+  // sea windows: embrasures in the harbour wall
+  window: [[40, -46, 41, -22]],
   plat: [
     { r: [-5, -26, 0, 0], h: 3.4, deck: true },          // the Rampart: an old walkway on the fort wall, over the Cistern
     { r: [-40, -48, -28, -34], h: 1.8 },                 // the bastion at the Fort
@@ -118,7 +118,7 @@ const LAYOUT: Layout = {
   ],
   rise: [
     [-41, -72, 41, -62, 11.5],                 // the Governor's House behind the defenders
-    [-41, 10, -38, 44, 3.4], [-41, 44, 41, 50, 3.2], [40, -52, 41, -16, 3.4], [38, 10, 41, 44, 3.6], // low walls at the water
+    [-41, 10, -38, 44, 5.2], [-41, 44, 41, 50, 5.0], [40, -52, 41, -16, 5.2], [38, 10, 41, 44, 5.2], // low walls at the water
     [-12, 18, 12, 36, 6.2], [-12, -26, -5, 0, 6.8], [5, -26, 12, 0, 6.8],
   ],
   callouts: [
