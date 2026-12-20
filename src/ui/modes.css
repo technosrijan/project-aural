@@ -71,3 +71,7 @@
   .start-screen .mode-card { padding-top: 5px; padding-bottom: 5px; }
   .start-screen .modes { gap: 4px; }
 }
+
+/* the lobby shows the map brightly behind the cards: keep the match length and card gear legible */
+.start-screen .mode-card .mode-len { color: rgba(238, 242, 247, 0.82); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.mu-card-gear span { white-space: nowrap; }
