@@ -241,6 +241,14 @@ export class HostSession {
       w.i8(c.plantBy); w.f32(c.plantT); w.i8(c.defuseBy); w.f32(c.defuseT); w.i32(c.detonateAt - t);
       w.u8(m.cards[0]); w.u8(m.cards[1]); for (let k = 0; k < 4; k++) w.f32(m.arena[k]); w.i8(m.arenaSite);
     }
+    // guns on the floor, slot for slot
+    const dr = sim.drops;
+    w.u8(dr.count());
+    for (let i = 0; i < dr.cap; i++) {
+      if (!dr.active[i]) continue;
+      w.u8(i); w.u8(dr.gun[i]); w.f32(dr.x[i]); w.f32(dr.y[i]); w.f32(dr.z[i]); w.f32(dr.yaw[i]); w.i32(dr.at[i] - t);
+      w.i16(dr.mag[i]); w.i16(dr.reserve[i]);
+    }
     this.room.send(g.id, Chan.U, w.bytes());
   }
 
@@ -472,6 +480,13 @@ export class ClientSession {
       const db = r.i8(); c.defuseBy = db < 0 ? db : this.idx(db); c.defuseT = r.f32();
       c.detonateAt = sim.tick + r.i32();
       m.cards[0] = r.u8(); m.cards[1] = r.u8(); for (let k = 0; k < 4; k++) m.arena[k] = r.f32(); m.arenaSite = r.i8();
+    }
+    const dr = sim.drops, nd = r.u8();
+    dr.active.fill(0);
+    for (let k = 0; k < nd; k++) {
+      const i = r.u8();
+      dr.active[i] = 1; dr.gun[i] = r.u8(); dr.x[i] = r.f32(); dr.y[i] = r.f32(); dr.z[i] = r.f32(); dr.yaw[i] = r.f32();
+      dr.at[i] = sim.tick + r.i32(); dr.mag[i] = r.i16(); dr.reserve[i] = r.i16();
     }
     this.frames.push(f);
     if (this.frames.length > 40) this.frames.shift();
