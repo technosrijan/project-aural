@@ -652,6 +652,8 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
 
 for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
   test(`scenery ${mapId}: baked light lands, and views around the map (screenshots for review)`, async ({ page }) => {
+    // a dozen-plus views on CI's software GPU, which is slower still while other branches test
+    test.setTimeout(240_000);
     await page.goto(`./?autostart&map=${mapId}`);
     await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
     expect(await page.evaluate(() => (window as any).__aural.mapId)).toBe(mapId);
