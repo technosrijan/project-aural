@@ -867,7 +867,9 @@ test('gameplay rules: guns drop and can be taken, endless spare ammo in deathmat
   expect(await page.evaluate(() => (window as any).__aural.sim.you.w.gun[0])).toBe(0);
   await expect(page.locator('.c-notice.on')).toHaveCount(1, { timeout: 5000 });
   // die with a teammate alive: after a moment the view is theirs
-  await page.evaluate(() => { const sim = (window as any).__aural.sim; sim.you.godMode = false; sim.kill(sim.you, sim.actors.find((b: any) => b.squad !== 0), false); });
+  await page.evaluate(() => { const sim = (window as any).__aural.sim; sim.you.godMode = false; sim.kill(sim.you, sim.actors.find((b: any) => b.squad !== 0), false);
+    // CI draws a few frames a second: skip the short pause before the camera moves over
+    sim.you.diedAt = sim.tick - 200; });
   await expect(page.locator('.c-death.spectate')).toHaveCount(1, { timeout: 20000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/screens/rules-spectate.png' });
