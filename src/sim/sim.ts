@@ -12,6 +12,7 @@ import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
+import { Drops } from './drops';
 import {
   CARD_PICK, ChargeState, EndReason, GUN_OF, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isGunItem, isRoundMode,
   type Item, type MatchKind, type MatchRules,
@@ -71,6 +72,8 @@ export class Actor {
   holdX = 0; holdZ = 0;
   /** planting or defusing this tick: can't move or shoot */
   acting = false;
+  /** where it last stood on the ground: a fall out of the map leaves its body (and anything it drops) here */
+  readonly safe = new Vector3();
   /**
    * team is the side played this round (attack or defend; Strike swaps it at half);
    * squad is who you're with for the whole match (0 yours, 1 theirs; in free-for-all
@@ -95,7 +98,13 @@ export const enum Ev {
   Charge = 12,
   /** Strike: sides swapped at half */
   Sides = 13,
+  /** a gun or ammo taken off the floor: target = drop slot, slot = gun, flags PICK_AMMO / PICK_SWAP */
+  Pickup = 14,
+  /** switched to the other gun because the one in hand ran out of ammo: slot = new gun */
+  OutOfAmmo = 15,
 }
+/** Ev.Pickup: only the spare ammo was taken; the gun in hand was swapped for the one on the floor */
+export const PICK_AMMO = 1, PICK_SWAP = 2;
 export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
 /** a shotgun's second and later pellets: draw the tracer and hit, skip the sound and kick */
 export const EVF_PELLET = 32;
@@ -165,6 +174,8 @@ export class Sim {
   readonly hit: TraceHit = { kind: 0, index: -1, zone: Zone.None, dist: Infinity, point: new Vector3(), normal: new Vector3() };
   readonly tuning: Tuning;
   readonly smokes = new Smokes(SMOKE_DEFAULTS);
+  /** guns on the floor (Strike) */
+  readonly drops = new Drops();
   mode: Mode = 'practice';
   match: Match | null = null;
   private botCount = -1;
@@ -192,6 +203,12 @@ export class Sim {
   }
 
   get you(): Actor { return this.actors[0]; }
+
+  /**
+   * Spare ammo never runs out: practice, team deathmatch and free-for-all, where the
+   * fight never stops for a new round. The round modes (Strike, Retake, Duel) count every bullet.
+   */
+  get bottomless(): boolean { return !this.match || !isRoundMode(this.match.kind); }
 
   /** Puts the player back at attacker spawn, alive and reloaded. */
   respawn(): void { this.respawnActor(this.actors[0]); }
@@ -291,6 +308,7 @@ export class Sim {
     }
     p.prevPos.copy(p.pos);
     p.prevYaw = p.yaw;
+    a.safe.copy(p.pos);
     p.vel.set(0, 0, 0);
     p.pitch = 0;
     p.grounded = false;
@@ -378,6 +396,11 @@ export class Sim {
     this.updateDummies();
     const actors = this.actors, m = this.tuning.movement, match = this.match;
     if (match) this.stepMatch(match, cmd);
+    if (match && match.phase === Phase.Over) {
+      // the match is decided: everyone stands where they are, nobody scores behind the results
+      for (const a of actors) { a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw; a.s.vel.set(0, 0, 0); a.acting = false; }
+      return;
+    }
     const buying = match !== null && match.phase === Phase.Buy;
     const respawns = !match || !isRoundMode(match.kind);
     for (let i = 0; i < actors.length; i++) {
@@ -395,11 +418,17 @@ export class Sim {
       }
       // planting or defusing: hands on the charge, feet still
       if (a.acting) { c.moveX = 0; c.moveY = 0; c.buttons &= ~BTN_FIRE; }
-      if (!moveActor(a.s, c, m, this.world, this.tick)) this.respawnActor(a);
+      if (!moveActor(a.s, c, m, this.world, this.tick)) {
+        // fell out of the map: in a match that's a death (Strike doesn't bring you back mid-round)
+        if (match) { this.fall(a); continue; }
+        this.respawnActor(a);
+      }
+      if (a.s.grounded) a.safe.copy(a.s.pos);
       if (buying) this.keepInSpawn(a);
       else if (match && match.kind === 'duel') this.keepInArena(a, match);
       a.ads = (c.buttons & BTN_ADS) !== 0;
     }
+    if (match && hasCharge(match.kind) && !buying) this.stepDrops(cmd);
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying || a.acting);
@@ -420,6 +449,7 @@ export class Sim {
     this.mode = 'match';
     this.match = new Match(rules, kind);
     this.smokes.clear();
+    this.drops.clear();
     this.roster(bots, difficulty, true, kind === 'ffa' ? 0 : opts.allies ?? 0, kind === 'ffa');
     if (isRoundMode(kind)) {
       for (const a of this.actors) {
@@ -452,6 +482,7 @@ export class Sim {
     this.mode = 'practice';
     this.match = null;
     this.smokes.clear();
+    this.drops.clear();
     this.roster(this.tuning.bots.count, this.tuning.bots.difficulty, true);
     for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.w.owned = 3; a.w.gun[0] = Gun.Rifle; a.load.credits = 0; this.respawnActor(a); }
   }
@@ -464,6 +495,7 @@ export class Sim {
     mt.phase = Phase.Buy;
     mt.phaseEnd = this.tick + Math.round(mt.rules.buyS * TICK_RATE);
     this.smokes.clear();
+    this.drops.clear();
     for (const a of this.actors) {
       const L = a.load;
       if (!a.alive) { a.w.owned = 2; L.shield = 0; } // died: back to a pistol, no shield
@@ -718,14 +750,25 @@ export class Sim {
       if (mt.score[0] >= r.killTarget || mt.score[1] >= r.killTarget) over = true;
       if (over) mt.winner = mt.score[0] > mt.score[1] ? 0 : mt.score[1] > mt.score[0] ? 1 : -1;
     } else {
-      let top = 0;
-      for (const a of this.actors) { if (a.kills >= r.killTarget) over = true; if (a.kills > this.actors[top].kills) top = a.index; }
-      if (over) mt.winner = top;
+      for (const a of this.actors) if (a.kills >= r.killTarget) over = true;
+      if (over) mt.winner = this.ffaLeader();
     }
     if (!over) return;
     mt.phase = Phase.Over;
     const e = this.events.push(Ev.Phase, -1);
     this.events.zone[e] = Phase.Over; this.events.target[e] = mt.winner; this.events.slot[e] = EndReason.Time;
+  }
+
+  /**
+   * Free-for-all winner: most kills, then fewest deaths. -1 when the top two are level
+   * on both: a draw, rather than the tie going to whoever happens to be listed first.
+   */
+  ffaLeader(): number {
+    const better = (a: Actor, b: Actor) => a.kills > b.kills || (a.kills === b.kills && a.deaths < b.deaths);
+    let top = this.actors[0];
+    for (const a of this.actors) if (better(a, top)) top = a;
+    for (const a of this.actors) if (a !== top && a.kills === top.kills && a.deaths === top.deaths) return -1;
+    return top.index;
   }
 
   /** winner: the side (team) that won. Score, money and the event are by squad. */
@@ -808,6 +851,7 @@ export class Sim {
         ch.state = ChargeState.Detonated;
         for (const a of this.actors) {
           if (!a.alive || Math.hypot(a.s.pos.x - ch.x, a.s.pos.y - ch.y, a.s.pos.z - ch.z) > r.blastR) continue;
+          this.dropGun(a);
           a.hp = 0; a.alive = false; a.diedAt = t; a.deaths++; a.respawnAt = 0x7fffffff; a.s.vel.set(0, 0, 0);
           const e = this.events.push(Ev.Kill, a.index); this.events.target[e] = a.index; // killed by the blast
         }
@@ -841,7 +885,81 @@ export class Sim {
     if (ch.state === ChargeState.Carried && ch.carrier === a.index && this.siteAt(a.s.pos.x, a.s.pos.z) >= 0) return 1;
     if (ch.state === ChargeState.Planted && a.team === Team.Defend &&
       Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.6 && Math.abs(a.s.pos.y - ch.y) < 1.5) return 2;
+    if (this.swapDrop(a) >= 0) return 3;
     return 0;
+  }
+
+  /** A gun on the floor this actor could swap its own for (a different main gun, in reach), or -1. */
+  swapDrop(a: Actor): number {
+    if (!a.alive || !a.w.has(Slot.Rifle)) return -1;
+    const i = this.drops.near(a.s.pos.x, a.s.pos.y, a.s.pos.z);
+    return i >= 0 && this.drops.gun[i] !== a.w.gun[Slot.Rifle] ? i : -1;
+  }
+
+  // ------------------------------------------------------------ guns on the floor
+
+  /** Strike and Retake: a dying player's main gun falls where they stood, with the ammo left in it. */
+  private dropGun(a: Actor): void {
+    const mt = this.match;
+    if (!mt || !hasCharge(mt.kind) || !a.w.has(Slot.Rifle)) return;
+    const w = a.w;
+    this.drops.add(w.gun[Slot.Rifle], w.mag[Slot.Rifle], w.reserve[Slot.Rifle], a.safe.x, a.safe.y, a.safe.z,
+      a.s.yaw + 1.2 + ((a.index * 0.37 + this.tick * 0.011) % 0.8) - 0.4, this.tick);
+    w.owned &= ~1;
+  }
+
+  /**
+   * Walk over a gun: with no main gun you take it (and draw it), with the same gun you
+   * take its spare ammo. With a different gun in hand a press of act swaps them
+   * (plant and defuse come first). Bots pick guns up by walking over them too.
+   */
+  private stepDrops(cmd: InputCommand): void {
+    const dr = this.drops;
+    if (!dr.count()) return;
+    const ev = this.events;
+    for (const a of this.actors) {
+      if (!a.alive || a.abilityOut) continue;
+      const i = dr.near(a.s.pos.x, a.s.pos.y, a.s.pos.z);
+      if (i < 0) continue;
+      const w = a.w, gun = dr.gun[i], def = this.defs[gun];
+      if (!w.has(Slot.Rifle)) {
+        w.owned |= 1; w.gun[Slot.Rifle] = gun; w.mag[Slot.Rifle] = dr.mag[i]; w.reserve[Slot.Rifle] = dr.reserve[i];
+        dr.active[i] = 0;
+        w.startSwap(Slot.Rifle, def);
+        const e = ev.push(Ev.Pickup, a.index); ev.target[e] = i; ev.slot[e] = gun;
+      } else if (w.gun[Slot.Rifle] === gun) {
+        const room = def.reserve - w.reserve[Slot.Rifle];
+        if (room <= 0) continue;
+        let take = Math.min(room, dr.mag[i] + dr.reserve[i]);
+        w.reserve[Slot.Rifle] += take;
+        const fromRes = Math.min(take, dr.reserve[i]); dr.reserve[i] -= fromRes; take -= fromRes; dr.mag[i] -= take;
+        if (dr.mag[i] + dr.reserve[i] <= 0) dr.active[i] = 0;
+        const e = ev.push(Ev.Pickup, a.index); ev.target[e] = i; ev.slot[e] = gun; ev.flags[e] = PICK_AMMO;
+      } else {
+        const act = (a.index === 0 ? cmd.buttons : a.cmd.buttons) & BTN_ACT;
+        if (!act || (a.prevBtn & BTN_ACT) || this.canAct(a) !== 3) continue;
+        // your gun goes down where theirs was, theirs comes up into your hands
+        const myGun = w.gun[Slot.Rifle], myMag = w.mag[Slot.Rifle], myRes = w.reserve[Slot.Rifle];
+        w.gun[Slot.Rifle] = gun; w.mag[Slot.Rifle] = dr.mag[i]; w.reserve[Slot.Rifle] = dr.reserve[i];
+        dr.gun[i] = myGun; dr.mag[i] = myMag; dr.reserve[i] = myRes; dr.at[i] = this.tick;
+        w.reloadT = 0;
+        w.startSwap(Slot.Rifle, def);
+        if (w.slot !== Slot.Rifle || w.equipT <= 0) { w.slot = Slot.Rifle; w.equipTotal = w.equipT = def.equipMs / 1000; }
+        const e = ev.push(Ev.Pickup, a.index); ev.target[e] = i; ev.slot[e] = gun; ev.flags[e] = PICK_SWAP;
+      }
+    }
+  }
+
+  /** Fell out of the map during a match: a death, with the body where it last stood. */
+  private fall(a: Actor): void {
+    const mt = this.match!;
+    a.s.pos.copy(a.safe); a.s.prevPos.copy(a.safe);
+    this.dropGun(a);
+    a.hp = 0; a.alive = false; a.diedAt = this.tick; a.deaths++;
+    a.respawnAt = isRoundMode(mt.kind) ? 0x7fffffff : this.tick + Math.round(mt.rules.respawnS * TICK_RATE);
+    a.abilityOut = false; a.acting = false;
+    a.s.vel.set(0, 0, 0);
+    const e = this.events.push(Ev.Kill, a.index); this.events.target[e] = a.index; this.events.flags[e] = EVF_WORLD;
   }
 
   // ------------------------------------------------------------ bot plans
@@ -999,6 +1117,19 @@ export class Sim {
       const to = w.slot === Slot.Rifle ? Slot.Pistol : Slot.Rifle;
       if (w.startSwap(to, this.defs[w.gun[to]])) { const e = ev.push(Ev.Swap, a.index); ev.slot[e] = w.gun[to]; }
     }
+    if (this.bottomless) {
+      // spare ammo stays full: only the magazine ever needs reloading
+      for (let s = 0; s < 2; s++) w.reserve[s] = this.defs[w.gun[s]].reserve;
+    }
+    // the gun in hand is completely empty: draw the other one rather than click on nothing
+    {
+      const s = w.slot, o = s === Slot.Rifle ? Slot.Pistol : Slot.Rifle;
+      if (w.mag[s] <= 0 && w.reserve[s] <= 0 && w.reloadT <= 0 && w.equipT <= 0 && !a.abilityOut &&
+        w.has(o) && w.mag[o] + w.reserve[o] > 0 && w.startSwap(o, this.defs[w.gun[o]])) {
+        const e = ev.push(Ev.Swap, a.index); ev.slot[e] = w.gun[o];
+        const e2 = ev.push(Ev.OutOfAmmo, a.index); ev.slot[e2] = w.gun[o];
+      }
+    }
     if (pressed & BTN_RELOAD) {
       if (w.startReload(this.defs[w.current])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
@@ -1091,6 +1222,7 @@ export class Sim {
   }
 
   private kill(victim: Actor, killer: Actor, head: boolean): void {
+    this.dropGun(victim);
     victim.hp = 0;
     victim.alive = false;
     victim.diedAt = this.tick;
@@ -1104,6 +1236,8 @@ export class Sim {
     if (mt && mt.phase === Phase.Live && this.foes(killer, victim)) {
       if (mt.kind === 'strike') killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
       else if (mt.kind === 'tdm') mt.score[killer.squad]++;
+      // deathmatch modes: a kill puts you back to full health for the next fight
+      if (!isRoundMode(mt.kind) && killer.alive) killer.hp = 100;
     }
     victim.s.vel.set(0, 0, 0);
     const e = this.events.push(Ev.Kill, killer.index);

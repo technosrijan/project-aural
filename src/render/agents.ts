@@ -189,7 +189,7 @@ function handToGun(body: Object3D, clips: Map<string, AnimationClip>): Matrix4 {
 }
 
 /** A small, chunky gun for third person, pointing +z, grip at the origin. 0 rifle .. 4 sniper. */
-function thirdPersonGun(kind: number): BufferGeometry {
+export function thirdPersonGun(kind: number): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, glow = 0) => {
     const g = new BoxGeometry(sx, sy, sz);
