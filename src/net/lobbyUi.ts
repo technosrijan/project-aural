@@ -4,6 +4,7 @@ import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
 import { NetController, type HostStartConfig, type LobbyState } from './controller';
 import { cleanCode } from './signal';
 import type { MatchKind } from '../sim/match';
+import { MAP_LIST } from '../sim/mapList';
 
 /**
  * Play with friends: host a room (a code and a QR to scan) or join one by code,
@@ -243,7 +244,7 @@ export class FriendsScreen {
       <div class="fr-status${this.statusOk ? ' ok' : ''}">${esc(this.status)}</div>`;
   }
 
-  private mapLabel(id: string): string { return id === this.d.mapId ? this.d.mapName : id; }
+  private mapLabel(id: string): string { return id === this.d.mapId ? this.d.mapName : MAP_LIST.find((m) => m.id === id)?.name ?? id; }
 
   private onClick(e: Event): void {
     const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;

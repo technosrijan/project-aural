@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BTN_FIRE, Sim, TICK_RATE, makeCommand } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
 import { RULES_DEFAULTS } from '../../src/sim/match';
-import { MAPS } from '../../src/sim/map';
+import { MAPS } from '../../src/sim/allMaps';
 import { ClientSession, HostSession, makeStart } from '../../src/net/session';
 import { Chan } from '../../src/net/peer';
 import type { Room } from '../../src/net/room';
