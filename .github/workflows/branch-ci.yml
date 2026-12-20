@@ -34,6 +34,7 @@ jobs:
           BENCH_SECONDS: '10'
       # the public lookup servers: a health check, allowed to fail
       - run: npx playwright test tests/e2e/net.spec.ts -g "public relays"
+        if: always()
         continue-on-error: true
         env:
           NET_RELAYS: '1'
