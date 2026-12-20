@@ -100,7 +100,11 @@ export interface MapLook {
   /** the monastery set: a timber frieze under the roofline, black window surrounds, gilded trim */
   monastery?: boolean;
   /** what lies outside the arena: a town skyline, or a cliff edge over a sea of cloud with snow peaks */
-  backdrop?: 'town' | 'peaks';
+  backdrop?: 'town' | 'peaks' | 'sea';
+  /** the trees in the planters: palms or olives (by default palms with flat roofs, olives with pitched) */
+  foliage?: 'palm' | 'olive';
+  /** crates: mostly modern cargo cases, or all wooden */
+  crates?: 'cases' | 'wood';
   /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
   floor: 'concrete' | 'terracotta';
   /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */

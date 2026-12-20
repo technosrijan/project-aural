@@ -25,11 +25,11 @@ function rng(seed: number): () => number {
 
 export interface Lamp { x: number; y: number; z: number; nx: number; nz: number; }
 
-export function buildDecor(backdrop: 'town' | 'peaks' = 'town'): { decor: Box[]; lamps: Lamp[] } {
+export function buildDecor(backdrop: 'town' | 'peaks' | 'sea' = 'town'): { decor: Box[]; lamps: Lamp[] } {
   const decor: Box[] = [];
   const lamps: Lamp[] = [];
   // a cliff-top arena (the cliffs, cloud sea and peaks are dressing: src/world/landmarks.ts)
-  if (backdrop === 'peaks') return { decor, lamps };
+  if (backdrop !== 'town') return { decor, lamps };
   // skyline: blocks of buildings around the outside, taller further out
   const r = rng(20261217);
   const ring = (fixed: number, from: number, to: number, alongX: boolean, out: number) => {

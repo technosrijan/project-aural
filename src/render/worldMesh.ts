@@ -11,6 +11,7 @@ import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
 import { buildSignMesh } from './signMesh';
 import { buildFlagMesh } from './flagMesh';
+import { buildSeaMesh } from './seaMesh';
 import { appendGeo } from '../world/geo';
 import { buildFoliage } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
@@ -490,10 +491,10 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const pr = buildProps(MAP_BOXES), pg = pr.geo;
   const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
   const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery }, signBoxes(plates)) : null;
-  const fol = buildFoliage(K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive', kit?.foliage);
+  const fol = buildFoliage(K.foliage ?? (K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive'), kit?.foliage);
   addTrunks(pg, fol.trunks);
   if (kit) appendGeo(pg, kit.geo);
-  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, peaks: K.backdrop === 'peaks' }, pg); signBrackets(plates, pg); }
+  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, pg); signBrackets(plates, pg); }
   const gp = new BufferGeometry();
   gp.setAttribute('position', new BufferAttribute(Float32Array.from(pg.pos), 3));
   gp.setAttribute('normal', new BufferAttribute(Float32Array.from(pg.nor), 3));
@@ -509,6 +510,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const mesh = new Group();
   mesh.add(world, props, foliage.mesh);
   if (MAP.geom?.layout.flags?.length) mesh.add(buildFlagMesh(MAP.geom.layout.flags));
+  if (K.backdrop === 'sea') mesh.add(buildSeaMesh(K.light));
   const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy);
   if (signs) mesh.add(signs);
   mesh.matrixAutoUpdate = false;

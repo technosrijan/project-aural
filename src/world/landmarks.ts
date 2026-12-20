@@ -1,6 +1,6 @@
 import { Mat } from '../sim/mapTypes';
 import type { Layout, LandmarkDef } from '../sim/layouts';
-import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, stupaTiers } from '../sim/fromLayout';
+import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, lighthouseRadius, stupaTiers } from '../sim/fromLayout';
 import { bellPosts } from '../sim/layouts';
 import { Frame, Geo, type V3 } from './geo';
 
@@ -13,7 +13,7 @@ import { Frame, Geo, type V3 } from './geo';
  * dressing never changes how the map plays; anything bigger sits above head height.
  */
 
-export interface LandmarkStyle { roofs: 'pitched' | 'flat'; peaks?: boolean }
+export interface LandmarkStyle { roofs: 'pitched' | 'flat'; backdrop?: 'town' | 'peaks' | 'sea' }
 
 /** where a piece is fixed, for the tests */
 export interface LandmarkAnchor { kind: string; x: number; y: number; z: number }
@@ -35,11 +35,13 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): 
     else if (m.kind === 'stupa') stupa(g, m);
     else if (m.kind === 'bellhouse') bellHouse(g, m);
     else if (m.kind === 'wheels') prayerWheels(g, m);
+    else if (m.kind === 'lighthouse') lighthouse(g, m);
+    else if (m.kind === 'cannon') cannon(g, m);
     anchors.push({ kind: m.kind, x: (m.r[0] + m.r[2]) / 2, y: 0, z: (m.r[1] + m.r[3]) / 2 });
   }
   for (const r of L.bridges ?? []) bridge(g, r, style);
   loggias(g, L, style);
-  if (style.peaks) peaks(g);
+  if (style.backdrop === 'peaks' || style.backdrop === 'sea') peaks(g, style.backdrop);
   return { geo: g, anchors };
 }
 
@@ -523,18 +525,25 @@ function prayerWheels(g: Geo, m: LandmarkDef): void {
  * Snow peaks round the horizon, rising out of the cloud sea: one ring of great peaks and,
  * nearer, ridges that only just break the cloud. Seeded, so they never move.
  */
-function peaks(g: Geo): void {
+function peaks(g: Geo, kind: 'peaks' | 'sea' = 'peaks'): void {
+  const sea = kind === 'sea';
   let seed = 7919;
   const R = () => { seed = (Math.imul(seed ^ (seed >>> 13), 1274126177) + 0x6d2b79f5) >>> 0; return seed / 4294967296; };
   const C: V3 = [0, 0, -12];
   const mountain = (ang: number, dist: number, height: number, width: number, snow: number) => {
-    const base = -34;
+    const base = sea ? -6 : -34;
     const ax = C[0] + Math.cos(ang) * dist, az = C[2] + Math.sin(ang) * dist;
     const apex: V3 = [ax + (R() - 0.5) * width * 0.3, base + height, az + (R() - 0.5) * width * 0.3];
     const n = 6, pts: V3[] = [];
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + R() * 0.5, rr = width * (0.55 + R() * 0.5);
       pts.push([ax + Math.cos(a) * rr, base, az + Math.sin(a) * rr]);
+    }
+    // an island gets a ring of pale sand at the waterline
+    if (sea) for (let k = 0; k < n; k++) {
+      const a = pts[k], b = pts[(k + 1) % n], sc = 1.18;
+      const A: V3 = [ax + (a[0] - ax) * sc, -4.85, az + (a[2] - az) * sc], B: V3 = [ax + (b[0] - ax) * sc, -4.85, az + (b[2] - az) * sc];
+      g.tri(A, B, [ax, -4.85, az], [0, 1, 0], Mat.Stone, [[A[0] * 0.05, A[2] * 0.05], [B[0] * 0.05, B[2] * 0.05], [ax * 0.05, az * 0.05]], 1);
     }
     for (let k = 0; k < n; k++) {
       const a = pts[k], b = pts[(k + 1) % n];
@@ -556,13 +565,14 @@ function peaks(g: Geo): void {
         const P1 = lerp(p, tp), Q1 = lerp(q, tq);
         const uv = (u: V3): [number, number] => [(u[0] + u[2]) * 0.05, u[1] * 0.05];
         g.quad(p, q, Q1, P1, nn, Mat.Bark, [uv(p), uv(q), uv(Q1), uv(P1)], 0.9);
-        g.tri(P1, Q1, apex, nn, Mat.Stone, [uv(P1), uv(Q1), uv(apex)], 1);
+        g.tri(P1, Q1, apex, nn, sea ? Mat.Bark : Mat.Stone, [uv(P1), uv(Q1), uv(apex)], 1);
       }
     }
   };
   // the cliffs under the arena: sheer rock walls down from its edge, with ledges stepping out
   const X0 = -41.2, X1 = 41.2, Z0 = -72.7, Z1 = 50.2, D = -60;
-  const wall = (a: V3, b: V3, n: V3) => g.quad(a, b, [b[0], D, b[2]], [a[0], D, a[2]], n, Mat.Bark, [[0, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 6], [0, 6]], 0.8);
+  const rock = sea ? Mat.Stone : Mat.Bark;
+  const wall = (a: V3, b: V3, n: V3) => g.quad(a, b, [b[0], D, b[2]], [a[0], D, a[2]], n, rock, [[0, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 0], [Math.hypot(b[0] - a[0], b[2] - a[2]) * 0.1, 6], [0, 6]], 0.8);
   wall([X0, -0.05, Z0], [X1, -0.05, Z0], [0, 0, -1]);
   wall([X1, -0.05, Z1], [X0, -0.05, Z1], [0, 0, 1]);
   wall([X0, -0.05, Z1], [X0, -0.05, Z0], [-1, 0, 0]);
@@ -571,14 +581,20 @@ function peaks(g: Geo): void {
   for (let k = 0; k < 28; k++) {
     const side = k % 4, t = R(), dd = 3 + R() * 7, hh = 3 + R() * 9, ww = 6 + R() * 12, y1 = -1.5 - R() * 10, y0 = y1 - hh;
     const along = side < 2, at = along ? X0 + t * (X1 - X0) : Z0 + t * (Z1 - Z0);
-    if (side === 0) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z0 - dd, Z0, Mat.Bark, {});
-    else if (side === 1) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z1, Z1 + dd, Mat.Bark, {});
-    else if (side === 2) L.box(g, X0 - dd, X0, y0, y1, at - ww / 2, at + ww / 2, Mat.Bark, {});
-    else L.box(g, X1, X1 + dd, y0, y1, at - ww / 2, at + ww / 2, Mat.Bark, {});
+    if (side === 0) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z0 - dd, Z0, rock, {});
+    else if (side === 1) L.box(g, at - ww / 2, at + ww / 2, y0, y1, Z1, Z1 + dd, rock, {});
+    else if (side === 2) L.box(g, X0 - dd, X0, y0, y1, at - ww / 2, at + ww / 2, rock, {});
+    else L.box(g, X1, X1 + dd, y0, y1, at - ww / 2, at + ww / 2, rock, {});
   }
   // the cloud sea, far below
   const S = 700;
-  g.quad([-S, -34, -S - 12], [S, -34, -S - 12], [S, -34, S - 12], [-S, -34, S - 12], [0, 1, 0], Mat.Stone, [[0, 0], [70, 0], [70, 70], [0, 70]], 1);
+  if (!sea) g.quad([-S, -34, -S - 12], [S, -34, -S - 12], [S, -34, S - 12], [-S, -34, S - 12], [0, 1, 0], Mat.Stone, [[0, 0], [70, 0], [70, 70], [0, 70]], 1);
+  if (sea) {
+    // green islands on the horizon, and a few rocks nearer in
+    for (let k = 0; k < 10; k++) mountain((k / 10) * Math.PI * 2 + R() * 0.4, 190 + R() * 140, 16 + R() * 40, 40 + R() * 50, 9);
+    for (let k = 0; k < 8; k++) mountain((k / 8) * Math.PI * 2 + R() * 0.6, 85 + R() * 40, 5 + R() * 7, 6 + R() * 8, 9);
+    return;
+  }
   // the great peaks: biggest to the north, behind the monastery
   for (let k = 0; k < 15; k++) {
     const ang = (k / 15) * Math.PI * 2 + R() * 0.25;
@@ -590,4 +606,66 @@ function peaks(g: Geo): void {
     const ang = (k / 18) * Math.PI * 2 + R() * 0.3;
     mountain(ang, 150 + R() * 40, 30 + R() * 28, 30 + R() * 25, 0.9);
   }
+}
+
+// ---------------------------------------------------------------- island pieces
+
+/** A lighthouse: a stone plinth, a tapering white tower with red bands, a gallery, a glass lantern room and a copper cap. */
+function lighthouse(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = m.h;
+  const r = lighthouseRadius(m), top = H - 4.2, rt = r * 0.68;
+  // the plinth (its box is the collision): a moulded cap and a door
+  for (const { f, len } of faces(x0, z0, x1, z1)) f.box(g, -len / 2 - 0.05, len / 2 + 0.05, 0.9, 1.0, 0, 0.08, Mat.Frame, { skip: 1 });
+  // the tower, in bands
+  const nb = 6;
+  for (let k = 0; k < nb; k++) {
+    const y0 = 1.0 + ((top - 1.0) * k) / nb, y1 = 1.0 + ((top - 1.0) * (k + 1)) / nb;
+    const ra = r + (rt - r) * (k / nb), rb = r + (rt - r) * ((k + 1) / nb);
+    lathe(g, cx, cz, [[ra, y0], [rb, y1]], 20, k % 2 ? Mat.Accent : Mat.Stone);
+  }
+  // a door at the foot, facing south, and small windows up the tower
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  F.box(g, -0.5, 0.5, 1.0, 3.1, r - 0.05, r + 0.06, Mat.Door, {});
+  F.box(g, -0.62, 0.62, 3.1, 3.3, r - 0.05, r + 0.12, Mat.Frame, {});
+  for (const y of [7, 11.5]) if (y < top - 1) { const rr = r + (rt - r) * ((y - 1) / (top - 1)); F.box(g, -0.25, 0.25, y, y + 0.8, rr - 0.05, rr + 0.05, Mat.Window, {}); }
+  // the gallery: a deck on corbels and a railing
+  lathe(g, cx, cz, [[rt, top - 0.4], [rt + 0.9, top], [rt + 0.9, top + 0.15], [0, top + 0.16]], 20, Mat.Frame);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, px = cx + Math.cos(a) * (rt + 0.8), pz = cz + Math.sin(a) * (rt + 0.8);
+    new Frame([px, 0, pz], [1, 0, 0], [0, 0, 1]).box(g, -0.03, 0.03, top + 0.15, top + 1.05, -0.03, 0.03, Mat.Metal, {});
+  }
+  lathe(g, cx, cz, [[rt + 0.84, top + 1.0], [rt + 0.84, top + 1.08], [rt + 0.76, top + 1.08]], 20, Mat.Metal);
+  // the lantern room: glass round a lit lamp, iron mullions, a copper dome and a vane
+  const rl = rt * 0.72;
+  lathe(g, cx, cz, [[rl, top + 0.16], [rl, top + 0.7]], 12, Mat.Metal);
+  lathe(g, cx, cz, [[rl, top + 0.7], [rl, top + 2.4]], 12, Mat.Window);
+  lathe(g, cx, cz, [[rl * 0.5, top + 0.9], [rl * 0.55, top + 1.5], [rl * 0.35, top + 2.1]], 10, Mat.Lamp);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2, px = cx + Math.cos(a) * rl, pz = cz + Math.sin(a) * rl;
+    new Frame([px, 0, pz], [1, 0, 0], [0, 0, 1]).box(g, -0.04, 0.04, top + 0.7, top + 2.4, -0.04, 0.04, Mat.Metal, {});
+  }
+  lathe(g, cx, cz, [[rl + 0.15, top + 2.4], [rl + 0.15, top + 2.55], [rl * 0.85, top + 2.9], [rl * 0.45, top + 3.4], [0.12, top + 3.7], [0, top + 3.75]], 14, Mat.Roof);
+  F.box(g, -0.04, 0.04, top + 3.7, H, -0.04, 0.04, Mat.Metal, {});
+  F.box(g, -0.5, 0.5, H - 0.4, H - 0.34, -0.03, 0.03, Mat.Metal, {});
+}
+
+/** A cannon on a timber carriage, pointing out along its long side. */
+function cannon(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, H = m.h, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const alongX = x1 - x0 >= z1 - z0, len = alongX ? x1 - x0 : z1 - z0, w = alongX ? z1 - z0 : x1 - x0;
+  const F = alongX ? new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]) : new Frame([cx, 0, cz], [0, 0, 1], [1, 0, 0]);
+  const hl = len / 2, hw = w / 2;
+  // the carriage: two cheeks stepping down to the front, an axle bed, four wheels
+  for (const sd of [-1, 1]) {
+    const d0 = sd < 0 ? -hw + 0.08 : hw - 0.24, d1 = d0 + 0.16;
+    F.box(g, -hl + 0.1, hl * 0.2, 0.25, H * 0.62, d0, d1, Mat.Plank, {});
+    F.box(g, hl * 0.2, hl * 0.55, 0.25, H * 0.48, d0, d1, Mat.Plank, {});
+    for (const s of [-hl + 0.4, hl * 0.35]) F.box(g, s - 0.26, s + 0.26, 0.0, 0.52, sd < 0 ? -hw : hw - 0.08, sd < 0 ? -hw + 0.08 : hw, Mat.Plank, {});
+  }
+  F.box(g, -hl + 0.1, hl * 0.55, 0.22, 0.36, -hw + 0.08, hw - 0.08, Mat.Plank, {});
+  // the barrel: an iron tube in steps, wider at the breech, with a muzzle ring
+  const y = H - 0.26;
+  const seg: [number, number, number][] = [[-hl + 0.15, -hl * 0.55, 0.26], [-hl * 0.55, hl * 0.3, 0.21], [hl * 0.3, hl - 0.12, 0.18], [hl - 0.12, hl - 0.02, 0.22]];
+  for (const [a, b, rr] of seg) F.box(g, a, b, y - rr, y + rr, -rr, rr, Mat.Metal, {});
+  F.box(g, -hl + 0.02, -hl + 0.15, y - 0.1, y + 0.1, -0.1, 0.1, Mat.Metal, {});
 }

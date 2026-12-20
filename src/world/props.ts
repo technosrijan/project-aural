@@ -13,7 +13,7 @@ export interface Props { geo: Geo; planters: Planter[] }
 
 /** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes (the monastery keeps its wooden chests). */
 export function isCase(b: Box): boolean {
-  if (b.mat !== Mat.Cover || !b.collide || MAP.look.monastery) return false;
+  if (b.mat !== Mat.Cover || !b.collide || MAP.look.monastery || MAP.look.crates === 'wood') return false;
   const h = Math.abs(Math.sin(b.cx * 12.9898 + b.cz * 78.233) * 43758.5453) % 1;
   return h < 0.67;
 }

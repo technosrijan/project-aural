@@ -10,6 +10,7 @@ export const MAP_LIST: readonly MapInfo[] = [
   { id: 'bazaar', name: 'Bazaar', line: 'Port market · rooftops' },
   { id: 'relay', name: 'Relay', line: 'Rooftop station · dusk' },
   { id: 'kora', name: 'Kora', line: 'Cliff monastery · sunrise' },
+  { id: 'cayo', name: 'Cayo', line: 'Island fort · noon' },
 ];
 
 export const DEFAULT_MAP = 'piazza';
@@ -24,6 +25,7 @@ const LOADERS: Record<string, Loader> = {
   bazaar: () => import('./maps/bazaar'),
   relay: () => import('./maps/relay'),
   kora: () => import('./maps/kora'),
+  cayo: () => import('./maps/cayo'),
 };
 
 export const knownMap = (id: string | null | undefined): string => (id && LOADERS[id] ? id : DEFAULT_MAP);

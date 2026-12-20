@@ -63,10 +63,10 @@
 
 .start-screen .menu-side { display: flex; flex-direction: column; gap: 9px; justify-content: flex-end; min-height: 0; padding-bottom: 2px; }
 .start-screen .menu-side > * { animation: ss-in-right 0.5s var(--ease) both; animation-delay: 0.12s; }
-.maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-/* four maps in one row: short cards, the name and one line under it */
-.start-screen .maps .map-card { height: 56px; padding: 6px 8px; }
-.start-screen .maps .map-card b { font-size: 12.5px; letter-spacing: 0.1em; }
+.maps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+/* every map in one row: short cards, the name and one line under it */
+.start-screen .maps .map-card { height: 56px; padding: 6px 6px; }
+.start-screen .maps .map-card b { font-size: 11.5px; letter-spacing: 0.08em; }
 .start-screen .maps .map-card small { font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .start-screen .maps .map-card.on::before { right: 4px; top: 4px; font-size: 7px; padding: 2px 4px; }
 .start-screen .map-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; height: 74px; padding: 8px 10px;
@@ -90,6 +90,11 @@
   linear-gradient(90deg, transparent 56%, #ff6ad5 56% 74%, transparent 74%) 0 38% / 100% 7% no-repeat,
   linear-gradient(90deg, transparent 10%, #5ff6ff 10% 18%, transparent 18%) 0 64% / 100% 3% no-repeat,
   linear-gradient(180deg, #3a2f7a, #a1508f 55%, #ff9a6b 82%, #ffc48a); }
+.art-cayo { background:
+  linear-gradient(90deg, transparent 18%, #f4f1ea 18% 26%, #d8452e 26% 30%, #f4f1ea 30% 34%, transparent 34%) 0 20% / 100% 46% no-repeat,
+  linear-gradient(180deg, transparent 0 62%, #f7b39a 62% 70%, #9ee0d0 70% 76%, #ffe39a 76% 84%, transparent 84%) 0 0 / 100% 100% no-repeat,
+  linear-gradient(180deg, transparent 0 84%, #34d6cf 84% 92%, #1a8fc0 92%),
+  linear-gradient(180deg, #1e74c6, #8cc8f0 55%, #c6ecf6 80%); }
 .art-kora { background:
   radial-gradient(ellipse 26% 22% at 50% 52%, #f6efe2 0 60%, transparent 62%),
   linear-gradient(90deg, transparent 47%, #e2ab3e 47% 53%, transparent 53%) 0 12% / 100% 34% no-repeat,

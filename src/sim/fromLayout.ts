@@ -39,6 +39,9 @@ export function stupaTiers(m: LandmarkDef): { steps: [number, number, number][];
   return { steps, base, dome, core: dome * 0.6, coreTop: base + dome * 0.7, domeTop: base + dome * 0.96 };
 }
 
+/** a lighthouse tower's radius at its foot */
+export const lighthouseRadius = (m: LandmarkDef): number => Math.min(m.r[2] - m.r[0], m.r[3] - m.r[1]) / 2 - 0.45;
+
 /** the radius of a bell house's bell at its lip */
 export const bellRadius = (m: LandmarkDef): number => Math.min(m.r[2] - m.r[0], m.r[3] - m.r[1]) * 0.2;
 
@@ -390,6 +393,14 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
       for (const p of bellPosts(m)) b.rect(p[0], p[1], p[2], p[3], m.h - 0.6, Mat.Plank);
       const r = bellRadius(m) * 0.6;
       b.hidden(cx - r, cz - r, cx + r, cz + r, BELL_TOP - BELL_LIP, BELL_LIP);
+    } else if (m.kind === 'lighthouse') {
+      // a stone plinth (drawn as it is), then a round tower and its lantern (dressed)
+      const r = lighthouseRadius(m);
+      b.rect(x0, z0, x1, z1, 1.0, Mat.Stone);
+      b.hidden(cx - r * 0.66, cz - r * 0.66, cx + r * 0.66, cz + r * 0.66, m.h - 1.0, 1.0);
+    } else if (m.kind === 'cannon') {
+      // a cannon on its carriage: waist-high cover (all dressed)
+      b.hidden(x0, z0, x1, z1, m.h);
     } else if (m.kind === 'wheels') {
       // a row of prayer wheels on a stone sill: chest-high cover
       b.rect(x0, z0, x1, z1, 0.45, Mat.Stone);
