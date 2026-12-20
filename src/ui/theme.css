@@ -298,8 +298,6 @@ body.in-match .m-money { left: calc(50% + 172px); }
 .m-over-card > div.m-over-btns { justify-content: center; }
 @media (max-height: 380px) { .m-over-card h1 { font-size: 32px; } .sb-team td { padding: 3px 7px; } .m-mvp { width: 110px; } }
 
-/* ---------------------------------------------------------------- settings panel */
-  --text-color: #cfd6e0; --font-family: var(--display); --widget-border-radius: 0; border: 1px solid var(--line); }
 
 /* the old global "on" button style is gold and !important; the menu has its own selected looks */
 .start-screen .mode-card.on { background: linear-gradient(90deg, rgba(255, 201, 74, 0.2), rgba(255, 201, 74, 0.04) 70%) !important; color: var(--text) !important; }
