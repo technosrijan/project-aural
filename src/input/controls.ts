@@ -80,6 +80,14 @@ export class Controls {
   private sprintArmed = false;
   /** the stick is pushed past the sprint edge right now (sprint comes back on when the trigger lets go) */
   private joyOver = false;
+  /** a sprint to take back up after a burst, once the shot is out */
+  relockPending = false;
+  /** Called by the game once the last trigger press has fired (or lapsed): sprint again if the stick is still pushed. */
+  relockSprint(): void {
+    if (!this.relockPending) return;
+    this.relockPending = false;
+    if (!this.fireHeld && this.joyActive && this.joyOver && !this.ads && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
+  }
   private readonly gyroRs = new GyroResampler();
   private readonly gyroTake = { yaw: 0, pitch: 0 };
   private mouseLocked = false;
@@ -242,8 +250,9 @@ export class Controls {
       if (s.role === Role.Fire) {
         s.id = -1; s.role = Role.None;
         this.recompute();
-        // the thumb kept the stick past the edge through the burst: back to sprinting
-        if (!this.fireHeld && this.joyActive && this.joyOver && !this.ads && !this.walk) { this.sprint = true; this.updateBadge(); }
+        // the thumb kept the stick past the edge through the burst: back to sprinting, once the
+        // game has let the shot out (see relockSprint), or a quick tap would be swallowed by the sprint
+        if (!this.fireHeld && this.joyActive && this.joyOver) this.relockPending = true;
       }
     } else if (s.role === Role.Edit) {
       this.hud.editUp(e.pointerId);

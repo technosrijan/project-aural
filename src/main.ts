@@ -697,6 +697,8 @@ function frame(now: number): void {
   sim.syncBots();
   acc += Math.min(dtMs, 100) / 1000;
   let ticks = 0;
+  // after a burst on a pushed stick, sprint again once the gun has fired (a tap waits out the sprint-to-fire delay)
+  if (controls.relockPending && !controls.fireHeld) { const yw = sim.you.w; if (yw.tapBuf <= 0 && yw.sprintBlock <= 0) controls.relockSprint(); }
   // a tap that came and went between frames still pulls the trigger for a tick
   const tapped = controls.takeFireTap();
   const firing = bench.running ? bench.fire : (controls.fireHeld || tapped) && !panel.open && !matchHud.shopShowing;
