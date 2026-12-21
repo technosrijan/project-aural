@@ -22,7 +22,7 @@
 /* ---------------------------------------------------------------- main menu */
 /* the map shows through on the right; the left is shaded for the menu */
 .brand-mark { width: 26px; height: 26px; background: var(--ally); clip-path: polygon(50% 0, 100% 100%, 72% 100%, 50% 52%, 28% 100%, 0 100%); }
-.maps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.maps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 /* every map in one row: short cards, the name and one line under it */
 .map-art { position: absolute; inset: 0; }
 .map-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent 70%); }
@@ -45,6 +45,11 @@
   linear-gradient(180deg, transparent 0 62%, #f7b39a 62% 70%, #9ee0d0 70% 76%, #ffe39a 76% 84%, transparent 84%) 0 0 / 100% 100% no-repeat,
   linear-gradient(180deg, transparent 0 84%, #34d6cf 84% 92%, #1a8fc0 92%),
   linear-gradient(180deg, #1e74c6, #8cc8f0 55%, #c6ecf6 80%); }
+.art-hanabi { background:
+  radial-gradient(ellipse 30% 26% at 50% 40%, #ffb3cf 0 55%, transparent 60%),
+  radial-gradient(circle at 22% 22%, #ffd36a 0 3%, transparent 4%), radial-gradient(circle at 80% 16%, #7ff0ff 0 3%, transparent 4%),
+  linear-gradient(180deg, transparent 0 66%, #2c2f38 66% 74%, #e8402a 74% 78%, #1b1820 78%),
+  linear-gradient(180deg, #0c1440, #3a3a8a 50%, #d8708a 72%); }
 .art-kora { background:
   radial-gradient(ellipse 26% 22% at 50% 52%, #f6efe2 0 60%, transparent 62%),
   linear-gradient(90deg, transparent 47%, #e2ab3e 47% 53%, transparent 53%) 0 12% / 100% 34% no-repeat,

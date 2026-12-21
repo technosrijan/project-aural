@@ -1,5 +1,8 @@
 import { BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { MAP } from '../sim/map';
 import { LOOK } from './look';
+
+const NIGHT = !!MAP.look.festival;
 
 /**
  * Sky dome: a gradient from a hazy horizon to a deep zenith, a soft sun with a
@@ -53,7 +56,15 @@ export class Sky {
             vec2 uv = d.xz / (d.y + 0.15) * 1.6 + vec2(uTime * 0.004, uTime * 0.002);
             float n = vnoise(uv) * 0.65 + vnoise(uv * 2.7 + 3.1) * 0.35;
             float c = smoothstep(0.55, 0.85, n) * smoothstep(0.02, 0.25, d.y);
-            col = mix(col, mix(vec3(0.98, 0.97, 0.96), uGlow, 0.25 + 0.45 * s) * (0.9 + 0.2 * s), c * 0.75);
+            ${NIGHT ? `// night: thin dark-violet cloud lit pink underneath by the town, and stars between
+            vec3 cloud = mix(uZenith * 1.6, uHorizon * 0.8, smoothstep(0.35, 0.0, d.y));
+            col = mix(col, cloud, c * 0.6);
+            vec2 sp = d.xz / (d.y + 0.05) * 90.0;
+            vec2 cell = floor(sp);
+            float st = hash(cell);
+            vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.7)) - 0.5;
+            float star = smoothstep(0.14, 0.0, length(fract(sp) - 0.5 - off * 0.6)) * step(0.93, st) * smoothstep(0.08, 0.4, d.y) * (1.0 - c);
+            col += vec3(0.9, 0.92, 1.0) * star * (0.5 + 0.5 * sin(uTime * 2.0 + st * 40.0));` : `col = mix(col, mix(vec3(0.98, 0.97, 0.96), uGlow, 0.25 + 0.45 * s) * (0.9 + 0.2 * s), c * 0.75);`}
           }
           // below the horizon: blend into the fog colour
           col = mix(col, uHorizon, smoothstep(0.02, -0.08, d.y));

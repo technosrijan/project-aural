@@ -703,6 +703,23 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
     ],
   },
+  hanabi: {
+    prefix: 'hanabi',
+    views: [
+      ['market', -3.5, 0.1, 38, 0, 0.1],
+      ['court', -9, 0.1, 19.5, -0.9, 0.22],
+      ['tree', 6, 0.1, 4, 2.5, 0.3],
+      ['alley', -18.5, 0.1, 44, 0, 0.06],
+      ['canal', 12.5, 0.1, 42, 0, 0.06],
+      ['veranda', 24, 2.5, 31, 0.4, -0.04],
+      ['noodle-row', -15, 0.1, 31, -1.57, 0.05],
+      ['bridge-st', 2, 0.1, 24, -1.57, 0.05],
+      ['torii', -3.5, 0.1, 29, Math.PI, 0.12],
+      ['pagoda', 2, 0.1, 2, 0, 0.32],
+      ['fireworks', 0, 0.1, 30, 0.3, 0.55],
+      ['def-spawn', 0, 0.1, -20, Math.PI, 0.05],
+    ],
+  },
   kora: {
     prefix: 'kora',
     views: [
@@ -756,7 +773,7 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
 }
 
 // two views per map, without the gun or the HUD, for the lobby's map cards
-const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']]];
+const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']], ['hanabi', ['tree', 'court']]];
 test('lobby art: map postcards (screenshots for the map cards)', async ({ page }) => {
   test.setTimeout(400_000);
   for (const [mapId, names] of POSTCARDS) {
@@ -909,7 +926,7 @@ test('the start screen on every map, at iPhone 15 size with its notch margins (s
   await page.addInitScript(() => { localStorage.setItem('aural.menu', JSON.stringify({ kind: 'tdm', size: 5 })); });
   // a phone held sideways, Dynamic Island on the left: iOS reports 59 px each side and 21 px at the bottom
   await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
-  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo']) {
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi']) {
     await page.goto(`./?map=${id}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
     await page.waitForTimeout(1500);

@@ -23,8 +23,12 @@ export const DECK_T = 0.35;
  *  - tram: a parked tram car (h is its roof), long along x
  *  - boat: a moored boat hull (h is the deck rail), long along z
  *  - billboard: a lit board high on two steel legs (h is its top); only the legs block
+ *  - sakura: a giant cherry tree on a stone mound (h is the mound's top)
+ *  - torii: a shrine gate across a doorway, long along x (h is its top); only the posts block
+ *  - toro: a stone lantern (h is its top)
+ *  - pagoda: a five-storey pagoda standing among the houses (h is its spire's top); the houses are its collision
  */
-export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon';
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon' | 'sakura' | 'torii' | 'toro' | 'pagoda';
 export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
 
 /** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
@@ -37,6 +41,13 @@ export function bellPosts(m: LandmarkDef): Rect[] {
   return [[x0 + i, z0 + i], [x1 - i - p, z0 + i], [x0 + i, z1 - i - p], [x1 - i - p, z1 - i - p]].map(([x, z]) => [x, z, x + p, z + p] as const);
 }
 
+/** a torii's two posts, just inside the ends of its footprint (long along x) */
+export const TORII_POST = 0.5;
+export function toriiPosts(m: LandmarkDef): Rect[] {
+  const [x0, z0, x1, z1] = m.r, cz = (z0 + z1) / 2, p = TORII_POST / 2, i = 0.35;
+  return [[x0 + i, cz - p, x0 + i + TORII_POST, cz + p], [x1 - i - TORII_POST, cz - p, x1 - i, cz + p]];
+}
+
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {
   return [...L.cover, ...(L.landmarks ?? []).flatMap((m) => landmarkFeet(m))];
@@ -47,6 +58,8 @@ export function landmarkFeet(m: LandmarkDef): CoverDef[] {
   const [x0, z0, x1, z1] = m.r;
   // a bell house stands on four posts; the bell hangs above head height
   if (m.kind === 'bellhouse') return bellPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
+  if (m.kind === 'pagoda') return [];
+  if (m.kind === 'torii') return toriiPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind !== 'billboard') return [[x0, z0, x1, z1, m.h]];
   const alongX = x1 - x0 >= z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = (alongX ? x1 - x0 : z1 - z0) / 2 - 0.6;
   return [-1, 1].map((k) => (alongX
