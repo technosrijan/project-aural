@@ -66,13 +66,13 @@ export class FpArms {
   readonly shoulders: Record<Side, Vector3> = { r: new Vector3(0.22, -0.29, 0.0), l: new Vector3(-0.16, -0.3, -0.17) };
   private readonly rifleSh: Record<Side, Vector3> = { r: new Vector3(0.22, -0.29, 0.0), l: new Vector3(-0.16, -0.3, -0.17) };
   /** a pistol at the hip: shoulders square, a little back, so both arms come in from the bottom corners */
-  private readonly pistolSh: Record<Side, Vector3> = { r: new Vector3(0.2, -0.27, 0.05), l: new Vector3(-0.17, -0.28, 0.04) };
+  private readonly pistolSh: Record<Side, Vector3> = { r: new Vector3(0.25, -0.27, 0.06), l: new Vector3(-0.22, -0.28, 0.05) };
   /**
-   * a pistol aimed in: an isosceles stance, both shoulders square and just behind the eye, arms
+   * a pistol aimed in: an isosceles stance, both shoulders square, wide and just behind the eye, arms
    * pushed out to the gun with the elbows soft, so the forearms run in thin from the corners
    * instead of rising from far below and filling the bottom of the screen
    */
-  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.17, -0.24, 0.09), l: new Vector3(-0.17, -0.24, 0.09) };
+  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.28, -0.2, 0.1), l: new Vector3(-0.28, -0.2, 0.1) };
   /** how far aimed in (set by the viewmodel each frame) */
   adsW = 0;
   constructor(lib: AgentLib, agent: number, mat: Material, readonly scale = 1.26, shoulder = new Vector3(0, -0.2, -0.03)) {

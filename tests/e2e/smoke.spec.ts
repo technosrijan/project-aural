@@ -1276,7 +1276,9 @@ test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aime
       return g;
     }, name);
     await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
-    await page.waitForTimeout(900);
+    // the swap animation plays out over a few frames (CI draws about one a second)
+    const f0 = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
+    await page.waitForFunction((f0) => (window as any).__aural.stats.totalFrames > f0 + 12, f0, { timeout: 60000 });
     await page.screenshot({ path: `test-results/screens/arms-${name}-hip.png` });
     await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
     await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
