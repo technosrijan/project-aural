@@ -158,9 +158,10 @@ export class ViewModel {
   /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
   setShade(lit: boolean, dt: number): void {
     this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
-    this.sun.intensity = 1.7 * Math.PI * (0.1 + 0.9 * this.shade);
+    // in shade the sun only dims to a third: the arms and gun stay readable instead of turning to dark blobs
+    this.sun.intensity = 1.7 * Math.PI * (0.32 + 0.68 * this.shade);
     // the muzzle flash lights the gun for a frame or two
-    this.hemi.intensity = 0.45 * Math.PI * (0.85 + 0.15 * this.shade + this.flashGlow * 1.4);
+    this.hemi.intensity = 0.45 * Math.PI * (1.15 + 0.1 * this.shade + this.flashGlow * 1.4);
     this.mat.envMapIntensity = 0.55 + 0.3 * this.shade + this.flashGlow * 0.5;
   }
 

@@ -50,6 +50,7 @@ varying float vSeed;
 varying float vLump;
 uniform vec3 uColor;
 uniform vec3 uShade;
+uniform float uTime;
 
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
@@ -58,13 +59,26 @@ float bayer(vec2 p) {
   return mod(i * 7.0 + floor(i / 4.0) * 5.0, 16.0) / 16.0;
 }
 
+float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
+float vnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+
 void main() {
   // fading out: dither away pixels instead of blending, so the smoke stays opaque and needs no sorting
   if (bayer(gl_FragCoord.xy) > vFade) discard;
   vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
   float sun = clamp(dot(n, normalize(vec3(-0.45, 1.0, 0.3))) * 0.5 + 0.5, 0.0, 1.0);
-  float body = 0.72 + 0.28 * vLump;
+  // billowing: soft mottling over the surface, lighter on top, a pale rim where the puff turns away
+  float mott = vnoise(vW * 1.3 + vec3(0.0, -uTime * 0.12, vSeed * 9.0)) * 0.6 + vnoise(vW * 3.1 - vec3(uTime * 0.05)) * 0.4;
+  float rim = 1.0 - abs(dot(n, normalize(cameraPosition - vW)));
+  float up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  float body = (0.74 + 0.26 * vLump) * (0.86 + 0.24 * mott) * (0.9 + 0.14 * up);
   vec3 c = mix(uShade, uColor, sun) * body;
+  c = mix(c, uColor * 1.12, smoothstep(0.55, 1.0, rim) * 0.45);
   // from inside, everything is the same flat grey
   if (!gl_FrontFacing) c = uShade * 1.05;
   gl_FragColor = vec4(c, 1.0);
@@ -76,6 +90,12 @@ const mat4 = new Matrix4();
 const q = new Quaternion();
 const sv = new Vector3();
 const pv = new Vector3();
+const cv = new Vector3();
+/** puffs in one smoke: offset x, y, z and radius, as fractions of the smoke's radius (none reaches past it) */
+const PUFFS: readonly (readonly [number, number, number, number])[] = [
+  [0, -0.04, 0, 0.8], [0.42, -0.12, 0.1, 0.56], [-0.36, -0.1, 0.28, 0.6], [-0.1, -0.12, -0.44, 0.55],
+  [0.18, 0.28, -0.12, 0.6], [-0.22, 0.24, 0.12, 0.55],
+];
 
 /**
  * Draws smokes (up to 8, one instanced draw), canisters in flight and the landing
@@ -90,9 +110,9 @@ export class SmokeView {
   private readonly marker: Group;
   private readonly area: Mesh;
 
-  constructor(private readonly smokes: Smokes, color = 0x9aa6b8) {
-    const geo = new IcosahedronGeometry(1, 3);
-    this.attr = new InstancedBufferAttribute(new Float32Array(smokes.cap * 2), 2);
+  constructor(private readonly smokes: Smokes, color = 0xb2bac6) {
+    const geo = new IcosahedronGeometry(1, 2);
+    this.attr = new InstancedBufferAttribute(new Float32Array(smokes.cap * PUFFS.length * 2), 2);
     this.attr.setUsage(DynamicDrawUsage);
     geo.setAttribute('aSmoke', this.attr);
     const c = new MeshBasicMaterial({ color }).color;
@@ -100,7 +120,7 @@ export class SmokeView {
       vertexShader: VERT, fragmentShader: FRAG, side: DoubleSide,
       uniforms: { uTime: { value: 0 }, uColor: { value: c.clone() }, uShade: { value: c.clone().multiplyScalar(0.62) } },
     });
-    this.balls = new InstancedMesh(geo, this.mat, smokes.cap);
+    this.balls = new InstancedMesh(geo, this.mat, smokes.cap * PUFFS.length);
     this.balls.instanceMatrix.setUsage(DynamicDrawUsage);
     this.balls.frustumCulled = false;
     this.balls.count = 0;
@@ -157,12 +177,18 @@ export class SmokeView {
       if (s <= 0) continue;
       const r = d.radius * s;
       pv.set(sm.x[i], sm.y[i] + SMOKE_LIFT, sm.z[i]);
-      q.identity();
-      mat4.compose(pv, q, sv.set(r, r * 0.92, r));
-      this.balls.setMatrixAt(n, mat4);
       const op = sm.opacity(i, t);
-      arr[n * 2] = op; arr[n * 2 + 1] = (i * 0.137) % 1;
-      n++;
+      // a cluster of puffs, turned a little per smoke, so the cloud has a lumpy outline instead of one ball
+      const turn = i * 1.7;
+      for (let k = 0; k < PUFFS.length; k++) {
+        const [px, py, pz, pr] = PUFFS[k];
+        const c0 = Math.cos(turn), s0 = Math.sin(turn);
+        q.setFromAxisAngle(sv.set(0, 1, 0), turn + k);
+        mat4.compose(cv.set(pv.x + (px * c0 - pz * s0) * r, pv.y + py * r, pv.z + (px * s0 + pz * c0) * r), q, sv.set(r * pr, r * pr * 0.92, r * pr));
+        this.balls.setMatrixAt(n, mat4);
+        arr[n * 2] = op; arr[n * 2 + 1] = ((i * 0.137 + k * 0.29) % 1);
+        n++;
+      }
       const depth = 1 - eye.distanceTo(pv) / (r * 0.9);
       if (depth > 0) veil = Math.max(veil, Math.min(1, depth * 2.2) * op);
     }

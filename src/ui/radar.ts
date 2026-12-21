@@ -85,7 +85,7 @@ export class Radar {
   place(): void {
     const size = this.el.offsetWidth || 78;
     const s = playRect(SR), W = window.innerWidth, H = window.innerHeight;
-    const gap = 6;
+    const gap = 12;
     obs.length = 0;
     document.querySelectorAll<HTMLElement>('.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {
       const r = e.getBoundingClientRect();

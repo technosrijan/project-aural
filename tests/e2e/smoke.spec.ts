@@ -1260,3 +1260,37 @@ test('smooth play: nothing new compiles or uploads mid-match after the start war
   expect(warm.after.resolvesPerFrame).toBeLessThanOrEqual(1.05);
   expect(errors).toEqual([]);
 });
+
+test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aimed, and a smoke up close (iPhone 15 size)', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10 && (window as any).__aural.vm.armsTriangles > 0, null, { timeout: 120000 });
+  for (const name of ['Ember', 'Hornet', 'Tempest', 'Bulwark']) {
+    const g = await page.evaluate((name) => {
+      const a = (window as any).__aural, p = a.sim.you, g = a.sim.defs.findIndex((d: any) => d.name === name);
+      a.controls.ads = false; p.godMode = true;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+      a.setView(0.4, -0.05);
+      return g;
+    }, name);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `test-results/screens/arms-${name}-hip.png` });
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/screens/arms-${name}-ads.png` });
+  }
+  // a smoke a few metres ahead
+  await page.evaluate(() => {
+    const a = (window as any).__aural, p = a.sim.player, t = a.sim.tick;
+    a.controls.ads = false;
+    a.setView(0, 0);
+    a.sim.smokes.cast(1, t, p.pos.x, p.pos.y + 1.5, p.pos.z, p.pos.x, p.pos.y, p.pos.z - 7);
+  });
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: 'test-results/screens/smoke-close.png' });
+  expect(errors).toEqual([]);
+});
