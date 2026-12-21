@@ -323,7 +323,7 @@ const menuCam = { x: 0, y: 0, z: 0, yaw: 0 };
 function placeMenuSquad(): void {
   const v = MAP.look.menuView;
   // side (m, + right), ahead (m), turn (rad)
-  const SPOTS: [number, number, number][] = [[0, 0, 0], [-0.78, 0.6, 0.35], [0.78, 0.6, -0.35]];
+  const SPOTS: [number, number, number][] = [[0, 0, 0], [-0.7, 0.6, 0.35], [0.7, 0.6, -0.35]];
   const floorAt = (x: number, z: number, top: number) => { stageO.set(x, top, z); const d = sim.world.raycast(stageO, stageD.set(0, -1, 0), 14); return d < 14 ? top - d : NaN; };
   const roomAt = (x: number, y: number, z: number, r: number) => {
     stageO.set(x, y, z);
@@ -1358,7 +1358,7 @@ function menuFrame(now: number): void {
     const hfov = 60 - 22 * menuClose;
     fov = hfov - tuning.camera.hfov;
     // the front agent a little left of centre (the gap between the party seats and the match card); centred on the Agents tab
-    const at = 0.49 + 0.01 * menuClose;
+    const at = 0.487 + 0.013 * menuClose;
     yaw = Math.atan2(-dx, -dz) - Math.atan((0.5 - at) * 2 * Math.tan((hfov * Math.PI) / 360));
   }
   gfx.camera.rotation.set(pitch, yaw, 0);
