@@ -93,6 +93,12 @@ export interface GunSpec {
   sound: GunSound;
   /** default finish first */
   finishes: Finish[];
+  /**
+   * What you look through aimed in: the gun's own iron sights or red dot (nothing drawn on top),
+   * a holographic ring drawn over the optic's glass, a magnified optic (the gun gives way to an
+   * eyepiece with a chevron), or the sniper scope. Iron when not set.
+   */
+  sight?: 'iron' | 'dot' | 'holo' | 'optic' | 'scope';
 }
 
 // ------------------------------------------------------------------ shared bits
@@ -131,6 +137,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0.9, blast: 1.5, blastHz: 1150, blastS: 0.032, punch: 1.1, punchHi: 170, punchLo: 48, punchS: 0.06,
       mech: 0.2, mechAt: 0.045, mechHz: 3300, tail: 1.1, tailS: 0.17, drive: 2.2, level: 0.95, reload: RIFLE_RELOAD,
     },
+    sight: 'iron',
     finishes: [{ name: 'Slate', colors: {} }],
   },
   {
@@ -145,7 +152,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [0.9, 0.0, 1.0, 0.12, 1.0, -0.14, 1.1, 0.1, 1.0, -0.1, 1.1, 0.12, 1.0, -0.12, 1.1, 0.1],
     mobility: 1.04, pen: 0,
     pose: {
-      hipP: [0.12, -0.14, -0.4], hipR: [0, 0.08, 0], adsZ: -0.36,
+      hipP: [0.12, -0.14, -0.4], hipR: [0, 0.08, 0], adsZ: -0.5,
       sprP: [0.09, -0.21, -0.28], sprR: [-0.45, 0.25, 0.15],
       kick: 0.034, kickRot: 0.13, flashSize: 0.7, reload: 1, magDrop: 0.18, shell: 0.8, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -153,6 +160,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0, blast: 1.3, blastHz: 1700, blastS: 0.022, punch: 0.7, punchHi: 230, punchLo: 80, punchS: 0.04,
       mech: 0.28, mechAt: 0.03, mechHz: 4100, tail: 0.8, tailS: 0.12, drive: 2, level: 0.85, reload: PISTOL_RELOAD,
     },
+    sight: 'iron',
     finishes: [{ name: 'Forge', colors: { paintA: 0x2b3038, paintB: 0xa98f69, glow: 0xff8a3d, accent: 0xc8a052 } }],
   },
   {
@@ -170,7 +178,7 @@ export const CATALOG: GunSpec[] = [
     ],
     mobility: 1.04, pen: 1,
     pose: {
-      hipP: [0.14, -0.165, -0.36], hipR: [0, 0.07, 0], adsZ: -0.25,
+      hipP: [0.14, -0.165, -0.36], hipR: [0, 0.07, 0], adsZ: -0.31,
       sprP: [0.12, -0.19, -0.33], sprR: [-0.22, 0.55, 0.3],
       kick: 0.02, kickRot: 0.04, flashSize: 0.8, reload: 0, magDrop: 0.24, shell: 0.85, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -178,6 +186,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0, blast: 1.4, blastHz: 1500, blastS: 0.02, punch: 0.7, punchHi: 200, punchLo: 70, punchS: 0.04,
       mech: 0.24, mechAt: 0.028, mechHz: 3800, tail: 0.8, tailS: 0.11, drive: 2.4, level: 0.8, reload: RIFLE_RELOAD,
     },
+    sight: 'dot',
     finishes: [{ name: 'Moss', colors: { paintA: 0x5a654d, paintB: 0x2a2e35, accent: 0x8a7a56 } }],
   },
   {
@@ -224,6 +233,7 @@ export const CATALOG: GunSpec[] = [
       mech: 0.32, mechAt: 0.55, mechHz: 2700, tail: 1.6, tailS: 0.36, drive: 2.8, level: 1,
       reload: [[0.1, 'boltBack'], [0.22, 'magOut'], [0.6, 'magIn'], [0.66, 'tap'], [0.8, 'boltFwd']],
     },
+    sight: 'scope',
     finishes: [{ name: 'Midnight', colors: { paintA: 0x34445a, paintB: 0xb9a888, polymer: 0x273241 } }],
   },
   // ------------------------------------------------------------ added with the full arsenal
@@ -239,7 +249,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [0.7, 0.0, 0.75, 0.08, 0.8, -0.08, 0.8, 0.06, 0.8, -0.06, 0.8, 0.08, 0.8, -0.08, 0.8, 0.06],
     mobility: 1.04, pen: 0,
     pose: {
-      hipP: [0.12, -0.14, -0.42], hipR: [0, 0.08, 0], adsZ: -0.38,
+      hipP: [0.12, -0.14, -0.42], hipR: [0, 0.08, 0], adsZ: -0.5,
       sprP: [0.09, -0.21, -0.28], sprR: [-0.45, 0.25, 0.15],
       kick: 0.026, kickRot: 0.1, flashSize: 0.25, reload: 1, magDrop: 0.18, shell: 0.75, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -247,6 +257,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0, blast: 1.0, blastHz: 1300, blastS: 0.02, punch: 0.5, punchHi: 210, punchLo: 90, punchS: 0.03,
       mech: 0.45, mechAt: 0.02, mechHz: 4400, tail: 0.35, tailS: 0.08, drive: 1.6, level: 0.6, quiet: true, reload: PISTOL_RELOAD,
     },
+    sight: 'iron',
     finishes: [{ name: 'Graphite', colors: { paintA: 0x2f3540, paintB: 0x59616b, glow: 0x8cf0ff, accent: 0x7d8792 } }],
   },
   {
@@ -261,7 +272,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [0.3, 0.0, 0.36, 0.08, 0.4, -0.1, 0.42, 0.14, 0.4, -0.16, 0.34, 0.2, 0.28, -0.22, 0.24, 0.24, 0.22, -0.24, 0.2, 0.22],
     mobility: 1.04, pen: 0,
     pose: {
-      hipP: [0.12, -0.145, -0.39], hipR: [0, 0.08, 0], adsZ: -0.34,
+      hipP: [0.12, -0.145, -0.39], hipR: [0, 0.08, 0], adsZ: -0.48,
       sprP: [0.09, -0.21, -0.28], sprR: [-0.45, 0.25, 0.15],
       kick: 0.02, kickRot: 0.07, flashSize: 0.6, reload: 1, magDrop: 0.22, shell: 0.75, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -269,6 +280,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0, blast: 1.2, blastHz: 1900, blastS: 0.016, punch: 0.55, punchHi: 240, punchLo: 95, punchS: 0.03,
       mech: 0.3, mechAt: 0.022, mechHz: 4600, tail: 0.7, tailS: 0.1, drive: 2.4, level: 0.78, reload: PISTOL_RELOAD,
     },
+    sight: 'iron',
     finishes: [{ name: 'Volt', colors: { paintA: 0x2a2e35, paintB: 0xd7c04a, glow: 0xb6ff5a, accent: 0x8f9aa5 } }],
   },
   {
@@ -283,7 +295,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [2.2, 0.2, 2.3, -0.25, 2.3, 0.3, 2.3, -0.3, 2.3, 0.25, 2.3, -0.2, 2.3, 0.3, 2.3, -0.3],
     mobility: 1.02, pen: 1,
     pose: {
-      hipP: [0.12, -0.14, -0.41], hipR: [0, 0.08, 0], adsZ: -0.38,
+      hipP: [0.12, -0.14, -0.41], hipR: [0, 0.08, 0], adsZ: -0.52,
       sprP: [0.09, -0.21, -0.28], sprR: [-0.45, 0.25, 0.15],
       kick: 0.05, kickRot: 0.22, flashSize: 1.1, reload: 1, magDrop: 0, shell: 0, shellColor: 0xd9a640, ejectAt: 99,
     },
@@ -292,6 +304,7 @@ export const CATALOG: GunSpec[] = [
       mech: 0.18, mechAt: 0.09, mechHz: 3000, tail: 1.3, tailS: 0.22, drive: 2.6, level: 0.95,
       reload: [[0.08, 'boltBack'], [0.18, 'magOut'], [0.36, 'shellIn'], [0.46, 'shellIn'], [0.56, 'shellIn'], [0.66, 'magIn'], [0.82, 'boltFwd']],
     },
+    sight: 'iron',
     finishes: [{ name: 'Gunsmoke', colors: { paintA: 0x3a3f46, paintB: 0x6e4a33, accent: 0xc8a052, glow: 0xffb347, wood: 0x6e4a33 } }],
   },
   {
@@ -309,7 +322,7 @@ export const CATALOG: GunSpec[] = [
     ],
     mobility: 1.06, pen: 0,
     pose: {
-      hipP: [0.135, -0.16, -0.35], hipR: [0, 0.07, 0], adsZ: -0.26,
+      hipP: [0.135, -0.16, -0.35], hipR: [0, 0.07, 0], adsZ: -0.31,
       sprP: [0.11, -0.19, -0.32], sprR: [-0.22, 0.55, 0.3],
       kick: 0.018, kickRot: 0.035, flashSize: 0.7, reload: 0, magDrop: 0.22, shell: 0.8, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -317,6 +330,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0, blast: 1.3, blastHz: 1750, blastS: 0.017, punch: 0.6, punchHi: 220, punchLo: 85, punchS: 0.03,
       mech: 0.26, mechAt: 0.024, mechHz: 4200, tail: 0.75, tailS: 0.1, drive: 2.5, level: 0.78, reload: RIFLE_RELOAD,
     },
+    sight: 'dot',
     finishes: [{ name: 'Viper', colors: { paintA: 0x2f6b5a, paintB: 0x23262b, glow: 0xff5ab0, accent: 0xb5b9bf } }],
   },
   {
@@ -347,7 +361,7 @@ export const CATALOG: GunSpec[] = [
     stats: {
       ...base, name: 'Quill', auto: false, rpm: 900, burst: 3, burstGapMs: 260, mag: 24, reserve: 72, reloadMs: 2100, equipMs: 600,
       damage: 35, baseSpread: 0.08, moveSpread: 1.8, bloomPerShot: 0.08, bloomMax: 0.9, bloomRecovery: 7,
-      recoilScale: 0.7, recoilRecovery: 7, patternResetMs: 420, falloffStart: 30, falloffEnd: 50, falloffMin: 0.85, zoom: 1.3,
+      recoilScale: 0.7, recoilRecovery: 7, patternResetMs: 420, falloffStart: 30, falloffEnd: 50, falloffMin: 0.85, zoom: 1.75,
     },
     pattern: [0.36, 0.0, 0.44, 0.06, 0.48, -0.06, 0.4, 0.04, 0.44, -0.05, 0.46, 0.06, 0.4, -0.06, 0.44, 0.05, 0.46, -0.04],
     mobility: 1.0, pen: 1,
@@ -360,6 +374,7 @@ export const CATALOG: GunSpec[] = [
       crack: 0.8, blast: 1.4, blastHz: 1250, blastS: 0.028, punch: 1.0, punchHi: 180, punchLo: 55, punchS: 0.05,
       mech: 0.22, mechAt: 0.04, mechHz: 3500, tail: 1.0, tailS: 0.15, drive: 2.2, level: 0.92, reload: RIFLE_RELOAD,
     },
+    sight: 'optic',
     finishes: [{ name: 'Glacier', colors: { paintA: 0xd8dde2, paintB: 0x2f3742, glow: 0x5ad8ff, accent: 0x8892a0 } }],
   },
   {
@@ -374,7 +389,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [1.1, 0.1, 1.1, -0.12, 1.15, 0.12, 1.15, -0.1, 1.15, 0.12, 1.15, -0.12, 1.15, 0.1, 1.15, -0.1],
     mobility: 0.97, pen: 2,
     pose: {
-      hipP: [0.15, -0.17, -0.42], hipR: [0, 0.06, 0], adsZ: -0.17,
+      hipP: [0.15, -0.17, -0.42], hipR: [0, 0.06, 0], adsZ: -0.25,
       sprP: [0.13, -0.19, -0.37], sprR: [-0.2, 0.58, 0.3],
       kick: 0.04, kickRot: 0.1, flashSize: 1.1, reload: 0, magDrop: 0.2, shell: 1.1, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -382,13 +397,14 @@ export const CATALOG: GunSpec[] = [
       crack: 1.1, blast: 1.7, blastHz: 1000, blastS: 0.04, punch: 1.4, punchHi: 160, punchLo: 42, punchS: 0.08,
       mech: 0.24, mechAt: 0.05, mechHz: 3000, tail: 1.4, tailS: 0.26, drive: 2.5, level: 0.98, reload: RIFLE_RELOAD,
     },
+    sight: 'holo',
     finishes: [{ name: 'Ash', colors: { paintA: 0x4a4f55, paintB: 0x7d6a55, glow: 0xff7a3d, accent: 0xa08a5c } }],
   },
   {
     key: 'saber', name: 'Saber', cls: 'rifle', slot: 0, price: 2900,
     blurb: 'Heavy full auto. One headshot kills at any range.',
     stats: {
-      ...base, name: 'Saber', auto: true, rpm: 560, mag: 25, reserve: 75, reloadMs: 2400, equipMs: 700,
+      ...base, zoom: 1.6, name: 'Saber', auto: true, rpm: 560, mag: 25, reserve: 75, reloadMs: 2400, equipMs: 700,
       damage: 40, baseSpread: 0.1, moveSpread: 1.9, bloomPerShot: 0.14, bloomMax: 1.5, bloomRecovery: 6,
       recoilScale: 1, recoilRecovery: 6, patternResetMs: 400, falloffStart: 100, falloffEnd: 120, falloffMin: 1,
     },
@@ -407,6 +423,7 @@ export const CATALOG: GunSpec[] = [
       crack: 1.0, blast: 1.7, blastHz: 950, blastS: 0.036, punch: 1.35, punchHi: 150, punchLo: 44, punchS: 0.07,
       mech: 0.22, mechAt: 0.05, mechHz: 2900, tail: 1.25, tailS: 0.2, drive: 2.5, level: 0.98, reload: RIFLE_RELOAD,
     },
+    sight: 'optic',
     finishes: [{ name: 'Crimson', colors: { paintA: 0x2a2d33, paintB: 0x8e2a2a, glow: 0xff4a4a, accent: 0xc8a052, wood: 0x6b3f28 } }],
   },
   {
@@ -430,6 +447,7 @@ export const CATALOG: GunSpec[] = [
       mech: 0.3, mechAt: 0.45, mechHz: 2800, tail: 1.4, tailS: 0.3, drive: 2.6, level: 0.98,
       reload: [[0.1, 'boltBack'], [0.22, 'magOut'], [0.6, 'magIn'], [0.66, 'tap'], [0.8, 'boltFwd']],
     },
+    sight: 'scope',
     finishes: [{ name: 'Sandstorm', colors: { paintA: 0xb89a6e, paintB: 0x3c4148, glow: 0x7dffb2, accent: 0x7f8a96 } }],
   },
   {

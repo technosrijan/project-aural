@@ -942,6 +942,10 @@ function frame(now: number): void {
   }
   const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
   combat.scope(scoped);
+  // a holographic sight's ring, or a magnified optic's eyepiece (the gun gives way to it once aimed in)
+  const sightKind = you.alive ? CATALOG[w.current]?.sight ?? 'iron' : 'iron';
+  combat.sight(sightKind, vm.adsWeight);
+  opticIn = sightKind === 'optic' && vm.adsWeight > 0.93;
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
     spec ? spec.name : '');
@@ -973,7 +977,7 @@ function frame(now: number): void {
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position, now / 1000);
   world.tick(now / 1000);
-  gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  gfx.render(tuning.feel.viewmodel && you.alive && !scoped && !opticIn ? vmPass : null);
   if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
@@ -1125,6 +1129,8 @@ const menuHooks: MenuHooks = {
 // the armory tab's gun (-1: not showing)
 let menuGun = -1;
 let menuLast = 0;
+// aimed in through a magnified optic: the gun model isn't drawn
+let opticIn = false;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();

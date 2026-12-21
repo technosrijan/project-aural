@@ -81,6 +81,8 @@ export class CombatHud {
     this.noticeEl = el('c-notice', this.root);
     this.scopeEl = el('c-scope', this.root);
     this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
+    this.sightEl = el('c-sight', this.root);
+    this.sightEl.innerHTML = '<b class="eye"></b><i class="ring"></i><i class="dot"></i><i class="chev"></i><i class="tick t1"></i><i class="tick t2"></i><i class="tick t3"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
@@ -125,6 +127,21 @@ export class CombatHud {
     if (out !== this.out) { this.out = out; this.ammoEl.classList.toggle('out', out); }
     if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = (GUN_NAMES[slot] ?? '').toUpperCase(); }
     if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
+  }
+
+  private sightEl!: HTMLElement;
+  private sightKind = '';
+  /**
+   * The reticle for an aimed-in gun whose optic draws one: a holographic ring with a dot over the glass,
+   * or a magnified optic's eyepiece with a chevron (the gun model gives way to it). w: how far aimed in.
+   */
+  sight(kind: string, w: number): void {
+    const k = kind === 'holo' || kind === 'optic' ? kind : '';
+    if (k !== this.sightKind) { this.sightKind = k; this.sightEl.className = 'c-sight' + (k ? ' ' + k : ''); }
+    if (!k) return;
+    const o = k === 'optic' ? Math.max(0, Math.min(1, (w - 0.75) / 0.2)) : Math.max(0, Math.min(1, (w - 0.6) / 0.35));
+    this.sightEl.style.opacity = o.toFixed(3);
+    document.body.classList.toggle('sighted', o > 0.5);
   }
 
   /** The sniper scope: a dark ring with a fine reticle over the zoomed view. */

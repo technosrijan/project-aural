@@ -40,6 +40,21 @@ const ICON = {
   swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
 };
 
+/** Each mode's emblem: a small original mark drawn in the mode's colour. */
+const EMBLEM: Record<string, string> = {
+  strike: '<path d="M32 6 54 19v26L32 58 10 45V19z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M35 16 24 35h9l-4 14 12-20h-9z" fill="currentColor"/>',
+  retake: '<path d="M32 10a22 22 0 1 1-19.4 11.6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M6 14l8 9 9-6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M32 22l10 10-10 10-10-10z" fill="currentColor"/>',
+  duel: '<path d="M8 14l18 18L8 50" fill="none" stroke="currentColor" stroke-width="5"/><path d="M56 14 38 32l18 18" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="32" cy="32" r="4" fill="currentColor"/>',
+  tdm: '<path d="M8 12h20v20c0 10-10 18-10 18S8 42 8 32z" fill="currentColor" opacity=".55"/><path d="M36 12h20v20c0 10-10 18-10 18S36 42 36 32z" fill="currentColor"/>',
+  ffa: '<circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="4"/><path d="M32 4v14M32 46v14M4 32h14M46 32h14" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="4" fill="currentColor"/>',
+  ladder: '<path d="M12 50 32 36l20 14M12 36 32 22l20 14M12 22 32 8l20 14" fill="none" stroke="currentColor" stroke-width="5"/>',
+  practice: '<circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="14" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="5" fill="currentColor"/>',
+};
+const emblem = (k: string, cls = 'lb-emb') => `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true">${EMBLEM[k] ?? EMBLEM.practice}</svg>`;
+/** a map's card picture: a real view of it, over its painted fallback while it loads */
+const thumb = (id: string) => `<i class="map-art art-${id} lb-thumb" style="background-image:url(${import.meta.env.BASE_URL}maps/${id}.webp)"></i>`;
+const MODE_HUE: Record<string, number> = { strike: 40, retake: 6, duel: 176, tdm: 212, ffa: 330, ladder: 268, practice: 142 };
+
 /** the open lobby, for the frame loop: plates over the squad and the armory's gun */
 let live: { el: HTMLElement; plates: HTMLElement[]; gunView: HTMLElement; tab: () => string } | null = null;
 
@@ -95,16 +110,16 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
 
     // ---------------------------------------------------------------- play
     '<section class="lb-page lb-play">' +
-      '<aside class="lb-squad">' +
-        `<div class="lb-slot me"><i class="lb-dot"></i><div><b>${esc(name)}</b><small class="lb-me-agent"></small></div><em>Ready</em></div>` +
-        [0, 1].map(() => `<button class="lb-slot inv" data-a="friends">${ICON.plus}<span>Invite a friend</span></button>`).join('') +
-        '<div class="lb-daily"><div class="lb-daily-head"><span>Daily challenges</span><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
-      '</aside>' +
+      '<div class="lb-daily"><div class="lb-daily-head"><span>Daily</span><b class="lb-daily-count"></b><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
+      '<div class="lb-party">' +
+        `<div class="lb-slot me"><i class="lb-slot-art"></i><b>${esc(name)}</b><small class="lb-me-agent"></small><em>Ready</em></div>` +
+        [0, 1].map(() => `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>Invite</b><small>Friends</small></button>`).join('') +
+      '</div>' +
       '<div class="lb-launch">' +
-        '<button class="lb-change"><i class="map-art lb-change-art"></i><i class="mode-ico lb-change-ico"></i>' +
-          '<span class="lb-change-txt"><small>Mode</small><b class="lb-change-mode"></b><small class="lb-change-map"></small></span>' +
-          `<span class="lb-change-go">${ICON.swap}Change</span></button>` +
-        '<button class="start-btn play"><span class="lb-play-glow"></span><b>Play</b><small class="play-sub"></small></button>' + hint +
+        `<button class="lb-change" style="--map-img:url(${import.meta.env.BASE_URL}maps/${MAP.id}.webp)"><span class="lb-change-emb"></span>` +
+          '<span class="lb-change-txt"><small class="lb-change-tag"></small><b class="lb-change-mode"></b><small class="lb-change-map"></small></span>' +
+          `<span class="lb-change-go">${ICON.swap}</span></button>` +
+        '<button class="start-btn play"><span class="lb-play-edge"></span><b>Play</b><small class="play-sub"></small></button>' + hint +
       '</div>' +
     '</section>' +
 
@@ -142,11 +157,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       `<header class="lb-sheet-head"><b>Choose your match</b><button class="lb-done">Done</button><button class="lb-sheet-x" aria-label="Close">${ICON.close}</button></header>` +
       '<div class="lb-label">Mode</div>' +
       '<div class="lb-modes">' + MODES.map((m, i) =>
-        `<button class="mode-card lb-mode m-${m.kind}" data-kind="${m.kind}" style="--i:${i}"><i class="lb-mode-art"></i><i class="mode-ico ico-${m.ico}"></i>` +
-        `<em>${m.tag}</em><b>${m.name}</b><small>${m.line}</small><u class="mode-len"></u></button>`).join('') + '</div>' +
+        `<button class="mode-card lb-mode m-${m.kind}" data-kind="${m.kind}" style="--i:${i};--h:${MODE_HUE[m.kind] ?? 210}"><i class="lb-mode-art"></i>${emblem(m.kind)}` +
+        `<span class="lb-mode-txt"><em>${m.tag}</em><b>${m.name}</b><small>${m.line}</small><span class="lb-mode-meta"><u class="mode-len"></u><i class="lb-mode-ppl"></i></span></span>` +
+        `<span class="lb-mode-v">${m.name}</span></button>`).join('') + '</div>' +
       '<div class="lb-sheet-row">' +
         '<div class="lb-sheet-maps"><div class="lb-label">Map</div><div class="maps">' + MAP_LIST.map((m, i) =>
-          `<button class="map-chip map-card lb-map${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}"><i class="map-art art-${m.id}"></i>` +
+          `<button class="map-chip map-card lb-map${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}">${thumb(m.id)}` +
           `<b>${m.name}</b><small>${m.line}</small><span class="map-dl" aria-hidden="true"></span></button>`).join('') + '</div></div>' +
         '<div class="lb-opts">' +
           '<div class="opt opt-size"><span>Teams</span><div class="chips">' + [1, 2, 3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
@@ -203,13 +219,18 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       (pl.querySelector('b') as HTMLElement).textContent = k === 0 ? name : AGENTS[ag[k]].name;
       (pl.querySelector('small') as HTMLElement).textContent = k === 0 ? AGENTS[ag[k]].name : 'Squadmate';
     });
-    $('.lb-me-agent').textContent = `${AGENTS[p.agent].name} · ${ROLES[p.agent].role}`;
-    $('.lb-slot.me').style.setProperty('--ac', accent(p.agent));
+    $('.lb-me-agent').textContent = AGENTS[p.agent].name;
+    const me = $('.lb-slot.me');
+    me.style.setProperty('--ac', accent(p.agent));
+    const pal = AGENTS[p.agent].pal;
+    (me.querySelector('.lb-slot-art') as HTMLElement).style.background = `linear-gradient(150deg, ${hex(pal.accent)}, ${hex(pal.top)} 60%, ${hex(pal.legs)})`;
   };
 
   // ---- daily challenges
   const syncDaily = () => {
-    $('.lb-daily-list').innerHTML = dailies().map((d) =>
+    const ds = dailies();
+    $('.lb-daily-count').textContent = `${ds.filter((d) => d.done).length} / ${ds.length}`;
+    $('.lb-daily-list').innerHTML = ds.map((d) =>
       `<div class="lb-ch${d.done ? ' done' : ''}"><div class="lb-ch-t"><span>${d.text}</span><em>${d.done ? 'Done' : `+${d.xp}`}</em></div>` +
       `<div class="lb-ch-bar"><i style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></i></div><small>${d.prog} / ${d.goal}</small></div>`).join('');
     const h = Math.floor(dailyLeftMs() / 3.6e6), m = Math.floor((dailyLeftMs() % 3.6e6) / 6e4);
@@ -239,9 +260,15 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
     sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
     $('.lb-change-mode').textContent = mode.name;
+    $('.lb-change-tag').textContent = mode.tag;
     $('.lb-change-map').textContent = `${MAP.name}${extra}${len}`;
-    $('.lb-change-art').className = `map-art lb-change-art art-${MAP.id}`;
-    $('.lb-change-ico').className = `mode-ico lb-change-ico ico-${mode.ico}`;
+    $('.lb-change-emb').innerHTML = emblem(c.kind);
+    $('.lb-change').style.setProperty('--h', String(MODE_HUE[c.kind] ?? 210));
+    el.querySelectorAll<HTMLElement>('.lb-mode-ppl').forEach((b) => {
+      const m = MODES.find((x) => x.kind === (b.closest('.mode-card') as HTMLElement).dataset.kind)!;
+      const n = m.kind === c.kind ? size : m.sizes[m.sizes.length - 1];
+      b.textContent = m.sizes.length ? `${n} v ${n}` : m.kind === 'practice' ? 'Solo' : '8 players';
+    });
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
   };
 

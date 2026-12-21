@@ -780,11 +780,10 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
-test('lobby art: every gun aimed in (screenshots of the sights)', async ({ page }) => {
+test('sights: every gun aimed in, start screen style review (screenshots of the sights)', async ({ page }) => {
   test.setTimeout(500_000);
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
-  await page.addStyleTag({ content: 'body > *:not(#game):not(#crosshair):not(.c-scope) { visibility: hidden !important; }' });
   const count = await page.evaluate(() => (window as any).__aural.sim.defs.length);
   for (let g = 0; g < count; g++) {
     await page.evaluate((g) => {
