@@ -645,6 +645,7 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['tram', 30, 0.1, -12, 0.25, 0.03],
       ['def-spawn', 0, 0.1, -63, Math.PI, 0.05],
       ['street-up', 0, 0.1, 22, 0.25, 0.35],
+      ['window', 9.5, 0.1, 2.5, -1.57, 0.02],
     ],
   },
   bazaar: {

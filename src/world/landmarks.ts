@@ -41,6 +41,7 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): 
   }
   for (const r of L.bridges ?? []) bridge(g, r, style);
   loggias(g, L, style);
+  windowFrames(g, L);
   if (style.backdrop === 'peaks' || style.backdrop === 'sea') peaks(g, style.backdrop);
   return { geo: g, anchors };
 }
@@ -668,4 +669,37 @@ function cannon(g: Geo, m: LandmarkDef): void {
   const seg: [number, number, number][] = [[-hl + 0.15, -hl * 0.55, 0.26], [-hl * 0.55, hl * 0.3, 0.21], [hl * 0.3, hl - 0.12, 0.18], [hl - 0.12, hl - 0.02, 0.22]];
   for (const [a, b, rr] of seg) F.box(g, a, b, y - rr, y + rr, -rr, rr, Mat.Metal, {});
   F.box(g, -hl + 0.02, -hl + 0.15, y - 0.1, y + 0.1, -0.1, 0.1, Mat.Metal, {});
+}
+
+// ---------------------------------------------------------------- windows through a wall
+
+/**
+ * A window cut through a wall (a sill you can't climb, a lintel you can't duck under) is
+ * dressed so it reads as built, not as a hole: a stone sill and jambs, a timber lintel
+ * across the top of the opening, and iron bars you can see and shoot through.
+ */
+function windowFrames(g: Geo, L: Layout): void {
+  const SILL = 1.1, LINTEL = 2.0;
+  const open = (x: number, z: number) => L.open.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+  for (const w of L.window) {
+    const [x0, z0, x1, z1] = w, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    // which way you look through it: across x (the wall's thickness is along x) or across z
+    const acrossX = open(x0 - 0.3, cz) && open(x1 + 0.3, cz);
+    const F = acrossX ? new Frame([cx, 0, cz], [0, 0, 1], [1, 0, 0]) : new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+    const len = acrossX ? z1 - z0 : x1 - x0, depth = acrossX ? x1 - x0 : z1 - z0;
+    const hl = len / 2, hd = depth / 2;
+    // the sill: a stone slab proud of both faces, with a drip edge
+    F.box(g, -hl - 0.12, hl + 0.12, SILL - 0.02, SILL + 0.08, -hd - 0.08, hd + 0.08, Mat.Stone, {});
+    // jambs: stone dressing down the sides of the opening, flush with the reveal
+    for (const s of [-hl, hl - 0.18]) F.box(g, s, s + 0.18, SILL + 0.08, LINTEL, -hd - 0.04, hd + 0.04, Mat.Stone, { skip: 4 | 8 });
+    // the lintel: a timber beam across the top, its underside the soffit you see
+    F.box(g, -hl - 0.2, hl + 0.2, LINTEL - 0.06, LINTEL + 0.22, -hd - 0.06, hd + 0.06, Mat.Plank, {});
+    // iron bars, a rail top and bottom
+    const n = Math.max(2, Math.round(len / 0.32));
+    for (let k = 1; k < n; k++) {
+      const s = -hl + 0.18 + ((len - 0.36) * k) / n;
+      F.box(g, s - 0.022, s + 0.022, SILL + 0.08, LINTEL - 0.06, -0.022, 0.022, Mat.Metal, {});
+    }
+    for (const y of [SILL + 0.05, LINTEL - 0.06]) F.box(g, -hl + 0.18, hl - 0.18, y - 0.03, y + 0.03, -0.03, 0.03, Mat.Metal, {});
+  }
 }
