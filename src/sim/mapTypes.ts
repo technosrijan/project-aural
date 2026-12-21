@@ -102,7 +102,9 @@ export interface MapLook {
   /** what lies outside the arena: a town skyline, or a cliff edge over a sea of cloud with snow peaks */
   backdrop?: 'town' | 'peaks' | 'sea';
   /** the trees in the planters: palms or olives (by default palms with flat roofs, olives with pitched) */
-  foliage?: 'palm' | 'olive';
+  foliage?: 'palm' | 'olive' | 'sakura';
+  /** festival night: lit windows, paper lanterns on the strings overhead, their light on the walls, fireworks */
+  festival?: boolean;
   /** crates: mostly modern cargo cases, or all wooden */
   crates?: 'cases' | 'wood';
   /** the inner edge of the bomb sites: hazard stripes, or a brass inlay */

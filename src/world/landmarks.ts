@@ -1,7 +1,7 @@
 import { Mat } from '../sim/mapTypes';
 import type { Layout, LandmarkDef } from '../sim/layouts';
 import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, lighthouseRadius, stupaTiers } from '../sim/fromLayout';
-import { bellPosts } from '../sim/layouts';
+import { bellPosts, toriiPosts } from '../sim/layouts';
 import { Frame, Geo, type V3 } from './geo';
 
 /**
@@ -37,6 +37,10 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): 
     else if (m.kind === 'wheels') prayerWheels(g, m);
     else if (m.kind === 'lighthouse') lighthouse(g, m);
     else if (m.kind === 'cannon') cannon(g, m);
+    else if (m.kind === 'sakura') sakura(g, m);
+    else if (m.kind === 'torii') torii(g, m);
+    else if (m.kind === 'toro') toro(g, m);
+    else if (m.kind === 'pagoda') pagoda(g, m);
     anchors.push({ kind: m.kind, x: (m.r[0] + m.r[2]) / 2, y: 0, z: (m.r[1] + m.r[3]) / 2 });
   }
   for (const r of L.bridges ?? []) bridge(g, r, style);
@@ -702,4 +706,218 @@ function windowFrames(g: Geo, L: Layout): void {
     }
     for (const y of [SILL + 0.05, LINTEL - 0.06]) F.box(g, -hl + 0.18, hl - 0.18, y - 0.03, y + 0.03, -0.03, 0.03, Mat.Metal, {});
   }
+}
+
+// ---------------------------------------------------------------- festival town
+
+/** a tapered four-sided limb from a to b (radius r0 to r1) */
+function limb(g: Geo, a: V3, b: V3, r0: number, r1: number, mat: number): void {
+  const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(d[0], d[1], d[2]) || 1;
+  const t: V3 = [d[0] / L, d[1] / L, d[2] / L];
+  const up: V3 = Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const cr = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const u0 = cr(up, t), ul = Math.hypot(...u0) || 1, u: V3 = [u0[0] / ul, u0[1] / ul, u0[2] / ul], v = cr(t, u);
+  const ring = (c: V3, r: number) => [0, 1, 2, 3].map((k) => {
+    const an = (k / 4) * Math.PI * 2 + Math.PI / 4, cs = Math.cos(an) * r, sn = Math.sin(an) * r;
+    return [c[0] + u[0] * cs + v[0] * sn, c[1] + u[1] * cs + v[1] * sn, c[2] + u[2] * cs + v[2] * sn] as V3;
+  });
+  const A = ring(a, r0), B = ring(b, r1);
+  for (let k = 0; k < 4; k++) {
+    const k2 = (k + 1) % 4, an = ((k + 0.5) / 4) * Math.PI * 2 + Math.PI / 4;
+    const n: V3 = [u[0] * Math.cos(an) + v[0] * Math.sin(an), u[1] * Math.cos(an) + v[1] * Math.sin(an), u[2] * Math.cos(an) + v[2] * Math.sin(an)];
+    g.quad(A[k], A[k2], B[k2], B[k], n, mat, [[0, 0], [r0, 0], [r1, L * 0.5], [0, L * 0.5]]);
+  }
+}
+
+/** the limbs of a court's great cherry, out to where its blossom clouds hang (see foliage.ts) */
+export function cherryLimbs(cx: number, cz: number, base: number): [V3, V3, number, number][] {
+  const out: [V3, V3, number, number][] = [];
+  const fork: V3 = [cx + 0.3, base + 3.6, cz - 0.2];
+  out.push([[cx, base, cz], fork, 0.8, 0.55]);
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2 + 0.4, rr = 4.2 + (k % 3) * 0.8, y = base + 4.6 + (k % 2) * 1.6;
+    const mid: V3 = [cx + Math.cos(a) * rr * 0.45, y - 0.4, cz + Math.sin(a) * rr * 0.45];
+    const tip: V3 = [cx + Math.cos(a + 0.25) * rr, y + 0.5, cz + Math.sin(a + 0.25) * rr];
+    out.push([fork, mid, 0.42, 0.28], [mid, tip, 0.28, 0.1]);
+  }
+  out.push([fork, [cx - 0.4, base + 8.6, cz + 0.3], 0.38, 0.12]);
+  return out;
+}
+
+/**
+ * The great cherry tree: a dry-stone mound with a dark granite cap, a sacred straw rope round
+ * the trunk with white paper streamers, a low timber fence round the top and lanterns hung
+ * from the limbs. The mound's box is the collision; everything else stands on top of it.
+ */
+function sakura(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = m.h;
+  const hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
+  // the mound: coursed stone faces with a granite cap overhanging a hand's width
+  for (const { f, len } of faces(x0, z0, x1, z1)) {
+    for (const y of [0.55, 1.1, 1.65]) f.box(g, -len / 2, len / 2, y - 0.03, y + 0.03, 0, 0.03, Mat.Metal, { skip: 1 | 16 | 32 });
+    f.box(g, -len / 2 - 0.06, len / 2 + 0.06, H - 0.18, H + 0.04, 0, 0.06, Mat.Metal, { skip: 1 });
+    // a lantern niche in the middle of each face
+    f.box(g, -0.3, 0.3, 0.7, 1.3, 0, 0.02, Mat.Metal, { skip: 1 | 16 | 32, fit: true });
+    f.box(g, -0.16, 0.16, 0.8, 1.15, 0.01, 0.05, Mat.Lamp, { skip: 1 });
+  }
+  // the fence round the top: posts and two rails, waist high above the cap
+  for (const { f, len } of faces(x0 + 0.25, z0 + 0.25, x1 - 0.25, z1 - 0.25)) {
+    const n = Math.max(3, Math.round(len / 0.9));
+    for (let k = 0; k <= n; k++) { const s = -len / 2 + (len * k) / n; f.box(g, s - 0.05, s + 0.05, H + 0.04, H + 0.75, -0.05, 0.05, Mat.Plank, {}); }
+    for (const y of [H + 0.35, H + 0.66]) f.box(g, -len / 2, len / 2, y, y + 0.06, -0.03, 0.03, Mat.Plank, {});
+  }
+  void hx; void hz;
+  // the trunk: a gnarled bark column, flaring at the root
+  lathe(g, cx, cz, [[0.95, H + 0.04], [0.82, H + 0.4], [0.62, H + 1.4], [0.56, H + 2.6], [0.6, H + 3.4], [0.5, H + 3.8]], 10, Mat.Bark);
+  for (const [a, b, r0, r1] of cherryLimbs(cx, cz, H + 0.2)) if (r0 < 0.7) limb(g, a, b, r0, r1, Mat.Bark);
+  // the sacred rope: a thick twisted band with paper streamers hanging from it
+  lathe(g, cx, cz, [[0.66, H + 1.55], [0.74, H + 1.65], [0.74, H + 1.85], [0.66, H + 1.95]], 12, Mat.Stone);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2, px = cx + Math.cos(a) * 0.76, pz = cz + Math.sin(a) * 0.76;
+    const pf = new Frame([px, 0, pz], [-Math.sin(a), 0, Math.cos(a)], [Math.cos(a), 0, Math.sin(a)]);
+    pf.box(g, -0.07, 0.07, H + 1.15, H + 1.55, 0, 0.01, Mat.Stone, {});
+    pf.box(g, -0.09, 0.05, H + 0.95, H + 1.2, 0.0, 0.01, Mat.Stone, {});
+  }
+  // paper lanterns hung under the limbs
+  for (const [, b, r0] of cherryLimbs(cx, cz, H + 0.2)) {
+    if (r0 > 0.3) continue;
+    hanging(g, b[0], b[1] - 0.2, b[2], 0.8);
+  }
+}
+
+/** a round paper lantern on a cord: a glowing barrel with dark caps top and bottom */
+function hanging(g: Geo, x: number, y: number, z: number, drop: number): void {
+  new Frame([x, 0, z], [1, 0, 0], [0, 0, 1]).box(g, -0.015, 0.015, y - drop + 0.42, y, -0.015, 0.015, Mat.Metal, {});
+  const b = y - drop;
+  lathe(g, x, z, [[0.12, b], [0.2, b + 0.05], [0.24, b + 0.2], [0.2, b + 0.36], [0.12, b + 0.41]], 8, Mat.Lamp);
+  lathe(g, x, z, [[0.0, b - 0.02], [0.13, b - 0.02], [0.13, b + 0.02]], 8, Mat.Metal);
+  lathe(g, x, z, [[0.13, b + 0.4], [0.13, b + 0.44], [0.0, b + 0.44]], 8, Mat.Metal);
+}
+
+/**
+ * A torii: two vermilion posts on black footings, a vermilion tie beam through them, and a
+ * black top beam sweeping up at both ends over a vermilion one, with a name plaque between.
+ * Only the posts reach the ground; they are the collision.
+ */
+function torii(g: Geo, m: LandmarkDef): void {
+  const [x0, , x1] = m.r, cz = (m.r[1] + m.r[3]) / 2, H = m.h, cx = (x0 + x1) / 2;
+  const posts = toriiPosts(m), r = 0.23;
+  for (const p of posts) {
+    const px = (p[0] + p[2]) / 2, pz = (p[1] + p[3]) / 2;
+    lathe(g, px, pz, [[r, 0.45], [r * 0.9, H - 0.6]], 12, Mat.Accent);
+    lathe(g, px, pz, [[0.27, 0], [0.27, 0.45], [r, 0.48]], 12, Mat.Metal);
+  }
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  const half = (x1 - x0) / 2;
+  // the tie beam, poking out past the posts, and its wedges
+  F.box(g, -half - 0.1, half + 0.1, H - 1.75, H - 1.45, -0.13, 0.13, Mat.Accent, {});
+  // the plaque strut and the plaque
+  F.box(g, -0.12, 0.12, H - 1.45, H - 0.8, -0.1, 0.1, Mat.Accent, {});
+  F.box(g, -0.42, 0.42, H - 1.4, H - 0.75, -0.14, 0.14, Mat.Metal, {});
+  F.box(g, -0.32, 0.32, H - 1.32, H - 0.83, -0.15, 0.15, Mat.Frame, {});
+  // the lower top beam in vermilion, then the black top beam curving up at its ends
+  F.box(g, -half - 0.45, half + 0.45, H - 0.8, H - 0.5, -0.18, 0.18, Mat.Accent, {});
+  const n = 10, ext = half + 1.0;
+  for (let k = 0; k < n; k++) {
+    const s0 = -ext + (2 * ext * k) / n, s1 = -ext + (2 * ext * (k + 1)) / n;
+    const lift = (s: number) => 0.28 * Math.pow(Math.abs(s) / ext, 2.4);
+    const a0 = H - 0.5 + lift(s0), a1 = H - 0.5 + lift(s1);
+    const p = (s: number, y: number, d: number) => F.p(s, y, d);
+    const top = 0.32;
+    g.quad(p(s0, a0 + top, -0.24), p(s1, a1 + top, -0.24), p(s1, a1 + top, 0.24), p(s0, a0 + top, 0.24), [0, 1, 0], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    g.quad(p(s0, a0, -0.24), p(s1, a1, -0.24), p(s1, a1 + top, -0.24), p(s0, a0 + top, -0.24), [0, 0, -1], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    g.quad(p(s0, a0, 0.24), p(s1, a1, 0.24), p(s1, a1 + top, 0.24), p(s0, a0 + top, 0.24), [0, 0, 1], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    g.quad(p(s0, a0, -0.24), p(s1, a1, -0.24), p(s1, a1, 0.24), p(s0, a0, 0.24), [0, -1, 0], Mat.Metal, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+  // paper lanterns hung from the tie beam's ends
+  for (const s of [-half + 0.9, half - 0.9]) hanging(g, cx + s, H - 1.45, cz, 0.7);
+}
+
+/**
+ * A stone lantern: a wide foot, a round shaft, a platform, the fire box with its windows
+ * glowing, a broad roof with curled-up corners and a jewel on top. All inside its footprint.
+ */
+function toro(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = m.h;
+  const w = Math.min(x1 - x0, z1 - z0) / 2;
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  const k = H / 1.9;
+  F.box(g, -w * 0.85, w * 0.85, 0, 0.18 * k, -w * 0.85, w * 0.85, Mat.Stone, { skip: 4 });
+  lathe(g, cx, cz, [[w * 0.55, 0.18 * k], [w * 0.4, 0.3 * k], [w * 0.24, 0.42 * k], [w * 0.22, 0.85 * k], [w * 0.4, 0.95 * k]], 10, Mat.Stone);
+  F.box(g, -w * 0.62, w * 0.62, 0.95 * k, 1.07 * k, -w * 0.62, w * 0.62, Mat.Stone, {});
+  // the fire box: stone corners, glowing paper in its windows
+  const fb = w * 0.42, y0 = 1.07 * k, y1 = 1.42 * k;
+  F.box(g, -fb * 0.8, fb * 0.8, y0, y1, -fb * 0.8, fb * 0.8, Mat.Lamp, {});
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) F.box(g, sx * fb - 0.06, sx * fb + 0.06, y0, y1, sz * fb - 0.06, sz * fb + 0.06, Mat.Stone, {});
+  // the roof: a low pyramid out to the footprint's edge, corners curled up
+  const R = w * 1.0, ry = y1, rt = y1 + 0.32 * k, e = 0.07;
+  const C: V3[] = [[cx - R, ry + e, cz - R], [cx + R, ry + e, cz - R], [cx + R, ry + e, cz + R], [cx - R, ry + e, cz + R]];
+  const M: V3[] = [[cx, ry, cz - R], [cx + R, ry, cz], [cx, ry, cz + R], [cx - R, ry, cz]];
+  const T: V3 = [cx, rt, cz];
+  const ns: V3[] = [[0, 0.8, -1], [1, 0.8, 0], [0, 0.8, 1], [-1, 0.8, 0]];
+  for (let i = 0; i < 4; i++) {
+    const a = C[i], b = C[(i + 1) % 4], mid = M[i];
+    g.tri(a, mid, T, ns[i], Mat.Stone, [[0, 0], [R, 0], [R * 0.5, R]]);
+    g.tri(mid, b, T, ns[i], Mat.Stone, [[0, 0], [R, 0], [R * 0.5, R]]);
+  }
+  g.quad(C[0], C[1], C[2], C[3], [0, -1, 0], Mat.Stone, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  lathe(g, cx, cz, [[w * 0.16, rt - 0.02], [w * 0.2, rt + 0.08 * k], [w * 0.12, rt + 0.16 * k], [0, H]], 8, Mat.Stone);
+}
+
+/**
+ * A five-storey pagoda standing among the houses: dark timber storeys with vermilion rails,
+ * blue-grey tiled roofs that sweep up at the corners, a warm lamp line under every eave and
+ * a bronze spire of nine rings. The houses round it are its collision; it starts above them.
+ */
+function pagoda(g: Geo, m: LandmarkDef): void {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = m.h;
+  const W = Math.min(x1 - x0, z1 - z0) / 2;
+  const F = new Frame([cx, 0, cz], [1, 0, 0], [0, 0, 1]);
+  const roof = (y: number, o: number, rise: number) => {
+    const e = 0.55;
+    const A: V3 = [cx - o, y + e, cz - o], B: V3 = [cx + o, y + e, cz - o], C: V3 = [cx + o, y + e, cz + o], D: V3 = [cx - o, y + e, cz + o];
+    const mA: V3 = [cx, y, cz - o], mB: V3 = [cx + o, y, cz], mC: V3 = [cx, y, cz + o], mD: V3 = [cx - o, y, cz];
+    const ri = Math.max(0.3, o * 0.55);
+    const P: V3 = [cx - ri, y + rise, cz - ri], Q: V3 = [cx + ri, y + rise, cz - ri], Rr: V3 = [cx + ri, y + rise, cz + ri], S: V3 = [cx - ri, y + rise, cz + ri];
+    const side = (a: V3, mid: V3, b: V3, p: V3, q: V3, n: V3) => {
+      const pq: V3 = [(p[0] + q[0]) / 2, p[1], (p[2] + q[2]) / 2];
+      g.quad(a, mid, pq, p, n, Mat.RoofTile, [[0, 0], [o, 0], [o, rise], [0, rise]]);
+      g.quad(mid, b, q, pq, n, Mat.RoofTile, [[0, 0], [o, 0], [o, rise], [0, rise]]);
+    };
+    side(A, mA, B, P, Q, [0, 0.6, -1]); side(B, mB, C, Q, Rr, [1, 0.6, 0]); side(C, mC, D, Rr, S, [0, 0.6, 1]); side(D, mD, A, S, P, [-1, 0.6, 0]);
+    g.quad(P, Q, Rr, S, [0, 1, 0], Mat.RoofTile, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    g.quad(A, B, C, D, [0, -1, 0], Mat.Plank, [[0, 0], [o * 2, 0], [o * 2, o * 2], [0, o * 2]]);
+    // a line of warm lamps along each eave
+    for (const [p, q] of [[A, B], [B, C], [C, D], [D, A]] as const) {
+      const n = Math.max(3, Math.round(o * 1.6));
+      for (let k = 1; k < n; k++) {
+        const t = k / n, lx = p[0] + (q[0] - p[0]) * t, lz = p[2] + (q[2] - p[2]) * t;
+        const ly = y + e * Math.pow(Math.abs(t - 0.5) * 2, 2) - 0.25;
+        new Frame([lx, 0, lz], [1, 0, 0], [0, 0, 1]).box(g, -0.09, 0.09, ly - 0.22, ly, -0.09, 0.09, Mat.Lamp, {});
+      }
+    }
+  };
+  const base = 5.0, storey = (H - base - 7) / 5;
+  for (let k = 0; k < 5; k++) {
+    const w = W * (1 - k * 0.12) * 0.62, y = base + storey * k;
+    // the storey: dark timber walls with a glowing paper screen in each face, a vermilion rail
+    F.box(g, -w, w, y, y + storey * 0.7, -w, w, Mat.Plank, { skip: 4 });
+    for (const { f } of faces(cx - w, cz - w, cx + w, cz + w)) {
+      f.box(g, -w * 0.45, w * 0.45, y + storey * 0.12, y + storey * 0.58, 0, 0.04, Mat.Lamp, { skip: 1 });
+      for (const s of [-w * 0.15, w * 0.15]) f.box(g, s - 0.04, s + 0.04, y + storey * 0.12, y + storey * 0.58, 0.04, 0.07, Mat.Plank, { skip: 1 });
+      f.box(g, -w - 0.3, w + 0.3, y + 0.05, y + 0.22, 0.25, 0.32, Mat.Accent, {});
+    }
+    roof(y + storey * 0.7, W * (1 - k * 0.12), storey * 0.42);
+  }
+  // the spire
+  const s0 = base + storey * 5 - storey * 0.3 + storey * 0.42, s1 = H;
+  const prof: [number, number][] = [];
+  const nr = 9;
+  for (let k = 0; k < nr; k++) {
+    const y0 = s0 + 1 + ((s1 - s0 - 2.5) * k) / nr, y1 = s0 + 1 + ((s1 - s0 - 2.5) * (k + 1)) / nr;
+    prof.push([0.22, y0], [0.42, y0 + (y1 - y0) * 0.4], [0.22, y1]);
+  }
+  lathe(g, cx, cz, [[0.6, s0], [0.6, s0 + 0.6], [0.3, s0 + 1]], 10, Mat.Metal);
+  lathe(g, cx, cz, prof, 10, Mat.Frame);
+  lathe(g, cx, cz, [[0.1, s1 - 1.5], [0.35, s1 - 1.1], [0.1, s1 - 0.5], [0, s1]], 10, Mat.Frame);
 }

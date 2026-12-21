@@ -29,7 +29,7 @@ export class FoliageGeo {
   }
 }
 
-export const enum FTint { Leaf = 0, LeafDark = 1, Vine = 2, Grass = 3, Bark = 4, Bloom = 5, Palm = 6, Cypress = 7, Olive = 8 }
+export const enum FTint { Leaf = 0, LeafDark = 1, Vine = 2, Grass = 3, Bark = 4, Bloom = 5, Palm = 6, Cypress = 7, Olive = 8, Blossom = 9, BlossomLit = 10, BlossomDeep = 11 }
 
 export function rng(seed: number): () => number {
   let s = seed >>> 0;
@@ -79,6 +79,42 @@ function tree(g: FoliageGeo, x: number, z: number, h: number, R: () => number, b
   }
 }
 
+/** a cherry tree in flower: a low spreading crown of pale pink blossom, darker pink inside */
+function cherry(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[]): void {
+  bark.push(x, z, 0.24, 0.13, h * 0.55);
+  const cr = 2.0 + h * 0.2;
+  const centre: V3 = [x, h - cr * 0.7, z];
+  const n = 8 + Math.floor(R() * 4);
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * cr, yy = (R() - 0.4) * cr * 0.7;
+    const c: V3 = [x + Math.cos(a) * rr, centre[1] + yy, z + Math.sin(a) * rr];
+    crown(g, c, cr * (0.5 + R() * 0.25), centre, R, R() < 0.25 ? FTint.BlossomDeep : FTint.Blossom, 1);
+  }
+}
+
+/**
+ * The great cherry tree of a court: a wide, layered crown of blossom over its mound, the
+ * lower clouds drooping out past the mound's edge and lit from below by the festival.
+ * Crowns only (the trunk and limbs are dressed with the landmark); all well above head height.
+ */
+export function greatCherry(g: FoliageGeo, x: number, z: number, base: number, R = rng(777)): void {
+  const centre: V3 = [x, base + 7.2, z];
+  // limbs end in these clouds: three layers, widest at the bottom
+  const layers: [number, number, number, number][] = [[base + 4.8, 6.4, 16, 1.7], [base + 6.8, 5.2, 13, 1.8], [base + 8.6, 3.4, 8, 1.7], [base + 10.0, 1.4, 3, 1.6]];
+  for (const [y, rad, n, r] of layers) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + R() * 0.5, rr = rad * (0.75 + R() * 0.3);
+      const c: V3 = [x + Math.cos(a) * rr, y + (R() - 0.5) * 0.8 - (rr > 5 ? 0.5 : 0), z + Math.sin(a) * rr];
+      crown(g, c, r * (0.9 + R() * 0.3), centre, R, y < base + 6 ? FTint.BlossomLit : R() < 0.3 ? FTint.BlossomDeep : FTint.Blossom, 0.8);
+    }
+  }
+  // a fill of smaller clouds inside, so the crown never shows daylight through its middle
+  for (let i = 0; i < 14; i++) {
+    const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * 4.5;
+    crown(g, [x + Math.cos(a) * rr, base + 6 + R() * 3, z + Math.sin(a) * rr], 1.5, centre, R, FTint.BlossomDeep, 0.6);
+  }
+}
+
 /** a cypress: a tall dark flame of small leaf balls on a short trunk */
 function cypress(g: FoliageGeo, x: number, z: number, h: number, R: () => number, bark: number[]): void {
   bark.push(x, z, 0.18, 0.12, h * 0.3);
@@ -115,7 +151,7 @@ function palm(g: FoliageGeo, x: number, z: number, h: number, R: () => number, b
 
 export interface Foliage { geo: FoliageGeo; trunks: number[] }
 
-export type TreeStyle = 'olive' | 'palm';
+export type TreeStyle = 'olive' | 'palm' | 'sakura';
 
 /** bushes and flowers in the window planters */
 export function fillPlanters(g: FoliageGeo, planters: readonly Planter[], R: () => number, bloom = 0.35): void {
@@ -138,6 +174,10 @@ export function buildFoliage(style: TreeStyle, g = new FoliageGeo()): Foliage {
       const off = 2.2 + R() * 1.6;
       const x = alongX ? p : fixed + out * off, z = alongX ? fixed + out * off : p;
       if (style === 'palm') palm(g, x, z, 9 + R() * 4.5, R, trunks);
+      else if (style === 'sakura') {
+        if (R() < 0.3) cypress(g, x, z, 10 + R() * 4, R, trunks);
+        else cherry(g, x, z, 7.5 + R() * 3, R, trunks);
+      }
       else if (R() < 0.5) cypress(g, x, z, 10 + R() * 4, R, trunks);
       else tree(g, x, z, 8.5 + R() * 3.5, R, trunks, FTint.Olive);
       p += style === 'palm' ? 6 + R() * 7 : 7 + R() * 8;

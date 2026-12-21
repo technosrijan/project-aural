@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { DECK_T, bellPosts, blockers, landmarkFeet, type LandmarkDef, type Layout } from './layouts';
+import { DECK_T, bellPosts, blockers, landmarkFeet, toriiPosts, type LandmarkDef, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -400,6 +400,18 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
       b.hidden(cx - r * 0.66, cz - r * 0.66, cx + r * 0.66, cz + r * 0.66, m.h - 1.0, 1.0);
     } else if (m.kind === 'cannon') {
       // a cannon on its carriage: waist-high cover (all dressed)
+      b.hidden(x0, z0, x1, z1, m.h);
+    } else if (m.kind === 'sakura') {
+      // a stone mound (drawn as it is) with the tree's trunk rising from it (dressed)
+      b.rect(x0, z0, x1, z1, m.h, Mat.Stone);
+      b.hidden(cx - 0.55, cz - 0.55, cx + 0.55, cz + 0.55, 4.2, m.h);
+    } else if (m.kind === 'torii') {
+      // two round posts (dressed); the lintels pass high overhead
+      for (const p of toriiPosts(m)) b.hidden(p[0], p[1], p[2], p[3], m.h - 0.6);
+    } else if (m.kind === 'pagoda') {
+      // it rises out of the town blocks round it, which are its collision
+    } else if (m.kind === 'toro') {
+      // a stone lantern: cover about chest high (all dressed)
       b.hidden(x0, z0, x1, z1, m.h);
     } else if (m.kind === 'wheels') {
       // a row of prayer wheels on a stone sill: chest-high cover

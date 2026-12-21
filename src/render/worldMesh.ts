@@ -11,9 +11,10 @@ import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
 import { buildSignMesh } from './signMesh';
 import { buildFlagMesh } from './flagMesh';
+import { buildFireworks, buildLanternMesh, buildPetals, lanternPools } from './festivalMesh';
 import { buildSeaMesh } from './seaMesh';
 import { appendGeo } from '../world/geo';
-import { buildFoliage } from '../world/foliage';
+import { buildFoliage, greatCherry } from '../world/foliage';
 import { buildFoliageMesh } from './foliageMesh';
 import { MAP, MAP_BOXES } from '../sim/map';
 import { LOOK } from './look';
@@ -56,6 +57,8 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Hazard]: { tint: 0xffffff, layer: L.Hazard, under: -1 },
 };
 const N_MATS = 28;
+/** festival night: how many lantern light pools the world shader sums */
+const NPOOL = 14;
 
 const vert = /* glsl */ `
 attribute vec2 aLight;
@@ -159,6 +162,7 @@ uniform float uUnder[${N_MATS}];
 uniform float uGlow[${N_MATS}];
 uniform vec3 uSunDir, uSun, uSky, uGround, uBounce, uFog;
 uniform float uFogNear, uFogFar, uBaked;
+${K.festival ? `uniform vec4 uPool[${NPOOL}];` : ''}
 varying vec3 vPos;
 varying vec3 vN;
 varying vec2 vUv;
@@ -376,7 +380,24 @@ ${rugGlsl()}
     float fd = dot(fl, fl);
     light += vec3(1.0, 0.72, 0.38) * uFlash.w * max(0.25, dot(N, fl * inversesqrt(fd + 1e-4))) / (1.0 + fd * 0.6);
   }
+${K.festival ? `  // festival night: warm light from the paper lanterns over the lanes
+  {
+    vec3 pl = vec3(0.0);
+    for (int i = 0; i < ${NPOOL}; i++) {
+      vec3 d = uPool[i].xyz - vPos;
+      float dd = dot(d, d), k = max(0.0, 1.0 - dd * (1.0 / 72.0));
+      if (k > 0.0) pl += vec3(uPool[i].w * k * k * (0.3 + 0.7 * max(0.0, dot(N, d * inversesqrt(dd + 1e-4)))));
+    }
+    light += vec3(1.0, 0.5, 0.24) * pl * ao;
+  }` : ''}
   vec3 col = albedo * light + tint * uGlow[m];
+${K.festival ? `  // lit windows: most rooms have a lamp on behind the glass
+  if (layer == ${L.Window}.0) {
+    vec2 wc = floor(vec2(dot(vPos.xz, vec2(0.37, 0.61)), vPos.y) / vec2(1.6, 2.4));
+    float on = step(0.28, hash12(wc + 3.1));
+    float g = smoothstep(0.2, 0.65, dot(t.rgb, vec3(0.33)));
+    col = mix(col, t.rgb * vec3(1.5, 0.95, 0.5) * (0.7 + 0.5 * hash12(wc)) + vec3(0.18, 0.08, 0.02), g * on);
+  }` : ''}
 
   float dist = length(vPos - cameraPosition);
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85);
@@ -384,6 +405,19 @@ ${rugGlsl()}
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+/** the lantern pools: the great tree, the stone lanterns, then points along the strings */
+function festivalPools(): Vector4[] {
+  const L = MAP.geom?.layout;
+  const extra: [number, number, number, number][] = [];
+  let c: [number, number] = [0, 0];
+  for (const m of L?.landmarks ?? []) {
+    const x = (m.r[0] + m.r[2]) / 2, z = (m.r[1] + m.r[3]) / 2;
+    if (m.kind === 'sakura') { extra.push([x, m.h + 3.2, z, 1.5]); c = [x, z]; }
+  }
+  for (const m of L?.landmarks ?? []) if (m.kind === 'toro' && extra.length < 6) extra.push([(m.r[0] + m.r[2]) / 2, m.h - 0.3, (m.r[1] + m.r[3]) / 2, 0.55]);
+  return lanternPools(L?.flags ?? [], extra, NPOOL, c).map((p) => new Vector4(...p));
+}
 
 export interface WorldMesh {
   mesh: Group;
@@ -460,6 +494,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
       uShTexel: { value: 0 },
       uShBias: { value: 0 },
       uFlash: { value: new Vector4(0, 0, 0, 0) },
+      ...(K.festival ? { uPool: { value: festivalPools() } } : {}),
     },
   });
   const textures = loadWorldTextures(maxAnisotropy).then((t) => {
@@ -493,6 +528,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery }, signBoxes(plates)) : null;
   const fol = buildFoliage(K.foliage ?? (K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive'), kit?.foliage);
   addTrunks(pg, fol.trunks);
+  for (const m of MAP.geom?.layout.landmarks ?? []) if (m.kind === 'sakura') greatCherry(fol.geo, (m.r[0] + m.r[2]) / 2, (m.r[1] + m.r[3]) / 2, m.h);
   if (kit) appendGeo(pg, kit.geo);
   if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, pg); signBrackets(plates, pg); }
   const gp = new BufferGeometry();
@@ -509,7 +545,13 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
   mesh.add(world, props, foliage.mesh);
-  if (MAP.geom?.layout.flags?.length) mesh.add(buildFlagMesh(MAP.geom.layout.flags));
+  if (MAP.geom?.layout.flags?.length) mesh.add(K.festival ? buildLanternMesh(MAP.geom.layout.flags) : buildFlagMesh(MAP.geom.layout.flags));
+  if (K.festival) {
+    const tree = MAP.geom?.layout.landmarks?.find((m) => m.kind === 'sakura');
+    const c: [number, number] = tree ? [(tree.r[0] + tree.r[2]) / 2, (tree.r[1] + tree.r[3]) / 2] : [0, 0];
+    mesh.add(buildFireworks(c));
+    if (tree) mesh.add(buildPetals(c[0], c[1], tree.h));
+  }
   if (K.backdrop === 'sea') mesh.add(buildSeaMesh(K.light));
   const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy);
   if (signs) mesh.add(signs);
