@@ -91,26 +91,32 @@ export class Radar {
       const r = e.getBoundingClientRect();
       if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden') obs.push(r);
     });
-    const free = (x: number, y: number) => {
-      for (const r of obs) if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap) return false;
-      return true;
+    // how much a spot would cover of the buttons and bars (with a gap kept round them)
+    const overlap = (x: number, y: number, g: number) => {
+      let o = 0;
+      for (const r of obs) {
+        const w = Math.min(x + size, r.right + g) - Math.max(x, r.left - g), h = Math.min(y + size, r.bottom + g) - Math.max(y, r.top - g);
+        if (w > 0 && h > 0) o += w * h;
+      }
+      return o;
     };
     // its home: top-left, just right of the stats button, inside the island's margin
     const x0 = s.left + 4, y0 = s.top + 4;
     const home = s.left + 52;
-    let bx = -1, by = -1;
-    if (free(home, y0)) { bx = home; by = y0; }
-    else {
-      // a custom layout put a button there: the nearest free spot on the left half
+    let bx = home, by = y0;
+    if (overlap(home, y0, gap) > 0) {
+      // a custom layout put a button there: the nearest clear spot on the left of the top half, or failing
+      // that the spot that covers the least (a tighter gap first, then any overlap at all)
       let best = Infinity;
-      for (let y = y0; y <= H * 0.5 - size; y += 8) {
-        for (let x = x0; x + size <= W * 0.34; x += 6) {
-          const score = (y - y0) * 2 + Math.abs(x - home);
-          if (score < best && free(x, y)) { best = score; bx = x; by = y; }
+      for (let y = y0; y <= Math.max(y0, H * 0.5 - size); y += 8) {
+        for (let x = x0; x + size <= Math.max(x0 + size, W * 0.38); x += 6) {
+          const d = (y - y0) * 2 + Math.abs(x - home);
+          const o = overlap(x, y, gap), o2 = o > 0 ? overlap(x, y, 4) : 0;
+          const score = (o > 0 ? 1e5 : 0) + (o2 > 0 ? 1e6 + o2 * 10 : 0) + d;
+          if (score < best) { best = score; bx = x; by = y; }
         }
       }
     }
-    if (bx < 0) { bx = x0; by = y0; }
     const l = `${Math.round(bx)}px`, t = `${Math.round(by)}px`;
     if (this.el.style.left !== l) this.el.style.left = l;
     if (this.el.style.top !== t) this.el.style.top = t;
