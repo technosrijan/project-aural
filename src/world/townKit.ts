@@ -20,7 +20,7 @@ import type { Planter } from './props';
  */
 
 /** 'modern' (with flat roofs): glass shopfronts, ribbon windows, neon, rooftop plant and billboards */
-export interface KitStyle { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean }
+export interface KitStyle { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean; festival?: boolean }
 
 /** where a piece is fixed: a point on a wall face and the way the face looks (for the floating-piece test) */
 export interface Anchor { kind: string; x: number; y: number; z: number; nx: number; nz: number }
@@ -60,6 +60,8 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const flat = style.roofs === 'flat';
   const modern = !!style.modern;
   const monk = !!style.monastery && !modern;
+  // the festival town (with pitched roofs): timber-framed town houses, lattice windows, a pent roof over the street, curtains in the doors
+  const fest = !!style.festival && !flat && !modern;
 
   // everything a piece could run into: solid boxes (not the floor) and the market canopies
   // (and the space kept for callout signs)
@@ -128,16 +130,32 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       } else if (flat) {
         f.box(g, a, b, top - 0.75, top - 0.6, 0, 0.06, Mat.Accent, { skip: 1 | 16 | 32 });
         f.box(g, a + 0.1, b - 0.1, top - 0.8, top - 0.76, 0, 0.035, Mat.Lamp, { skip: 1 | 16 | 32 });
+      } else if (fest) {
+        f.box(g, a, b, top - 0.5, top - 0.08, 0, 0.12, Mat.Plank, { skip: 1 | 16 | 32 });
+        f.box(g, a + 0.1, b - 0.1, top - 0.55, top - 0.51, 0, 0.05, Mat.Lamp, { skip: 1 | 16 | 32 });
       } else {
         f.box(g, a, b, top - 0.32, top - 0.08, 0, 0.12, Mat.Stone, { skip: 1 | 16 | 32 });
         f.box(g, a + 0.1, b - 0.1, top - 0.37, top - 0.33, 0, 0.05, Mat.Lamp, { skip: 1 | 16 | 32 });
       }
       // a string course between the ground floor and the floor above
-      if (!flat && top > 5.5) f.box(g, a, b, STOREY0 - 0.06, STOREY0 + 0.06, 0, 0.05, Mat.Stone, { skip: 1 | 16 | 32 });
+      if (fest && top > 5.5) {
+        // a timber beam, and a little tiled pent roof over the street on it
+        f.box(g, a, b, STOREY0 - 0.12, STOREY0 + 0.08, 0, 0.08, Mat.Plank, { skip: 1 | 16 | 32 });
+        if (clear(sd, a + 0.1, b - 0.1, STOREY0, STOREY0 + 0.7, 0.02, 0.85)) {
+          const y0 = STOREY0 + 0.62, y1 = STOREY0 + 0.18, o = 0.8;
+          g.quad(f.p(a, y0, 0.02), f.p(b, y0, 0.02), f.p(b, y1, o), f.p(a, y1, o), f.dir(0, o, 0.45), Mat.RoofTile, [[a * 0.5, 0], [b * 0.5, 0], [b * 0.5, o], [a * 0.5, o]]);
+          g.quad(f.p(a, y0 - 0.06, 0.02), f.p(b, y0 - 0.06, 0.02), f.p(b, y1 - 0.06, o), f.p(a, y1 - 0.06, o), f.dir(0, -1, 0), Mat.Plank, [[a * 0.5, 0], [b * 0.5, 0], [b * 0.5, o], [a * 0.5, o]], 0.6);
+          f.box(g, a, b, y1 - 0.14, y1, o - 0.04, o + 0.02, Mat.Plank, { skip: 0 });
+        }
+      } else if (!flat && top > 5.5) f.box(g, a, b, STOREY0 - 0.06, STOREY0 + 0.06, 0, 0.05, Mat.Stone, { skip: 1 | 16 | 32 });
       anchor('skirting', sd, (a + b) / 2, 0.2);
 
       // corner stones where the run turns a street corner
-      if (!flat && house) {
+      if (fest) {
+        // timber posts at the corners instead of stones
+        if (a <= -sd.len / 2 + 0.01) f.box(g, a, a + 0.2, 0, top - 0.08, 0, 0.07, Mat.Plank, { skip: 1 | 4 | 16 });
+        if (b >= sd.len / 2 - 0.01) f.box(g, b - 0.2, b, 0, top - 0.08, 0, 0.07, Mat.Plank, { skip: 1 | 4 | 32 });
+      } else if (!flat && house) {
         if (a <= -sd.len / 2 + 0.01) quoins(g, f, a, top, 1);
         if (b >= sd.len / 2 - 0.01) quoins(g, f, b, top, -1);
       }
@@ -158,11 +176,12 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         if (want && clear(sd, s - 1.0, s + 1.0, 0.05, 3.0, 0.02, 0.9)) {
           if (modern) glassDoor(g, f, s);
           else if (flat && !monk) archDoor(g, f, s, R() < 0.5);
+          else if (fest) festDoor(g, f, s, R() < 0.6 && clear(sd, s + 0.7, s + 1.2, 2.3, 3.0, 0.02, 0.6));
           else doorAt(g, f, s);
           anchor('door', sd, s, 1.2);
           doors++;
           // a lit shop sign over some doors (Piazza), beside them as a hanging banner (Bazaar)
-          if ((!flat || modern) && R() < (modern ? 0.8 : 0.5) && clear(sd, s - 0.8, s + 0.8, 2.7, 3.1, 0.02, 0.2)) {
+          if (!fest && (!flat || modern) && R() < (modern ? 0.8 : 0.5) && clear(sd, s - 0.8, s + 0.8, 2.7, 3.1, 0.02, 0.2)) {
             f.box(g, s - 0.7, s + 0.7, 2.72, 3.06, 0, 0.07, Mat.Sign, { skip: 1, fit: true });
             anchor('sign', sd, s, 2.9);
           }
@@ -170,6 +189,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         } else if (wide && clear(sd, s - 1.3, s + 1.3, 0.9, 2.7, 0.02, 0.5)) {
           if (modern) storefront(g, f, s, Math.min(2.6, len / Math.max(1, centres.length) - 0.5));
           else if (monk) monkWindow(g, f, s, 1.25, 0.8, 1.2);
+          else if (fest) koshiWindow(g, f, s, 0.75, 1.6, 1.7);
           else if (flat) screenWindow(g, f, s, 1.25, 0.8, 1.2, false);
           else windowAt(g, f, s, 1.05, 1.0, 1.4, false, false, planters, true);
           anchor('window', sd, s, 1.6);
@@ -182,6 +202,8 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
             ribbon(g, f, s, y0, Math.min(2.9, len / Math.max(1, centres.length) - 0.3), 1.45);
           } else if (monk) {
             monkWindow(g, f, s, y0, w, hgt);
+          } else if (fest) {
+            festWindow(g, f, s, y0 + 0.15, w + 0.2, hgt - 0.3);
           } else if (flat) {
             screenWindow(g, f, s, y0, w, hgt, R() < 0.45);
             if (k === 0 && R() < 0.12) { rug(g, f, s, y0 - 0.15, R); anchor('rug', sd, s, y0 - 0.8); }
@@ -196,6 +218,11 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       for (let i = 1; i < centres.length; i++) {
         if ((i + Math.round(a)) % 3 === 0) continue;
         const s = (centres[i - 1] + centres[i]) / 2, r = R();
+        if (fest) {
+          // a timber post between bays, the frame of the house
+          f.box(g, s - 0.09, s + 0.09, 0, top - 0.5, 0, 0.06, Mat.Plank, { skip: 1 | 4 });
+          continue;
+        }
         if (flat && r < 0.35 && top > 6 && clear(sd, s - 0.35, s + 0.35, 3.6, 5.8, 0.02, 0.3)) {
           f.box(g, s - 0.3, s + 0.3, 3.7, 5.7, 0, 0.05, Mat.Sign, { skip: 1, fit: true });
           f.box(g, s - 0.36, s + 0.36, 5.7, 5.78, 0, 0.12, Mat.Metal, { skip: 1 });
@@ -224,7 +251,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       // greenery: vines down from the roof and grass along the foot of the wall
       const vineTint = flat ? FTint.Bloom : FTint.Vine;
       for (let s = a + 0.8; s < b - 0.8; s += 2.5 + R() * 4) {
-        if (modern || R() > (monk ? 0.08 : flat ? 0.22 : 0.5)) continue;
+        if (modern || R() > (monk ? 0.08 : fest ? 0.12 : flat ? 0.22 : 0.5)) continue;
         const w = 0.8 + R() * 0.8, hang = 1.8 + R() * Math.min(3.2, top - 2.6);
         if (!clear(sd, s - w / 2, s + w / 2, top - hang, top - 0.1, 0.02, 0.2)) continue;
         vine(fg, f, s, w, top - 0.12, hang, vineTint);
@@ -588,6 +615,53 @@ function roofPlant(g: Geo, h: Building, f: Frame, R: () => number): void {
       f.box(g, sg > 0 ? sg * back + 0.12 : sg * back - 0.14, sg > 0 ? sg * back + 0.14 : sg * back - 0.12, top + 2.35, top + 4.25, -L2 + 0.15, L2 - 0.15, Mat.Sign, { fit: true });
     }
   }
+}
+
+/** a town-house door: dark boards, a timber frame, a split cloth curtain hung across its head and sometimes a paper lantern beside it */
+function festDoor(g: Geo, f: Frame, s: number, lamp: boolean): void {
+  const w = 1.4, h = 2.35, s0 = s - w / 2, s1 = s + w / 2;
+  g.quad(f.p(s0, 0, 0.015), f.p(s1, 0, 0.015), f.p(s1, h, 0.015), f.p(s0, h, 0.015), f.dir(0, 0, 1), Mat.Door,
+    [[s0 * 0.5, 0], [s1 * 0.5, 0], [s1 * 0.5, h * 0.5], [s0 * 0.5, h * 0.5]], [0.7, 0.7, 0.85, 0.85]);
+  f.box(g, s0 - 0.16, s0, 0, h + 0.2, 0, 0.07, Mat.Plank, { skip: 1 | 4 });
+  f.box(g, s1, s1 + 0.16, 0, h + 0.2, 0, 0.07, Mat.Plank, { skip: 1 | 4 });
+  f.box(g, s0 - 0.24, s1 + 0.24, h, h + 0.2, 0, 0.09, Mat.Plank, { skip: 1 });
+  // the curtain: two panels with a slit between, in the street's colour
+  f.box(g, s0 + 0.02, s - 0.03, h - 0.62, h - 0.02, 0.07, 0.085, Mat.Shutter, { skip: 1, fit: true });
+  f.box(g, s + 0.03, s1 - 0.02, h - 0.62, h - 0.02, 0.07, 0.085, Mat.Shutter, { skip: 1, fit: true });
+  f.box(g, s0 - 0.05, s1 + 0.05, h - 0.06, h - 0.01, 0.085, 0.1, Mat.Plank, { skip: 1 });
+  if (lamp) {
+    // a red paper lantern on a bracket, above head height
+    const ls = s1 + 0.55;
+    f.box(g, ls - 0.03, ls + 0.03, 2.95, 3.0, 0, 0.42, Mat.Metal, { skip: 1 });
+    f.box(g, ls - 0.17, ls + 0.17, 2.36, 2.83, 0.24, 0.58, Mat.Lamp, {});
+    f.box(g, ls - 0.13, ls + 0.13, 2.83, 2.9, 0.27, 0.55, Mat.Metal, {});
+    f.box(g, ls - 0.13, ls + 0.13, 2.32, 2.36, 0.27, 0.55, Mat.Metal, {});
+  }
+}
+
+/** a ground-floor lattice window: warm light behind close-set timber slats */
+function koshiWindow(g: Geo, f: Frame, s: number, y0: number, w: number, h: number): void {
+  const s0 = s - w / 2, s1 = s + w / 2, y1 = y0 + h;
+  g.quad(f.p(s0, y0, 0.012), f.p(s1, y0, 0.012), f.p(s1, y1, 0.012), f.p(s0, y1, 0.012), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.8);
+  f.box(g, s0 - 0.1, s1 + 0.1, y1, y1 + 0.12, 0, 0.08, Mat.Plank, { skip: 1 });
+  f.box(g, s0 - 0.1, s1 + 0.1, y0 - 0.12, y0, 0, 0.08, Mat.Plank, { skip: 1 });
+  f.box(g, s0 - 0.1, s0, y0, y1, 0, 0.08, Mat.Plank, { skip: 1 | 4 | 8 });
+  f.box(g, s1, s1 + 0.1, y0, y1, 0, 0.08, Mat.Plank, { skip: 1 | 4 | 8 });
+  const n = Math.round(w / 0.13);
+  for (let k = 1; k < n; k++) { const x = s0 + (w * k) / n; f.box(g, x - 0.025, x + 0.025, y0, y1, 0.02, 0.07, Mat.Plank, { skip: 1 | 4 | 8 }); }
+  f.box(g, s0, s1, y0 + h * 0.62, y0 + h * 0.62 + 0.04, 0.02, 0.07, Mat.Plank, { skip: 1 });
+}
+
+/** an upper window: a paper screen glowing behind a timber frame, three slats and a sill */
+function festWindow(g: Geo, f: Frame, s: number, y0: number, w: number, h: number): void {
+  const s0 = s - w / 2, s1 = s + w / 2, y1 = y0 + h;
+  g.quad(f.p(s0, y0, 0.012), f.p(s1, y0, 0.012), f.p(s1, y1, 0.012), f.p(s0, y1, 0.012), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.8);
+  f.box(g, s0 - 0.12, s1 + 0.12, y1, y1 + 0.14, 0, 0.1, Mat.Plank, { skip: 1 });
+  f.box(g, s0 - 0.16, s1 + 0.16, y0 - 0.12, y0, 0, 0.14, Mat.Plank, { skip: 1 });
+  f.box(g, s0 - 0.1, s0, y0, y1, 0, 0.08, Mat.Plank, { skip: 1 | 4 | 8 });
+  f.box(g, s1, s1 + 0.1, y0, y1, 0, 0.08, Mat.Plank, { skip: 1 | 4 | 8 });
+  for (const t of [0.25, 0.5, 0.75]) { const x = s0 + w * t; f.box(g, x - 0.025, x + 0.025, y0, y1, 0.01, 0.05, Mat.Plank, { skip: 1 | 4 | 8 }); }
+  f.box(g, s0, s1, y0 + h * 0.5 - 0.02, y0 + h * 0.5 + 0.02, 0.01, 0.05, Mat.Plank, { skip: 1 });
 }
 
 /** a monastery window: a black trapezoid surround, a lattice window, a timber lintel with a cloth valance */

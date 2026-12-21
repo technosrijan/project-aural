@@ -48,7 +48,7 @@ export function buildLanternGeometry(lines: readonly Line[]): BufferGeometry {
     for (let k = 0; k < n; k++) {
       const p = lineAt(l, (k + 0.5) / n);
       const paper = PAPER[R() < 0.12 ? 2 : k % 2], big = R() < 0.15 ? 1.35 : 1;
-      const top = p[1] - 0.06, hgt = 0.42 * big, r = 0.17 * big;
+      const top = p[1] - 0.06, hgt = 0.5 * big, r = 0.21 * big;
       const prof: [number, number, number][] = [[0.55, 0, 0.0], [0.85, 0.12, 0.7], [1.0, 0.5, 1.15], [0.85, 0.88, 0.7], [0.55, 1.0, 0.0]];
       const N = 8, rings: number[][] = [];
       for (const [rr, v, glow] of prof) {
@@ -107,7 +107,7 @@ export function lanternPools(lines: readonly Line[], extra: readonly [number, nu
   for (const c of cand) {
     if (out.length >= max) break;
     if (out.some((o) => Math.hypot(o[0] - c[0], o[2] - c[2]) < 7)) continue;
-    out.push([c[0], c[1] - 0.5, c[2], 1.0]);
+    out.push([c[0], c[1] - 0.5, c[2], 1.8]);
   }
   while (out.length < max) out.push([0, -100, 0, 0]);
   return out;
@@ -185,8 +185,8 @@ export function buildFireworks(centre: [number, number]): Points {
           float t = age - rise, life = 2.4 + aRnd * 0.8;
           float speed = 15.0 + aRnd * 4.0;
           // fast out, slowing in the air, then falling
-          float out = speed * (1.0 - exp(-t * 1.9)) / 1.9;
-          p = c + aDir * out - vec3(0.0, 2.2 * t * t, 0.0);
+          float fly = speed * (1.0 - exp(-t * 1.9)) / 1.9;
+          p = c + aDir * fly - vec3(0.0, 2.2 * t * t, 0.0);
           float f = clamp(1.0 - t / life, 0.0, 1.0);
           // sparks twinkle as they go
           float tw = 0.6 + 0.4 * sin(t * 30.0 + aRnd * 60.0);

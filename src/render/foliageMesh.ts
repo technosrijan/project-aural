@@ -69,7 +69,8 @@ void main() {
   vec3 N = normalize(vN);
   vec3 albedo = t.rgb * TINT[vTint];
   // blossom: the leaf painting's light and shade, recoloured pink
-  if (vTint >= 9) albedo = vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))) * 2.3 * TINT[vTint];
+  float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+  if (vTint >= 9) albedo = mix(TINT[vTint] * 0.75, vec3(1.0, 0.92, 0.95), smoothstep(0.3, 0.75, lum)) * (0.7 + lum);
   float ndl = dot(N, uSunDir);
   float sun = sunShadow();
   // wrapped light plus a little sun shining through the leaves from behind
@@ -78,7 +79,8 @@ void main() {
     + mix(uGround, uSky, N.y * 0.5 + 0.5) * (0.5 + 0.5 * vAo);
   vec3 col = albedo * light * (0.55 + 0.45 * vAo);
   // the great tree's lowest clouds glow with the lantern light under them
-  if (vTint == 10) col += albedo * vec3(0.42, 0.26, 0.22) * (0.6 + 0.4 * vAo);
+  // blossom glows a little of its own in the night; the great tree's lowest clouds most
+  if (vTint >= 9) col += albedo * (vTint == 10 ? vec3(0.55, 0.32, 0.3) : vec3(0.26, 0.14, 0.17)) * (0.6 + 0.4 * vAo);
   float dist = length(vPos - cameraPosition);
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85);
   gl_FragColor = vec4(col, 1.0);

@@ -12,8 +12,8 @@ const LOOK: MapDef['look'] = {
   // blue hour: moonlight from high in the east, a cool sky, warm lanterns do the rest
   light: {
     sunDir: [0.42, 0.62, -0.36],
-    sun: [0xa9bcf0, 0.62], sky: [0x6f7fc8, 0.82], ground: [0x6a4a66, 0.46], bounce: [0xff9a6a, 0.16],
-    fog: 0x3a3a72, fogNear: 60, fogFar: 230, zenith: 0x0c1440, horizon: 0xd8708a, sunGlow: 0xc8d4ff,
+    sun: [0xb4c4f4, 0.78], sky: [0x5a6ab8, 0.6], ground: [0x3a3456, 0.42], bounce: [0xff9a6a, 0.16],
+    fog: 0x2a3068, fogNear: 60, fogFar: 230, zenith: 0x0a1238, horizon: 0xe8806c, sunGlow: 0xc8d4ff,
   },
   // limewashed plaster, with smoke-grey and ochre houses among them
   palette: [[0.93, 0.90, 0.84], [0.86, 0.84, 0.80], [0.95, 0.92, 0.86], [0.62, 0.60, 0.60], [0.90, 0.82, 0.66], [0.94, 0.91, 0.85], [0.78, 0.76, 0.74], [0.92, 0.88, 0.80]],
@@ -137,7 +137,7 @@ const LAYOUT: Layout = {
   canopy: [],
   landmarks: [
     { kind: 'sakura', r: [-3.5, 8.5, 3.5, 15.5], h: 2.2 },     // the great cherry tree on its stone mound
-    { kind: 'pagoda', r: [-6, -42, 6, -30], h: 32 },          // the shrine's pagoda on the hill behind the north gate
+    { kind: 'pagoda', r: [-7, -44, 7, -30], h: 38 },          // the shrine's pagoda on the hill behind the north gate
     { kind: 'pagoda', r: [30, 30, 38, 38], h: 24 },           // and a smaller one over the canal
     ...both(LANDMARKS, (m) => ({ ...m, r: mR(m.r) })),
   ],
