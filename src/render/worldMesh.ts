@@ -413,9 +413,9 @@ function festivalPools(): Vector4[] {
   let c: [number, number] = [0, 0];
   for (const m of L?.landmarks ?? []) {
     const x = (m.r[0] + m.r[2]) / 2, z = (m.r[1] + m.r[3]) / 2;
-    if (m.kind === 'sakura') { extra.push([x, m.h + 3.2, z, 1.5]); c = [x, z]; }
+    if (m.kind === 'sakura') { extra.push([x, m.h + 3.2, z, 2.6]); c = [x, z]; }
   }
-  for (const m of L?.landmarks ?? []) if (m.kind === 'toro' && extra.length < 6) extra.push([(m.r[0] + m.r[2]) / 2, m.h - 0.3, (m.r[1] + m.r[3]) / 2, 0.55]);
+  for (const m of L?.landmarks ?? []) if (m.kind === 'toro' && extra.length < 6) extra.push([(m.r[0] + m.r[2]) / 2, m.h - 0.3, (m.r[1] + m.r[3]) / 2, 0.9]);
   return lanternPools(L?.flags ?? [], extra, NPOOL, c).map((p) => new Vector4(...p));
 }
 
@@ -525,7 +525,7 @@ export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
   // hand-placed scenery: same material, its own light (a rough ambient term per vertex)
   const pr = buildProps(MAP_BOXES), pg = pr.geo;
   const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery }, signBoxes(plates)) : null;
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival }, signBoxes(plates)) : null;
   const fol = buildFoliage(K.foliage ?? (K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive'), kit?.foliage);
   addTrunks(pg, fol.trunks);
   for (const m of MAP.geom?.layout.landmarks ?? []) if (m.kind === 'sakura') greatCherry(fol.geo, (m.r[0] + m.r[2]) / 2, (m.r[1] + m.r[3]) / 2, m.h);

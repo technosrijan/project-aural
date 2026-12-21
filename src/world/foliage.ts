@@ -100,7 +100,7 @@ function cherry(g: FoliageGeo, x: number, z: number, h: number, R: () => number,
 export function greatCherry(g: FoliageGeo, x: number, z: number, base: number, R = rng(777)): void {
   const centre: V3 = [x, base + 7.2, z];
   // limbs end in these clouds: three layers, widest at the bottom
-  const layers: [number, number, number, number][] = [[base + 4.8, 6.4, 16, 1.7], [base + 6.8, 5.2, 13, 1.8], [base + 8.6, 3.4, 8, 1.7], [base + 10.0, 1.4, 3, 1.6]];
+  const layers: [number, number, number, number][] = [[base + 4.8, 6.4, 34, 1.05], [base + 5.6, 5.6, 26, 1.1], [base + 6.8, 5.0, 28, 1.1], [base + 8.0, 3.8, 20, 1.05], [base + 9.2, 2.4, 12, 1.0], [base + 10.2, 0.9, 5, 1.0]];
   for (const [y, rad, n, r] of layers) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + R() * 0.5, rr = rad * (0.75 + R() * 0.3);
@@ -109,9 +109,9 @@ export function greatCherry(g: FoliageGeo, x: number, z: number, base: number, R
     }
   }
   // a fill of smaller clouds inside, so the crown never shows daylight through its middle
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 30; i++) {
     const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * 4.5;
-    crown(g, [x + Math.cos(a) * rr, base + 6 + R() * 3, z + Math.sin(a) * rr], 1.5, centre, R, FTint.BlossomDeep, 0.6);
+    crown(g, [x + Math.cos(a) * rr, base + 6 + R() * 3, z + Math.sin(a) * rr], 1.0, centre, R, FTint.BlossomDeep, 0.6);
   }
 }
 
