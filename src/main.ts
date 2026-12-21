@@ -969,7 +969,7 @@ function frame(now: number): void {
   {
     const mt = sim.match, ch = mt?.charge;
     const show = !!mt && !!ch && hasCharge(mt.kind) && (mt.phase !== Phase.Buy || mt.kind === 'retake') && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
-    fence.update(now, !!mt && mt.kind === 'duel', mt?.arena ?? [0, 0, 0, 0], eye.x, eye.y, eye.z);
+    fence.update(now, !!mt && mt.kind === 'duel', mt?.arena ?? [0, 0, 0, 0], eye.x, eye.y, eye.z, sim.world);
     chargeView.update(now, show, ch?.x ?? 0, ch?.y ?? 0, ch?.z ?? 0, ch && ch.state === ChargeState.Planted ? (ch.detonateAt - simT) / TICK_RATE : -1);
     dropView.update(now, sim.drops);
   }

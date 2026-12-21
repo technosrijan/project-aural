@@ -1084,6 +1084,17 @@ test('duel: 1 v 1 inside the fence, and the menu fits all seven modes', async ({
   });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'test-results/screens/duel-fence.png' });
+  // up against the fence on a side that runs into buildings: the fence stops at the walls, nothing flickers on them
+  for (const [k, side] of [[0, 'x0'], [1, 'z0']] as const) {
+    await page.evaluate((k) => {
+      const a = (window as any).__aural, r = a.sim.match.arena, p = a.sim.player;
+      const x = k === 0 ? r[0] + 2.5 : (r[0] + r[2]) / 2, z = k === 0 ? (r[1] + r[3]) / 2 : r[1] + 2.5;
+      p.pos.x = x; p.pos.z = z; p.prevPos.copy(p.pos);
+      a.setView(k === 0 ? Math.PI / 2 + 0.5 : 0.5, 0.05);
+    }, k);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `test-results/screens/duel-fence-${side}.png` });
+  }
   const d = await page.evaluate(() => (window as any).__aural.draws());
   console.log('duel draws', JSON.stringify(d));
   expect(errors).toEqual([]);
