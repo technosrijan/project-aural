@@ -79,9 +79,10 @@ export class CombatHud {
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
     this.calloutEl = el('c-callout', this.root);
     this.noticeEl = el('c-notice', this.root);
-    this.scopeEl = el('c-scope', this.root);
+    // scope and sight overlays sit under the HUD's buttons, so the stick and fire stay in sight
+    this.scopeEl = el('c-scope', document.body);
     this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
-    this.sightEl = el('c-sight', this.root);
+    this.sightEl = el('c-sight', document.body);
     this.sightEl.innerHTML = '<b class="eye"></b><i class="ring"></i><i class="dot"></i><i class="chev"></i><i class="tick t1"></i><i class="tick t2"></i><i class="tick t3"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);

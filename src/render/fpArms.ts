@@ -64,6 +64,11 @@ export class FpArms {
   /** where the shoulders sit in camera space (m) and how long the arms are drawn */
   /** shoulders in camera space: the left one forward, as in a bladed rifle stance, so the support hand reaches the handguard */
   readonly shoulders: Record<Side, Vector3> = { r: new Vector3(0.22, -0.29, 0.0), l: new Vector3(-0.16, -0.3, -0.17) };
+  private readonly rifleSh: Record<Side, Vector3> = { r: new Vector3(0.22, -0.29, 0.0), l: new Vector3(-0.16, -0.3, -0.17) };
+  /** a pistol aimed in: both arms come up from low and square, so the hands sit small under the sights instead of crossing the view */
+  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.16, -0.5, 0.06), l: new Vector3(-0.16, -0.5, 0.06) };
+  /** how far aimed in (set by the viewmodel each frame) */
+  adsW = 0;
   constructor(lib: AgentLib, agent: number, mat: Material, readonly scale = 1.26, shoulder = new Vector3(0, -0.2, -0.03)) {
     this.root = cloneSkinned(lib.templates[agent]);
     let sm: SkinnedMesh | null = null;
@@ -227,10 +232,12 @@ export class FpArms {
    * has gone to the magazine.
    */
   holdGun(M: Matrix4, R: number[], L: number[], hx: number, hy: number, hz: number, take: number): void {
+    const pistol = Math.abs(L[2] - R[2]) < 0.06;
+    const k = pistol ? this.adsW : 0;
+    for (const sd of ['r', 'l'] as Side[]) this.shoulders[sd].copy(this.rifleSh[sd]).lerp(this.pistolAdsSh[sd], k);
     const qr = new Quaternion(R[3], R[4], R[5], R[6]), ql = new Quaternion(L[3], L[4], L[5], L[6]);
     const dirIn = (x: number, y: number, z: number, q: Quaternion) => new Vector3(x, y, z).applyQuaternion(q).transformDirection(M);
     this.reach('r', new Vector3(R[0], R[1], R[2]).applyMatrix4(M), dirIn(0, 0, -1, qr), dirIn(-1, 0, 0, qr), 0.014, POLE_R, CURL_GRIP);
-    const pistol = Math.abs(L[2] - R[2]) < 0.06;
     let f: Vector3, n: Vector3;
     if (pistol) { f = dirIn(0.25, -0.55, -0.8, ql).normalize(); n = dirIn(1, 0, 0.15, ql).normalize(); }
     else { f = dirIn(Math.cos(0.5), Math.sin(0.5), 0, ql); n = dirIn(-Math.sin(0.5), Math.cos(0.5), 0, ql); }

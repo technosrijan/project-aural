@@ -1306,13 +1306,13 @@ function menuFrame(now: number): void {
   }
   sky.update(gfx.camera.position, t);
   gfx.render(null);
-  // name plates over the squad's heads, and the armory's turning gun
+  // name plates at the squad's feet (their heads are near the top bar with the long lens), and the armory's turning gun
   const cv = gfx.renderer.domElement, cr = cv.getBoundingClientRect();
   for (let k = 0; k < 3; k++) {
     const a = menuSquad[k + 1];
     platePts[k] = null;
     if (!squad || !menuShow[k + 1]) continue;
-    plateV.set(a.s.pos.x, a.s.pos.y + (k === 0 ? 2.15 : 1.95), a.s.pos.z).project(gfx.camera);
+    plateV.set(a.s.pos.x, a.s.pos.y - 0.02, a.s.pos.z).project(gfx.camera);
     if (plateV.z < 1) platePts[k] = { x: cr.left + (plateV.x + 1) * 0.5 * cr.width, y: cr.top + (1 - plateV.y) * 0.5 * cr.height };
   }
   lobbyPlates(platePts);

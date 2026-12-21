@@ -512,6 +512,7 @@ export class ViewModel {
     if (g.lhand) g.lhand.visible = !on;
     if (!on || !arms) return;
     this.gun.updateMatrix();
+    arms.adsW = this.adsW;
     arms.holdGun(this.gun.matrix, pts.gripR, pts.gripL, hx, hy, hz, this.takeW);
   }
 }

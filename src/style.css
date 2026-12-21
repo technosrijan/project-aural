@@ -316,7 +316,7 @@ body.shop-open .m-bar, body.shop-open .m-banner, body.shop-open .m-money { visib
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(10,8,6,0.32) 100%); }
 
 /* sniper scope: the lens fills the screen's height, with a duplex reticle (heavy posts, fine centre) */
-.c-scope { position: absolute; inset: 0; display: none; pointer-events: none;
+.c-scope { position: fixed; z-index: 1; inset: 0; display: none; pointer-events: none;
   background: radial-gradient(circle at 50% 50%, transparent 0, transparent 47.2vh, rgba(0,0,0,0.7) 48vh, #040506 49.5vh, #040506 100%); }
 .c-scope.on { display: block; }
 .c-scope .lens { position: absolute; left: 50%; top: 50%; width: 96vh; height: 96vh; border-radius: 50%; transform: translate(-50%, -50%);
@@ -334,23 +334,23 @@ body.shop-open .m-bar, body.shop-open .m-banner, body.shop-open .m-money { visib
 .c-scope .dot { width: 4px; height: 4px; border-radius: 50%; background: #ff4a3a; transform: translate(-50%, -50%); box-shadow: 0 0 5px #ff4a3a; }
 body.scoped #crosshair, body.scoped .c-spread { opacity: 0; }
 /* holographic sight and magnified optic: reticles drawn over the aimed-in view */
-.c-sight { position: absolute; inset: 0; pointer-events: none; display: none; opacity: 0; }
+.c-sight { position: fixed; z-index: 1; inset: 0; pointer-events: none; display: none; opacity: 0; }
 .c-sight.holo, .c-sight.optic { display: block; }
 .c-sight i, .c-sight b { position: absolute; left: 50%; top: 50%; display: none; }
 .c-sight.holo .ring { display: block; width: 4.6vh; height: 4.6vh; margin: -2.3vh 0 0 -2.3vh; border-radius: 50%; box-sizing: border-box;
   border: 0.32vh solid rgba(255, 92, 70, 0.92); box-shadow: 0 0 0.7vh rgba(255, 80, 60, 0.75), inset 0 0 0.5vh rgba(255, 80, 60, 0.5); }
 .c-sight.holo .dot, .c-sight.optic .dot { display: block; width: 0.55vh; height: 0.55vh; margin: -0.275vh 0 0 -0.275vh; border-radius: 50%; background: #ff5a44; box-shadow: 0 0 0.6vh #ff3b2a; }
-.c-sight.optic { background: radial-gradient(circle at 50% 50%, transparent 0, transparent 37vh, rgba(4, 6, 8, 0.55) 39vh, #07090b 41vh, #07090b 100%); }
-.c-sight.optic .eye { display: block; width: 82vh; height: 82vh; margin: -41vh 0 0 -41vh; border-radius: 50%;
+.c-sight.optic { background: radial-gradient(circle at 50% 50%, transparent 0, transparent 33vh, rgba(4, 6, 8, 0.6) 35vh, #07090b 37vh, #07090b 100%); }
+.c-sight.optic .eye { display: block; width: 74vh; height: 74vh; margin: -37vh 0 0 -37vh; border-radius: 50%;
   box-shadow: inset 0 0 0 0.9vh #1a1e24, inset 0 0 0 1.3vh rgba(210, 220, 235, 0.18), inset 0 0 7vh 1vh rgba(0, 10, 20, 0.55);
   background: radial-gradient(circle at 36% 30%, rgba(200, 225, 255, 0.08), transparent 42%), radial-gradient(circle, rgba(255, 190, 120, 0.04), transparent 70%); }
-.c-sight.optic .chev { display: block; width: 3.4vh; height: 3.4vh; margin: -0.35vh 0 0 -1.7vh; box-sizing: border-box;
-  border-left: 0.42vh solid #ff5a44; border-top: 0.42vh solid #ff5a44; transform: rotate(45deg); transform-origin: 50% 0; filter: drop-shadow(0 0 0.5vh rgba(255, 60, 40, 0.7)); }
+.c-sight.optic .chev { display: block; width: 4.4vh; height: 4.4vh; margin: -0.4vh 0 0 -2.2vh; box-sizing: border-box;
+  border-left: 0.6vh solid #ff5a44; border-top: 0.6vh solid #ff5a44; transform: rotate(45deg); transform-origin: 50% 0; filter: drop-shadow(0 0 0.5vh rgba(255, 60, 40, 0.7)); }
 .c-sight.optic .dot { margin-top: -0.6vh; }
 .c-sight.optic .tick { display: block; width: 2.2vh; height: 0.28vh; margin-left: -1.1vh; background: rgba(10, 12, 14, 0.85); }
 .c-sight.optic .t1 { top: calc(50% + 6vh); } .c-sight.optic .t2 { top: calc(50% + 11vh); width: 1.6vh; margin-left: -0.8vh; } .c-sight.optic .t3 { top: calc(50% + 16vh); width: 1.1vh; margin-left: -0.55vh; }
 .c-sight.optic::before, .c-sight.optic::after { content: ''; position: absolute; top: 50%; height: 0.3vh; width: 26vh; margin-top: -0.15vh; background: rgba(10, 12, 14, 0.85); }
-.c-sight.optic::before { left: calc(50% - 39vh); } .c-sight.optic::after { left: calc(50% + 13vh); }
+.c-sight.optic::before { left: calc(50% - 35vh); } .c-sight.optic::after { left: calc(50% + 9vh); }
 body.sighted #crosshair, body.sighted .c-spread { opacity: 0; }
 
 /* ---------------------------------------------------------------- main menu */

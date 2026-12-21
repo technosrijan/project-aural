@@ -19,6 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
+  test.setTimeout(240_000); // the lobby's four tabs and the match picker on CI's software GPU
   await page.goto('./');
   await expect(page.locator('.start-screen .play')).toBeVisible();
   // the map drifts behind the menu: wait for a few of its frames and the textures
