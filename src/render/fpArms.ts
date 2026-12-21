@@ -75,7 +75,7 @@ export class FpArms {
    * pushed out to the gun with the elbows soft, so the forearms run in thin from the corners
    * instead of rising from far below and filling the bottom of the screen
    */
-  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.3, -0.34, 0.12), l: new Vector3(-0.3, -0.34, 0.12) };
+  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.23, -0.27, -0.02), l: new Vector3(-0.23, -0.27, -0.02) };
   /** how far aimed in (set by the viewmodel each frame) */
   adsW = 0;
   constructor(lib: AgentLib, agent: number, mat: Material, readonly scale = 1.26, shoulder = new Vector3(0, -0.2, -0.03)) {
