@@ -1,0 +1,64 @@
+{
+  "frames": 7,
+  "seconds": 22.5,
+  "avgFps": 0.3,
+  "p50Ms": 2689,
+  "p95Ms": 9775,
+  "p99Ms": 9775,
+  "maxMs": 9775,
+  "droppedFrames": 6,
+  "droppedPct": 85.71,
+  "framesOver33ms": 6,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 9.79,
+      "ms": 9775,
+      "cpuMs": 775,
+      "before": "-"
+    },
+    {
+      "atS": 12.41,
+      "ms": 2620,
+      "cpuMs": 3195,
+      "before": "-"
+    },
+    {
+      "atS": 15.97,
+      "ms": 3554,
+      "cpuMs": 2400,
+      "before": "-"
+    },
+    {
+      "atS": 18.65,
+      "ms": 2689,
+      "cpuMs": 862,
+      "before": "-"
+    },
+    {
+      "atS": 19.77,
+      "ms": 1115,
+      "cpuMs": 2356,
+      "before": "-"
+    },
+    {
+      "atS": 22.46,
+      "ms": 2695,
+      "cpuMs": 2029,
+      "before": "-"
+    }
+  ],
+  "rafHz": 60,
+  "drawCalls": 25,
+  "triangles": 205999,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "dff320b 2026-12-21 09:53Z",
+  "dynamicResolution": true
+}
