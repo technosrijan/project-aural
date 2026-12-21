@@ -125,7 +125,14 @@ const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Me
 let menuSquadPlaced = '';
 // your agent stands in front (the Agents tab puts whoever you're looking at there); the other two fill in behind
 let menuLead = profile().agent;
-menuAgents.pin = (i) => (i === 1 ? menuLead : [0, 1, 2, 3].filter((a) => a !== menuLead)[(i - 2) & 3] ?? 0);
+const menuOrder = [0, 1, 2, 3];
+menuAgents.pin = (i) => {
+  // your agent in front, the others behind in order (no list built per call: this runs every frame)
+  if (i === 1) return menuLead;
+  let k = i - 2;
+  for (const g of menuOrder) if (g !== menuLead && k-- === 0) return g;
+  return 0;
+};
 let agentLib: Parameters<typeof vm.setArms>[0] | null = null;
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;

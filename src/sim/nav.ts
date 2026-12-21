@@ -69,12 +69,17 @@ export class NavGraph {
     throw new Error(`nav node ${this.names[a]} has too many edges`);
   }
 
+  /** when set, routes and nearest-node lookups keep to nodes marked 1 (a duel's fence); null: the whole map */
+  allowed: Uint8Array | null = null;
+
   neighbour(i: number, k: number): number { return k < MAX_DEG ? this.adj[i * MAX_DEG + k] : -1; }
 
   /** Nearest node to (x, z) by straight distance, preferring a similar height. */
   nearest(x: number, y: number, z: number): number {
     let best = 0, bd = Infinity;
+    const ok = this.allowed;
     for (let i = 0; i < this.n; i++) {
+      if (ok && !ok[i]) continue;
       const dx = this.x[i] - x, dz = this.z[i] - z, dy = (this.y[i] - y) * 3;
       const d = dx * dx + dz * dz + dy * dy;
       if (d < bd) { bd = d; best = i; }
@@ -113,6 +118,7 @@ export class NavGraph {
         const nb = this.adj[cur * MAX_DEG + k];
         if (nb < 0) break;
         if (st[nb] === 2) continue;
+        if (this.allowed && !this.allowed[nb] && nb !== goal) continue;
         const ng = g[cur] + this.dist(cur, nb);
         if (st[nb] === 1 && ng >= g[nb]) continue;
         g[nb] = ng; f[nb] = ng + this.dist(nb, goal); came[nb] = cur;

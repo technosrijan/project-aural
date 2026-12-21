@@ -550,6 +550,7 @@ export class Sim {
         a.w.owned = 2; a.w.gun[1] = Gun.Pistol;
         a.alive = false; // everyone comes back at the buy phase with pistols
       }
+      this.nav.allowed = null;
       if (kind === 'duel') this.setupArena(this.match);
       this.beginBuy();
       return;
@@ -575,6 +576,7 @@ export class Sim {
 
   /** Back to the practice range: respawns on, free smokes, the bots from tuning. */
   startPractice(): void {
+    this.nav.allowed = null;
     this.mode = 'practice';
     this.match = null;
     this.smokes.clear();
@@ -677,6 +679,12 @@ export class Sim {
     }
     nodes.sort((a, b) => alongX ? nav.x[a] - nav.x[b] : nav.z[a] - nav.z[b]);
     this.arenaNodes = nodes;
+    // bots route inside the fence only: a route out and round (the usual way between two spots) ends
+    // pinned against the fence, and the two sides never meet
+    const mask = new Uint8Array(nav.x.length);
+    let inside = 0;
+    for (let i = 0; i < nav.x.length; i++) if (nav.x[i] > x0 && nav.x[i] < x1 && nav.z[i] > z0 && nav.z[i] < z1) { mask[i] = 1; inside++; }
+    nav.allowed = inside > 1 ? mask : null;
   }
 
   /** Duel: everyone gets the same random card; the sides start at opposite ends of the fence. */
