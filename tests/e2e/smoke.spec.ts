@@ -901,6 +901,22 @@ test('peek and crouch: the buttons lean the view out and crouch it down (mixed p
   expect(errors).toEqual([]);
 });
 
+test('the start screen on every map, at iPhone 15 size with its notch margins (screenshots)', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  // the longest mode name on the match card
+  await page.addInitScript(() => { localStorage.setItem('aural.menu', JSON.stringify({ kind: 'tdm', size: 5 })); });
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo']) {
+    await page.goto(`./?map=${id}`);
+    await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
+    // a phone held sideways: 59 px each side for the notch, 21 px at the bottom for the home bar
+    await page.addStyleTag({ content: '.start-screen.lobby { --l: 77px; --r: 75px; --t: 10px; --b: 33px; }' });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `test-results/screens/lobby-${id}.png` });
+  }
+  expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
+});
+
 test('the start screen switches maps', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.map-chip.on')).toHaveText(/piazza/i);

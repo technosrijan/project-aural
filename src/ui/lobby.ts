@@ -101,7 +101,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
     '<div class="lb-plates">' + [0, 1, 2].map((i) => `<div class="lb-plate${i === 0 ? ' lead' : ''}"><b></b><small></small></div>`).join('') + '</div>' +
-    `<header class="lb-top"><div class="lb-brand">${logoMark('brand-mark')}<b>AURAL</b></div>` +
+    `<header class="lb-top"><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
       '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
       '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
       `<div class="lb-icons"><button class="ss-act" data-a="friends" aria-label="Friends">${ICON.friends}</button>` +
@@ -112,7 +112,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     '<section class="lb-page lb-play">' +
       '<div class="lb-daily"><div class="lb-daily-head"><span>Daily</span><b class="lb-daily-count"></b><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
       '<div class="lb-party">' +
-        `<div class="lb-slot me"><i class="lb-slot-art"></i><b>${esc(name)}</b><small class="lb-me-agent"></small><em>Ready</em></div>` +
+        `<div class="lb-slot me"><i class="lb-slot-art"></i><b>${esc(name)}</b><small class="lb-me-agent"></small><em aria-label="Ready"></em></div>` +
         [0, 1].map(() => `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>Invite</b><small>Friends</small></button>`).join('') +
       '</div>' +
       '<div class="lb-launch">' +
@@ -231,8 +231,9 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const ds = dailies();
     $('.lb-daily-count').textContent = `${ds.filter((d) => d.done).length} / ${ds.length}`;
     $('.lb-daily-list').innerHTML = ds.map((d) =>
-      `<div class="lb-ch${d.done ? ' done' : ''}"><div class="lb-ch-t"><span>${d.text}</span><em>${d.done ? 'Done' : `+${d.xp}`}</em></div>` +
-      `<div class="lb-ch-bar"><i style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></i></div><small>${d.prog} / ${d.goal}</small></div>`).join('');
+      `<div class="lb-ch${d.done ? ' done' : ''}"><span class="lb-ch-txt">${d.text}</span>` +
+      `<span class="lb-ch-r"><em>${d.done ? 'Done' : `+${d.xp} XP`}</em><small>${d.prog} / ${d.goal}</small></span>` +
+      `<div class="lb-ch-bar"><i style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></i></div></div>`).join('');
     const h = Math.floor(dailyLeftMs() / 3.6e6), m = Math.floor((dailyLeftMs() % 3.6e6) / 6e4);
     $('.lb-daily-left').textContent = `New in ${h}h ${m}m`;
   };
@@ -259,7 +260,10 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const extra = mode.sizes.length ? ` · ${size} v ${size}` : c.kind === 'ffa' || c.kind === 'ladder' ? ' · 8 players' : '';
     const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
     sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
-    $('.lb-change-mode').textContent = mode.name;
+    const cm = $('.lb-change-mode');
+    cm.textContent = mode.name;
+    // long names (Team Deathmatch) step down a size so they fit beside the swap button
+    cm.style.fontSize = mode.name.length > 13 ? '13.5px' : mode.name.length > 9 ? '15.5px' : '';
     $('.lb-change-tag').textContent = mode.tag;
     $('.lb-change-map').textContent = `${MAP.name}${extra}${len}`;
     $('.lb-change-emb').innerHTML = emblem(c.kind);
