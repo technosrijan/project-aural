@@ -43,7 +43,7 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
-import { isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
 import { showIntro } from './ui/intro';
@@ -268,7 +268,8 @@ controls.onAction = (id) => {
   if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
 };
 
-const onResize = () => { gfx.resize(); hud.layout(); radar.resize(); };
+const onResize = () => { applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); };
+applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
 setInterval(() => { if (!hud.editing) radar.place(); }, 2000);
 window.addEventListener('resize', onResize);

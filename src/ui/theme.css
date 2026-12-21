@@ -153,7 +153,7 @@ body.in-match .m-money { left: calc(50% + 172px); }
 @keyframes banner-in { from { opacity: 0; letter-spacing: 0.6em; clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
 
 /* ---------------------------------------------------------------- kill feed, callouts, hit feedback */
-.c-feed { right: calc(env(safe-area-inset-right) + 54px); top: calc(env(safe-area-inset-top) + 6px); gap: 3px; }
+.c-feed { right: calc(var(--pr, env(safe-area-inset-right)) + 54px); top: calc(env(safe-area-inset-top) + 6px); gap: 3px; }
 .c-feed-row { display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 0; background: rgba(6, 9, 14, 0.86); font: 700 11.5px/1 var(--display); color: #f2f5fa;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   letter-spacing: 0.06em; text-transform: uppercase; clip-path: var(--cut-s); }
@@ -390,7 +390,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .c-notice.warn { color: var(--enemy); }
 .c-death.spectate { background: linear-gradient(180deg, rgba(40, 0, 6, 0.45), transparent 24%, transparent 78%, rgba(8, 11, 17, 0.6)); justify-content: flex-start; padding-top: calc(env(safe-area-inset-top) + 64px); }
 .c-death.spectate .c-death-title { font-size: 13px; opacity: 0.8; }
-.c-death-watch { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 26px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
+.c-death-watch { position: absolute; left: 50%; bottom: calc(var(--pb, env(safe-area-inset-bottom)) + 26px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
   font: 600 11px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: rgba(255, 255, 255, 0.85); white-space: nowrap; }
 .c-death-watch b { color: var(--ally); font-weight: 700; }
 .c-death-watch small { font: 600 9px/1 var(--display); letter-spacing: 0.2em; color: var(--faint); }
@@ -547,8 +547,8 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 /* match over, laid out for a phone on its side: the result, your XP, the MVP and the buttons
    on the left, the players on the right, all inside the safe area */
 body.over-open .match { visibility: hidden; }
-.m-over { box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px)
-  calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px); }
+.m-over { box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 10px) calc(var(--pr, env(safe-area-inset-right)) + 14px)
+  calc(var(--pb, env(safe-area-inset-bottom)) + 10px) calc(var(--pl, env(safe-area-inset-left)) + 14px); }
 .m-over-card { flex-direction: row; align-items: center; justify-content: center; gap: 26px; width: 100%; max-height: 100%; padding: 0; }
 .m-over-l { display: flex; flex-direction: column; align-items: stretch; gap: 10px; flex: 0 1 310px; min-width: 0; }
 .m-over-card.solo .m-over-l { flex-basis: 380px; }

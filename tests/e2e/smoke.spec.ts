@@ -906,11 +906,11 @@ test('the start screen on every map, at iPhone 15 size with its notch margins (s
   await page.setViewportSize({ width: 852, height: 393 });
   // the longest mode name on the match card
   await page.addInitScript(() => { localStorage.setItem('aural.menu', JSON.stringify({ kind: 'tdm', size: 5 })); });
+  // a phone held sideways, Dynamic Island on the left: iOS reports 59 px each side and 21 px at the bottom
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
   for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo']) {
     await page.goto(`./?map=${id}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
-    // a phone held sideways: 59 px each side for the notch, 21 px at the bottom for the home bar
-    await page.addStyleTag({ content: '.start-screen.lobby { --l: 77px; --r: 75px; --t: 10px; --b: 33px; }' });
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `test-results/screens/lobby-${id}.png` });
   }
@@ -1152,8 +1152,10 @@ test('gun ladder: eight players, a kill moves you up the guns', async ({ page })
 
 test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the buttons, aimed in with a red dot', async ({ page }) => {
   test.setTimeout(240_000);
-  // the iPhone 15 in landscape is 852x393 with ~59 px kept clear each side and 21 px at the bottom
-  await page.setViewportSize({ width: 734, height: 372 });
+  // the iPhone 15 in landscape: 852x393, iOS reports 59 px each side and 21 px at the bottom,
+  // turned counterclockwise so the Dynamic Island is on the left
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
   await page.goto('./?autostart=match&mode=ladder');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   // a custom layout like his: the left fire button up in the top-left corner where the minimap sits
@@ -1201,7 +1203,7 @@ test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the button
   const vp = page.viewportSize()!;
   for (const sel of ['.m-over-btns button', '.m-over h1', '.m-mvp', '.m-over-r']) {
     const boxes = await page.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
-    for (const [l, t, r, b] of boxes) { expect(l).toBeGreaterThanOrEqual(0); expect(t).toBeGreaterThanOrEqual(0); expect(r).toBeLessThanOrEqual(vp.width); expect(b).toBeLessThanOrEqual(vp.height); }
+    for (const [l, t, r, b] of boxes) { expect(l).toBeGreaterThanOrEqual(59); expect(t).toBeGreaterThanOrEqual(0); expect(r).toBeLessThanOrEqual(vp.width); expect(b).toBeLessThanOrEqual(vp.height); }
   }
   expect(await page.locator('.match').evaluate((e) => getComputedStyle(e).visibility)).toBe('hidden');
   await page.screenshot({ path: 'test-results/screens/over-iphone.png' });

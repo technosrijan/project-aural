@@ -1,5 +1,5 @@
 import type { MapDef } from '../sim/mapTypes';
-import { safeRect, type SafeRect } from '../platform/device';
+import { playRect, type SafeRect } from '../platform/device';
 
 const SR: SafeRect = { left: 0, top: 0, width: 1, height: 1 };
 const obs: DOMRect[] = [];
@@ -84,7 +84,7 @@ export class Radar {
    */
   place(): void {
     const size = this.el.offsetWidth || 78;
-    const s = safeRect(SR), W = window.innerWidth, H = window.innerHeight;
+    const s = playRect(SR), W = window.innerWidth, H = window.innerHeight;
     const gap = 6;
     obs.length = 0;
     document.querySelectorAll<HTMLElement>('.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {

@@ -2,7 +2,7 @@ import {
   HUD_DEFAULTS, HUD_OPTS_DEFAULTS, sanitizeLayout, saveTuningSoon,
   type CrosshairStyle, type HudItem, type JoystickMode, type SavedLayout, type Tuning,
 } from '../config/tuning';
-import { pxPerCm, safeRect, type SafeRect } from '../platform/device';
+import { pxPerCm, playRect, type SafeRect } from '../platform/device';
 import type { HudLike } from '../input/controls';
 import { COMING_SOON, CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
 import { CONTROL_ICONS } from './icons';
@@ -118,7 +118,7 @@ export class Hud implements HudLike {
 
   /** Recomputes every control's position and look. Call after resize, rotation or a layout change. */
   layout(): void {
-    safeRect(this.rect);
+    playRect(this.rect);
     const ppc = pxPerCm(this.tuning);
     const o = this.tuning.hudOpts;
     const editing = this.editing;
