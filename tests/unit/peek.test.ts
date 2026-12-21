@@ -29,6 +29,22 @@ describe('crouch and peek', () => {
     expect(p.crouch).toBe(0);
   });
 
+  it('a peek while sprinting on the stick stops the run and leans fully; letting go runs again', () => {
+    const { sim } = makeSim();
+    run(sim, 40, 0, 0);
+    run(sim, 30, 1, BTN_SPRINT);
+    const p = sim.player;
+    expect(p.sprinting).toBe(true);
+    run(sim, 20, 1, BTN_SPRINT | BTN_LEAN_R);
+    expect(p.sprinting).toBe(false);
+    expect(p.lean).toBe(1);
+    run(sim, 20, 1, BTN_SPRINT | BTN_LEAN_L);
+    expect(p.lean).toBe(-1);
+    run(sim, 30, 1, BTN_SPRINT);
+    expect(p.lean).toBe(0);
+    expect(p.sprinting).toBe(true);
+  });
+
   it('a lean moves the eye sideways (right is +x facing -z), and eases back', () => {
     const { sim } = makeSim();
     run(sim, 40, 0, 0);

@@ -753,6 +753,55 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
   });
 }
 
+// two views per map, without the gun or the HUD, for the lobby's map cards
+const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']]];
+test('lobby art: map postcards (screenshots for the map cards)', async ({ page }) => {
+  test.setTimeout(400_000);
+  for (const [mapId, names] of POSTCARDS) {
+    await page.goto(`./?autostart&map=${mapId}`);
+    await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+    await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
+    await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
+    await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
+    for (const name of names) {
+      const v = SCENERY[mapId].views.find((w) => w[0] === name)!;
+      await page.evaluate(([x, y, z, yaw, pitch]) => {
+        const a = (window as any).__aural;
+        a.sim.you.godMode = true; a.vm.scene.visible = false;
+        for (const b of a.sim.actors) if (b !== a.sim.you) { b.s.pos.set(0, -50, 0); b.s.prevPos.copy(b.s.pos); }
+        const p = a.sim.player;
+        p.pos.set(x, y, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+        a.setView(yaw, pitch);
+      }, v.slice(1) as number[]);
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: `test-results/screens/postcard-${mapId}-${name}.png` });
+    }
+  }
+  expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
+});
+
+test('lobby art: every gun aimed in (screenshots of the sights)', async ({ page }) => {
+  test.setTimeout(500_000);
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.addStyleTag({ content: 'body > *:not(#game):not(#crosshair):not(.c-scope) { visibility: hidden !important; }' });
+  const count = await page.evaluate(() => (window as any).__aural.sim.defs.length);
+  for (let g = 0; g < count; g++) {
+    await page.evaluate((g) => {
+      const a = (window as any).__aural, p = a.sim.you;
+      a.controls.ads = false; a.controls.fireHeld = false; a.sim.you.godMode = true;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, g);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/screens/sight-${g}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the loading screen paints the mark, the bar and a tip', async ({ page }) => {
   await page.goto('./?boot=hold');
   await expect(page.locator('#boot h1')).toHaveText('AURAL');

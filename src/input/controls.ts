@@ -83,10 +83,12 @@ export class Controls {
   /** a sprint to take back up after a burst, once the shot is out */
   relockPending = false;
   /** Called by the game once the last trigger press has fired (or lapsed): sprint again if the stick is still pushed. */
+  /** a peek, a crouch or aiming in holds the run off while it lasts (the stick pushed past the edge doesn't re-lock it) */
+  private get holdsSprint(): boolean { return this.ads || this.crouch || this.leanL || this.leanR; }
   relockSprint(): void {
     if (!this.relockPending) return;
     this.relockPending = false;
-    if (!this.fireHeld && this.joyActive && this.joyOver && !this.ads && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
+    if (!this.fireHeld && this.joyActive && this.joyOver && !this.holdsSprint && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
   }
   private readonly gyroRs = new GyroResampler();
   private readonly gyroTake = { yaw: 0, pitch: 0 };
@@ -124,6 +126,8 @@ export class Controls {
       this.hud.setToggled('leanL', this.leanL); this.hud.setToggled('leanR', this.leanR);
     }
     this.hud.setToggled(id, this[id]);
+    // let go of the last of them with the stick still pushed past its edge: the run picks up again
+    if (!on && !this.holdsSprint && !this.fireHeld && this.joyActive && this.joyOver && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
   }
   /** Lean bits for the command: buttons or the keyboard (Q and E). */
   get leanLeft(): boolean { return this.leanL || this.keys.has('KeyQ'); }
@@ -352,7 +356,7 @@ export class Controls {
         // past the edge going forward: the base stays put so the overshoot can be measured
         // while the trigger is held the stick runs but never re-locks a sprint, or the shot would be swallowed
         this.joyOver = d > R * (1 + j.sprintPull);
-        if (this.joyOver && !this.fireHeld) this.sprint = true;
+        if (this.joyOver && !this.fireHeld && !this.holdsSprint) this.sprint = true;
         this.sprintArmed = true;
       } else if (j.follow && this.hud.joystickMode() === 'floating') {
         // drag the base along so reversing direction responds immediately

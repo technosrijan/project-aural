@@ -139,11 +139,13 @@ const dt = TICK_DT;
   const walkHeld = (cmd.buttons & BTN_WALK) !== 0, adsHeld = (cmd.buttons & BTN_ADS) !== 0;
   const forwardish = mag > 0.5 && cmd.moveY / mag > 0.7;
   const crouchHeld = (cmd.buttons & BTN_CROUCH) !== 0;
-  const sprintNow = (cmd.buttons & BTN_SPRINT) !== 0 && forwardish && !walkHeld && !adsHeld && !crouchHeld && p.crouch < 0.3;
-  // crouch and lean ease in over a few ticks; a sprint stands you up and straightens you
+  const leanHeld = (cmd.buttons & (BTN_LEAN_L | BTN_LEAN_R)) !== 0;
+  // a peek, a crouch or aiming in wins over a sprint (pressing one mid-run stops the run, never the other way)
+  const sprintNow = (cmd.buttons & BTN_SPRINT) !== 0 && forwardish && !walkHeld && !adsHeld && !crouchHeld && !leanHeld && p.crouch < 0.3;
+  // crouch and lean ease in over a few ticks
   const cr = (crouchHeld && !sprintNow ? 1 : 0) - p.crouch;
   p.crouch += Math.max(-dt / 0.16, Math.min(dt / 0.13, cr));
-  const leanWant = sprintNow ? 0 : ((cmd.buttons & BTN_LEAN_R) ? 1 : 0) - ((cmd.buttons & BTN_LEAN_L) ? 1 : 0);
+  const leanWant = ((cmd.buttons & BTN_LEAN_R) ? 1 : 0) - ((cmd.buttons & BTN_LEAN_L) ? 1 : 0);
   const lr = leanWant - p.lean;
   p.lean += Math.max(-dt / 0.15, Math.min(dt / 0.15, lr));
   let wishSpeed = 0;

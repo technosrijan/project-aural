@@ -50,7 +50,7 @@ import { showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
-import { lobbyGunRect, lobbyPlates, startScreen } from './ui/lobby';
+import { lobbyGunRect, lobbyPlates, lobbyTab, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
 import type { NetController, HostStartConfig } from './net/controller';
@@ -310,7 +310,7 @@ function restoreAfterMenu(): void {
 function placeMenuSquad(): void {
   const v = MAP.look.menuView, yaw = v[3];
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const spots: [number, number, number][] = [[0, 6.2, 0], [-1.05, 6.9, 0.35], [1.05, 6.9, -0.35]];
+  const spots: [number, number, number][] = [[0, 6.2, 0], [-0.9, 6.9, 0.35], [0.9, 6.9, -0.35]];
   const guns = [0, 2, 4];
   const o = new Vector3(), down = new Vector3(0, -1, 0);
   spots.forEach(([side, ahead, turn], k) => {
@@ -1125,6 +1125,8 @@ const menuHooks: MenuHooks = {
 // the armory tab's gun (-1: not showing)
 let menuGun = -1;
 let menuLast = 0;
+// 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
+let menuClose = 0;
 const plateV = new Vector3();
 const platePts: ({ x: number; y: number } | null)[] = [null, null, null];
 
@@ -1273,13 +1275,23 @@ function showMenu(): void {
 /** The main menu's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   const v = MAP.look.menuView, t = now / 1000;
-  gfx.camera.position.set(v[0] + Math.sin(t * 0.05) * 0.6, v[1] + Math.sin(t * 0.07) * 0.08, v[2]);
-  // with the squad up, the drift is a slow breath rather than a pan, so they stay in the middle
   const squad = agentsReady;
-  gfx.camera.rotation.set(v[4] + Math.sin(t * 0.11) * 0.015, v[3] + Math.sin(t * 0.06) * (squad ? 0.035 : 0.2), 0);
-  // a little lower with the squad up, near their eye line, so they stand whole in the middle of the screen
-  if (squad) { gfx.camera.position.x = v[0] + Math.sin(t * 0.05) * 0.12; gfx.camera.position.y -= 0.35; }
-  gfx.updateProjection(false);
+  // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
+  // With the squad up it uses a longer lens aimed at them (bigger agents, less stretch at the edges);
+  // the Agents tab closes in on whoever stands in front.
+  const lead = menuSquad[1], close = lobbyTab() === 'agents' ? 1 : 0;
+  menuClose += (close - menuClose) * Math.min(1, (menuLast ? now - menuLast : 0) / 220);
+  gfx.camera.position.set(v[0], v[1] - (squad ? 0.35 : 0), v[2]);
+  let pitch = v[4], fov = 0;
+  const yaw = v[3];
+  if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
+    const dx = lead.s.pos.x - v[0], dz = lead.s.pos.z - v[2], d = Math.hypot(dx, dz);
+    const aimY = lead.s.pos.y + 0.98 + 0.3 * menuClose;
+    pitch = Math.atan2(aimY - gfx.camera.position.y, d);
+    fov = (60 - 22 * menuClose) - tuning.camera.hfov;
+  }
+  gfx.camera.rotation.set(pitch, yaw, 0);
+  gfx.updateProjection(false, fov);
   for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh, dropView.group]) o.visible = false;
   menuAgents.mesh.visible = squad;
   if (squad) {
@@ -1287,7 +1299,6 @@ function menuFrame(now: number): void {
     menuAgents.update(menuSquad, 1, 0, now, (a) => menuShow[menuSquad.indexOf(a)]);
   }
   sky.update(gfx.camera.position, t);
-  world.tick(t);
   gfx.render(null);
   // name plates over the squad's heads, and the armory's turning gun
   const cv = gfx.renderer.domElement, cr = cv.getBoundingClientRect();
