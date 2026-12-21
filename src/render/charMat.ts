@@ -14,10 +14,15 @@ export interface CharMatOpts {
   rimColor: number;
   glow: number;
   animated: boolean;
+  /**
+   * stylized light: a soft two-tone ramp instead of a smooth falloff, cool shadows,
+   * a little light from above, and the rim kept to the edge of the silhouette
+   */
+  toon: boolean;
 }
 
 export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMaterial {
-  const opts: CharMatOpts = { rim: 0.35, rimColor: 0xfff2dc, glow: 1.6, animated: false, ...o };
+  const opts: CharMatOpts = { rim: 0.35, rimColor: 0xfff2dc, glow: 1.6, animated: false, toon: true, ...o };
   const m = new MeshLambertMaterial({ vertexColors: true });
   const rimColor = new Color(opts.rimColor);
   m.onBeforeCompile = (sh) => {
@@ -70,15 +75,46 @@ ${opts.animated ? `
       .replace('#include <common>', `#include <common>
 uniform float uRim, uGlowK;
 uniform vec3 uRimColor;
-varying float vGlow;`)
+varying float vGlow;`);
+    if (opts.toon) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', TOON_LIGHT);
+    }
+    sh.fragmentShader = sh.fragmentShader
       .replace('#include <opaque_fragment>', `
 {
-  float rim = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-  outgoingLight += uRimColor * (rim * rim * rim) * uRim;
+  vec3 vn = normalize(normal);
+  float rim = 1.0 - clamp(dot(vn, normalize(vViewPosition)), 0.0, 1.0);
+  ${opts.toon ? `
+  // painted look: a touch of light from above, and a crisp rim that hugs the outline
+  vec3 wn = (vec4(vn, 0.0) * viewMatrix).xyz;
+  outgoingLight *= 0.9 + 0.16 * clamp(wn.y, 0.0, 1.0);
+  float edge = smoothstep(0.52, 0.8, rim);
+  outgoingLight += uRimColor * edge * uRim * 0.85;` : `
+  outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, vGlow);
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
+
+/**
+ * Lambert's light, restyled: the sun turns on across a narrow soft band instead of a
+ * smooth falloff (the two-tone look of hand-painted characters), and the sky light
+ * filling the shadow side is cooled so shadows read blue-grey rather than muddy.
+ */
+const TOON_LIGHT = /* glsl */ `
+varying vec3 vViewPosition;
+struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
+void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  float d = dot( geometryNormal, directLight.direction );
+  float lit = smoothstep( -0.02, 0.16, d ) * 0.82 + saturate( d ) * 0.18;
+  reflectedLight.directDiffuse += lit * directLight.color * BRDF_Lambert( material.diffuseColor );
+}
+void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  reflectedLight.indirectDiffuse += irradiance * vec3( 0.88, 0.93, 1.08 ) * BRDF_Lambert( material.diffuseColor );
+}
+#define RE_Direct RE_Direct_Lambert
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert
+`;

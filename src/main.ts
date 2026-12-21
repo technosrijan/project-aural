@@ -120,7 +120,7 @@ gfx.scene.add(allyView.mesh);
 const enemyAgents = new AgentView(sunTest, 0.95, 0xff3b30);
 const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
 // the main menu's squad: three agents standing in the middle of the map's vista, a soft white rim like a showcase light
-const menuAgents = new AgentView(sunTest, 0.45, 0xfff1d6);
+const menuAgents = new AgentView(sunTest, 0.75, -1);
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = '';
 // your agent stands in front (the Agents tab puts whoever you're looking at there); the other two fill in behind

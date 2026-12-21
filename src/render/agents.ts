@@ -294,6 +294,8 @@ export class Agent {
   private kick = 0;
 
   constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number) {
+    // a negative rim colour: each agent's own accent colour (the lobby), lifted toward white
+    if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
     this.mat = characterMaterial({ rim, rimColor, glow: 1.7 });
