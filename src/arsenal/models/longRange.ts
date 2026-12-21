@@ -108,9 +108,9 @@ export function verdict(): GunModel {
   k.box([0.03, 0.028, 0.07], [0, SY - 0.004, -0.04], M.polymer2, undefined, 0.004);
   k.box([0.034, 0.006, 0.08], [0, SY + 0.014, -0.044], M.A, undefined, 0.002);
   k.tube([0, SY, -0.075], [0, SY, -0.09], 0.016, M.polymer2, 0.018, 16);
-  k.tube([0, SY, -0.0895], [0, SY, -0.0905], 0.016, M.lens, 0.016, 16);
+  // (no glass: the gun's material can't be see-through, and a tinted slab hid the view through the sight)
   k.tube([0, SY, -0.005], [0, SY, 0.012], 0.013, M.grip, 0.013, 16);
-  k.tube([0, SY, 0.011], [0, SY, 0.012], 0.0115, M.lens, 0.0115, 16);
+  // (no glass: the gun's material can't be see-through, and a tinted slab hid the view through the sight)
   k.tube([0.015, SY - 0.004, -0.04], [0.022, SY - 0.004, -0.04], 0.007, M.accent, 0.007, 10);
   k.box([0.024, 0.014, 0.05], [0, 0.054, -0.04], M.polymer, undefined, 0.002);
   k.box([0.0024, 0.0024, 0.0012], [0, SY, -0.0885], M.dot);

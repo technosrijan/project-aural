@@ -53,7 +53,7 @@ export function hornet(): GunModel {
   k.box([0.034, 0.012, 0.044], [0, 0.05, dz], M.polymer2, undefined, 0.003);
   k.box([0.036, 0.0045, 0.034], [0, SY + win + 0.002, dz], M.polymer2, undefined, 0.0015);
   for (const s of [1, -1]) k.box([0.0045, 2 * win + 0.004, 0.034], [s * 0.0155, SY, dz], M.polymer2, undefined, 0.0015);
-  k.box([0.026, 2 * win, 0.0012], [0, SY, dz - 0.012], M.lens);
+  // (no glass: the gun's material can't be see-through, and a tinted slab hid the view through the sight)
   k.box([0.0026, 0.0026, 0.0015], [0, SY, dz - 0.0125], M.dot);
   k.box([0.034, 0.003, 0.004], [0, SY - win, dz + 0.015], M.A);
   k.tube([0.019, SY + 0.004, dz], [0.024, SY + 0.004, dz], 0.005, M.accent, 0.005, 10);

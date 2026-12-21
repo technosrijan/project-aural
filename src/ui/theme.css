@@ -154,9 +154,11 @@ body.in-match .m-money { left: calc(50% + 172px); }
 
 /* ---------------------------------------------------------------- kill feed, callouts, hit feedback */
 .c-feed { right: calc(env(safe-area-inset-right) + 54px); top: calc(env(safe-area-inset-top) + 6px); gap: 3px; }
-.c-feed-row { display: flex; align-items: center; gap: 7px; padding: 4px 9px; border-radius: 0; background: var(--panel); font: 600 10.5px/1 var(--display);
+.c-feed-row { display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 0; background: rgba(6, 9, 14, 0.86); font: 700 11.5px/1 var(--display); color: #f2f5fa;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   letter-spacing: 0.06em; text-transform: uppercase; clip-path: var(--cut-s); }
 .c-feed-row b.al { color: var(--ally); }
+.c-feed-row.old { transition: opacity 0.35s; }
 .c-feed-row b.en { color: var(--enemy); }
 .c-feed-row i { width: 14px; height: 7px; background: rgba(255, 255, 255, 0.75); clip-path: polygon(0 30%, 70% 30%, 70% 0, 100% 0, 100% 55%, 45% 55%, 35% 100%, 15% 100%, 22% 55%, 0 55%); }
 .c-feed-row i.hs { width: 9px; height: 9px; clip-path: none; border-radius: 50%; background: none; box-shadow: inset 0 0 0 2px var(--gold); }

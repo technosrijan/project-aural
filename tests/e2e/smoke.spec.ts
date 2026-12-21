@@ -1149,3 +1149,44 @@ test('gun ladder: eight players, a kill moves you up the guns', async ({ page })
   await page.screenshot({ path: 'test-results/screens/ladder-next-gun.png' });
   expect(errors).toEqual([]);
 });
+
+test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the buttons, aimed in with a red dot', async ({ page }) => {
+  test.setTimeout(240_000);
+  // the iPhone 15 in landscape is 852x393 with ~59 px kept clear each side and 21 px at the bottom
+  await page.setViewportSize({ width: 734, height: 372 });
+  await page.goto('./?autostart=match&mode=ladder');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  // a custom layout like his: the left fire button up in the top-left corner where the minimap sits
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    const f = document.querySelector<HTMLElement>('.hud-fireLeft')!;
+    const r = a.radar.el.getBoundingClientRect();
+    f.style.left = `${r.left - 10}px`; f.style.top = `${r.top}px`;
+    a.radar.place();
+    const sim = a.sim; sim.you.godMode = true;
+    sim.kill(sim.actors[1], sim.actors[2], true);
+    sim.kill(sim.actors[3], sim.you, false);
+  });
+  const clash = await page.evaluate(() => {
+    const r = (window as any).__aural.radar.el.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>('.hud-btn')].filter((b) => {
+      const q = b.getBoundingClientRect();
+      return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+    }).map((b) => b.dataset.id);
+  });
+  expect(clash).toEqual([]);
+  await page.screenshot({ path: 'test-results/screens/hud-iphone.png' });
+  const hornet = await page.evaluate(() => (window as any).__aural.sim.defs.findIndex((d: any) => /hornet/i.test(d.name)));
+  if (hornet >= 0) {
+    await page.evaluate((g) => {
+      const a = (window as any).__aural, p = a.sim.you;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, hornet);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), hornet, { timeout: 20000 });
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'test-results/screens/hud-iphone-ads.png' });
+  }
+  expect(errors).toEqual([]);
+});

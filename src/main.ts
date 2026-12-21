@@ -1287,7 +1287,7 @@ function begin(c: MenuChoice): void {
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
-  startMatch, startPractice, matchHud,
+  startMatch, startPractice, matchHud, radar,
   vm, guns: gunLibrary,
   buy: (code: number) => { pendingBuy = code; },
   ability: () => { pendingButtons |= BTN_ABILITY; },

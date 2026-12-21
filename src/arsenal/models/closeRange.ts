@@ -30,7 +30,7 @@ export function rattler(): GunModel {
   k.box([0.03, 0.01, 0.036], [0, 0.051, dz], M.polymer2, undefined, 0.003);
   k.box([0.03, 0.004, 0.03], [0, SY + win + 0.002, dz], M.polymer2, undefined, 0.0015);
   for (const s of [1, -1]) k.box([0.004, 2 * win + 0.004, 0.03], [s * 0.0135, SY, dz], M.polymer2, undefined, 0.0015);
-  k.box([0.022, 2 * win, 0.0012], [0, SY, dz - 0.01], M.lens);
+  // (no glass: the gun's material can't be see-through, and a tinted slab hid the view through the sight)
   k.box([0.0024, 0.0024, 0.0015], [0, SY, dz - 0.0105], M.dot);
   // grip, guard, trigger
   k.profile([[-0.055, -0.05], [-0.014, -0.05], [-0.026, -0.1], [-0.038, -0.136], [-0.074, -0.138], [-0.08, -0.126], [-0.066, -0.07]], 0.03, M.grip, 0.004);

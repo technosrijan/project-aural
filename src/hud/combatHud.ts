@@ -178,7 +178,7 @@ export class CombatHud {
     this.hurtAt = now; this.hurtFromX = fromX; this.hurtFromZ = fromZ;
   }
 
-  /** Kill feed: four reused rows, newest on top, each fading after 4 s (no elements made per kill). */
+  /** Kill feed: four reused rows, newest on top, each fading after 6 s (no elements made per kill). */
   kill(now: number, killer: string, victim: string, head: boolean, mine: boolean, killerAlly = false, victimAlly = false): void {
     for (let i = this.feedRows.length - 1; i > 0; i--) {
       this.feedText[i] = this.feedText[i - 1]; this.feedMine[i] = this.feedMine[i - 1]; this.feedAt[i] = this.feedAt[i - 1];
@@ -221,7 +221,7 @@ export class CombatHud {
     if (this.calloutUntil && now > this.calloutUntil) { this.calloutUntil = 0; this.calloutEl.classList.remove('on'); }
     if (this.noticeUntil && now > this.noticeUntil) { this.noticeUntil = 0; this.noticeEl.classList.remove('on'); }
     for (let i = 0; i < 4; i++) {
-      if (this.feedText[i] && now - this.feedAt[i] > 4000) {
+      if (this.feedText[i] && now - this.feedAt[i] > 6000) {
         this.feedText[i] = '';
         this.feedRows[i].classList.add('old');
       }

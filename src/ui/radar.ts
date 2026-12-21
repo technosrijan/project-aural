@@ -1,4 +1,8 @@
 import type { MapDef } from '../sim/mapTypes';
+import { safeRect, type SafeRect } from '../platform/device';
+
+const SR: SafeRect = { left: 0, top: 0, width: 1, height: 1 };
+const obs: DOMRect[] = [];
 
 type Rect = readonly [number, number, number, number];
 
@@ -73,25 +77,40 @@ export class Radar {
     this.place();
   }
 
-  /** Keeps clear of the on-screen buttons: slides right past any it would cover. */
+  /**
+   * Finds a free spot for the radar inside the safe area: tries the top band first
+   * (nearest its usual place), then down the left edge, skipping any spot that would
+   * touch an on-screen button, the score bar, the status strip or the kill feed.
+   */
   place(): void {
-    this.el.style.left = '';
     const size = this.el.offsetWidth || 78;
-    let left = this.el.getBoundingClientRect().left;
-    const top = this.el.getBoundingClientRect().top;
-    const maxLeft = window.innerWidth / 2 - size - 150;
-    for (let pass = 0; pass < 3; pass++) {
-      let moved = false;
-      document.querySelectorAll<HTMLElement>('.hud-btn').forEach((b) => {
-        const r = b.getBoundingClientRect();
-        if (!r.width || r.bottom < top || r.top > top + size) return;
-        const cx = left + size / 2, cy = top + size / 2;
-        const bx = r.left + r.width / 2, by = r.top + r.height / 2;
-        if (Math.hypot(cx - bx, cy - by) < size / 2 + r.width / 2 + 4 && r.right + 6 > left) { left = r.right + 6; moved = true; }
-      });
-      if (!moved) break;
+    const s = safeRect(SR), W = window.innerWidth, H = window.innerHeight;
+    const gap = 6;
+    obs.length = 0;
+    document.querySelectorAll<HTMLElement>('.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden') obs.push(r);
+    });
+    const free = (x: number, y: number) => {
+      for (const r of obs) if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap) return false;
+      return true;
+    };
+    const x0 = s.left + 4, x1 = W - (W - s.left - s.width) - size - 4;
+    const y0 = s.top + 4, yMax = H * 0.55 - size;
+    const want = Math.max(x0, W / 2 - 262);
+    let bx = -1, by = -1, best = Infinity;
+    for (let y = y0; y <= yMax; y += 8) {
+      for (let x = x0; x <= x1; x += 6) {
+        // stay off the middle third of the screen, where the fight is
+        if (x + size > W * 0.34 && x < W * 0.66) continue;
+        const score = (y - y0) * 3 + Math.abs(x - want) + (x > W / 2 ? 400 : 0);
+        if (score < best && free(x, y)) { best = score; bx = x; by = y; }
+      }
     }
-    if (left <= maxLeft) this.el.style.left = `${left}px`;
+    if (bx < 0) { bx = x0; by = y0; }
+    const l = `${Math.round(bx)}px`, t = `${Math.round(by)}px`;
+    if (this.el.style.left !== l) this.el.style.left = l;
+    if (this.el.style.top !== t) this.el.style.top = t;
   }
 
   show(on: boolean): void {
