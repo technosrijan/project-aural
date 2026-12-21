@@ -1290,7 +1290,8 @@ test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aime
     a.setView(0, 0);
     a.sim.smokes.cast(1, t, p.pos.x, p.pos.y + 1.5, p.pos.z, p.pos.x, p.pos.y, p.pos.z - 7);
   });
-  await page.waitForTimeout(4000);
+  await page.waitForFunction(() => { const a = (window as any).__aural, s = a.sim.smokes; for (let i = 0; i < s.cap; i++) if (s.size(i, a.sim.tick) > 0.95) return true; return false; }, null, { timeout: 120000 });
+  await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/screens/smoke-close.png' });
   expect(errors).toEqual([]);
 });
