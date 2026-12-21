@@ -325,8 +325,6 @@
   .lb-change { height: 64px; }
   .lb-play .play { height: 58px; }
 }
-}
-}
 @media (prefers-reduced-motion: reduce) {
   .lobby *, .lb-launchfx * { animation: none !important; transition: none !important; }
 }
