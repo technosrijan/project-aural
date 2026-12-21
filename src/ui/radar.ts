@@ -95,16 +95,19 @@ export class Radar {
       for (const r of obs) if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap) return false;
       return true;
     };
-    const x0 = s.left + 4, x1 = W - (W - s.left - s.width) - size - 4;
-    const y0 = s.top + 4, yMax = H * 0.55 - size;
-    const want = Math.max(x0, W / 2 - 262);
-    let bx = -1, by = -1, best = Infinity;
-    for (let y = y0; y <= yMax; y += 8) {
-      for (let x = x0; x <= x1; x += 6) {
-        // stay off the middle third of the screen, where the fight is
-        if (x + size > W * 0.34 && x < W * 0.66) continue;
-        const score = (y - y0) * 3 + Math.abs(x - want) + (x > W / 2 ? 400 : 0);
-        if (score < best && free(x, y)) { best = score; bx = x; by = y; }
+    // its home: top-left, just right of the stats button, inside the island's margin
+    const x0 = s.left + 4, y0 = s.top + 4;
+    const home = s.left + 52;
+    let bx = -1, by = -1;
+    if (free(home, y0)) { bx = home; by = y0; }
+    else {
+      // a custom layout put a button there: the nearest free spot on the left half
+      let best = Infinity;
+      for (let y = y0; y <= H * 0.5 - size; y += 8) {
+        for (let x = x0; x + size <= W * 0.34; x += 6) {
+          const score = (y - y0) * 2 + Math.abs(x - home);
+          if (score < best && free(x, y)) { best = score; bx = x; by = y; }
+        }
       }
     }
     if (bx < 0) { bx = x0; by = y0; }
