@@ -263,7 +263,8 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const cm = $('.lb-change-mode');
     cm.textContent = mode.name;
     // long names (Team Deathmatch) step down a size so they fit beside the swap button
-    cm.style.fontSize = mode.name.length > 13 ? '13.5px' : mode.name.length > 9 ? '15.5px' : '';
+    cm.style.fontSize = mode.name.length > 13 ? '12px' : mode.name.length > 9 ? '15px' : '';
+    cm.style.letterSpacing = mode.name.length > 13 ? '0.03em' : '';
     $('.lb-change-tag').textContent = mode.tag;
     $('.lb-change-map').textContent = `${MAP.name}${extra}${len}`;
     $('.lb-change-emb').innerHTML = emblem(c.kind);
