@@ -34,6 +34,9 @@ export const CURL_TAKE: Curl = {
 };
 
 const POLE_R = new Vector3(0.55, -0.7, 0.1), POLE_L = new Vector3(-0.55, -0.75, -0.15);
+/** aimed pistol: elbows hang down and out, so the forearms drop steeply off the bottom corners */
+const POLE_PIS_R = new Vector3(0.45, -1.2, -0.1), POLE_PIS_L = new Vector3(-0.45, -1.2, -0.1);
+const poleTmpR = new Vector3(), poleTmpL = new Vector3();
 const CURL_TMP: Curl = { index: [0, 0, 0], middle: [0, 0, 0], ring: [0, 0, 0], pinky: [0, 0, 0], thumb: [0, 0, 0] };
 function mixCurl(a: Curl, b: Curl, t: number): Curl {
   for (const k of ['index', 'middle', 'ring', 'pinky', 'thumb'] as const) for (let i = 0; i < 3; i++) CURL_TMP[k][i] = a[k][i] + (b[k][i] - a[k][i]) * t;
@@ -72,7 +75,7 @@ export class FpArms {
    * pushed out to the gun with the elbows soft, so the forearms run in thin from the corners
    * instead of rising from far below and filling the bottom of the screen
    */
-  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.28, -0.2, 0.1), l: new Vector3(-0.28, -0.2, 0.1) };
+  private readonly pistolAdsSh: Record<Side, Vector3> = { r: new Vector3(0.3, -0.34, 0.12), l: new Vector3(-0.3, -0.34, 0.12) };
   /** how far aimed in (set by the viewmodel each frame) */
   adsW = 0;
   constructor(lib: AgentLib, agent: number, mat: Material, readonly scale = 1.26, shoulder = new Vector3(0, -0.2, -0.03)) {
@@ -178,7 +181,7 @@ export class FpArms {
     R.upper.updateMatrixWorld(true);
     const handQ = FpArms.handTarget(s, R, f, n, new Quaternion());
     // the wrist sits back from the grip by the palm, and off it by the palm's thickness and the grip's radius
-    const sc = this.scale;
+    const sc = this.root.scale.x;
     const wrist = v4.copy(at).sub(v1.copy(R.palm).multiplyScalar(sc).applyQuaternion(handQ)).addScaledVector(n, -(0.016 * sc + radius));
     // two bones: shoulder S, elbow E, wrist W
     const S = R.upper.getWorldPosition(new Vector3()), E = R.lower.getWorldPosition(new Vector3()), W = R.hand.getWorldPosition(new Vector3());
@@ -243,9 +246,15 @@ export class FpArms {
       if (pistol) this.shoulders[sd].copy(this.pistolSh[sd]).lerp(this.pistolAdsSh[sd], this.adsW);
       else this.shoulders[sd].copy(this.rifleSh[sd]);
     }
+    // aimed in with a pistol the arms are drawn a size smaller, so the two hands on the grip
+    // read as hands and not as a wall of sleeve across the bottom of the screen
+    this.root.scale.setScalar(this.scale * (1 - (pistol ? 0.16 * this.adsW : 0)));
+    const pole = pistol && this.adsW > 0;
+    const poleR = pole ? poleTmpR.copy(POLE_R).lerp(POLE_PIS_R, this.adsW) : POLE_R;
+    const poleL = pole ? poleTmpL.copy(POLE_L).lerp(POLE_PIS_L, this.adsW) : POLE_L;
     const qr = new Quaternion(R[3], R[4], R[5], R[6]), ql = new Quaternion(L[3], L[4], L[5], L[6]);
     const dirIn = (x: number, y: number, z: number, q: Quaternion) => new Vector3(x, y, z).applyQuaternion(q).transformDirection(M);
-    this.reach('r', new Vector3(R[0], R[1], R[2]).applyMatrix4(M), dirIn(0, 0, -1, qr), dirIn(-1, 0, 0, qr), 0.014, POLE_R, CURL_GRIP);
+    this.reach('r', new Vector3(R[0], R[1], R[2]).applyMatrix4(M), dirIn(0, 0, -1, qr), dirIn(-1, 0, 0, qr), 0.014, poleR, CURL_GRIP);
     let f: Vector3, n: Vector3;
     if (pistol) { f = dirIn(0.25, -0.55, -0.8, ql).normalize(); n = dirIn(1, 0, 0.15, ql).normalize(); }
     else { f = dirIn(Math.cos(0.5), Math.sin(0.5), 0, ql); n = dirIn(-Math.sin(0.5), Math.cos(0.5), 0, ql); }
@@ -258,7 +267,7 @@ export class FpArms {
       n.addScaledVector(f, -n.dot(f)).normalize();
     }
     const at = new Vector3(L[0] + hx, L[1] + hy, L[2] + hz).applyMatrix4(M);
-    this.reach('l', at, f, n, pistol ? 0.03 : 0.02, POLE_L, take > 0 ? mixCurl(base, CURL_TAKE, take) : base);
+    this.reach('l', at, f, n, pistol ? 0.03 : 0.02, poleL, take > 0 ? mixCurl(base, CURL_TAKE, take) : base);
   }
 
   /** The middle of a hand's palm in camera space (for tests and tuning). */
