@@ -141,7 +141,7 @@ export function buildFireworks(centre: [number, number]): Points {
   // launch points round the town, out past the walls, where the sky shows over the roofs
   const sites: number[] = [];
   for (let k = 0; k < BURSTS; k++) {
-    const a = (k / BURSTS) * Math.PI * 2 + 0.3, d = 70 + (k % 3) * 22;
+    const a = (k / BURSTS) * Math.PI * 2 + 0.3, d = 55 + (k % 3) * 18;
     sites.push(centre[0] + Math.cos(a) * d, centre[1] + Math.sin(a) * d * 1.15, 4.2 + (k * 1.37) % 2.6, (k * 0.83) % 4.2);
   }
   const mat = new ShaderMaterial({
@@ -163,7 +163,7 @@ export function buildFireworks(centre: [number, number]): Points {
         float tt = uTime + ph, cyc = floor(tt / period), age = tt - cyc * period;
         float seed = cyc * 7.13 + aBurst * 3.7;
         // each shell drifts off its site a little, bursts at its own height
-        vec3 c = vec3(site.x + (h11(seed) - 0.5) * 40.0, 48.0 + h11(seed + 1.0) * 26.0, site.y + (h11(seed + 2.0) - 0.5) * 40.0);
+        vec3 c = vec3(site.x + (h11(seed) - 0.5) * 30.0, 40.0 + h11(seed + 1.0) * 22.0, site.y + (h11(seed + 2.0) - 0.5) * 30.0);
         // colours: pink, gold, cyan, red, white, violet, green
         float pick = floor(h11(seed + 3.0) * 7.0);
         vec3 col = pick < 1.0 ? vec3(1.0, 0.35, 0.7) : pick < 2.0 ? vec3(1.0, 0.72, 0.25) : pick < 3.0 ? vec3(0.3, 0.9, 1.0)
@@ -183,7 +183,7 @@ export function buildFireworks(centre: [number, number]): Points {
           col = vec3(1.0, 0.8, 0.5);
         } else {
           float t = age - rise, life = 2.4 + aRnd * 0.8;
-          float speed = 15.0 + aRnd * 4.0;
+          float speed = 18.0 + aRnd * 5.0;
           // fast out, slowing in the air, then falling
           float fly = speed * (1.0 - exp(-t * 1.9)) / 1.9;
           p = c + aDir * fly - vec3(0.0, 2.2 * t * t, 0.0);
@@ -191,7 +191,7 @@ export function buildFireworks(centre: [number, number]): Points {
           // sparks twinkle as they go
           float tw = 0.6 + 0.4 * sin(t * 30.0 + aRnd * 60.0);
           a = f * f * mix(1.0, tw, smoothstep(0.3, 1.4, t)) * (t < 0.06 ? t / 0.06 : 1.0);
-          size = (1.2 + 0.6 * f);
+          size = (2.0 + 1.0 * f);
           col = mix(col2, col, f);
           // a white flash at the very start
           col = mix(col, vec3(1.0), exp(-t * 9.0));
@@ -209,7 +209,7 @@ export function buildFireworks(centre: [number, number]): Points {
         float d = dot(q, q) * 4.0;
         float k = exp(-d * 3.0);
         if (k < 0.02) discard;
-        gl_FragColor = vec4(vCol * k * vA * 1.6, 1.0);
+        gl_FragColor = vec4(vCol * k * vA * 2.4, 1.0);
       }`,
   });
   const pts = new Points(g, mat);
