@@ -1210,3 +1210,42 @@ test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the button
   await page.screenshot({ path: 'test-results/screens/over-iphone.png' });
   expect(errors).toEqual([]);
 });
+
+test('smooth play: nothing new compiles or uploads mid-match after the start warm-up, one resolve a frame', async ({ page }) => {
+  test.setTimeout(300_000);
+  const run = async (q: string) => {
+    await page.goto(`./?autostart=match&mode=tdm${q}`);
+    await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 20, null, { timeout: 120000 });
+    const before = await page.evaluate(() => {
+      const a = (window as any).__aural, i = a.gfx.renderer.info;
+      return { programs: i.programs.length, textures: i.memory.textures, geometries: i.memory.geometries, warmMs: Math.round(a.warmMs()) };
+    });
+    // a fight: shoot, kill a few (guns drop, the feed and effects fire), throw a smoke, look all around
+    await page.evaluate(() => {
+      const a = (window as any).__aural, sim = a.sim; sim.you.godMode = true;
+      a.controls.fireHeld = true;
+      for (let i = 1; i < 4; i++) sim.kill(sim.actors[i], sim.you, i === 2);
+    });
+    for (let k = 0; k < 8; k++) {
+      await page.evaluate((k) => (window as any).__aural.setView(k * 0.8, -0.1), k);
+      await page.waitForTimeout(700);
+    }
+    await page.evaluate(() => { const a = (window as any).__aural; a.controls.fireHeld = false; a.controls.ads = true; });
+    await page.waitForTimeout(1500);
+    const r0 = await page.evaluate(() => (window as any).__aural.gfx.resolves);
+    const f0 = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
+    await page.waitForTimeout(1500);
+    const after = await page.evaluate((r0f0) => {
+      const a = (window as any).__aural, i = a.gfx.renderer.info;
+      return { programs: i.programs.length, textures: i.memory.textures, geometries: i.memory.geometries,
+        resolvesPerFrame: +((a.gfx.resolves - r0f0[0]) / Math.max(1, a.stats.totalFrames - r0f0[1])).toFixed(2) };
+    }, [r0, f0]);
+    return { before, after };
+  };
+  const cold = await run('&nowarm');
+  const warm = await run('');
+  console.log('SMOOTH cold', JSON.stringify(cold), 'warm', JSON.stringify(warm));
+  expect(warm.after.programs).toBe(warm.before.programs);
+  expect(warm.after.resolvesPerFrame).toBeLessThanOrEqual(1.05);
+  expect(errors).toEqual([]);
+});

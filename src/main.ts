@@ -466,6 +466,7 @@ function startBench(seconds: number): void {
   prevNote = 'bench start: settings closed, 5 bots placed';
   stats.dropped = 0; stats.totalFrames = 0;
   drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
+  warmPlay();
 }
 
 function finishBench(): void {
@@ -487,6 +488,7 @@ function finishBench(): void {
     standalone: isStandalone,
     build: __BUILD_ID__,
     dynamicResolution: tuning.render.dynamicResolution,
+    warmMs: Math.round(lastWarmMs),
   };
   (window as any).__aural.bench = result;
   showBenchResult(result);
@@ -779,10 +781,27 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 
 // ---------------------------------------------------------------- frame
+let snapDebt = 0;
+function snapStep(dtMs: number): number {
+  const iv = stats.intervalMs;
+  if (!stats.warm || dtMs > 100 || !(iv > 4)) { snapDebt = 0; return dtMs; }
+  const n = Math.max(1, Math.round(dtMs / iv));
+  let step = n * iv;
+  if (Math.abs(dtMs - step) > iv * 0.3) { snapDebt = 0; return dtMs; }
+  snapDebt += dtMs - step;
+  const pay = snapDebt * 0.1;
+  step += pay; snapDebt -= pay;
+  return step;
+}
+
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
+  // the screen shows frames exactly one refresh apart, but the timestamps we get wobble by a
+  // millisecond or two; stepping the game by the wobble makes motion judder. Step by whole
+  // refreshes instead, and pay back any real drift a little each frame.
+  const stepMs = snapStep(dtMs);
   if (!started || menuOpen || (friends?.showing && !net?.inMatch)) { menuFrame(now); return; }
   const cpu0 = performance.now();
 
@@ -809,7 +828,7 @@ function frame(now: number): void {
 
   // 2. fixed-tick sim (bots, movement, and every shot resolve here)
   sim.syncBots();
-  acc += Math.min(dtMs, 100) / 1000;
+  acc += Math.min(stepMs, 100) / 1000;
   let ticks = 0;
   // after a burst on a pushed stick, sprint again once the gun has fired (a tap waits out the sprint-to-fire delay)
   if (controls.relockPending && !controls.fireHeld) { const yw = sim.you.w; if (yw.tapBuf <= 0 && yw.sprintBlock <= 0) controls.relockSprint(); }
@@ -857,7 +876,7 @@ function frame(now: number): void {
   );
   leanRoll += (-p.lean * 0.16 - leanRoll) * Math.min(1, (Math.min(dtMs, 100) / 1000) * 14);
   // camera life (bob, landing dip, sprint FOV): the render camera only; shots use `eye`
-  const dtSec = Math.min(dtMs, 100) / 1000;
+  const dtSec = Math.min(stepMs, 100) / 1000;
   if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
   const speedH = Math.hypot(p.vel.x, p.vel.z);
   const lateral = p.vel.x * Math.cos(yaw) - p.vel.z * Math.sin(yaw);
@@ -1242,10 +1261,20 @@ setInterval(() => {
 }, 1000);
 
 /** Leave the menu and play (the friends screen hides itself). */
+/** Once per match start: draw everything once so nothing compiles or uploads mid-fight. */
+function warmPlay(): void {
+  if (params.has('nowarm')) return;
+  const t0 = performance.now();
+  gfx.warmDraw(vmPass);
+  lastWarmMs = performance.now() - t0;
+}
+let lastWarmMs = 0;
+
 function enterPlay(): void {
   restoreAfterMenu();
   started = true;
   lastFrame = 0;
+  warmPlay();
   hud.layout();
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
@@ -1279,6 +1308,7 @@ function begin(c: MenuChoice): void {
   startMatch();
   // gyro set to on in a saved tuning: ask now, while we are inside the tap
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
+  warmPlay();
 }
 
 (window as any).__aural = {
@@ -1288,7 +1318,7 @@ function begin(c: MenuChoice): void {
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
-  startMatch, startPractice, matchHud, radar,
+  startMatch, startPractice, matchHud, radar, warmMs: () => lastWarmMs,
   vm, guns: gunLibrary,
   buy: (code: number) => { pendingBuy = code; },
   ability: () => { pendingButtons |= BTN_ABILITY; },

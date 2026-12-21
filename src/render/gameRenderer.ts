@@ -46,6 +46,9 @@ export class GameRenderer {
   /** 0..1: the red flash of a hit, and how low your health is (the picture drains toward grey) */
   hurt = 0;
   lowHealth = 0;
+  private holdResolve = false;
+  /** multisample resolves done so far (a test counts them per frame) */
+  resolves = 0;
 
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
@@ -64,7 +67,15 @@ export class GameRenderer {
     this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(1); // we size the backing store ourselves
 
-    const gl = this.renderer.getContext();
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    // three resolves the multisampled picture after every render() into it, and then
+    // throws the samples away. The world and the gun are two render() calls into the
+    // same target, so the world's resolve is wasted work (and its discard can lose the
+    // picture the gun is drawn over). While holdResolve is set those two calls do nothing;
+    // the gun's pass then resolves the whole frame once.
+    const blit = gl.blitFramebuffer.bind(gl), inval = gl.invalidateFramebuffer?.bind(gl);
+    (gl as any).blitFramebuffer = (...a: Parameters<typeof gl.blitFramebuffer>) => { if (!this.holdResolve) { this.resolves++; blit(...a); } };
+    if (inval) (gl as any).invalidateFramebuffer = (t: GLenum, att: GLenum[]) => { if (!this.holdResolve) inval(t, att); };
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
     this.rendererName = 'WebGL2';
@@ -133,6 +144,10 @@ export class GameRenderer {
       magFilter: LinearFilter,
       depthBuffer: true,
       generateMipmaps: false,
+      // only the colour is read back: depth samples are never resolved or written out to memory
+      resolveDepthBuffer: false,
+      resolveStencilBuffer: false,
+      storeMultisampledDepthBuffer: false,
     });
     this.blitMat.map = this.rt.texture;
     this.texelU.value.set(1 / this.width, 1 / this.height);
@@ -160,6 +175,42 @@ export class GameRenderer {
     }
   }
 
+  /**
+   * One draw of everything, hidden things and things out of view included, into the
+   * real (multisampled) target and not shown. Compiling a shader is not enough on an
+   * iPhone: the GPU also builds a pipeline and uploads textures the first time something
+   * is actually drawn, which is what made a few frames mid-match take 25-30 ms. Run once
+   * when a match starts, behind the start transition.
+   */
+  warmDraw(overlay: { scene: Object3D; camera: Camera } | null): void {
+    const r = this.renderer;
+    const undo: (() => void)[] = [];
+    const touch = (root: Object3D) => root.traverse((o: any) => {
+      if (!o.visible) { o.visible = true; undo.push(() => { o.visible = false; }); }
+      if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); }
+      if (o.isInstancedMesh && o.count === 0) { o.count = 1; undo.push(() => { o.count = 0; }); }
+      const mat = o.material;
+      if (mat) for (const m of Array.isArray(mat) ? mat : [mat]) {
+        for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture) r.initTexture(t); }
+        const u = m.uniforms;
+        if (u) for (const k in u) { const t = u[k]?.value; if (t && t.isTexture && !t.isRenderTargetTexture) r.initTexture(t); }
+      }
+    });
+    touch(this.scene);
+    if (overlay) touch(overlay.scene);
+    const rt = this.rt!;
+    rt.viewport.set(0, 0, this.width, this.height);
+    rt.scissor.set(0, 0, this.width, this.height);
+    r.setRenderTarget(rt);
+    try {
+      r.render(this.scene, this.camera);
+      if (overlay) { r.autoClear = false; r.clearDepth(); r.render(overlay.scene, overlay.camera); }
+    } catch (e) { console.warn('warm draw', e); }
+    r.autoClear = true;
+    r.setRenderTarget(null);
+    for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+  }
+
   /** Draws the world, then `overlay` (the gun) at full resolution over it with depth cleared. */
   render(overlay: { scene: Object3D; camera: Camera } | null = null): void {
     const r = this.renderer;
@@ -175,10 +226,12 @@ export class GameRenderer {
     rt.scissor.set(0, 0, w, h);
     rt.scissorTest = true;
     r.setRenderTarget(rt);
-    r.render(this.scene, this.camera);
     // at full resolution the gun goes into the same picture (one antialiased pass, sharpened with the rest);
     // when the resolution drops it is drawn after the copy, still at full resolution
     const gunInside = overlay && s >= 0.999;
+    this.holdResolve = !!gunInside;
+    r.render(this.scene, this.camera);
+    this.holdResolve = false;
     if (gunInside) {
       r.autoClear = false;
       r.clearDepth();
@@ -207,8 +260,8 @@ export class GameRenderer {
  * clean stretch; if a step up is followed by drops within a second, the wait doubles.
  */
 export class ResolutionController {
-  static readonly DROP_WINDOW_MS = 1000;
-  static readonly DROP_WINDOW_COUNT = 3;
+  static readonly DROP_WINDOW_MS = 2000;
+  static readonly DROP_WINDOW_COUNT = 5;
   scale = 1;
   private cleanMs = 0;
   private waitMs = 2000;

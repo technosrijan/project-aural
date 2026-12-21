@@ -272,7 +272,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { dynamicResolution: true, renderScale: 1, minScale: 0.55, maxDpr: 2, msaa: true, sharpen: 0.45 },
+    render: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,
@@ -296,7 +296,7 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 4;
+const TUNING_REV = 5;
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -332,6 +332,8 @@ export function loadTuning(): Tuning {
         if (Array.isArray(o.hudSlots)) for (const sl of o.hudSlots) shrink(sl?.items);
         delete o.weapons;
       }
+      // 22 Dec: the picture stays crisp: dynamic resolution never drops below 85%
+      if (!(o.rev >= 5) && o.render && typeof o.render.minScale === 'number' && o.render.minScale < 0.85) o.render.minScale = 0.85;
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }

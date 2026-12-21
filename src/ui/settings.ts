@@ -69,8 +69,8 @@ const same = (a: any, b: any) => (typeof a === 'number' && typeof b === 'number'
 export const QUALITY: Record<string, { dynamicResolution: boolean; minScale: number; maxDpr: number; msaa: boolean; sharpen: number }> = {
   low: { dynamicResolution: true, minScale: 0.45, maxDpr: 1.5, msaa: false, sharpen: 0.55 },
   medium: { dynamicResolution: true, minScale: 0.5, maxDpr: 2, msaa: false, sharpen: 0.5 },
-  high: { dynamicResolution: true, minScale: 0.55, maxDpr: 2, msaa: true, sharpen: 0.45 },
-  ultra: { dynamicResolution: true, minScale: 0.7, maxDpr: 3, msaa: true, sharpen: 0.35 },
+  high: { dynamicResolution: true, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
+  ultra: { dynamicResolution: true, minScale: 0.9, maxDpr: 3, msaa: true, sharpen: 0.35 },
 };
 const COMFORT = { 'feel.shake': 0, 'feel.landingDip': 0, 'feel.headBob': 0, 'feel.viewmodelSway': 0.3, 'feel.sprintFov': 0 };
 
