@@ -60,7 +60,7 @@ body.hud-editing .hud-editbar { display: flex; }
 .hud-editbar select { font: inherit; color: #fff; background: #2a3242; border: 1px solid #4a5568; border-radius: 8px; padding: 6px 8px; }
 .hud-editbar button, .hud-card button, .hud-modal button { padding: 6px 11px; }
 .hud-editbar button:disabled { opacity: 0.4; }
-button.on { background: #ffd166 !important; color: #111 !important; border-color: #ffd166 !important; }
+button.on:not(.lobby *) { background: #ffd166 !important; color: #111 !important; border-color: #ffd166 !important; }
 button.primary { background: #3a7bd5; border-color: #5b95e6; }
 body.hud-editing #crosshair, body.hud-editing #debug { opacity: 0.3; }
 .hud-card { display: none; position: fixed; z-index: 21; right: calc(env(safe-area-inset-right) + 10px); top: calc(env(safe-area-inset-top) + 50px);

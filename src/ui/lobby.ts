@@ -259,6 +259,11 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const pick = $('.lb-agent-pick');
     pick.textContent = agentLook === p.agent ? 'Your agent' : `Play as ${AGENTS[agentLook].name}`;
     pick.classList.toggle('mine', agentLook === p.agent);
+    // the plate over the front agent follows whoever you're looking at
+    const lead = plates[0];
+    lead.style.setProperty('--ac', accent(agentLook));
+    (lead.querySelector('b') as HTMLElement).textContent = AGENTS[agentLook].name;
+    (lead.querySelector('small') as HTMLElement).textContent = agentLook === p.agent ? 'Your agent' : ROLES[agentLook].role;
     info.classList.remove('swap'); void info.offsetWidth; info.classList.add('swap');
   };
 
@@ -321,7 +326,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   };
   const setTab = (t: string) => {
     if (t === tab) return;
-    if (tab === 'agents') hooks.agentLook?.(p.agent);
+    if (tab === 'agents') { hooks.agentLook?.(p.agent); syncSquad(); }
     tab = t;
     el.dataset.tab = t;
     el.querySelectorAll<HTMLElement>('.lb-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));

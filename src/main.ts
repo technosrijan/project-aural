@@ -310,7 +310,7 @@ function restoreAfterMenu(): void {
 function placeMenuSquad(): void {
   const v = MAP.look.menuView, yaw = v[3];
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const spots: [number, number, number][] = [[0, 6.2, 0], [-0.8, 6.9, 0.35], [0.8, 6.9, -0.35]];
+  const spots: [number, number, number][] = [[0, 6.2, 0], [-1.05, 6.9, 0.35], [1.05, 6.9, -0.35]];
   const guns = [0, 2, 4];
   const o = new Vector3(), down = new Vector3(0, -1, 0);
   spots.forEach(([side, ahead, turn], k) => {
@@ -1295,7 +1295,7 @@ function menuFrame(now: number): void {
     const a = menuSquad[k + 1];
     platePts[k] = null;
     if (!squad || !menuShow[k + 1]) continue;
-    plateV.set(a.s.pos.x, a.s.pos.y + 2.05, a.s.pos.z).project(gfx.camera);
+    plateV.set(a.s.pos.x, a.s.pos.y + (k === 0 ? 2.15 : 1.95), a.s.pos.z).project(gfx.camera);
     if (plateV.z < 1) platePts[k] = { x: cr.left + (plateV.x + 1) * 0.5 * cr.width, y: cr.top + (1 - plateV.y) * 0.5 * cr.height };
   }
   lobbyPlates(platePts);

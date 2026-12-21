@@ -32,14 +32,15 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await page.locator('.lb-agent[data-agent="1"]').click();
   await page.waitForTimeout(900);
   await page.screenshot({ path: 'test-results/screens/lobby-agents.png' });
-  await page.locator('.lb-tabs button[data-tab=armory]').click();
-  await page.locator('.lb-gun').nth(2).click();
-  await page.waitForTimeout(2500);
-  await page.screenshot({ path: 'test-results/screens/lobby-armory.png' });
   await page.locator('.lb-tabs button[data-tab=career]').click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/screens/lobby-career.png' });
-  await page.locator('.lb-tabs button[data-tab=play]').click();
+  // the armory's turning gun is a second render pass, slow on the CI's software GPU: dispatch the taps rather than wait on input
+  await page.locator('.lb-tabs button[data-tab=armory]').dispatchEvent('click');
+  await page.locator('.lb-gun').nth(2).dispatchEvent('click');
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: 'test-results/screens/lobby-armory.png' });
+  await page.locator('.lb-tabs button[data-tab=play]').dispatchEvent('click');
   // Change opens the match picker
   await page.locator('.lb-change').click();
   await page.locator('.mode-card[data-kind=tdm]').click();

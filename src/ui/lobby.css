@@ -3,7 +3,7 @@
   --b: calc(env(safe-area-inset-bottom) + 12px); --ac: var(--gold);
   position: fixed; inset: 0; z-index: 40; display: block; padding: 0; overflow: hidden; color: var(--text); background: none;
   font-family: var(--display); -webkit-user-select: none; user-select: none; }
-.lobby button { font-family: var(--display); color: inherit; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:where(.lobby) button { font-family: var(--display); color: inherit; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .lb-scrim { position: absolute; inset: 0; pointer-events: none; transition: background 0.35s var(--ease);
   background: linear-gradient(90deg, rgba(6, 9, 14, 0.78) 0, rgba(6, 9, 14, 0.25) 30%, transparent 45%, transparent 62%, rgba(6, 9, 14, 0.55) 100%),
     linear-gradient(180deg, rgba(6, 9, 14, 0.7), transparent 22%, transparent 70%, rgba(6, 9, 14, 0.6)); }
@@ -30,8 +30,8 @@
   background: linear-gradient(160deg, #ffe08a, var(--gold) 50%, #c98a12); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .lb-lvl::after { content: ''; position: absolute; inset: 2px; background: #141a25; clip-path: inherit; }
 .lb-lvl-n { position: relative; z-index: 1; font: 700 14px/1 var(--display); color: var(--gold); }
-.lb-me-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.lb-me-txt b { font: 700 12px/1 var(--display); letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.lb-me-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: none; }
+.lb-me-txt b { font: 700 12px/1 var(--display); letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .lb-me-txt small { font: 600 8px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
 .lb-xp { width: 112px; height: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .lb-xp i { display: block; height: 100%; background: linear-gradient(90deg, #ffb52e, #ffe08a); transform-origin: 0 50%; transform: scaleX(0); }
@@ -67,9 +67,9 @@
 .lb-slot.inv:active { background: rgba(255, 255, 255, 0.1); color: var(--text); }
 .lb-daily { margin-top: auto; padding: 9px 11px 10px; background: linear-gradient(180deg, rgba(10, 14, 21, 0.82), rgba(10, 14, 21, 0.66));
   box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--cut); min-height: 0; overflow: hidden; }
-.lb-daily-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 7px; }
-.lb-daily-head span { font: 700 10px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
-.lb-daily-head small { font: 600 8px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+.lb-daily-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-bottom: 7px; }
+.lb-daily-head span { font: 700 9px/1 var(--display); letter-spacing: 0.2em; white-space: nowrap; text-transform: uppercase; color: var(--gold); }
+.lb-daily-head small { white-space: nowrap; font: 600 7.5px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
 .lb-daily-list { display: flex; flex-direction: column; gap: 7px; }
 .lb-ch { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: center; }
 .lb-ch-t { grid-column: 1 / 3; display: flex; justify-content: space-between; gap: 8px; font: 600 10px/1.15 var(--display); letter-spacing: 0.03em; }
@@ -84,7 +84,10 @@
 /* ---- play: name plates over the squad */
 .lb-plates { position: absolute; inset: 0; pointer-events: none; }
 .lb-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
-  margin: -34px 0 0 -60px; width: 120px; transition: opacity 0.3s; will-change: transform; }
+  margin: -30px 0 0 -50px; width: 100px; transition: opacity 0.3s; will-change: transform; }
+.lb-plate:not(.lead) small { display: none; }
+.lb-plate:not(.lead) b { font-size: 9px; padding: 2px 6px; letter-spacing: 0.14em; background: rgba(8, 12, 18, 0.6); }
+.lb-plate.lead { margin-top: -40px; }
 .lb-plate b { font: 700 10.5px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; padding: 3px 8px 3px 9px;
   background: rgba(8, 12, 18, 0.72); box-shadow: inset 0 -2px 0 var(--ac); text-shadow: 0 1px 2px #000; }
 .lb-plate small { font: 600 7.5px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: rgba(238, 242, 247, 0.75); text-shadow: 0 1px 3px #000; }
@@ -213,7 +216,7 @@
 .lb-sheet { position: absolute; inset: 0; z-index: 5; background: rgba(4, 6, 10, 0.55); opacity: 0; visibility: hidden; transition: opacity 0.3s var(--ease), visibility 0s 0.3s; }
 .lobby.sheet-on .lb-sheet { opacity: 1; visibility: visible; transition: opacity 0.3s var(--ease); }
 .lb-sheet-in { position: absolute; left: 0; right: 0; bottom: 0; top: 0; display: flex; flex-direction: column;
-  padding: var(--t) var(--r) var(--b) var(--l); background: linear-gradient(180deg, rgba(8, 11, 17, 0.97), rgba(10, 14, 22, 0.93));
+  padding: var(--t) var(--r) var(--b) var(--l); background: linear-gradient(180deg, #080b11, #0b0f17);
   transform: translateY(24px); transition: transform 0.38s var(--ease); }
 .lobby.sheet-on .lb-sheet-in { transform: none; }
 .lb-sheet-head { display: flex; align-items: center; gap: 10px; height: 40px; margin-bottom: 6px; flex: none; }
@@ -318,10 +321,12 @@
   .lb-play .play { height: 60px; }
   .lb-mode small { display: none; }
 }
-@media (max-width: 760px) {
-  .lb-tabs button { padding: 0 8px; letter-spacing: 0.14em; }
-  .lb-me-txt { display: none; }
+@media (max-width: 860px) {
+  .lb-tabs button { padding: 0 9px; letter-spacing: 0.16em; }
   .lb-brand b { display: none; }
+  .lb-me-txt small { display: none; }
+  .lb-xp { width: 72px; }
+  .lb-top { gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lobby *, .lb-launchfx * { animation: none !important; transition: none !important; }
