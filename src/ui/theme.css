@@ -543,3 +543,42 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
   .st-row { min-height: 46px; padding: 7px 10px; }
   .st-l small { font-size: 10.5px; }
 }
+
+/* match over, laid out for a phone on its side: the result, your XP, the MVP and the buttons
+   on the left, the players on the right, all inside the safe area */
+body.over-open .match { visibility: hidden; }
+.m-over { box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px)
+  calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px); }
+.m-over-card { flex-direction: row; align-items: center; justify-content: center; gap: 26px; width: 100%; max-height: 100%; padding: 0; }
+.m-over-l { display: flex; flex-direction: column; align-items: stretch; gap: 10px; flex: 0 1 310px; min-width: 0; }
+.m-over-card.solo .m-over-l { flex-basis: 380px; }
+.m-over-head { align-items: center; }
+.m-over-card h1 { font-size: 40px; letter-spacing: 0.3em; padding-left: 0.3em; }
+.m-over-score { font-size: 20px; }
+.m-over-extra { font-size: 12px; }
+.m-over .m-xp { width: 100%; margin: 8px 0 0; }
+.m-over-r { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; animation: ss-fade 0.4s 0.25s both; }
+.m-over .sb-tables { flex-direction: column; gap: 8px; }
+.m-over .sb-team { min-width: 250px; }
+.m-mvp { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: auto; padding: 8px 14px 8px 10px;
+  animation: ss-fade 0.4s 0.3s both; }
+.m-mvp-art { position: relative; width: 34px; height: 34px; margin: 4px; transform: rotate(45deg); display: grid; place-items: center;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 0 18px color-mix(in srgb, var(--glow, #fff) 55%, transparent); }
+.m-mvp-art span { transform: rotate(-45deg); font: 700 16px/1 var(--display); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.m-mvp-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.m-mvp-tag { margin: 0 0 2px; font-size: 8px; padding: 2px 5px; }
+.m-mvp b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-mvp-stats { margin: 0; }
+.m-over-btns { gap: 8px; }
+.m-over-btns button { flex: 1 1 0; padding: 12px 6px; letter-spacing: 0.16em; white-space: nowrap; }
+.m-over-btns button.primary { flex-grow: 1.4; }
+.m-xp.up .m-xp-bar i { animation-name: m-xp-up; animation-duration: 1.6s; }
+@keyframes m-xp-up { 0% { transform: scaleX(var(--a)); } 50% { transform: scaleX(1); } 50.1% { transform: scaleX(0); } 100% { transform: scaleX(var(--b)); } }
+.m-xp.up .m-xp-bar { animation: m-xp-flash 0.5s 1.7s both; }
+@keyframes m-xp-flash { 0% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } 40% { box-shadow: 0 0 14px rgba(255, 214, 110, 0.9); } 100% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } }
+@media (max-height: 400px) {
+  .m-over-card h1 { font-size: 32px; }
+  .m-over-score { font-size: 17px; margin: 4px 0 1px; }
+  .m-over-l { gap: 8px; }
+  .m-over .sb-team td { padding: 3px 8px; }
+}

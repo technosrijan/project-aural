@@ -1188,5 +1188,22 @@ test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the button
     await page.waitForTimeout(400);
     await page.screenshot({ path: 'test-results/screens/hud-iphone-ads.png' });
   }
+  // the match-over screen: everything inside the screen, the match bar hidden behind it
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    const names = [['Echo', 'Kite', 17, 6], ['Dax', 'Lumen', 10, 11], ['Onyx', 'Kite', 10, 11], ['Nyx', 'Lumen', 9, 10],
+      ['You', 'Vesper', 8, 13], ['Vale', 'Vesper', 7, 7], ['Kestrel', 'Bramble', 7, 7], ['Flint', 'Bramble', 5, 8]] as const;
+    const rows = names.map(([name, agent, kills, deaths], i) => ({ name, agent, kills, deaths, alive: true, squad: i, you: name === 'You' }));
+    a.matchHud.matchOver(0, '#5 of 8', 8, 13, 'Echo won on gun 9 of 15', rows, true);
+    a.matchHud.overXp({ gain: 290, before: 640, after: 930, parts: [['Match', 120], ['8 kills', 160], ['1 headshots', 10]] });
+  });
+  await page.waitForTimeout(2800);
+  const vp = page.viewportSize()!;
+  for (const sel of ['.m-over-btns button', '.m-over h1', '.m-mvp', '.m-over-r']) {
+    const boxes = await page.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+    for (const [l, t, r, b] of boxes) { expect(l).toBeGreaterThanOrEqual(0); expect(t).toBeGreaterThanOrEqual(0); expect(r).toBeLessThanOrEqual(vp.width); expect(b).toBeLessThanOrEqual(vp.height); }
+  }
+  expect(await page.locator('.match').evaluate((e) => getComputedStyle(e).visibility)).toBe('hidden');
+  await page.screenshot({ path: 'test-results/screens/over-iphone.png' });
   expect(errors).toEqual([]);
 });

@@ -2,6 +2,9 @@ import { Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
 import { ShopPanel } from './shop';
 import { mvp, scoreTables, type ScoreRow } from '../ui/scoreboard';
+import { AGENTS } from '../render/agentDefs';
+
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 export interface ShopState {
   credits: number;
@@ -200,15 +203,19 @@ export class MatchHud {
     const cls = outcome > 0 ? 'won' : outcome < 0 ? 'draw' : 'lost';
     const title = outcome > 0 ? 'Victory' : outcome < 0 ? 'Draw' : 'Defeat';
     const best = mvp(rows);
+    const ag = best ? AGENTS.find((x) => x.name === best.agent) : undefined;
+    const art = ag ? `background:linear-gradient(150deg, ${hex(ag.pal.accent)}, ${hex(ag.pal.top)} 60%, ${hex(ag.pal.legs)});--glow:${hex(ag.pal.glow)}` : '';
     const mvpCard = best
-      ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><span class="m-mvp-tag">MVP</span><b>${best.name}</b><small>${best.agent}</small>` +
+      ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><i class="m-mvp-art" style="${art}"><span>${(best.agent[0] ?? '?').toUpperCase()}</span></i>` +
+        `<div class="m-mvp-who"><span class="m-mvp-tag">MVP</span><b>${best.name}</b><small>${best.agent}</small></div>` +
         `<div class="m-mvp-stats"><span><i>${best.kills}</i>Kills</span><span><i>${best.deaths}</i>Deaths</span></div></div>`
       : '';
     this.over.innerHTML =
-      `<div class="m-over-card ${cls}"><div class="m-over-head"><h1>${title}</h1>` +
+      `<div class="m-over-card ${cls}${rows.length ? '' : ' solo'}"><div class="m-over-l"><div class="m-over-head"><h1>${title}</h1>` +
       `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p class="m-over-you">You · ${kills} kills · ${deaths} deaths</p></div>` +
-      `<div class="m-over-body">${mvpCard}${rows.length ? scoreTables(rows, ffa) : ''}</div>` +
-      '<div class="m-over-btns"><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>';
+      mvpCard +
+      '<div class="m-over-btns"><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>' +
+      (rows.length ? `<div class="m-over-r">${scoreTables(rows, ffa)}</div>` : '') + '</div>';
     document.body.classList.add('over-open');
     this.over.classList.add('on');
   }
@@ -222,7 +229,7 @@ export class MatchHud {
     const box = document.createElement('div');
     box.className = 'm-xp' + (up ? ' up' : '');
     box.innerHTML = `<div class="m-xp-top"><b>+${r.gain} XP</b><span>${up ? `Level up · ${b.n}` : `Level ${b.n}`}</span></div>` +
-      `<div class="m-xp-bar"><i style="--a:${up ? 0 : a.f.toFixed(3)};--b:${b.f.toFixed(3)}"></i></div>` +
+      `<div class="m-xp-bar"><i style="--a:${a.f.toFixed(3)};--b:${b.f.toFixed(3)}"></i></div>` +
       `<div class="m-xp-parts">${r.parts.map(([k, v]) => `<span>${k} <em>+${v}</em></span>`).join('')}</div>`;
     head.appendChild(box);
   }

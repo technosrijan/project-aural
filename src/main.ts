@@ -434,7 +434,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
   lastClock = -1;
   streak = 0;
   const who = (a: Actor) => ({ name: a.index === 0 ? 'You' : a.name, you: a.index === 0,
-    agent: a.index === 0 ? 'Your agent' : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
+    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
   showIntro({
     mode: matchName(kind, setup.rules), map: MAP.name,
     side: kind === 'duel' ? `Arena around ${sim.match!.arenaSite === 0 ? 'A' : 'B'} · same guns for both · first to ${setup.rules.winRounds}`
@@ -744,7 +744,7 @@ function showResults(): void {
 function scoreRows(): ScoreRow[] {
   return sim.actors.map((a) => ({
     name: a.index === 0 ? 'You' : a.name,
-    agent: a.index === 0 ? 'Your agent' : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index)].name,
+    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index)].name,
     kills: a.kills, deaths: a.deaths, alive: a.alive, squad: a.index === 0 ? 0 : a.squad === sim.you.squad ? 0 : 1, you: a.index === 0,
   }));
 }
