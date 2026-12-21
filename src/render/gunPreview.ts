@@ -30,8 +30,8 @@ export class GunPreview {
     this.mat = gunMaterial(pm.fromScene(new RoomEnvironment(), 0.04).texture);
     pm.dispose();
     this.mat.envMapIntensity = 1;
-    this.scene.add(new HemisphereLight(0xdfe8f5, 0x3a3226, 1.3));
-    const key = new DirectionalLight(0xfff2de, 3.2); key.position.set(-1, 1.4, 1.2); this.scene.add(key);
+    this.scene.add(new HemisphereLight(0xdfe8f5, 0x3a3226, 2.1));
+    const key = new DirectionalLight(0xfff2de, 4.4); key.position.set(-1, 1.4, 1.2); this.scene.add(key);
     const rim = new DirectionalLight(0x9fdcff, 2.2); rim.position.set(1.2, 0.6, -1.4); this.scene.add(rim);
     this.spin.add(this.holder);
     this.scene.add(this.spin);
@@ -74,7 +74,7 @@ export class GunPreview {
     this.camera.aspect = r.w / r.h;
     const vfov = this.camera.fov * Math.PI / 180;
     const th = Math.tan(vfov / 2);
-    const dist = Math.max((len * 0.56) / (th * this.camera.aspect), (this.size.y * 0.8) / th, (len * 0.3) / th);
+    const dist = Math.max((len * 0.47) / (th * this.camera.aspect), (this.size.y * 0.8) / th, (len * 0.3) / th);
     this.camera.position.set(0, 0.02, dist);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();

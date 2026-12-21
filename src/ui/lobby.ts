@@ -94,7 +94,6 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // ---------------------------------------------------------------- play
     '<section class="lb-page lb-play">' +
       '<aside class="lb-squad">' +
-        '<div class="lb-label">Squad</div>' +
         `<div class="lb-slot me"><i class="lb-dot"></i><div><b>${esc(name)}</b><small class="lb-me-agent"></small></div><em>Ready</em></div>` +
         [0, 1].map(() => `<button class="lb-slot inv" data-a="friends">${ICON.plus}<span>Invite a friend</span></button>`).join('') +
         '<div class="lb-daily"><div class="lb-daily-head"><span>Daily challenges</span><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
