@@ -133,12 +133,20 @@ export class ViewModel {
   private shade = 1;
   /** first-person arms, once the agents have loaded; until then the guns' own baked hands show */
   private arms: FpArms | null = null;
+  private armsAgent = -1;
   /** how far the support hand has gone to the magazine (0 on the handguard, 1 on the mag) */
   private takeW = 0;
 
   /** Puts an agent's own arms on the guns: skinned hands that hold each gun by its grip points. */
   setArms(lib: AgentLib, agent = 0): void {
-    if (this.arms) return;
+    if (this.arms && this.armsAgent === agent) return;
+    if (this.arms) {
+      // another agent picked in the menu: their sleeves and gloves instead
+      this.scene.remove(this.arms.root);
+      this.arms.mesh.geometry.dispose();
+      this.arms = null;
+    }
+    this.armsAgent = agent;
     try {
       this.arms = new FpArms(lib, agent, characterMaterial({ rim: 0.18, rimColor: 0xfff2dc, glow: 1.2 }));
       this.scene.add(this.arms.root);

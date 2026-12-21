@@ -213,6 +213,20 @@ export class MatchHud {
     this.over.classList.add('on');
   }
 
+  /** XP the match earned, under the result: the parts, the total and the level bar filling. */
+  overXp(r: { gain: number; before: number; after: number; parts: [string, number][] }): void {
+    const head = this.over.querySelector('.m-over-head');
+    if (!head) return;
+    const lv = (xp: number) => { let n = 1, left = xp; while (left >= 800 + 120 * (n - 1)) { left -= 800 + 120 * (n - 1); n++; } return { n, f: left / (800 + 120 * (n - 1)) }; };
+    const a = lv(r.before), b = lv(r.after), up = b.n > a.n;
+    const box = document.createElement('div');
+    box.className = 'm-xp' + (up ? ' up' : '');
+    box.innerHTML = `<div class="m-xp-top"><b>+${r.gain} XP</b><span>${up ? `Level up · ${b.n}` : `Level ${b.n}`}</span></div>` +
+      `<div class="m-xp-bar"><i style="--a:${up ? 0 : a.f.toFixed(3)};--b:${b.f.toFixed(3)}"></i></div>` +
+      `<div class="m-xp-parts">${r.parts.map(([k, v]) => `<span>${k} <em>+${v}</em></span>`).join('')}</div>`;
+    head.appendChild(box);
+  }
+
   /** The scoreboard over the match for a few seconds (tap it to close). */
   showBoard(now: number, rows: ScoreRow[], ffa: boolean, title: string): void {
     this.board.innerHTML = `<div class="m-board-card"><div class="m-board-head">${title}</div>${scoreTables(rows, ffa)}<small>Tap to close</small></div>`;

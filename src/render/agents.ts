@@ -487,7 +487,9 @@ export class AgentView {
   get ready(): boolean { return this.lib !== null; }
 
   /** the agent actor i plays */
-  agentOf(i: number): number { return (i * 3 + this.seed) % AGENTS.length; }
+  agentOf(i: number): number { return this.pin ? this.pin(i) : (i * 3 + this.seed) % AGENTS.length; }
+  /** fixes who plays whom (the menu squad: your agent in front) */
+  pin: ((i: number) => number) | null = null;
 
   flash(actor: number, now: number, head: boolean): void {
     if (actor < 0 || actor >= MAXA) return;

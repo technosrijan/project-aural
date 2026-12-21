@@ -49,7 +49,9 @@ import { GUN_NAMES } from './sim/weapons';
 import { showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
-import { loadChoice, menuOpen, rotateOverlay, startScreen, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { lobbyGunRect, lobbyPlates, startScreen } from './ui/lobby';
+import { profile, recordMatch } from './ui/profile';
 
 import type { NetController, HostStartConfig } from './net/controller';
 import type { FriendsScreen } from './net/lobbyUi';
@@ -121,11 +123,16 @@ const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
 const menuAgents = new AgentView(sunTest, 0.45, 0xfff1d6);
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = '';
+// your agent stands in front (the Agents tab puts whoever you're looking at there); the other two fill in behind
+let menuLead = profile().agent;
+menuAgents.pin = (i) => (i === 1 ? menuLead : [0, 1, 2, 3].filter((a) => a !== menuLead)[(i - 2) & 3] ?? 0);
+let agentLib: Parameters<typeof vm.setArms>[0] | null = null;
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
 void loadAgents().then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
-  vm.setArms(lib);
+  agentLib = lib;
+  vm.setArms(lib, profile().agent);
   enemyAgents.warm(() => allyAgents.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera)));
   bots.mesh.visible = false; allyView.mesh.visible = false;
   agentsReady = true;
@@ -663,7 +670,14 @@ function showResults(): void {
     matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
       m.winner < 0 ? `Level at the top on ${top.kills} kills` : m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`, rows, ffa);
   }
-  audio.ui('whoosh');
+  audio.ui('whoosh');  // career, level and the day's challenges (bots-only matches and friends' matches both count; the benchmark doesn't)
+  if (!bench.running) {
+    const top = rows.length ? [...rows].sort((x, y) => y.kills - x.kills || x.deaths - y.deaths)[0] : null;
+    const won = m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0;
+    const res = recordMatch({ kind: m.kind, map: MAP.id, won, kills: you.kills, deaths: you.deaths, heads: you.heads,
+      rounds: isRoundMode(m.kind) ? m.score[0] : 0, mvp: !!top && top.you && you.kills > 0 });
+    matchHud.overXp(res);
+  }
 }
 
 /** Everyone in the match, for the scoreboard: callsign, agent, kills, deaths. */
@@ -1103,7 +1117,16 @@ const menuHooks: MenuHooks = {
   settings: () => { panel.toggle(); },
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
   friends: () => { void openFriends(); },
+  agent: (i) => { menuLead = i; if (agentLib) vm.setArms(agentLib, i); },
+  agentLook: (i) => { menuLead = i; },
+  armory: (g, f) => { menuGun = g; shopGun.show(g, f); },
+  finish: () => vm.refreshFinish(),
 };
+// the armory tab's gun (-1: not showing)
+let menuGun = -1;
+let menuLast = 0;
+const plateV = new Vector3();
+const platePts: ({ x: number; y: number } | null)[] = [null, null, null];
 
 // ---------------------------------------------------------------- play with friends
 // the room and match (null when not in a room), and its screen; both load on first use
@@ -1266,6 +1289,23 @@ function menuFrame(now: number): void {
   sky.update(gfx.camera.position, t);
   world.tick(t);
   gfx.render(null);
+  // name plates over the squad's heads, and the armory's turning gun
+  const cv = gfx.renderer.domElement, cr = cv.getBoundingClientRect();
+  for (let k = 0; k < 3; k++) {
+    const a = menuSquad[k + 1];
+    platePts[k] = null;
+    if (!squad || !menuShow[k + 1]) continue;
+    plateV.set(a.s.pos.x, a.s.pos.y + 2.05, a.s.pos.z).project(gfx.camera);
+    if (plateV.z < 1) platePts[k] = { x: cr.left + (plateV.x + 1) * 0.5 * cr.width, y: cr.top + (1 - plateV.y) * 0.5 * cr.height };
+  }
+  lobbyPlates(platePts);
+  const gr = menuGun >= 0 ? lobbyGunRect() : null;
+  const dt = menuLast ? Math.min(0.1, (now - menuLast) / 1000) : 0;
+  menuLast = now;
+  if (gr) {
+    const k = cv.height / Math.max(1, cr.height);
+    shopGun.render(gfx.renderer, { x: (gr.left - cr.left) * k, y: (gr.top - cr.top) * k, w: gr.width * k, h: gr.height * k }, cv.height, dt);
+  }
   menuHidden = true;
   menuFrames++;
   if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();

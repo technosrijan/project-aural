@@ -20,18 +20,35 @@ test.beforeEach(async ({ page }) => {
 
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.mode-card[data-kind=strike]')).toBeVisible();
+  await expect(page.locator('.start-screen .play')).toBeVisible();
   // the map drifts behind the menu: wait for a few of its frames and the textures
   await page.waitForFunction(() => (window as any).__aural.menuFrames() > 3 && (window as any).__aural.texturesReady(), null, { timeout: 60000 });
   // the loading screen steps aside once the map and agents are in
   await page.waitForFunction(() => (window as any).__aural.bootDone(), null, { timeout: 20000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
+  // the lobby's other tabs: agents, the armory's turning gun, career
+  await page.locator('.lb-tabs button[data-tab=agents]').click();
+  await page.locator('.lb-agent[data-agent="1"]').click();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: 'test-results/screens/lobby-agents.png' });
+  await page.locator('.lb-tabs button[data-tab=armory]').click();
+  await page.locator('.lb-gun').nth(2).click();
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: 'test-results/screens/lobby-armory.png' });
+  await page.locator('.lb-tabs button[data-tab=career]').click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/screens/lobby-career.png' });
+  await page.locator('.lb-tabs button[data-tab=play]').click();
+  // Change opens the match picker
+  await page.locator('.lb-change').click();
   await page.locator('.mode-card[data-kind=tdm]').click();
   await expect(page.locator('.gun-chip').first()).toBeVisible();
+  await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/screens/start-screen-tdm.png' });
   await expect(page.locator('canvas#game')).toHaveCount(1);
   await page.locator('.mode-card[data-kind=practice]').click();
+  await page.locator('.lb-done').click();
   await page.locator('.start-screen .play').click();
   await expect(page.locator('.start-screen')).toHaveCount(0);
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5);
@@ -837,10 +854,13 @@ test('peek and crouch: the buttons lean the view out and crouch it down (mixed p
 test('the start screen switches maps', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.map-chip.on')).toHaveText(/piazza/i);
+  await page.locator('.lb-change').click();
   await page.locator('.map-chip[data-map=bazaar]').click();
   await page.waitForFunction(() => (window as any).__aural?.mapId === 'bazaar');
   await expect(page.locator('.map-chip.on')).toHaveText(/bazaar/i);
+  await page.locator('.lb-change').click();
   await page.locator('.mode-card[data-kind=strike]').click();
+  await page.locator('.lb-done').click();
   await page.locator('.start-screen .play').click();
   await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
   expect(errors).toEqual([]);
@@ -914,12 +934,14 @@ test('team deathmatch and free-for-all start live, with teammates drawn apart fr
 test('modes: Strike length chips, and the gun picker on the death screen in team deathmatch', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('./');
+  await page.locator('.lb-change').click();
   await page.locator('.mode-card[data-kind=strike]').click();
   await expect(page.locator('.len-chip[data-len=full]')).toBeVisible();
   await page.locator('.len-chip[data-len=full]').click();
   await expect(page.locator('.play-sub')).toHaveText(/Full/);
   await expect(page.locator('.mode-card[data-kind=strike] .mode-len')).toHaveText(/15/);
   await page.screenshot({ path: 'test-results/screens/start-screen-strike-full.png' });
+  await page.locator('.lb-done').click();
   await page.locator('.start-screen .play').click();
   await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
   expect(await page.evaluate(() => (window as any).__aural.sim.match.rules.winRounds)).toBe(7);
@@ -971,6 +993,7 @@ test('duel: 1 v 1 inside the fence, and the menu fits all seven modes', async ({
   test.setTimeout(90_000);
   await page.goto('./');
   await expect(page.locator('.mode-card')).toHaveCount(7);
+  await page.locator('.lb-change').click();
   await page.locator('.mode-card[data-kind=duel]').click();
   await expect(page.locator('.size-chip[data-size="2"]')).toBeVisible();
   await expect(page.locator('.size-chip[data-size="5"]')).toBeHidden();

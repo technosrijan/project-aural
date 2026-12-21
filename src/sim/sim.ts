@@ -53,6 +53,8 @@ export class Actor {
   respawnAt = 0;
   diedAt = -999;
   kills = 0;
+  /** kills with a headshot */
+  heads = 0;
   deaths = 0;
   godMode = false;
   ads = false;
@@ -543,7 +545,7 @@ export class Sim {
     this.roster(bots, difficulty, true, isFfaKind(kind) ? 0 : opts.allies ?? 0, isFfaKind(kind), humans);
     if (isRoundMode(kind)) {
       for (const a of this.actors) {
-        a.kills = 0; a.deaths = 0;
+        a.kills = 0; a.deaths = 0; a.heads = 0;
         a.load.credits = rules.startCredits; a.load.shield = 0; a.load.smokes = 0;
         a.w.owned = 2; a.w.gun[1] = Gun.Pistol;
         a.alive = false; // everyone comes back at the buy phase with pistols
@@ -555,7 +557,7 @@ export class Sim {
     const mt = this.match;
     const guns = ['rifle', 'saber', 'smg', 'quill', 'shotgun', 'rifle', 'rattler', 'sniper', 'verdict', 'anvil', 'brawler', 'kestrel'].map((k) => GUN_IDS[k]);
     for (const a of this.actors) {
-      a.kills = 0; a.deaths = 0;
+      a.kills = 0; a.deaths = 0; a.heads = 0;
       a.load.credits = 0; a.load.shield = 0; a.load.smokes = 1;
       a.w.owned = 3;
       a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle
@@ -578,7 +580,7 @@ export class Sim {
     this.smokes.clear();
     this.drops.clear();
     this.roster(this.tuning.bots.count, this.tuning.bots.difficulty, true);
-    for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.w.owned = 3; a.w.gun[0] = Gun.Rifle; a.load.credits = 0; this.respawnActor(a); }
+    for (const a of this.actors) { a.kills = 0; a.deaths = 0; a.heads = 0; a.w.owned = 3; a.w.gun[0] = Gun.Rifle; a.load.credits = 0; this.respawnActor(a); }
   }
 
   /** Refill the guns an actor carries and hold the best. */
@@ -1401,6 +1403,7 @@ export class Sim {
     victim.abilityOut = false;
     victim.deaths++;
     killer.kills++;
+    if (head && killer !== victim) killer.heads++;
     if (mt && mt.phase === Phase.Live && this.foes(killer, victim)) {
       if (mt.kind === 'strike') killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
       else if (mt.kind === 'tdm') mt.score[killer.squad]++;

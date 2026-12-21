@@ -20,60 +20,10 @@
 }
 
 /* ---------------------------------------------------------------- main menu */
-.start-screen { display: block; padding: 0; text-align: left; background: none; color: var(--text); overflow: hidden; }
-.start-screen .start-bg { display: none; }
 /* the map shows through on the right; the left is shaded for the menu */
-.ss-scrim { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(6, 9, 14, 0.94) 0%, rgba(6, 9, 14, 0.82) 38%, rgba(6, 9, 14, 0.25) 70%, rgba(6, 9, 14, 0.55) 100%),
-    linear-gradient(0deg, rgba(6, 9, 14, 0.7), transparent 30%); }
-.ss-top { position: absolute; left: calc(env(safe-area-inset-left) + 22px); right: calc(env(safe-area-inset-right) + 18px); top: calc(env(safe-area-inset-top) + 14px);
-  display: flex; align-items: center; justify-content: space-between; animation: ss-fade 0.5s var(--ease) both; }
-.start-screen .brand { display: flex; align-items: center; gap: 12px; }
 .brand-mark { width: 26px; height: 26px; background: var(--ally); clip-path: polygon(50% 0, 100% 100%, 72% 100%, 50% 52%, 28% 100%, 0 100%); }
-.start-screen .brand h1 { margin: 0; padding: 0; font: 700 30px/1 var(--display); letter-spacing: 0.34em; color: var(--text);
-  background: none; -webkit-background-clip: border-box; background-clip: border-box; }
-.start-screen .tag { margin: 2px 0 0; font: 600 10px/1 var(--display); letter-spacing: 0.32em; text-transform: uppercase; color: var(--ally); }
-.ss-actions { display: flex; gap: 8px; }
-.ss-act { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
-  font: 600 11px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; clip-path: var(--cut-s); }
-.ss-act svg { width: 16px; height: 16px; color: var(--mute); }
-.ss-act:active { transform: scale(0.96); }
-
-.start-screen .menu { position: absolute; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr); gap: 0 26px; width: auto; max-height: none;
-  left: calc(env(safe-area-inset-left) + 22px); right: calc(env(safe-area-inset-right) + 18px);
-  top: calc(env(safe-area-inset-top) + 62px); bottom: calc(env(safe-area-inset-bottom) + 12px); }
-.ss-label { font: 600 9.5px/1 var(--display); letter-spacing: 0.3em; text-transform: uppercase; color: var(--faint); margin: 2px 0 7px; }
-.start-screen .modes { display: flex; flex-direction: column; gap: 6px; min-height: 0; max-width: 360px; }
-.start-screen .mode-card { position: relative; display: grid; grid-template-columns: 32px 1fr auto; grid-template-rows: auto auto; column-gap: 11px; align-items: center;
-  padding: 8px 12px 8px 10px; border: 0; border-radius: 0; color: var(--text); text-align: left; font: inherit;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)); clip-path: var(--cut-s);
-  transition: transform 0.16s var(--ease), background 0.16s; animation: ss-in-left 0.45s var(--ease) both; animation-delay: calc(0.06s * var(--i) + 0.05s); }
-.start-screen .mode-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; transition: background 0.16s; }
-.start-screen .mode-card b { font: 700 15px/1.1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; align-self: end; }
-.start-screen .mode-card small { grid-column: 2; font-size: 10.5px; line-height: 1.3; color: var(--mute); }
-.start-screen .mode-card em { grid-column: 3; grid-row: 1 / 3; font: 600 8.5px/1 var(--display); font-style: normal; letter-spacing: 0.2em; text-transform: uppercase;
-  color: var(--faint); border: 1px solid var(--line); padding: 4px 6px; }
-.start-screen .mode-card .mode-ico { grid-row: 1 / 3; width: 32px; height: 32px; border-radius: 0; background: rgba(255, 255, 255, 0.06); clip-path: var(--cut-s); }
-.start-screen .mode-card.on { background: linear-gradient(90deg, rgba(255, 201, 74, 0.2), rgba(255, 201, 74, 0.04) 70%); transform: translateX(6px); }
-.start-screen .mode-card.on::before { background: var(--gold); }
-.start-screen .mode-card.on em { color: var(--gold); border-color: rgba(255, 201, 74, 0.5); }
-.start-screen .mode-card.on .mode-ico { background: var(--gold); }
-.start-screen .mode-card.on .mode-ico::before, .start-screen .mode-card.on .mode-ico::after { filter: brightness(0.15); }
-.start-screen .mode-card:active { transform: translateX(6px) scale(0.98); }
-
-.start-screen .menu-side { display: flex; flex-direction: column; gap: 9px; justify-content: flex-end; min-height: 0; padding-bottom: 2px; }
-.start-screen .menu-side > * { animation: ss-in-right 0.5s var(--ease) both; animation-delay: 0.12s; }
 .maps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 /* every map in one row: short cards, the name and one line under it */
-.start-screen .maps .map-card { height: 56px; padding: 6px 6px; }
-.start-screen .maps .map-card b { font-size: 11.5px; letter-spacing: 0.08em; }
-.start-screen .maps .map-card small { font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.start-screen .maps .map-card.on::before { right: 4px; top: 4px; font-size: 7px; padding: 2px 4px; }
-.start-screen .map-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; height: 74px; padding: 8px 10px;
-  border: 0; border-radius: 0; color: #fff; text-align: left; font: inherit; overflow: hidden; clip-path: var(--cut);
-  background: #1a2230; box-shadow: inset 0 0 0 1px var(--line); transition: transform 0.16s var(--ease); }
-.start-screen .map-card b { position: relative; font: 700 16px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
-.start-screen .map-card small { position: relative; font-size: 9.5px; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.82); text-shadow: 0 1px 2px #000; }
 .map-art { position: absolute; inset: 0; }
 .map-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.72), transparent 70%); }
 /* a little painted skyline per map, in its own light */
@@ -102,37 +52,16 @@
   linear-gradient(160deg, transparent 0 30%, #e9eef6 30% 33%, transparent 33%) 0 24% / 50% 40% no-repeat,
   linear-gradient(200deg, transparent 0 30%, #e9eef6 30% 33%, transparent 33%) 100% 24% / 50% 40% no-repeat,
   linear-gradient(180deg, #2a5eac, #8fb4e8 45%, #f7dcc0 70%); }
-.start-screen .map-card.on { box-shadow: inset 0 0 0 2px var(--gold); }
-.start-screen .map-card.on::before { content: 'Selected'; position: absolute; right: 8px; top: 7px; z-index: 1; font: 700 8px/1 var(--display); letter-spacing: 0.2em;
-  text-transform: uppercase; color: #1a1406; background: var(--gold); padding: 3px 5px; }
-.start-screen .map-card:active { transform: scale(0.97); }
-.start-screen.leaving { opacity: 0.6; transition: opacity 0.2s; }
 /* a map that isn't on the phone yet downloads when picked: a spinning ring on its card until it lands */
 .start-screen .map-dl { position: absolute; right: 9px; bottom: 9px; width: 16px; height: 16px; border-radius: 50%; z-index: 1;
   border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--gold); opacity: 0; transition: opacity 0.15s; }
 .start-screen .map-card.loading .map-dl { opacity: 1; animation: map-dl-spin 0.8s linear infinite; }
 .start-screen .map-card.failed small::after { content: ' · offline, tap to retry'; color: #ffb4a0; }
 @keyframes map-dl-spin { to { transform: rotate(360deg); } }
-.start-screen .opt { display: flex; align-items: center; gap: 10px; }
-.start-screen .opt > span { width: 42px; font: 600 9.5px/1 var(--display); letter-spacing: 0.28em; text-transform: uppercase; color: var(--faint); }
-.start-screen .chips { display: flex; gap: 3px; padding: 3px; border-radius: 0; background: rgba(0, 0, 0, 0.35); clip-path: var(--cut-s); }
-.start-screen .size-chip, .start-screen .gun-chip { font: 600 11px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute);
-  border-radius: 0; padding: 7px 11px; clip-path: var(--cut-s); }
-.start-screen .size-chip.on, .start-screen .gun-chip.on { background: var(--text); color: #121620; }
-.start-screen .start-btn.play { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 2px; padding: 11px 0 10px; border: 0; border-radius: 0;
-  color: #1b1405; background: linear-gradient(180deg, #ffd56e, var(--gold) 55%, #f0ae28); clip-path: var(--cut);
-  box-shadow: 0 6px 24px rgba(255, 201, 74, 0.25); transition: transform 0.12s var(--ease); }
-.start-screen .play b { font: 700 22px/1 var(--display); letter-spacing: 0.42em; padding-left: 0.42em; text-transform: uppercase; }
-.start-screen .play .play-sub { font: 600 9.5px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.72; }
-.start-screen .play::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.45) 45%, transparent 60%);
-  transform: translateX(-100%); animation: ss-shine 3.2s 1.2s infinite; }
-.start-screen .play:active { transform: scale(0.97); }
-.start-screen .hint { margin: 0; font-size: 10px; color: var(--gold); }
 @keyframes ss-in-left { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes ss-in-right { from { opacity: 0; transform: translateX(24px); } }
 @keyframes ss-fade { from { opacity: 0; } }
 @keyframes ss-shine { 0% { transform: translateX(-100%); } 40%, 100% { transform: translateX(100%); } }
-@media (max-height: 360px) { .start-screen .mode-card small { display: none; } .start-screen .map-card { height: 60px; } }
 /* while the menu is up, the fight HUD and controls stay hidden */
 body.menu-open #hud, body.menu-open .combat, body.menu-open .match, body.menu-open #crosshair, body.menu-open .radar,
 body.menu-open #vignette, body.menu-open .m-shield, body.menu-open .m-act, body.menu-open #debug { visibility: hidden; }
@@ -317,18 +246,9 @@ body.in-match .m-money { left: calc(50% + 172px); }
 
 
 /* the old global "on" button style is gold and !important; the menu has its own selected looks */
-.start-screen .mode-card.on { background: linear-gradient(90deg, rgba(255, 201, 74, 0.2), rgba(255, 201, 74, 0.04) 70%) !important; color: var(--text) !important; }
-.start-screen .map-card.on { background: #1a2230 !important; color: #fff !important; }
-.start-screen .size-chip.on, .start-screen .gun-chip.on { background: var(--text) !important; color: #121620 !important; }
 
 /* the right column sits on its own ink panel so the map behind never fights the text */
-.start-screen .menu-side { align-self: end; padding: 12px 14px 12px; background: linear-gradient(180deg, rgba(8, 12, 18, 0.72), rgba(8, 12, 18, 0.88)); clip-path: var(--cut); }
-.start-screen .ss-label, .start-screen .opt > span { color: var(--mute); }
-.start-screen .modes { align-self: start; }
 body.over-open .radar, body.shop-open .radar { visibility: hidden; }
-.start-screen .ss-top { z-index: 2; }
-.start-screen .menu { z-index: 1; }
-@media (max-height: 360px) { .start-screen .menu { top: calc(env(safe-area-inset-top) + 54px); } .start-screen .menu-side { gap: 6px; padding: 9px 12px; } .start-screen .start-btn.play { padding: 8px 0 7px; } }
 
 /* ============================================================================ in-match controls */
 /* glass discs: a dark fill, a thin bright rim and a soft inner edge; the icon sits a little proud */
@@ -434,19 +354,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
    Three columns: modes on the left, the squad standing in the clear middle, options on the right.
    Light moves over the map: slow rays from above, a sweep now and then, dust in the air, a pool of light
    under the squad. All of it is CSS on the compositor; nothing here costs the map's render. */
-.start-screen .menu { grid-template-columns: minmax(0, min(310px, 38vw)) minmax(0, 1fr) minmax(0, min(300px, 40vw)); gap: 0 12px; }
-.start-screen .modes { grid-column: 1; max-width: none; }
-.start-screen .menu-side { grid-column: 3; max-height: 100%; overflow-y: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.start-screen .menu-side::-webkit-scrollbar { display: none; }
-.start-screen .map-card { height: 58px; }
-.start-screen .opt > span { width: 40px; flex: none; }
-.start-screen .chips { flex-wrap: wrap; }
-.start-screen .size-chip, .start-screen .gun-chip, .start-screen .len-chip { font: 600 10.5px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--mute); background: none; border: 0; border-radius: 0; padding: 6px 9px; clip-path: var(--cut-s); }
-.start-screen .len-chip.on { background: var(--text) !important; color: #121620 !important; }
-.ss-scrim { background:
-  linear-gradient(90deg, rgba(6, 9, 14, 0.92) 0%, rgba(6, 9, 14, 0.72) 30%, rgba(6, 9, 14, 0.06) 43%, rgba(6, 9, 14, 0.06) 57%, rgba(6, 9, 14, 0.62) 70%, rgba(6, 9, 14, 0.86) 100%),
-  linear-gradient(0deg, rgba(6, 9, 14, 0.66), transparent 28%), linear-gradient(180deg, rgba(6, 9, 14, 0.55), transparent 22%); }
 .ss-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .ss-fx > * { position: absolute; display: block; }
 .ss-rays { left: 50%; top: -60%; width: 160vh; height: 160vh; margin-left: -80vh; opacity: 0.5; mix-blend-mode: screen;

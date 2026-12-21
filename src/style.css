@@ -135,25 +135,14 @@ body.hud-editing .hud-card { display: block; }
 .panel-io { width: 100%; height: 110px; font: 10px ui-monospace, Menlo, monospace; background: #111; color: #ddd; border: 1px solid #333;
   -webkit-user-select: text; user-select: text; touch-action: auto; }
 
-.start-screen, .bench-modal, .rotate-overlay {
+.bench-modal, .rotate-overlay {
   position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   background: rgba(8,10,15,0.92); text-align: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.start-screen { background: radial-gradient(ellipse at 30% 20%, #23324a 0%, #0b0e14 60%), #0b0e14; }
 .start-bg { position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
   background: repeating-linear-gradient(115deg, transparent 0 38px, rgba(255,90,70,0.05) 38px 40px); }
-.start-screen h1 { margin: 0; font-size: 46px; font-weight: 900; letter-spacing: 0.4em; padding-left: 0.4em; position: relative;
-  background: linear-gradient(180deg, #fff 30%, #ff8a72); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.start-screen .tag { letter-spacing: 0.2em; font-size: 12px; text-transform: uppercase; color: #ff8a72; position: relative; }
 .map-row { display: flex; gap: 6px; margin: 14px 0 2px; position: relative; padding: 4px; border-radius: 999px; background: rgba(0,0,0,0.25); }
-.map-chip { font: inherit; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.75); background: none; border: 0; border-radius: 999px; padding: 7px 16px; }
-.map-chip.on { background: rgba(255,255,255,0.92); color: #2a1a14; font-weight: 600; }
 .start-row { display: flex; gap: 12px; margin: 10px 0 4px; position: relative; }
-.start-screen .start-btn { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.35); }
-.start-screen .start-btn.primary { background: #e0483a; border-color: #ff7a6a; }
-.start-screen p { margin: 0; color: #b9c0cc; max-width: 520px; }
-.start-screen .hint { color: #ffd166; }
-.start-screen .small { font-size: 11px; color: #7d8696; }
 .start-btn { font-size: 18px; padding: 12px 28px; background: #c94d3f; border-color: #e0685a; }
 .bench-modal textarea { width: min(560px, 90vw); height: 55vh; font: 10.5px ui-monospace, Menlo, monospace; background: #111; color: #ddd; touch-action: auto; -webkit-user-select: text; user-select: text; }
 .bench-modal div { display: flex; gap: 10px; }
@@ -346,20 +335,6 @@ body.shop-open .m-bar, body.shop-open .m-banner, body.shop-open .m-money { visib
 body.scoped #crosshair, body.scoped .c-spread { opacity: 0; }
 
 /* ---------------------------------------------------------------- main menu */
-.start-screen { justify-content: center; }
-.start-screen .menu { position: relative; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
-  gap: 10px 18px; width: min(860px, 94vw); max-height: 96vh; text-align: left; }
-.start-screen .brand { grid-column: 1 / 3; display: flex; align-items: baseline; gap: 14px; }
-.start-screen .brand h1 { font-size: 40px; padding-left: 0; letter-spacing: 0.32em; }
-.start-screen .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mode-card { font: inherit; color: #e8ecf2; text-align: left; display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px;
-  padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: linear-gradient(160deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
-  transition: transform 0.12s, border-color 0.12s, background 0.12s; }
-.mode-card b { font-size: 15px; letter-spacing: 0.04em; align-self: end; }
-.mode-card small { grid-column: 2; font-size: 10.5px; line-height: 1.3; color: #9aa3b2; }
-.mode-card .mode-ico { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,0.08); position: relative; align-self: center; }
-.mode-card.on { border-color: #ff7a6a; background: linear-gradient(160deg, rgba(224,72,58,0.35), rgba(224,72,58,0.08)); transform: translateY(-1px); }
-.mode-card.on .mode-ico { background: #e0483a; }
 .mode-ico::before, .mode-ico::after { content: ''; position: absolute; }
 .ico-strike::before { left: 9px; top: 12px; width: 16px; height: 11px; border-radius: 2px; background: #fff; }
 .ico-strike::after { left: 12px; top: 15px; width: 10px; height: 3px; background: #ff4a36; }
@@ -367,18 +342,8 @@ body.scoped #crosshair, body.scoped .c-spread { opacity: 0; }
 .ico-ffa::before { left: 7px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 14px 0 0 #fff, 0 14px 0 #fff, 14px 14px 0 #fff, 7px 7px 0 #ffd166; }
 .ico-range::before { left: 8px; top: 8px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; }
 .ico-range::after { left: 15px; top: 15px; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
-.start-screen .menu-side { display: flex; flex-direction: column; gap: 9px; justify-content: flex-start; }
-.start-screen .opt { display: flex; align-items: center; gap: 10px; }
-.start-screen .opt > span { width: 44px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #8a93a2; }
-.start-screen .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,0.28); }
 .size-chip, .gun-chip { font: inherit; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255,255,255,0.75); background: none; border: 0; border-radius: 999px; padding: 6px 12px; }
 .size-chip.on, .gun-chip.on { background: rgba(255,255,255,0.92); color: #2a1a14; font-weight: 600; }
-.map-chip { padding: 6px 14px; font-size: 12px; }
-.start-screen .opt-size, .start-screen .opt-gun { display: none; }
-.start-screen.show-size .opt-size, .start-screen.show-gun .opt-gun { display: flex; }
-.start-screen .play { margin-top: 6px; align-self: stretch; font-size: 20px; font-weight: 800; letter-spacing: 0.2em; padding: 13px 0; border-radius: 12px; }
-.start-screen .hint { font-size: 11px; }
-@media (max-height: 360px) { .mode-card small { display: none; } .start-screen .brand h1 { font-size: 30px; } }
 
 /* ---------------------------------------------------------------- objective */
 .m-obj { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 76px); transform: translateX(-50%); white-space: nowrap;

@@ -1,0 +1,438 @@
+import { MAP } from '../sim/map';
+import { MAP_KEY, MAP_LIST, fetchMap, isFetched, prefetchMaps } from '../sim/mapList';
+import { MODE_INFO, modeMinutes, type StrikeLength } from '../sim/modes';
+import { isIOS, isStandalone } from '../platform/device';
+import { GUNS, LENGTHS, MENU_KEY, MODES, loadChoice, setMenuOpen, type MenuChoice, type MenuHooks, type ModeKind } from '../platform/shell';
+import { logoMark } from './logo';
+import './lobby.css';
+import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
+import { AGENTS } from '../render/agentDefs';
+import { CATALOG, type GunClass } from '../arsenal/catalog';
+import { finishOf, pickFinish } from '../arsenal/finishPick';
+
+/**
+ * The main menu, a lobby: your squad stands on the map you'll play, with the tabs across the top
+ * (Play, Agents, Armory, Career), your level in the corner and one big Play button. Change opens
+ * the match picker: big mode tiles, the map carousel and the match options on one sheet.
+ */
+
+const ROLES = [
+  { role: 'Entry', line: 'First through the door. Vesper reads a room in a heartbeat and never waits for the count.' },
+  { role: 'Scout', line: 'Rooftops, ledges, the angles nobody checks. Kite sees the round before it happens.' },
+  { role: 'Anchor', line: 'Plants on a site and dares you to come. Patient, heavy and very hard to move.' },
+  { role: 'Support', line: 'Keeps the squad moving: smokes the gap, calls the turn, covers the plant.' },
+];
+const CLS: Record<GunClass, string> = { sidearm: 'Sidearm', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Rifle', sniper: 'Sniper', heavy: 'Heavy' };
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+/** the callsign set on the Friends screen (read here so the menu doesn't load the multiplayer code) */
+function savedName(): string {
+  try { const n = localStorage.getItem('aural.name'); if (n) return n; } catch { /* private mode */ }
+  return 'You';
+}
+const accent = (i: number) => hex(AGENTS[i].pal.glow);
+
+const ICON = {
+  settings: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>',
+  friends: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4 0 4 1.3 4.5 4"/></g></svg>',
+  pad: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="2.5"/><path d="M14 6h6M17 3v6"/></g></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+};
+
+/** the open lobby, for the frame loop: plates over the squad and the armory's gun */
+let live: { el: HTMLElement; plates: HTMLElement[]; gunView: HTMLElement; tab: () => string } | null = null;
+
+/** Places the name plates over the squad's heads (CSS px; null hides one). */
+export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
+  if (!live) return;
+  live.plates.forEach((p, i) => {
+    const q = pts[i];
+    if (!q) { p.style.opacity = '0'; return; }
+    p.style.opacity = '';
+    p.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
+  });
+}
+
+/** Where the armory's turning gun goes (CSS px of the page), or null when the armory isn't showing. */
+export function lobbyGunRect(): DOMRect | null {
+  if (!live || live.tab() !== 'armory') return null;
+  const r = live.gunView.getBoundingClientRect();
+  return r.width > 8 ? r : null;
+}
+
+const ticks = (n: number) => Array.from({ length: n }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+
+export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks = {}): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'start-screen lobby';
+  el.dataset.tab = 'play';
+  const c = loadChoice();
+  const p = profile();
+  const name = savedName();
+  const sfx = (k: 'tap' | 'select' | 'confirm' | 'whoosh') => hooks.sfx?.(k);
+  const hint = isIOS && !isStandalone
+    ? '<p class="lb-hint">For full screen: Share, then Add to Home Screen, then open Aural from there.</p>' : '';
+  const lv = levelOf(p.seenXp);
+  let gunSel = CATALOG.findIndex((g) => g.slot === 0);
+  let agentLook = p.agent;
+
+  // ---- markup
+  el.innerHTML =
+    '<div class="lb-scrim"></div>' +
+    '<div class="ss-fx"><i class="ss-rays"></i><i class="ss-halo"></i><i class="ss-sweep"></i>' +
+      Array.from({ length: 14 }, (_, i) => `<b class="mote" style="--x:${(i * 37) % 100}%;--y:${(i * 53) % 90 + 5}%;--d:${7 + (i % 5) * 1.7}s;--w:${(i % 6) * -1.3}s;--s:${1 + (i % 3)}px"></b>`).join('') +
+      '<i class="ss-vig"></i></div>' +
+    '<div class="lb-plates">' + [0, 1, 2].map((i) => `<div class="lb-plate${i === 0 ? ' lead' : ''}"><b></b><small></small></div>`).join('') + '</div>' +
+    `<header class="lb-top"><div class="lb-brand">${logoMark('brand-mark')}<b>AURAL</b></div>` +
+      '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
+      '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
+      `<div class="lb-icons"><button class="ss-act" data-a="friends" aria-label="Friends">${ICON.friends}</button>` +
+      `<button class="ss-act" data-a="controls" aria-label="Controls">${ICON.pad}</button>` +
+      `<button class="ss-act" data-a="settings" aria-label="Settings">${ICON.settings}</button></div></header>` +
+
+    // ---------------------------------------------------------------- play
+    '<section class="lb-page lb-play">' +
+      '<aside class="lb-squad">' +
+        '<div class="lb-label">Squad</div>' +
+        `<div class="lb-slot me"><i class="lb-dot"></i><div><b>${esc(name)}</b><small class="lb-me-agent"></small></div><em>Ready</em></div>` +
+        [0, 1].map(() => `<button class="lb-slot inv" data-a="friends">${ICON.plus}<span>Invite a friend</span></button>`).join('') +
+        '<div class="lb-daily"><div class="lb-daily-head"><span>Daily challenges</span><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
+      '</aside>' +
+      '<div class="lb-launch">' +
+        '<button class="lb-change"><i class="map-art lb-change-art"></i><i class="mode-ico lb-change-ico"></i>' +
+          '<span class="lb-change-txt"><small>Mode</small><b class="lb-change-mode"></b><small class="lb-change-map"></small></span>' +
+          `<span class="lb-change-go">${ICON.swap}Change</span></button>` +
+        '<button class="start-btn play"><span class="lb-play-glow"></span><b>Play</b><small class="play-sub"></small></button>' + hint +
+      '</div>' +
+    '</section>' +
+
+    // ---------------------------------------------------------------- agents
+    '<section class="lb-page lb-agents">' +
+      '<div class="lb-agent-list">' + AGENTS.map((a, i) =>
+        `<button class="lb-agent" data-agent="${i}" style="--ac:${accent(i)};--i:${i}"><i class="lb-agent-sw" style="background:linear-gradient(135deg, ${hex(a.pal.top)}, ${hex(a.pal.accent)})"></i>` +
+        `<b>${a.name}</b><small>${ROLES[i].role}</small></button>`).join('') + '</div>' +
+      '<div class="lb-agent-info"><small class="lb-agent-role"></small><h2 class="lb-agent-name"></h2><p class="lb-agent-line"></p>' +
+        '<button class="lb-agent-pick">Select</button></div>' +
+    '</section>' +
+
+    // ---------------------------------------------------------------- armory
+    '<section class="lb-page lb-armory">' +
+      '<div class="lb-guns">' + (['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm'] as GunClass[]).map((k) => {
+        const list = CATALOG.map((g, i) => ({ g, i })).filter((x) => x.g.cls === k);
+        return list.length ? `<div class="lb-gun-cls">${CLS[k]}</div>` + list.map(({ g, i }) =>
+          `<button class="lb-gun" data-gun="${i}"><b>${g.name}</b><small>${g.price ? g.price.toLocaleString('en') : 'Free'}</small></button>`).join('') : '';
+      }).join('') + '</div>' +
+      '<div class="lb-gun-panel"><div class="lb-gun-view"></div>' +
+        '<div class="lb-gun-head"><small class="lb-gun-cls-name"></small><h2 class="lb-gun-name"></h2><p class="lb-gun-blurb"></p></div>' +
+        '<div class="lb-gun-stats"></div><div class="lb-gun-fin"></div></div>' +
+    '</section>' +
+
+    // ---------------------------------------------------------------- career
+    '<section class="lb-page lb-career">' +
+      '<div class="lb-rank"><div class="lb-rank-emblem"><span></span></div><div class="lb-rank-txt"><small>Rank</small><b class="lb-rank-name"></b>' +
+        '<div class="lb-rank-xp"><i></i></div><small class="lb-rank-next"></small></div></div>' +
+      '<div class="lb-stats"></div>' +
+      '<div class="lb-recent"><div class="lb-label">Recent matches</div><div class="lb-recent-list"></div></div>' +
+    '</section>' +
+
+    // ---------------------------------------------------------------- match picker
+    '<div class="lb-sheet" aria-hidden="true"><div class="lb-sheet-in">' +
+      `<header class="lb-sheet-head"><b>Choose your match</b><button class="lb-done">Done</button><button class="lb-sheet-x" aria-label="Close">${ICON.close}</button></header>` +
+      '<div class="lb-label">Mode</div>' +
+      '<div class="lb-modes">' + MODES.map((m, i) =>
+        `<button class="mode-card lb-mode m-${m.kind}" data-kind="${m.kind}" style="--i:${i}"><i class="lb-mode-art"></i><i class="mode-ico ico-${m.ico}"></i>` +
+        `<em>${m.tag}</em><b>${m.name}</b><small>${m.line}</small><u class="mode-len"></u></button>`).join('') + '</div>' +
+      '<div class="lb-sheet-row">' +
+        '<div class="lb-sheet-maps"><div class="lb-label">Map</div><div class="maps">' + MAP_LIST.map((m, i) =>
+          `<button class="map-chip map-card lb-map${m.id === MAP.id ? ' on' : ''}" data-map="${m.id}" style="--i:${i}"><i class="map-art art-${m.id}"></i>` +
+          `<b>${m.name}</b><small>${m.line}</small><span class="map-dl" aria-hidden="true"></span></button>`).join('') + '</div></div>' +
+        '<div class="lb-opts">' +
+          '<div class="opt opt-size"><span>Teams</span><div class="chips">' + [1, 2, 3, 5].map((n) => `<button class="size-chip" data-size="${n}">${n} v ${n}</button>`).join('') + '</div></div>' +
+          '<div class="opt opt-len"><span>Length</span><div class="chips">' + LENGTHS.map((l) => `<button class="len-chip" data-len="${l.id}">${l.name}</button>`).join('') + '</div></div>' +
+          '<div class="opt opt-gun"><span>Gun</span><div class="chips">' + GUNS.map((g) => `<button class="gun-chip" data-gun="${g.id}">${g.name}</button>`).join('') + '</div></div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+
+  const $ = <T extends HTMLElement = HTMLElement>(s: string) => el.querySelector(s) as T;
+  const sub = $('.play-sub');
+  const plates = [...el.querySelectorAll<HTMLElement>('.lb-plate')];
+
+  // ---- the player card in the corner: level, name, XP bar (fills up to what the last match earned)
+  const meLvl = $('.lb-lvl-n'), meName = $('.lb-me-txt b'), meRank = $('.lb-me-txt small'), meBar = $('.lb-xp i');
+  const showLevel = (xp: number) => {
+    const l = levelOf(xp);
+    meLvl.textContent = String(l.level);
+    meRank.textContent = `${rankOf(l.level)} · ${l.into} / ${l.need} XP`;
+    meBar.style.transform = `scaleX(${l.frac.toFixed(3)})`;
+    return l;
+  };
+  meName.textContent = name;
+  showLevel(p.seenXp);
+  if (p.xp > p.seenXp) {
+    const from = p.seenXp, to = p.xp, t0 = performance.now(), dur = 1400;
+    const toast = document.createElement('div');
+    toast.className = 'lb-toast';
+    toast.innerHTML = `<b>+${to - from} XP</b>`;
+    el.appendChild(toast);
+    setTimeout(() => {
+      const step = (now: number) => {
+        if (!el.isConnected) return;
+        const k = Math.min(1, (now - t0 - 600) / dur), e = k <= 0 ? 0 : 1 - Math.pow(1 - k, 3);
+        const l = showLevel(from + (to - from) * e);
+        if (l.level > lv.level && !el.classList.contains('lvl-up')) {
+          el.classList.add('lvl-up');
+          toast.innerHTML = `<b>Level ${l.level}</b><small>${rankOf(l.level)}</small>`;
+          sfx('confirm');
+        }
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }, 0);
+    markSeen();
+  }
+
+  // ---- squad and plates
+  const squadAgents = (): number[] => [p.agent, ...[0, 1, 2, 3].filter((i) => i !== p.agent)].slice(0, 3);
+  const syncSquad = () => {
+    const ag = squadAgents();
+    plates.forEach((pl, k) => {
+      pl.style.setProperty('--ac', accent(ag[k]));
+      (pl.querySelector('b') as HTMLElement).textContent = k === 0 ? name : AGENTS[ag[k]].name;
+      (pl.querySelector('small') as HTMLElement).textContent = k === 0 ? AGENTS[ag[k]].name : 'Squadmate';
+    });
+    $('.lb-me-agent').textContent = `${AGENTS[p.agent].name} · ${ROLES[p.agent].role}`;
+    $('.lb-slot.me').style.setProperty('--ac', accent(p.agent));
+  };
+
+  // ---- daily challenges
+  const syncDaily = () => {
+    $('.lb-daily-list').innerHTML = dailies().map((d) =>
+      `<div class="lb-ch${d.done ? ' done' : ''}"><div class="lb-ch-t"><span>${d.text}</span><em>${d.done ? 'Done' : `+${d.xp}`}</em></div>` +
+      `<div class="lb-ch-bar"><i style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></i></div><small>${d.prog} / ${d.goal}</small></div>`).join('');
+    const h = Math.floor(dailyLeftMs() / 3.6e6), m = Math.floor((dailyLeftMs() % 3.6e6) / 6e4);
+    $('.lb-daily-left').textContent = `New in ${h}h ${m}m`;
+  };
+
+  // ---- the mode, map and options
+  const sync = () => {
+    el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => b.classList.toggle('on', b.dataset.kind === c.kind));
+    const mode = MODES.find((m) => m.kind === c.kind)!;
+    const size = c.kind === 'duel' ? c.duelSize : c.size;
+    el.querySelectorAll<HTMLElement>('.size-chip').forEach((b) => {
+      const n = Number(b.dataset.size);
+      b.classList.toggle('on', n === size);
+      b.style.display = mode.sizes.includes(n) ? '' : 'none';
+    });
+    el.querySelectorAll<HTMLElement>('.gun-chip').forEach((b) => b.classList.toggle('on', Number(b.dataset.gun) === c.primary));
+    el.querySelectorAll<HTMLElement>('.len-chip').forEach((b) => b.classList.toggle('on', b.dataset.len === c.length));
+    el.classList.toggle('show-size', mode.sizes.length > 0);
+    el.classList.toggle('show-gun', mode.gun);
+    el.classList.toggle('show-len', mode.lengths);
+    el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => {
+      const info = MODE_INFO.find((m) => m.id === b.dataset.kind);
+      (b.querySelector('.mode-len') as HTMLElement).textContent = info ? modeMinutes(info, c.length) : 'No clock';
+    });
+    const extra = mode.sizes.length ? ` · ${size} v ${size}` : c.kind === 'ffa' || c.kind === 'ladder' ? ' · 8 players' : '';
+    const len = mode.lengths ? (c.length === 'full' ? ' · Full' : ' · Quick') : '';
+    sub.textContent = `${mode.name}${len} · ${MAP.name}${extra}`;
+    $('.lb-change-mode').textContent = mode.name;
+    $('.lb-change-map').textContent = `${MAP.name}${extra}${len}`;
+    $('.lb-change-art').className = `map-art lb-change-art art-${MAP.id}`;
+    $('.lb-change-ico').className = `mode-ico lb-change-ico ico-${mode.ico}`;
+    try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
+  };
+
+  // ---- agents tab
+  const syncAgents = () => {
+    el.querySelectorAll<HTMLElement>('.lb-agent').forEach((b) => {
+      const i = Number(b.dataset.agent);
+      b.classList.toggle('on', i === agentLook);
+      b.classList.toggle('mine', i === p.agent);
+    });
+    const info = $('.lb-agent-info');
+    info.style.setProperty('--ac', accent(agentLook));
+    $('.lb-agent-role').textContent = `${ROLES[agentLook].role}`;
+    $('.lb-agent-name').textContent = AGENTS[agentLook].name;
+    $('.lb-agent-line').textContent = ROLES[agentLook].line;
+    const pick = $('.lb-agent-pick');
+    pick.textContent = agentLook === p.agent ? 'Your agent' : `Play as ${AGENTS[agentLook].name}`;
+    pick.classList.toggle('mine', agentLook === p.agent);
+    info.classList.remove('swap'); void info.offsetWidth; info.classList.add('swap');
+  };
+
+  // ---- armory tab
+  const maxOf = (f: (g: typeof CATALOG[number]) => number) => Math.max(...CATALOG.map(f));
+  const statDefs: [string, (g: typeof CATALOG[number]) => number, string][] = [
+    ['Damage', (g) => g.stats.damage * g.stats.pellets, ''],
+    ['Fire rate', (g) => g.stats.rpm, ' rpm'],
+    ['Magazine', (g) => g.stats.mag, ''],
+    ['Range', (g) => g.stats.falloffEnd, ' m'],
+    ['Mobility', (g) => g.mobility * 100, '%'],
+  ];
+  const statMax = statDefs.map(([, f]) => maxOf(f));
+  const syncGun = () => {
+    const g = CATALOG[gunSel];
+    el.querySelectorAll<HTMLElement>('.lb-gun').forEach((b) => b.classList.toggle('on', Number(b.dataset.gun) === gunSel));
+    $('.lb-gun-cls-name').textContent = `${CLS[g.cls]} · ${g.price ? g.price.toLocaleString('en') + ' credits' : 'Free sidearm'}`;
+    $('.lb-gun-name').textContent = g.name;
+    $('.lb-gun-blurb').textContent = g.blurb;
+    $('.lb-gun-stats').innerHTML = statDefs.map(([n, f, u], k) => {
+      const v = f(g);
+      return `<div class="lb-st"><span>${n}</span><i><b style="transform:scaleX(${(v / statMax[k]).toFixed(3)})"></b></i><em>${Math.round(v)}${u}</em></div>`;
+    }).join('');
+    const cur = finishOf(gunSel);
+    $('.lb-gun-fin').innerHTML = g.finishes.map((f, i) => {
+      const col = f.colors as Record<string, number | undefined>;
+      const a = hex(col.paintA ?? 0x3a404a), b = hex(col.paintB ?? col.accent ?? 0x7a828c), gl = hex(col.glow ?? col.accent ?? 0xffc94a);
+      return `<button class="lb-fin${i === cur ? ' on' : ''}" data-fin="${i}"><i style="background:linear-gradient(135deg, ${a} 0 50%, ${b} 50% 85%, ${gl} 85%)"></i><span>${f.name}</span></button>`;
+    }).join('');
+    hooks.armory?.(gunSel, cur);
+  };
+
+  // ---- career tab
+  const syncCareer = () => {
+    const l = levelOf(p.xp);
+    $('.lb-rank-emblem span').textContent = String(l.level);
+    $('.lb-rank-name').textContent = rankOf(l.level);
+    ($('.lb-rank-xp i')).style.transform = `scaleX(${l.frac.toFixed(3)})`;
+    $('.lb-rank-next').textContent = `${l.into} / ${l.need} XP to level ${l.level + 1}`;
+    const kd = p.deaths ? (p.kills / p.deaths).toFixed(2) : p.kills ? String(p.kills) : '–';
+    const wr = p.matches ? Math.round((p.wins / p.matches) * 100) + '%' : '–';
+    const hs = p.kills ? Math.round((p.heads / p.kills) * 100) + '%' : '–';
+    const fav = Object.entries(p.modes).sort((a, b) => b[1].played - a[1].played)[0];
+    const favName = fav ? MODES.find((m) => m.kind === fav[0])?.name ?? '–' : '–';
+    const tiles: [string, string][] = [['Matches', String(p.matches)], ['Win rate', wr], ['K / D', kd], ['Headshots', hs], ['Best match', p.best ? `${p.best} kills` : '–'], ['Favourite', favName]];
+    $('.lb-stats').innerHTML = tiles.map(([k, v], i) => `<div class="lb-tile" style="--i:${i}"><b>${v}</b><small>${k}</small></div>`).join('');
+    $('.lb-recent-list').innerHTML = p.recent.length ? p.recent.slice(0, 5).map((r) => {
+      const mode = MODES.find((m) => m.kind === r.kind)?.name ?? r.kind, map = MAP_LIST.find((m) => m.id === r.map)?.name ?? r.map;
+      const res = r.won > 0 ? 'win' : r.won < 0 ? 'draw' : 'loss';
+      return `<div class="lb-rec ${res}"><em>${res === 'win' ? 'Win' : res === 'draw' ? 'Draw' : 'Loss'}</em><b>${mode}</b><small>${map}</small><span>${r.k} / ${r.d}</span></div>`;
+    }).join('') : '<p class="lb-empty">Play a match and it shows up here.</p>';
+  };
+
+  // ---- tabs
+  let tab = 'play';
+  const bar = $('.lb-tab-bar');
+  const moveBar = () => {
+    const b = el.querySelector<HTMLElement>(`.lb-tabs button[data-tab="${tab}"]`);
+    if (b) { bar.style.width = b.offsetWidth + 'px'; bar.style.transform = `translateX(${b.offsetLeft}px)`; }
+  };
+  const setTab = (t: string) => {
+    if (t === tab) return;
+    if (tab === 'agents') hooks.agentLook?.(p.agent);
+    tab = t;
+    el.dataset.tab = t;
+    el.querySelectorAll<HTMLElement>('.lb-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    moveBar();
+    if (t === 'agents') { agentLook = p.agent; syncAgents(); }
+    if (t === 'armory') syncGun(); else hooks.armory?.(-1, 0);
+    if (t === 'career') syncCareer();
+    sfx('whoosh');
+  };
+
+  const openSheet = (on: boolean) => {
+    el.classList.toggle('sheet-on', on);
+    $('.lb-sheet').setAttribute('aria-hidden', on ? 'false' : 'true');
+    sfx(on ? 'whoosh' : 'tap');
+  };
+
+  syncSquad(); syncDaily(); sync();
+  setTimeout(() => { void prefetchMaps(MAP.id); }, 2500);
+  document.body.appendChild(el);
+  document.body.classList.add('menu-open');
+  setMenuOpen(true);
+  requestAnimationFrame(moveBar);
+  live = { el, plates, gunView: $('.lb-gun-view'), tab: () => tab };
+  let done = false;
+  const close = () => {
+    el.remove(); document.body.classList.remove('menu-open'); setMenuOpen(false);
+    if (live?.el === el) live = null;
+    hooks.armory?.(-1, 0);
+  };
+
+  el.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const act = t.closest('[data-a]') as HTMLElement | null;
+    if (act) {
+      e.preventDefault(); sfx('tap');
+      if (act.dataset.a === 'settings') hooks.settings?.();
+      if (act.dataset.a === 'controls' && hooks.controls && !done) { done = true; close(); hooks.controls(); }
+      if (act.dataset.a === 'friends' && hooks.friends && !done) { done = true; close(); hooks.friends(); }
+      return;
+    }
+    const tb = t.closest('.lb-tabs button') as HTMLElement | null;
+    if (tb) { e.preventDefault(); setTab(tb.dataset.tab!); return; }
+    if (t.closest('.lb-change')) { e.preventDefault(); openSheet(true); return; }
+    if (t.closest('.lb-done, .lb-sheet-x')) { e.preventDefault(); openSheet(false); return; }
+    if (t.classList.contains('lb-sheet')) { e.preventDefault(); openSheet(false); return; }
+
+    // agents
+    const ag = t.closest('.lb-agent') as HTMLElement | null;
+    if (ag) { e.preventDefault(); sfx('select'); agentLook = Number(ag.dataset.agent); syncAgents(); hooks.agentLook?.(agentLook); return; }
+    if (t.closest('.lb-agent-pick')) {
+      e.preventDefault();
+      if (agentLook !== p.agent) { sfx('confirm'); setAgent(agentLook); syncAgents(); syncSquad(); hooks.agent?.(agentLook); }
+      return;
+    }
+    // armory
+    const gb = t.closest('.lb-gun') as HTMLElement | null;
+    if (gb) { e.preventDefault(); sfx('select'); gunSel = Number(gb.dataset.gun); syncGun(); return; }
+    const fb = t.closest('.lb-fin') as HTMLElement | null;
+    if (fb) { e.preventDefault(); sfx('tap'); pickFinish(gunSel, Number(fb.dataset.fin)); syncGun(); hooks.finish?.(); return; }
+
+    // a map is built once per page, so picking another one saves it and reloads
+    const chip = t.closest('.map-chip') as HTMLElement | null;
+    if (chip) {
+      e.preventDefault();
+      const id = chip.dataset.map!;
+      if (id === MAP.id || done) return;
+      sfx('select');
+      done = true;
+      const go = () => {
+        el.classList.add('leaving');
+        try { localStorage.setItem(MAP_KEY, id); } catch { /* private mode */ }
+        const u = new URL(location.href); u.searchParams.delete('map');
+        location.replace(u.toString());
+      };
+      if (isFetched(id)) { go(); return; }
+      chip.classList.add('loading');
+      fetchMap(id).then(go, () => { chip.classList.remove('loading'); chip.classList.add('failed'); done = false; });
+      return;
+    }
+    const card = t.closest('.mode-card') as HTMLElement | null;
+    if (card) { e.preventDefault(); if (c.kind !== card.dataset.kind) sfx('select'); c.kind = card.dataset.kind as ModeKind; sync(); return; }
+    const size = t.closest('.size-chip') as HTMLElement | null;
+    if (size) {
+      e.preventDefault(); sfx('tap');
+      const n = Number(size.dataset.size);
+      if (n <= 2) c.duelSize = n; else c.size = n;
+      sync(); return;
+    }
+    const len = t.closest('.len-chip') as HTMLElement | null;
+    if (len) { e.preventDefault(); sfx('tap'); c.length = len.dataset.len as StrikeLength; sync(); return; }
+    const gun = t.closest('.gun-chip') as HTMLElement | null;
+    if (gun) { e.preventDefault(); sfx('tap'); c.primary = Number(gun.dataset.gun); sync(); return; }
+    if (!t.closest('.play') || done) return;
+    e.preventDefault();
+    done = true;
+    launchFx(sub.textContent ?? '');
+    close();
+    onStart({ ...c });
+  });
+  return el;
+}
+
+/** A short gold flash and the match line as the lobby gives way to the match (the start itself isn't held up). */
+function launchFx(line: string): void {
+  const fx = document.createElement('div');
+  fx.className = 'lb-launchfx';
+  fx.innerHTML = `<i class="lb-lf-flash"></i><div class="lb-lf-band"><small>Deploying</small><b>${esc(line)}</b><span>${ticks(12)}</span></div>`;
+  document.body.appendChild(fx);
+  setTimeout(() => fx.remove(), 1300);
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+}
