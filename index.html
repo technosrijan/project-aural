@@ -13,11 +13,16 @@
     <link rel="icon" type="image/png" href="icons/icon-192.png" />
     <title>Aural</title>
     <script>
-      // before anything paints: a touch phone held upright shows the game turned to landscape (see viewport.ts)
+      // before anything paints: a touch phone held upright asks to be turned, or plays turned after Play anyway (see viewport.ts)
       (function () {
-        var r = document.documentElement, W = innerWidth, H = innerHeight;
+        var r = document.documentElement, W = innerWidth, H = innerHeight, t = false;
+        try { t = localStorage.getItem('aural.playTurned') === '1'; } catch (e) {}
+        var up = H > W && (matchMedia('(pointer: coarse)').matches || window.__forceRotate || window.__forceCoarse);
+        if (up && (t || window.__forceRotate)) {
+          if ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) && screen.height > H) H = screen.height;
+          r.classList.add('rot');
+        } else if (up) r.classList.add('portrait');
         r.style.setProperty('--rw', W + 'px'); r.style.setProperty('--rh', H + 'px');
-        if (H > W && (matchMedia('(pointer: coarse)').matches || window.__forceRotate)) r.classList.add('rot');
       })();
     </script>
     <style>
@@ -31,6 +36,9 @@
       html.rot body { position: fixed; top: 0; left: 0; width: var(--rh, 100vh); height: var(--rw, 100vw); overflow: hidden;
         transform-origin: 0 0; transform: translateX(var(--rw, 100vw)) rotate(90deg); }
       html.rot .rotate-overlay { display: none !important; }
+      /* turned, the status bar sits along the game's left edge: give it a plain dark strip */
+      html.rot body::after { content: ''; position: fixed; left: 0; top: 0; bottom: 0; width: var(--sa-l); z-index: 9998; pointer-events: none;
+        background: linear-gradient(90deg, #05070a 78%, rgba(5, 7, 10, 0)); }
       /* The loading screen paints from this file alone, before any script has arrived. */
       #boot { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; color: #eef2f7;
         font-family: 'Chakra Petch', -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none;

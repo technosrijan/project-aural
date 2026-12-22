@@ -57,17 +57,35 @@ const thumb = (id: string) => `<i class="map-art art-${id} lb-thumb" style="back
 const MODE_HUE: Record<string, number> = { strike: 40, retake: 6, duel: 176, tdm: 212, ffa: 330, ladder: 268, practice: 142 };
 
 /** the open lobby, for the frame loop: plates over the squad and the armory's gun */
-let live: { el: HTMLElement; plates: HTMLElement[]; gunView: HTMLElement; tab: () => string } | null = null;
+let live: { el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string } | null = null;
 
 /** Places the name plates over the squad's heads (CSS px; null hides one). */
+const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
 export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   if (!live) return;
+  plateBox.length = 0;
   live.plates.forEach((p, i) => {
     const q = pts[i];
     if (!q) { p.style.opacity = '0'; return; }
     p.style.opacity = '';
-    p.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
+    // widths are measured once per name (a long player name makes a wide plate)
+    const pp = p as HTMLElement & { _k?: string; _w?: number; _h?: number };
+    const key = p.textContent ?? '';
+    if (pp._k !== key || !pp._w) { pp._k = key; pp._w = p.offsetWidth; pp._h = p.offsetHeight; }
+    plateBox.push({ i, x: q.x - (pp._w ?? 0) / 2, y: q.y, w: pp._w ?? 0, h: pp._h ?? 0 });
   });
+  // keep them apart: the lead plate stays under you, the others step aside left and right
+  plateBox.sort((a, b) => (a.x + a.w / 2) - (b.x + b.w / 2));
+  const GAP = 8;
+  const li = Math.max(0, plateBox.findIndex((b) => b.i === 0));
+  for (let j = li - 1; j >= 0; j--) { const n = plateBox[j + 1], b = plateBox[j]; if (b.x + b.w > n.x - GAP) b.x = n.x - GAP - b.w; }
+  for (let j = li + 1; j < plateBox.length; j++) { const n = plateBox[j - 1], b = plateBox[j]; if (b.x < n.x + n.w + GAP) b.x = n.x + n.w + GAP; }
+  // and clear of the party seats
+  const party = live.party.getBoundingClientRect().width > 0 ? rectOf(live.party) : null;
+  for (const b of plateBox) {
+    if (party && b.x < party.right + GAP && b.x + b.w > party.left - GAP && b.y + b.h > party.top - GAP && b.y < party.bottom) b.y = party.top - GAP - b.h;
+    live.plates[b.i].style.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`;
+  }
 }
 
 /** The lobby's open tab, or null with the lobby closed. */
@@ -383,7 +401,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   document.body.classList.add('menu-open');
   setMenuOpen(true);
   requestAnimationFrame(moveBar);
-  live = { el, plates, gunView: $('.lb-gun-view'), tab: () => tab };
+  live = { el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab };
   let done = false;
   const close = () => {
     el.remove(); document.body.classList.remove('menu-open'); setMenuOpen(false);

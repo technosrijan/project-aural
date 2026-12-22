@@ -1,4 +1,4 @@
-import { rectOf, updateViewport, vh } from './platform/viewport';
+import { rectOf, setPromptDelay, updateViewport, vh } from './platform/viewport';
 import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
@@ -814,7 +814,10 @@ function frame(now: number): void {
   // millisecond or two; stepping the game by the wobble makes motion judder. Step by whole
   // refreshes instead, and pay back any real drift a little each frame.
   const stepMs = snapStep(dtMs);
-  if (!started || menuOpen || (friends?.showing && !net?.inMatch)) { menuFrame(now); return; }
+  const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
+  // in a match a quick tilt upright doesn't throw up the turn-sideways screen
+  setPromptDelay(inMenu ? 0 : 450);
+  if (inMenu) { menuFrame(now); return; }
   const cpu0 = performance.now();
 
   // 1. view: input that arrived since the last frame is applied now

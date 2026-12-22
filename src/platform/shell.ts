@@ -1,3 +1,4 @@
+import { playTurned } from './viewport';
 import { MODE_INFO, type ModeId, type StrikeLength } from '../sim/modes';
 
 /**
@@ -6,7 +7,7 @@ import { MODE_INFO, type ModeId, type StrikeLength } from '../sim/modes';
  * panel and the text box are exempt so they still scroll and take input.
  */
 export function suppressGestures(): void {
-  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .start-screen, .fr, .hud-editbar, .m-shop, .m-over, .m-money');
+  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .rotate-overlay, .start-screen, .fr, .hud-editbar, .m-shop, .m-over, .m-money');
   const block = (e: Event) => { if (!exempt(e)) e.preventDefault(); };
   const opts = { passive: false } as const;
   document.addEventListener('touchstart', (e) => { if (!exempt(e)) e.preventDefault(); }, opts);
@@ -77,10 +78,18 @@ export interface MenuHooks {
   finish?: () => void;
 }
 
-/** Portrait warning. Shown by CSS (orientation media query); this just builds it. */
+/**
+ * The turn-sideways screen, shown while a phone is held upright (html.portrait, see
+ * platform/viewport.ts). Play anyway turns the game instead, for anyone on rotation lock.
+ */
 export function rotateOverlay(): void {
   const el = document.createElement('div');
   el.className = 'rotate-overlay';
-  el.innerHTML = '<div class="phone"></div><p>Turn your phone sideways</p>';
+  el.innerHTML =
+    '<div class="ro-phone"><i class="ro-island"></i><i class="ro-glow"></i></div>' +
+    '<h2>Turn your phone sideways</h2>' +
+    '<p>Aural plays in landscape. If it stays upright, swipe down from the top right and switch off rotation lock in Control Center.</p>' +
+    '<button class="ro-anyway" type="button">Play anyway</button>';
+  el.querySelector('.ro-anyway')!.addEventListener('click', () => playTurned());
   document.body.appendChild(el);
 }

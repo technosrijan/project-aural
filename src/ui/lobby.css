@@ -85,7 +85,8 @@
 /* ---- play: name plates over the squad */
 .lb-plates { position: absolute; inset: 0; pointer-events: none; }
 .lb-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
-  margin: 4px 0 0 -50px; width: 100px; transition: opacity 0.3s; will-change: transform; }
+  margin: 4px 0 0 0; max-width: 160px; transition: opacity 0.3s; will-change: transform; }
+.lb-plate b { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 .lb-plate:not(.lead) small { display: none; }
 .lb-plate:not(.lead) b { font-size: 9px; padding: 2px 6px; letter-spacing: 0.14em; background: rgba(8, 12, 18, 0.6); }
 .lb-plate.lead { margin-top: 0; }

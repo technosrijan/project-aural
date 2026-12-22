@@ -1315,6 +1315,48 @@ test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aime
   expect(errors).toEqual([]);
 });
 
+test('phone held upright asks to be turned; Play anyway turns the game; real landscape clears it', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => { (window as any).__forceCoarse = true; (window as any).__safe = [59, 0, 34, 0]; localStorage.setItem('aural.name', 'technosrijan'); });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  const cls = () => page.evaluate(() => ({ rot: document.documentElement.classList.contains('rot'), portrait: document.documentElement.classList.contains('portrait') }));
+  expect(await cls()).toEqual({ rot: false, portrait: true });
+  await expect(page.locator('.rotate-overlay')).toBeVisible();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: 'test-results/screens/turn-prompt.png' });
+  await page.locator('.ro-anyway').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('rot'));
+  expect((await cls()).portrait).toBe(false);
+  await expect(page.locator('.rotate-overlay')).toBeHidden();
+  const g = await page.evaluate(() => { const a = (window as any).__aural; return { w: a.gfx.width, h: a.gfx.height }; });
+  expect(g.w).toBeGreaterThan(g.h);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/turn-anyway-lobby.png' });
+  // a long name's plate keeps clear of the squadmates' plates and the party seats
+  const boxes = await page.evaluate(() => {
+    const r = (e: Element) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+    return { plates: [...document.querySelectorAll('.lb-plate')].filter((e) => getComputedStyle(e).opacity !== '0').map(r),
+      party: r(document.querySelector('.lb-party')!) };
+  });
+  const hit = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  console.log('PLATES', JSON.stringify(boxes));
+  for (let i = 0; i < boxes.plates.length; i++) {
+    expect(hit(boxes.plates[i], boxes.party)).toBe(false);
+    for (let j = i + 1; j < boxes.plates.length; j++) expect(hit(boxes.plates[i], boxes.plates[j])).toBe(false);
+  }
+  // turned to real landscape: plain landscape, and the choice is forgotten
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForFunction(() => !document.documentElement.classList.contains('rot'));
+  expect(await cls()).toEqual({ rot: false, portrait: false });
+  expect(await page.evaluate(() => localStorage.getItem('aural.playTurned'))).toBeNull();
+  // and upright again asks again
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForFunction(() => document.documentElement.classList.contains('portrait'));
+  expect((await cls()).rot).toBe(false);
+});
+
 test('phone held upright: the game turns to landscape, and touches, the stick and the buttons follow', async ({ page }) => {
   test.setTimeout(240_000);
   // an iPhone 15 upright: 393 x 852, the island at the top (59 px) and the home bar at the bottom (34 px)
