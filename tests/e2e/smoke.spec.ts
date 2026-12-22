@@ -1397,3 +1397,29 @@ test('phone held upright: the game turns to landscape, and touches, the stick an
   expect(Math.abs(after.p - before.p)).toBeLessThan(Math.abs(after.y - before.y) * 0.3);
   expect(errors).toEqual([]);
 });
+
+test('first time on a phone: control setup shows once, sets the layout, gyro and look speed', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 852, height: 393 } });
+  const page = await ctx.newPage();
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await expect(page.locator('.fs')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/screens/first-run.png' });
+  // everything fits without scrolling on an iPhone 15
+  expect(await page.locator('.fs-box').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  await page.locator('.fs [data-v="3f"]').click();
+  await page.locator('.fs [data-v="ads"]').click();
+  await page.locator('.fs [data-v="15"]').click();
+  await page.locator('.fs-go').click();
+  await expect(page.locator('.fs')).toHaveCount(0);
+  const t = await page.evaluate(() => { const t = (window as any).__aural.tuning; return { jump: t.hud.jump.x, left: t.hud.fireLeft.visible, gyro: t.gyro.mode, look: t.look.sensitivity }; });
+  expect(t).toEqual({ jump: 0.88, left: true, gyro: 'ads', look: 15 });
+  await page.waitForTimeout(600);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await expect(page.locator('.fs')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__aural.tuning.gyro.mode)).toBe('ads');
+  await ctx.close();
+});
