@@ -8,7 +8,7 @@ struct Face{
   float eyeX=.0315f,eyeR=.0132f,eyeW=.0168f,eyeUp=.0062f,eyeLow=.0048f,tilt=.10f,eyeZ=.0705f; // the eyes
   float noseW=1,noseL=-.034f,noseZ=.1085f,bridge=1;float mouthW=.0215f,lipU=1,lipL=1,mouthY=-.0645f;
   Col skin=hex(0xd9a07c),lip=hex(0xb06a58),brows=hex(0x17141a),iris=hex(0x3fc6c0),blush=hex(0xc97a5e);float stubble=0;Col beard=hex(0x3a2c2a);
-  function<Col(V,Col)> over;float browTilt=0,smirk=0;float neckR=.052f;V neckA{0,1.50f,-.05f};
+  function<Col(V,Col)> over;float browTilt=0,smirk=0,throat=1;float neckR=.052f;V neckA{0,1.50f,-.05f};
   V in(V p)const{return (p-o)*(1/k);} V out(V q)const{return q*k+o;}
   float sdf(V P)const{V p=in(P);float ax=sqrtf(p.x*p.x+1e-7f);V s(ax,p.y,p.z);
     float skull=ellipsoid(p-V(0,.034f,-.014f),V(.0735f,.084f,.0985f));
@@ -50,7 +50,7 @@ struct Face{
     {V q=ry(rz(s-V(.0725f,-.006f,-.012f),-.10f),-.36f);float ear=ellipsoid(q-V(0,.002f,0),V(.0065f,.0300f,.0175f));ear=U(ear,ellipsoid(q-V(0,-.022f,.005f),V(.0055f,.0100f,.0085f)),.008f);ear=S(ear,ellipsoid(q-V(.0065f,.006f,.0005f),V(.0050f,.0190f,.0098f)),.004f);ear=U(ear,ellipsoid(q-V(.0025f,-.004f,.0110f),V(.0035f,.0055f,.0032f)),.004f);d=U(d,ear,.007f);}
     d*=k;
     // neck: a column with its two cords and the throat
-    float nk=cone(P,neckA,out(V(0,-.045f,-.022f)),neckR*1.10f,neckR);V as=P;as.x=fabsf(as.x);nk=U(nk,sphere(P-V(0,1.590f,.012f),.0095f),.016f);
+    float nk=cone(P,neckA,out(V(0,-.045f,-.022f)),neckR*1.10f,neckR);V as=P;as.x=fabsf(as.x);if(throat>0)nk=U(nk,sphere(P-V(0,o.y-.132f,.012f),.0095f*throat),.016f);
     return U(d,nk,.016f);}
   Col paint(V P,V n)const{V p=in(P);float ax=fabsf(p.x);Col c=skin;
     float r=expf(-(powf((ax-.044f)/.018f,2)+powf((p.y+.026f)/.016f,2)));if(p.z>.03f)c=mix(c,blush,r*.42f);
@@ -67,7 +67,7 @@ struct Face{
 };
 /** the head, both eyes, the lashes and the brows as parts */
 inline void addFace(Figure&f,const Face&h,int tris=1500,float browT=1){
-  Rig&R=f.rig;auto headW=[&R](V p){float t=smooth(1.545f,1.615f,p.y);float u=smooth(1.50f,1.545f,p.y);return R.blend({{"Head",t},{"neck_01",(1-t)*u},{"spine_03",(1-t)*(1-u)}});};
+  Rig&R=f.rig;auto headW=[&R](V p){float a=R["neck_01"].y,b=R["Head"].y;float t=smooth(a-.003f,b-.015f,p.y);float u=smooth(a-.048f,a-.003f,p.y);return R.blend({{"Head",t},{"neck_01",(1-t)*u},{"spine_03",(1-t)*(1-u)}});};
   auto&hd=f.add("head",[=](V p){return h.sdf(p);},h.out(V(-.085f,-.20f,-.12f)),h.out(V(.085f,.125f,.115f)),.0032f,tris,[=](V p,V n){return h.paint(p,n);},headW);hd.bend=[=](V P,V n){V p=h.in(P);if(p.y<-.10f)return n;V e=norm((p-V(0,-.012f,-.012f))/V(.070f*.070f,.112f*.112f,.092f*.092f));float ax=fabsf(p.x);float nose=expf(-(powf(ax/.014f,2)+powf((p.y+.022f)/.022f,2)))*.65f;float w=.74f*smooth(-.045f,.02f,p.z)*(1-nose)*smooth(-.105f,-.088f,p.y);return mix(n,e,w);};hd.edge=.35f;hd.ao=.85f;hd.cell=.0021f;hd.aoAt=[=](V P){V p=h.in(P);float ax=fabsf(p.x);return p.z<.03f?1.f:1-.93f*expf(-(powf((ax-h.eyeX)/.021f,4)+powf(p.y/.0135f,4)));};hd.keep=[=](V P){V p=h.in(P);if(p.z<.03f||p.y<-.115f)return p.y>.03f?.25f:.6f;float ax=fabsf(p.x);float e=expf(-(powf((ax-h.eyeX)/.020f,2)+powf(p.y/.012f,2))),m=expf(-(powf(ax/.026f,2)+powf((p.y-h.mouthY)/.012f,2))),n=expf(-(powf(ax/.018f,2)+powf((p.y-h.noseL)/.014f,2)));return 1+9*e+7*m+6*n;};
   WF rh=[&R](V){return R.rigid("Head");};
   for(int s:{-1,1}){V c=h.out(V(s*h.eyeX,0,h.eyeZ));float r=h.eyeR*h.k;Col ir=h.iris;

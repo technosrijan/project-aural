@@ -1,29 +1,26 @@
 import {
-  AnimationAction, AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute,
-  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack, Vector4,
+  AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
+  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
-import { AGENTS, CLOTH, gearOf, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
+import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
 import { loadSculpted } from './sculpted';
-import { MOUTH } from './face';
 import { airLight } from './light';
 import CLIP_SPEED from './agentClips.json';
 import { CATALOG } from '../arsenal/catalog';
 import FACTS from '../arsenal/guns.gen.json';
 
 /**
- * Agents: the bots and your teammates as animated characters. Bodies, hair and
- * animation clips come from the Quaternius base character and animation packs
- * (CC0, see CREDITS.md), baked small by scripts/bakeAgents.ts; each agent's
- * colours and gear are made in agentDefs.ts and merged into one skinned mesh, so an
- * agent is one draw call, plus one for the gun in its hand.
+ * Agents: the bots and your teammates as animated characters. The figures are our own, sculpted in
+ * code (scripts/agents, sculpted.ts); the shared movement comes from the Quaternius animation pack (CC0,
+ * see CREDITS.md), with each agent's own stance, walk, run and lobby manner laid over it. An agent is one
+ * draw call, plus one for the gun in its hand.
  *
  * Animation runs in two layers: the legs (idle, walk, jog, sprint, jump) blended
  * by ground speed, and the upper body, which is bent around the gun it holds
@@ -43,14 +40,12 @@ export interface AgentLib {
   templates: Object3D[];
   /** per agent: scale that puts the head where the hit sphere is */
   scales: number[];
-  /** per agent: the figure at full detail, for the lobby (null: the template is all there is) */
-  full: (BufferGeometry | null)[];
+  /** per agent: the figure at full detail, for the lobby */
+  full: BufferGeometry[];
   /** per agent: clips with the pelvis height fitted to its legs */
   clips: Map<string, AnimationClip>[];
   /** per agent: the ground speed each leg cycle matches (m/s) */
   pace: Record<string, number>[];
-  /** per agent: where the face is, for painting it (null: the face is modelled) */
-  faces: (Vector4 | null)[];
   /** per agent: how the head sits when it looks straight ahead over a gun */
   heads: Quaternion[];
   guns: BufferGeometry[];
@@ -64,17 +59,11 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 export async function loadAgents(): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
-  // and every gun's small third-person version (scripts/guns/bake.py)
-  const own = Promise.all(AGENTS.map((d) => (d.sculpted ? loadSculpted(`${base}${d.sculpted}.agent`) : null)));
-  const [male, female, hair, anims, tp] = await Promise.all([...['male', 'female', 'hair', 'anims'].map((n) => base + n), import.meta.env.BASE_URL + 'guns/third-person'].map((n) => loader.loadAsync(n + '.glb')));
-  const bodies = { male: male.scene, female: female.scene };
-
-  const hairGeo = new Map<string, BufferGeometry>();
-  // the files are quantized: each hair mesh's node carries its scale and offset, so bake that in
-  hair.scene.updateMatrixWorld(true);
-  hair.scene.traverse((o) => { if ((o as Mesh).isMesh) hairGeo.set(o.name, (o as Mesh).geometry.clone().applyMatrix4(o.matrixWorld)); });
-
-  // clips per body: the library's pelvis height scaled to each body's legs
+  // the figures, the pack's animation clips, and every gun's small third-person version (scripts/guns/bake.py)
+  const [figures, anims, tp] = await Promise.all([
+    Promise.all(AGENTS.map((d) => loadSculpted(`${base}${d.file}.agent`))), loader.loadAsync(base + 'anims.glb'), loader.loadAsync(import.meta.env.BASE_URL + 'guns/third-person.glb'),
+  ]);
+  // the pack's clips, with the pelvis height scaled to an agent's own legs
   const ualPelvis = 0.9167;
   const fitted = (pel: number): Map<string, AnimationClip> => {
     const out = new Map<string, AnimationClip>(), ratio = pel / ualPelvis;
@@ -85,41 +74,20 @@ export async function loadAgents(): Promise<AgentLib> {
     }
     return out;
   };
-  const pelvisOf = (b: Object3D): number => { let pel = ualPelvis; b.traverse((o) => { if (o.name === 'pelvis') pel = (o as Bone).position.z; }); return pel; };
-  const bodyClips = { male: fitted(pelvisOf(bodies.male)), female: fitted(pelvisOf(bodies.female)) };
-  const bodyHeads = { male: levelHead(bodies.male, bodyClips.male), female: levelHead(bodies.female, bodyClips.female) };
-
-  const templates: Object3D[] = [], scales: number[] = [], faces: (Vector4 | null)[] = [], full: (BufferGeometry | null)[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], pace: Record<string, number>[] = [];
-  const made = await own;
-  for (const [i, def] of AGENTS.entries()) {
-    const s = made[i];
-    if (s) {
-      const c = fitted(s.pelvis);
-      for (const own of s.clips) c.set(own.name, own); // its own way of standing and running, over the pack's
-      pace.push({ ...CLIP_SPEED, ...s.pace });
-      scales.push((BODY.headY + BODY.headRadius) / s.top); templates.push(s.template); full.push(s.full); faces.push(null); clips.push(c); heads.push(levelHead(s.template, c));
-      continue;
-    }
-    const src = cloneSkinned(bodies[def.body]);
-    let sm: SkinnedMesh | null = null;
-    src.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) sm = o as SkinnedMesh; });
-    if (!sm) throw new Error('no skinned mesh in ' + def.body);
-    const mesh = sm as SkinnedMesh;
-    mesh.geometry.computeBoundingBox();
+  const templates: Object3D[] = [], scales: number[] = [], full: BufferGeometry[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], pace: Record<string, number>[] = [];
+  for (const s of figures) {
+    const c = fitted(s.pelvis);
+    for (const own of s.clips) c.set(own.name, own); // its own way of standing and running, over the pack's
     // the top of the bare head goes to the top of the hit sphere
-    scales.push((BODY.headY + BODY.headRadius) / Math.max(1.5, mesh.geometry.boundingBox!.max.y));
-    mesh.geometry = dress(def, mesh, hairGeo);
-    const hb = mesh.skeleton.bones.findIndex((b) => b.name === 'Head'), hp0 = new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[hb]).invert());
-    faces.push(new Vector4(hp0.x, hp0.y, hp0.z, MOUTH[def.body]));
-    mesh.frustumCulled = false;
-    templates.push(src); full.push(null); pace.push(CLIP_SPEED); clips.push(bodyClips[def.body]); heads.push(bodyHeads[def.body]);
+    scales.push((BODY.headY + BODY.headRadius) / s.top);
+    templates.push(s.template); full.push(s.full); clips.push(c); pace.push({ ...CLIP_SPEED, ...s.pace }); heads.push(levelHead(s.template, c));
   }
 
   const byKey = new Map<string, BufferGeometry>();
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, full, scales, faces, clips, pace, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, full, scales, clips, pace, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -137,103 +105,6 @@ function floatGeometry(src: BufferGeometry, m: Matrix4): BufferGeometry {
   }
   if (src.index) g.setIndex(src.index.clone());
   g.applyMatrix4(m);
-  return g;
-}
-
-/** Paints the body by region, adds hair and gear, all skinned to the body's skeleton. */
-function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeometry>): BufferGeometry {
-  const skel = mesh.skeleton;
-  const idx = new Map<string, number>();
-  skel.bones.forEach((b, i) => idx.set(b.name, i));
-  const bind = new Map<string, Vector3>();
-  skel.bones.forEach((b, i) => bind.set(b.name, new Vector3().setFromMatrixPosition(new Matrix4().copy(skel.boneInverses[i]).invert())));
-  const at = (n: string): Vector3 => bind.get(n)?.clone() ?? new Vector3();
-  const left = Math.sign(at('upperarm_l').x) || 1;
-  const rig: Rig = { at, left };
-
-  const pal = def.pal as unknown as Record<string, number>;
-  const col = new Color();
-  const parts: BufferGeometry[] = [];
-
-  // body: colours by region
-  {
-    const g = mesh.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
-    const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
-    const n = pos.count, c = new Float32Array(n * 3), nor = g.getAttribute('normal'), foot = new Uint8Array(n), glow = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      let best = 0, bw = -1;
-      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
-      const r = regionOf(skel.bones[best].name, pos.getY(i));
-      col.setHex(r === 'face' ? pal.skin : pal[r]);
-      foot[i] = r === 'boots' ? 1 : 0;
-      if (r === 'face') glow[i] = -1; // the shader paints it
-      const cloth = CLOTH[r];
-      if (cloth) {
-        // clothes, not skin: pushed out from the body, with soft folds running round the limbs
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), limb = r === 'sleeve' ? Math.abs(x) : y;
-        const d = cloth[0] + cloth[1] * Math.sin(limb * 46 + Math.sin(z * 31 + x * 17) * 1.6);
-        pos.setXYZ(i, x + nor.getX(i) * d, y + nor.getY(i) * d, z + nor.getZ(i) * d);
-      }
-      // a soft painted gradient: a touch darker toward the feet
-      const sh = 0.86 + 0.14 * Math.min(1, pos.getY(i) / 1.6);
-      c[i * 3] = col.r * sh; c[i * 3 + 1] = col.g * sh; c[i * 3 + 2] = col.b * sh;
-    }
-    g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(glow, 1));
-    // the boots are modelled: the bare feet inside them aren't drawn
-    const ix = g.index;
-    if (ix) { const keep: number[] = []; for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), d = ix.getX(t + 2); if (!(foot[a] && foot[b] && foot[d])) keep.push(a, b, d); } g.setIndex(keep); }
-    parts.push(normalize(g));
-  }
-  const rigid = (geo: BufferGeometry, bone: string, color: number, glow = 0, drape = false) => {
-    const g = geo;
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k);
-    const n = g.getAttribute('position').count, bi = idx.get(bone) ?? 0;
-    col.setHex(color);
-    const c = new Float32Array(n * 3), gl = new Float32Array(n).fill(glow), s = new Float32Array(n * 4), w = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; s[i * 4] = bi; w[i * 4] = 1; }
-    if (drape) {
-      const p = g.getAttribute('position'), y0 = at('pelvis').y + 0.05, li = idx.get('thigh_l') ?? 0, ri = idx.get('thigh_r') ?? 0;
-      for (let i = 0; i < n; i++) {
-        const k = Math.max(0, Math.min(0.85, (y0 - p.getY(i)) / 0.12)), side = Math.max(0, Math.min(1, 0.5 + (p.getX(i) * left) / 0.16));
-        s[i * 4 + 1] = li; s[i * 4 + 2] = ri;
-        w[i * 4] = 1 - k; w[i * 4 + 1] = k * side; w[i * 4 + 2] = k * (1 - side);
-      }
-    }
-    g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(gl, 1));
-    g.setAttribute('skinIndex', new Float32BufferAttribute(s, 4));
-    g.setAttribute('skinWeight', new Float32BufferAttribute(w, 4));
-    parts.push(normalize(g));
-  };
-  for (const h of def.hair) {
-    const hg = hairGeo.get(h);
-    if (hg) rigid(hg.clone(), 'Head', h.startsWith('Eyebrows') ? def.pal.brow : def.pal.hair);
-  }
-  gearOf(def, rig, (p: GearPart) => rigid(p.geo, p.bone, p.color, p.glow ?? 0, p.drape));
-  const out = mergeGeometries(parts, false);
-  if (!out) throw new Error('could not merge ' + def.name);
-  return out;
-}
-
-/** Same attribute set and types everywhere, indexed, so the parts merge. */
-function normalize(g: BufferGeometry): BufferGeometry {
-  for (const k of ['skinIndex', 'skinWeight', 'position', 'normal', 'color', 'aGlow']) {
-    const a = g.getAttribute(k) as BufferAttribute;
-    if (!(a.array instanceof Float32Array) || a.normalized || (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) {
-      const f = new Float32Array(a.count * a.itemSize);
-      for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j);
-      g.setAttribute(k, new Float32BufferAttribute(f, a.itemSize));
-    }
-  }
-  if (!g.index) {
-    const n = g.getAttribute('position').count, ix = new Uint32Array(n);
-    for (let i = 0; i < n; i++) ix[i] = i;
-    g.setIndex(new BufferAttribute(ix, 1));
-  } else if (!(g.index.array instanceof Uint32Array)) {
-    g.setIndex(new BufferAttribute(Uint32Array.from(g.index.array as ArrayLike<number>), 1));
-  }
   return g;
 }
 
@@ -323,11 +194,11 @@ export class Agent {
     const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, face: lib.faces[agent] ?? undefined });
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
-      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; if (close && lib.full[agent]) (o as SkinnedMesh).geometry = lib.full[agent]; }
+      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; if (close) (o as SkinnedMesh).geometry = lib.full[agent]; }
     });
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
       const b = this.model.getObjectByName(n);
@@ -352,10 +223,10 @@ export class Agent {
     this.staged = clips.has('lobby');
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
     // coat tails and the like: bones that only this code moves
-    for (const side of ['l', 'r'] as const) {
-      const b = this.model.getObjectByName('tail_' + side) as Bone | undefined;
-      if (b) this.loose.push({ bone: b, tip: this.model.getObjectByName('tail_' + side + '2') as Bone, thigh: this.model.getObjectByName('thigh_' + side) as Bone, knee: this.model.getObjectByName('calf_' + side) as Bone, a: 0, v: 0, a2: 0, v2: 0, s: 0 });
-    }
+    this.model.traverse((o) => {
+      const m = /^(tail|scarf|braid|plume)_(\w)$/.exec(o.name), at = (n: string) => this.model.getObjectByName(n) as Bone;
+      if (m) this.loose.push({ bone: o as Bone, tip: at(o.name + '2'), hang: HANGS[m[1]], thigh: m[1] === 'tail' ? at('thigh_' + m[2]) : null, knee: at('calf_' + m[2]), a: 0, v: 0, a2: 0, v2: 0, s: 0 });
+    });
     // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
     this.gunMat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.gunAir = airOf(this.gunMat);
@@ -448,7 +319,7 @@ export class Agent {
   }
 
   /**
-   * Coat tails: each hangs from the waist as a weight on two hinges. It trails behind a run, lifts in a
+   * Coat tails, scarves, braids: each hangs as a weight on two hinges. It trails behind a run, lifts in a
    * drop, swings on after a stop, and a leg going back pushes it out of the way.
    */
   private swing(dt: number, a: Actor, yaw: number): void {
@@ -458,13 +329,17 @@ export class Agent {
     this.wave += dt * (2.2 + Math.abs(ahead) * 1.5);
     F2.setFromAxisAngle(UP, yaw);
     this.loose.forEach((l, i) => {
-      const drag = Math.max(-0.25, Math.min(0.95, ahead * 0.085)) + Math.max(-0.2, Math.min(0.6, -v.y * 0.07));
-      const flap = Math.min(1, Math.abs(ahead) / 6) * 0.07 * Math.sin(this.wave * 1.9 + i * 1.7);
+      const g = l.hang;
+      const drag = Math.max(-0.25, Math.min(g.far, ahead * g.drag)) + Math.max(-0.2, Math.min(0.6, -v.y * 0.07));
+      const flap = Math.min(1, Math.abs(ahead) / 6) * g.flap * Math.sin(this.wave * 1.9 + i * 1.7);
       l.v += ((drag + flap - l.a) * 70 - l.v * 7.5) * h; l.a += l.v * h;
       // the leg it hangs over
-      l.thigh.updateWorldMatrix(true, false); place(l.knee);
-      SA.setFromMatrixPosition(l.knee.matrixWorld).sub(SB.setFromMatrixPosition(l.thigh.matrixWorld));
-      const back = Math.atan2(-(SA.x * sy + SA.z * cy), Math.max(0.05, -SA.y)), clear = Math.min(1.5, back + 0.05);
+      let clear = g.least;
+      if (l.thigh) {
+        l.thigh.updateWorldMatrix(true, false); place(l.knee);
+        SA.setFromMatrixPosition(l.knee.matrixWorld).sub(SB.setFromMatrixPosition(l.thigh.matrixWorld));
+        clear = Math.min(1.5, Math.atan2(-(SA.x * sy + SA.z * cy), Math.max(0.05, -SA.y)) + 0.05);
+      } else l.bone.parent!.updateWorldMatrix(true, false);
       if (a.alive && l.a < clear) { l.a = clear; l.v = Math.max(l.v, 0); }
       l.v2 += ((l.a * 1.12 + flap * 2 - l.v * 0.05 - l.a2) * 95 - l.v2 * 8) * h; l.a2 += l.v2 * h;
       l.s += (Math.max(-0.35, Math.min(0.35, -left * 0.05)) - l.s) * Math.min(1, dt * 7);
@@ -623,7 +498,13 @@ export class Agent {
   }
 }
 
-interface Loose { bone: Bone; tip: Bone; thigh: Bone; knee: Bone; a: number; v: number; a2: number; v2: number; s: number }
+/** how a loose part hangs: how far a run lifts it (drag, far), how much it flutters, and the least it stands off the body (radians) */
+interface Hang { drag: number; far: number; flap: number; least: number }
+const HANGS: Record<string, Hang> = {
+  tail: { drag: 0.085, far: 0.95, flap: 0.07, least: 0 }, scarf: { drag: 0.19, far: 1.25, flap: 0.2, least: 0.1 },
+  braid: { drag: 0.1, far: 0.7, flap: 0.05, least: 0.04 }, plume: { drag: 0.12, far: 0.9, flap: 0.12, least: 0.05 },
+};
+interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: Bone; a: number; v: number; a2: number; v2: number; s: number }
 
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */

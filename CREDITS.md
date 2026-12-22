@@ -17,7 +17,7 @@ Third-party assets (all CC0 1.0, public domain):
 | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (free standard version) | Quaternius | CC0 1.0 | The agents' base bodies and hair. Colours, armour and gear are original (`src/render/agentDefs.ts`) |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (free standard version) | Quaternius | CC0 1.0 | The agents' animations |
 
-The packs as downloaded are in `assets-src/`; `scripts/bakeAgents.ts` turns them into the files in `public/agents/`. Any other asset added later must be original or CC0 and will be listed here.
+The packs as downloaded are in `assets-src/`; the figures you play as are our own, sculpted in code by `scripts/agents` (it takes only the skeleton, the way skin follows bones, and the animation clips from the packs) into `public/agents/`. Any other asset added later must be original or CC0 and will be listed here.
 
 ## Libraries
 

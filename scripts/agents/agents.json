@@ -44,5 +44,130 @@
     ]
    }
   }
+ },
+ "kite": {
+  "body": "female",
+  "top": 1.798,
+  "stretch": {
+   "calf": 1.03,
+   "foot": 1.03
+  },
+  "loose": {
+   "braid_l": {
+    "from": "Head",
+    "at": [
+     0.066,
+     1.6,
+     -0.092
+    ]
+   },
+   "braid_l2": {
+    "from": "braid_l",
+    "at": [
+     0.078,
+     1.44,
+     -0.115
+    ]
+   },
+   "scarf_l": {
+    "from": "spine_03",
+    "at": [
+     0.04,
+     1.468,
+     -0.18
+    ]
+   },
+   "scarf_l2": {
+    "from": "scarf_l",
+    "at": [
+     0.058,
+     1.295,
+     -0.245
+    ]
+   },
+   "scarf_r": {
+    "from": "spine_03",
+    "at": [
+     -0.044,
+     1.468,
+     -0.18
+    ]
+   },
+   "scarf_r2": {
+    "from": "scarf_r",
+    "at": [
+     -0.062,
+     1.295,
+     -0.25
+    ]
+   }
+  }
+ },
+ "bramble": {
+  "body": "male",
+  "top": 1.826,
+  "stretch": {
+   "clavicle": 1.0,
+   "upperarm": 1.1,
+   "thigh": 1.06
+  }
+ },
+ "lumen": {
+  "body": "female",
+  "top": 1.791,
+  "stretch": {
+   "calf": 1.045,
+   "thigh": 1.0
+  },
+  "loose": {
+   "plume_l": {
+    "from": "Head",
+    "at": [
+     0,
+     1.585,
+     -0.128
+    ]
+   },
+   "plume_l2": {
+    "from": "plume_l",
+    "at": [
+     0,
+     1.38,
+     -0.262
+    ]
+   },
+   "tail_l": {
+    "from": "pelvis",
+    "at": [
+     0.06,
+     1.03,
+     -0.118
+    ]
+   },
+   "tail_r": {
+    "from": "pelvis",
+    "at": [
+     -0.06,
+     1.03,
+     -0.118
+    ]
+   },
+   "tail_l2": {
+    "from": "tail_l",
+    "at": [
+     0.07,
+     0.76,
+     -0.195
+    ]
+   },
+   "tail_r2": {
+    "from": "tail_r",
+    "at": [
+     -0.07,
+     0.76,
+     -0.195
+    ]
+   }
+  }
  }
 }

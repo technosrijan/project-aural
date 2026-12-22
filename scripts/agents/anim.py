@@ -106,7 +106,7 @@ def save(name,clips):
     for c,b in clips.items():
         ix={n:i for i,n in enumerate(b['names'])};T=np.linspace(0,b['dur'],b['n'])
         for n,i in ix.items():
-            if n.startswith('tail'): continue
+            if n.startswith(('tail','braid','scarf','plume')): continue
             out[f'{c}|{n}|rotation|t']=T;out[f'{c}|{n}|rotation|v']=b['q'][:,i]
         if 'stride' in b: out[f'{c}|stride']=b['stride']
         out[f'{c}|pelvis|translation|t']=T;out[f'{c}|pelvis|translation|v']=b['p']

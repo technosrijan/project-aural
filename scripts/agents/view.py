@@ -16,7 +16,7 @@ def posed():
     if pose!='bind':
         clip,tm=pose.split(':');tm=float(tm);own=clip[0].islower();z=np.load(f'out/{name}.clips.npz' if own else 'clips.npz')
         for i,n in enumerate(names):
-            if 'tail_' in n: q[i]=Q[i]
+            if any(k in n for k in('tail_','braid','scarf','plume')): q[i]=Q[i]
             k=f'{clip}|{n}|rotation'
             if k+'|t' in z:
                 tt=z[k+'|t'];v=z[k+'|v'];j=min(len(tt)-1,np.searchsorted(tt,tm));q[i]=v[j]/np.linalg.norm(v[j])

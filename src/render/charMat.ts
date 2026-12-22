@@ -1,5 +1,4 @@
-import { Color, MeshLambertMaterial, type Vector4 } from 'three';
-import { FACE_GLSL } from './face';
+import { Color, MeshLambertMaterial } from 'three';
 import { LOOK } from './look';
 
 /**
@@ -28,8 +27,6 @@ export interface CharMatOpts {
   air: boolean;
   /** the rim is a line of one width on the screen, not a band as wide as the limb it lies on: a thin outline up close */
   line?: boolean;
-  /** paints a face on skin whose aGlow is -1: the unposed head's joint, and how high the lips are above it (face.ts) */
-  face?: Vector4;
 }
 
 /** what a material with `air` reads: 18 numbers of light, and how much sun reaches it */
@@ -52,14 +49,12 @@ export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMate
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRim = rim;
     sh.uniforms.uRimColor = { value: rimColor };
-    if (opts.face) sh.uniforms.uFace = { value: opts.face };
     sh.uniforms.uGlowK = glow;
     if (opts.air) { sh.uniforms.uAir = { value: air.light }; sh.uniforms.uSunK = air.sun; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aGlow;
 varying float vGlow;
-${opts.face ? 'varying vec3 vFace;' : ''}
 ${opts.animated ? `attribute float aBone;
 attribute vec4 aAnim;
 // aAnim.x: gait phase (radians), y: stride 0..1, z: lower-body yaw relative to
@@ -73,7 +68,6 @@ vec3 rotXAbout(vec3 p, float a, float h) {
 ${opts.animated ? `if (aBone < 2.5 || aBone > 3.5) objectNormal = rotY(objectNormal, aAnim.z);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow;
-${opts.face ? 'vFace = position;' : ''}
 ${opts.animated ? `
 {
   float st = aAnim.y;
@@ -103,10 +97,7 @@ ${opts.animated ? `
       .replace('#include <common>', `#include <common>
 uniform float uRim, uGlowK;
 uniform vec3 uRimColor;
-varying float vGlow;${opts.face ? '\nvarying vec3 vFace;\nuniform vec4 uFace;' + FACE_GLSL : ''}`);
-    if (opts.face) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-float faceRim = 1.0;
-if (vGlow < -0.5) diffuseColor.rgb = facePaint(diffuseColor.rgb, vFace, uFace, faceRim);`);
+varying float vGlow;`);
     if (opts.toon) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', (opts.air ? '#define AIR\nuniform vec3 uAir[6];\nuniform float uSunK;\n' : '') + TOON_LIGHT);
     }
@@ -123,13 +114,13 @@ if (vGlow < -0.5) diffuseColor.rgb = facePaint(diffuseColor.rgb, vFace, uFace, f
   // how many pixels to where the surface turns away: past the first few there is no line, so it never fills the gap between arm and body
   float turn = 1.0 - rim;
   edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : ''}
-  outgoingLight += uRimColor * edge * uRim * 0.85${opts.face ? ' * faceRim' : ''};` : `
+  outgoingLight += uRimColor * edge * uRim * 0.85;` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.face ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
 
