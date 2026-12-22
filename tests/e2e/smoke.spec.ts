@@ -475,7 +475,7 @@ async function clearBots(page: Page) {
       b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
       if (b.squad === 0) continue; // your squad stays out of it
       b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
-      b.s.pos.set(-4 + k * 2.5, 0.1, 13); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      b.s.pos.set(-2.2 + k * 1.1, 0.1, 13); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
       k++;
     }
   });
