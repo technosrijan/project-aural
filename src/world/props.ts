@@ -42,7 +42,7 @@ function coverWall(g: Geo, b: Box): void {
     else f.box(g, -hs + pw, hs - pw, y1 - 0.21, y1 - 0.17, 0, 0.03, Mat.Lamp, { skip: 1 | 16 | 32 });
   }
   const f = new Frame([b.cx, 0, b.cz], [1, 0, 0], [0, 0, 1]);
-  f.box(g, -hx - 0.09, hx + 0.09, y1 - 0.16, y1 + 0.035, -hz - 0.09, hz + 0.09, cap, {});
+  f.box(g, -hx - 0.07, hx + 0.07, y1 - 0.16, y1 + 0.035, -hz - 0.07, hz + 0.07, cap, {});
 }
 
 export function buildProps(boxes: readonly Box[]): Props {

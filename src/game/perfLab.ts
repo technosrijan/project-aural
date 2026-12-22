@@ -9,15 +9,15 @@ import type { GameRenderer } from '../render/gameRenderer';
  * without a new picture), how long the page takes to lay out, paint and hand over the picture after
  * the game's own code has finished, and how long the GPU takes to finish a frame.
  *
- * The part drawn straight to an antialiased canvas needs a canvas made that way, so the check
- * reloads the page once halfway and carries on by itself.
+ * The older way of drawing (into a picture, then copied to the canvas) needs a canvas made that way,
+ * so the check reloads the page once halfway and carries on by itself.
  */
 export interface LabPart { id: string; on(l: LabHooks): void; off(l: LabHooks): void }
 export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void }
 
 const none = () => {};
 const flat = new MeshBasicMaterial({ color: 0x8090a0 });
-const PARTS_TARGET: LabPart[] = [
+const PARTS: LabPart[] = [
   { id: 'settle', on: none, off: none },
   { id: 'normal', on: none, off: none },
   { id: 'noHud', on: (l) => l.hud(false), off: (l) => l.hud(true) },
@@ -26,11 +26,13 @@ const PARTS_TARGET: LabPart[] = [
   { id: 'noGun', on: (l) => l.gun(false), off: (l) => l.gun(true) },
   { id: 'flatPaint', on: (l) => { l.gfx.scene.overrideMaterial = flat; }, off: (l) => { l.gfx.scene.overrideMaterial = null; } },
   { id: 'scale70', on: (l) => { l.gfx.forceScale = 0.7; }, off: (l) => { l.gfx.forceScale = 0; } },
+  // every pixel the screen has (the usual cap is two per point on a three-per-point screen)
+  { id: 'allPixels', on: (l) => { l.gfx.forceScale = Math.max(1, Math.min(3, window.devicePixelRatio || 1) / l.gfx.dpr); }, off: (l) => { l.gfx.forceScale = 0; } },
 ];
-const PARTS_DIRECT: LabPart[] = [
-  { id: 'directSettle', on: none, off: none },
-  { id: 'direct', on: none, off: none },
-  { id: 'directNoHud', on: (l) => l.hud(false), off: (l) => l.hud(true) },
+const PARTS_COPY: LabPart[] = [
+  { id: 'copySettle', on: none, off: none },
+  { id: 'copy', on: none, off: none },
+  { id: 'copyNoHud', on: (l) => l.hud(false), off: (l) => l.hud(true) },
 ];
 const KEY = 'aural.lab';
 const PART_S = Number(new URLSearchParams(location.search).get('part')) || 6, SKIP_S = 0.8;
@@ -39,10 +41,10 @@ interface PartResult { id: string; frames: number; missed: number; p50: number; 
 
 const pct = (a: number[], p: number) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1); };
 
-/** set before the renderer is made: this load draws straight to an antialiased canvas */
-export function labWantsDirect(): boolean { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null')?.stage === 1; } catch { return false; } }
+/** set before the renderer is made: this load draws into a picture and copies it */
+export function labWantsCopy(): boolean { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null')?.stage === 1; } catch { return false; } }
 /** the check was halfway when the page reloaded: carry on */
-export const labResumes = labWantsDirect;
+export const labResumes = labWantsCopy;
 
 export class PerfLab {
   running = false;
@@ -65,9 +67,9 @@ export class PerfLab {
   /** onPart: called at the start of every part, to put the run back at its first step */
   start(onPart: () => void, onDone: (r: object[]) => void): void {
     this.onPart = onPart; this.onDone = onDone;
-    this.stage = labWantsDirect() ? 1 : 0;
+    this.stage = labWantsCopy() ? 1 : 0;
     this.results = this.stage ? JSON.parse(sessionStorage.getItem(KEY)!).results : [];
-    this.parts = this.stage ? PARTS_DIRECT : PARTS_TARGET;
+    this.parts = this.stage ? PARTS_COPY : PARTS;
     this.running = true;
     this.k = -1;
     this.next();
@@ -94,7 +96,7 @@ export class PerfLab {
     this.onDone(this.results);
   }
 
-  get label(): string { return `${this.stage * PARTS_TARGET.length + this.k + 1} / ${PARTS_TARGET.length + PARTS_DIRECT.length}`; }
+  get label(): string { return `${this.stage * PARTS.length + this.k + 1} / ${PARTS.length + PARTS_COPY.length}`; }
 
   /** once a frame, after drawing. dtMs: since the last frame; jsMs: this frame's own code */
   frame(dtMs: number, jsMs: number): void {

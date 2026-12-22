@@ -240,6 +240,11 @@ export class GiBaker {
       if (!sum.size) break;
       for (const [v, s] of sum) { for (let c = 0; c < 3; c++) L[v * 3 + c] = s[c] / s[3] * 0.85; bad[v] = 0; }
     }
+    // corners sunk in a wall whose whole face is sunk too: the light of the air beside them
+    if (this.probes) for (let v = from; v < to; v++) if (bad[v]) {
+      const nx = nor[v * 3], ny = nor[v * 3 + 1], nz = nor[v * 3 + 2], q = this.sample(pos[v * 3] + nx * 0.8, pos[v * 3 + 1] + ny * 0.8, pos[v * 3 + 2] + nz * 0.8, nx, ny, nz);
+      for (let c = 0; c < 3; c++) L[v * 3 + c] = q[c];
+    }
     return L;
   }
 }
