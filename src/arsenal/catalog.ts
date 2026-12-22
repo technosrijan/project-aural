@@ -430,10 +430,10 @@ export const CATALOG: GunSpec[] = [
   },
   {
     key: 'kestrel', name: 'Kestrel', cls: 'sniper', slot: 0, price: 1100,
-    blurb: 'Light scoped bolt gun. One headshot kills.',
+    blurb: 'Light scoped bolt gun. One headshot kills, a body shot leaves a sliver.',
     stats: {
       ...base, name: 'Kestrel', auto: false, rpm: 55, mag: 5, reserve: 15, reloadMs: 2600, equipMs: 700,
-      damage: 100, headMult: 2, baseSpread: 3, moveSpread: 5, airSpread: 9, bloomPerShot: 0, bloomMax: 0,
+      damage: 92, headMult: 2.2, baseSpread: 3, moveSpread: 5, airSpread: 9, bloomPerShot: 0, bloomMax: 0,
       bloomRecovery: 10, adsSpreadMult: 0.01, adsRecoilMult: 1, recoilScale: 1, recoilRecovery: 5, patternResetMs: 1100,
       falloffStart: 200, falloffEnd: 250, falloffMin: 1, zoom: 2.4,
     },

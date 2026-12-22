@@ -118,7 +118,8 @@ function cuffs(r: Rig, add: (p: GearPart) => void, color: number, y = 0.3, k = 1
 /** A coat's tail: hangs from the belt around the hips. */
 function skirt(r: Rig, add: (p: GearPart) => void, color: number, drop: number, w: number, trim: number): void {
   const p = r.at('pelvis'), y = p.y + 0.075, z = p.z + 0.012, d = 0.124;
-  add({ geo: loft([{ c: [0, y, z + 0.01], a: w * 0.86, b: d }, { c: [0, y - 0.05, z], a: w * 0.98, b: d * 1.12 }, { c: [0, y - drop, z - 0.008], a: w * 1.1, b: d * 1.26 }, { c: [0, y - drop, z - 0.008], a: w * 1.05, b: d * 1.2 }], 20, true), bone: 'pelvis', color, drape: true });
+  // rings from the hem up: a skin's outside is on the left of the way it is wound
+  add({ geo: loft([{ c: [0, y - drop, z - 0.008], a: w * 1.05, b: d * 1.2 }, { c: [0, y - drop, z - 0.008], a: w * 1.1, b: d * 1.26 }, { c: [0, y - 0.05, z], a: w * 0.98, b: d * 1.12 }, { c: [0, y, z + 0.01], a: w * 0.86, b: d }], 20, true), bone: 'pelvis', color, drape: true });
   add({ geo: loft([{ c: [0, y - drop - 0.001, z - 0.008], a: w * 1.107, b: d * 1.268 }, { c: [0, y - drop + 0.014, z - 0.007], a: w * 1.105, b: d * 1.262 }], 20, true), bone: 'pelvis', color: trim, drape: true });
 }
 

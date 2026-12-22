@@ -40,6 +40,30 @@ function coverWall(g: Geo, b: Box): void {
     for (let i = 1; i <= k; i++) { const s = -hs + pw + (span * i) / (k + 1); f.box(g, s - 0.11, s + 0.11, 0.34, y1 - 0.16, 0, o * 0.8, post, { skip: 1 | 4 | 8 }); }
     if (!modern) f.box(g, -hs - 0.03, hs + 0.03, y1 - 0.24, y1 - 0.16, 0, 0.028, Mat.Accent, { skip: 1 | 16 | 32 });
     else f.box(g, -hs + pw, hs - pw, y1 - 0.21, y1 - 0.17, 0, 0.03, Mat.Lamp, { skip: 1 | 16 | 32 });
+    // each bay between posts is dressed, so nothing you stand behind is a blank sheet
+    const L0 = -hs + pw, bays = k + 1, top = y1 - (modern ? 0.21 : 0.24), mid = 0.34 + (top - 0.34) * 0.46;
+    for (let i = 0; i < bays; i++) {
+      const s0 = L0 + (span * i) / bays + (i ? 0.11 : 0), s1 = L0 + (span * (i + 1)) / bays - (i < k ? 0.11 : 0), w = s1 - s0;
+      if (w < 0.35) continue;
+      if (fest) {
+        // a lattice screen: upright battens and two rails over the paper
+        const m = Math.max(2, Math.round(w / 0.42));
+        for (let j = 1; j < m; j++) { const s = s0 + (w * j) / m; f.box(g, s - 0.016, s + 0.016, mid, top, 0, 0.022, Mat.Plank, { skip: 1 | 4 | 8 }); }
+        f.box(g, s0, s1, mid - 0.035, mid + 0.035, 0, 0.034, Mat.Plank, { skip: 1 | 16 | 32 });
+        f.box(g, s0, s1, 0.34, mid - 0.035, 0, 0.016, Mat.Door, { skip: 1 | 4 | 16 | 32 });
+      } else if (modern) {
+        // a service panel: a coloured kick band, a seam, and a louvre or a hatch
+        f.box(g, s0, s1, 0.34, 0.6, 0, 0.018, Mat.Accent, { skip: 1 | 4 | 16 | 32 });
+        f.box(g, s0, s1, mid - 0.012, mid + 0.012, 0, 0.012, Mat.Metal, { skip: 1 | 16 | 32 });
+        const c = (s0 + s1) / 2, hw = Math.min(0.42, w * 0.32);
+        if ((i + Math.round(b.cx * 3 + n[0] + n[2] * 2)) & 1) f.box(g, c - hw, c + hw, mid + 0.16, mid + 0.16 + hw * 0.9, 0, 0.03, Mat.Vent, { skip: 1, fit: true });
+        else { f.box(g, c - hw, c + hw, mid + 0.1, mid + 0.1 + hw * 1.1, 0, 0.022, Mat.Metal, { skip: 1 }); f.box(g, c - hw + 0.05, c + hw - 0.05, mid + 0.15, mid + 0.05 + hw * 1.1, 0.022, 0.034, Mat.Case, { skip: 1 }); }
+      } else {
+        // a boarded lower half in the area's colour under a stone rail
+        f.box(g, s0, s1, 0.34, mid - 0.04, 0, 0.02, MAP.look.wallUnder === 'brick' || MAP.look.backdrop === 'sea' ? Mat.Shutter : Mat.Accent, { skip: 1 | 4 | 16 | 32 });
+        f.box(g, s0, s1, mid - 0.04, mid + 0.04, 0, 0.04, Mat.Stone, { skip: 1 | 16 | 32 });
+      }
+    }
   }
   const f = new Frame([b.cx, 0, b.cz], [1, 0, 0], [0, 0, 1]);
   f.box(g, -hx - 0.065, hx + 0.065, y1 - 0.16, y1 + 0.03, -hz - 0.065, hz + 0.065, cap, {});

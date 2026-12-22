@@ -11,7 +11,7 @@ const LOOK: MapDef['look'] = {
   // sunrise from the east-north-east: warm gold light, cool blue shade, thin clear air
   light: {
     sunDir: [0.62, 0.4, -0.55],
-    sun: [0xffd49a, 1.3], sky: [0x8fb4e8, 0.6], ground: [0xc2b398, 0.34], bounce: [0xffc890, 0.22],
+    sun: [0xffd090, 1.55], sky: [0x8fb4e8, 0.6], ground: [0xc2b398, 0.34], bounce: [0xffc890, 0.22],
     fog: 0xd3dcec, fogNear: 90, fogFar: 360, zenith: 0x2a5eac, horizon: 0xf7dcc0, sunGlow: 0xffd08a,
   },
   // whitewash, with the odd ochre temple and red chapel
@@ -45,7 +45,7 @@ const LOOK: MapDef['look'] = {
   siteRectA: [-38, -46, -20, -22], siteRectB: [18, -46, 38, -24],
   cobbleA: [0.93, 0.84, 0.66], cobbleB: [0.82, 0.84, 0.86], borderA: [0.72, 0.18, 0.12], borderB: [0.18, 0.40, 0.72],
   deck: [-14, 36, 14, 47],
-  floorTint: 0xcdc1ae,
+  floorTint: 0xb5a488,
   skyline: [[0.92, 0.9, 0.86], [0.88, 0.84, 0.78], [0.62, 0.24, 0.2]],
   // carved plates: maroon, gilded letters
   signs: { bg: 0x5c1a16, fg: 0xf4c662, edge: 0xd9a33a },

@@ -18,7 +18,7 @@ export function giScene(): GiScene {
   // the sky's own gradient, scaled so that an open floor gets the map's sky light
   const lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
   // brighter than the eye would have it: a player in the shade must still read against the wall behind
-  const FILL = K.festival ? 0.8 : 1.3;
+  const FILL = K.festival ? 0.8 : K.modern ? 1.15 : 1.0;
   const k = FILL * lum(sky.r, sky.g, sky.b) / lum(zen.r * 0.55 + hor.r * 0.45, zen.g * 0.55 + hor.g * 0.45, zen.b * 0.55 + hor.b * 0.45);
   const S: RGB[] = [];
   for (let i = 0; i < 65; i++) {
@@ -55,7 +55,7 @@ export function giScene(): GiScene {
       const t = look.tint[b.mat];
       return mul([t.r, t.g, t.b], LAYER_AVG[look.layer[b.mat]]);
     },
-    fill: K.festival ? [0.06 + 0.1 * sky.r, 0.06 + 0.1 * sky.g, 0.07 + 0.12 * sky.b] : [0.13 + 0.1 * sky.r, 0.13 + 0.1 * sky.g, 0.13 + 0.1 * sky.b],
+    fill: K.festival ? [0.06 + 0.1 * sky.r, 0.06 + 0.1 * sky.g, 0.07 + 0.12 * sky.b] : [0.08 + 0.08 * sky.r, 0.08 + 0.08 * sky.g, 0.08 + 0.1 * sky.b],
     lamps,
   };
 }

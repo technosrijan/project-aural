@@ -265,7 +265,7 @@ function plaster(): Layer {
     const warm = (fbm(u, v, 2, 2, 18) - 0.5) * 0.05;
     L.set(i, [k * (1 + warm), k, k * (1 - warm * 1.4) * 0.97]);
   });
-  L.strokes(0.008, 14, 1);
+  L.strokes(0.0035, 14, 1);
   chipAlpha(L, 15);
   return L;
 }

@@ -216,7 +216,7 @@ void main() {
   // each house its own paint, leaning toward the area's colour so areas still read
   if (m == ${Mat.Wall}) tint = mix(zoneTint(vPos + N * 0.6), uPal[vTone], ${f1(K.paletteMix)});
   // site boxes and platforms: painted masonry in the site colour
-  if (m == ${Mat.SiteA} || m == ${Mat.SiteB}) { layer = ${L.Plaster}.0; under = ${L.StoneBase}.0; }
+  if (m == ${Mat.SiteA} || m == ${Mat.SiteB}) { layer = vertical ? ${L.Plaster}.0 : ${L.Flagstone}.0; under = vertical ? ${L.StoneBase}.0 : -1.0; }
   if (m == ${Mat.Shutter} || m == ${Mat.Awning}) tint = accentTint(vPos);
   if (m == ${Mat.Door}) tint = accentTint(vPos) * 0.75;
   if (m == ${Mat.Facade}) {
@@ -268,7 +268,7 @@ void main() {
       float big = macro.a;
       // clean paint with a little wear: scuffed low down and the odd patch, never all over
       // clean modern paint: only the odd scuffed patch
-      float wear = 0.01 + 0.08 * smoothstep(0.74, 0.9, big) + wearBias;
+      float wear = 0.01 + 0.17 * smoothstep(0.66, 0.88, big) + 0.05 * smoothstep(1.6, 0.5, y) * smoothstep(0.5, 0.8, big) + wearBias;
       float paint = smoothstep(wear - 0.012, wear + 0.012, mask);
       // a painted light rim on the paint's edge, like a brush catching the chip
       float lip = smoothstep(wear + 0.05, wear + 0.012, mask) * paint;
@@ -314,7 +314,7 @@ ${rugGlsl()}
   // fine grain up close: the surface's own texture again at a finer scale, so it stays crisp at arm's length
   if (!box) {
     float nearK = 1.0 - smoothstep(3.0, 12.0, viewD);
-    if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.16 * nearK;
+    if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.3 * nearK;
   }
   // a broad painted wash across every surface so no repeat of a texture reads twice
   if (!box) albedo *= 0.92 + 0.14 * smoothstep(0.25, 0.75, macro.a);
@@ -354,6 +354,9 @@ ${K.festival ? `  // lit windows: most rooms have a lamp on behind the glass
     float fr = 0.22 + 0.6 * pow(1.0 - max(0.0, dot(R, N)), 3.0);
     col = mix(col, mix(uHorizon, uZenith, smoothstep(0.0, 0.6, R.y)) * (0.35 + 0.65 * min(1.0, dot(vGi, vec3(0.8)))), glass * fr);
   }
+  // the grade: richer colour, and a little more bite between lit and shaded
+  float lum = dot(col, vec3(0.3, 0.59, 0.11));
+  col = max(vec3(0.0), mix(vec3(lum), col, 1.11)) * (0.80 + 0.34 * smoothstep(0.02, 0.6, lum));
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, viewD) * 0.85);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

@@ -11,7 +11,7 @@ const LOOK: MapDef['look'] = {
   // noon: a high white sun, a deep blue sky, sea haze on the horizon, warm light off the sand
   light: {
     sunDir: [0.28, 0.9, 0.32],
-    sun: [0xfff3da, 1.25], sky: [0x8cc8f0, 0.66], ground: [0xf0dcb0, 0.42], bounce: [0xffe8c0, 0.24],
+    sun: [0xfff0d0, 1.45], sky: [0x8cc8f0, 0.66], ground: [0xf0dcb0, 0.42], bounce: [0xffe8c0, 0.24],
     fog: 0xbfe2f0, fogNear: 90, fogFar: 380, zenith: 0x1e74c6, horizon: 0xc6ecf6, sunGlow: 0xfff2c8,
   },
   // pastel: coral, sea-foam, butter, sky, white, peach, lilac, mint
@@ -42,9 +42,9 @@ const LOOK: MapDef['look'] = {
   accents: { attack: [0.16, 0.66, 0.72], defend: [0.78, 0.16, 0.22], a: [0.14, 0.34, 0.78], b: [0.98, 0.76, 0.16], mid: [0.20, 0.62, 0.34] },
   siteA: 0xe2cfa6, siteB: 0xd2dcd6,
   siteRectA: [-38, -50, -20, -20], siteRectB: [18, -44, 38, -20],
-  cobbleA: [0.80, 0.72, 0.57], cobbleB: [0.67, 0.74, 0.76], borderA: [0.74, 0.20, 0.16], borderB: [0.12, 0.44, 0.74],
+  cobbleA: [0.69, 0.62, 0.49], cobbleB: [0.58, 0.64, 0.65], borderA: [0.74, 0.20, 0.16], borderB: [0.12, 0.44, 0.74],
   deck: [-14, 36, 14, 47],
-  floorTint: 0xe8dcc4,
+  floorTint: 0xd6c6a6,
   skyline: [[0.96, 0.86, 0.78], [0.80, 0.90, 0.92], [0.98, 0.92, 0.70]],
   // painted tin plates: white, navy letters, a teal rim
   signs: { bg: 0xf8f4ea, fg: 0x1c3e6c, edge: 0x2a9ab0 },
@@ -136,12 +136,12 @@ const LAYOUT: Layout = {
     { name: 'DS', x: 0, z: -64 },
     { name: 'S0', x: 0, z: 45.5 },
     { name: 'AFORT', x: -35, z: -41, watch: [-23, -16], post: true },
-    { name: 'AWELL', x: -22, z: -30, watch: [-23, -16], post: true },
+    { name: 'AWELL', x: -31.5, z: -26.5, watch: [-23, -16], post: true },
     { name: 'ALINK', x: -24, z: -40, watch: [-16, -33], post: true },
     { name: 'MCOURT', x: -8, z: -31, watch: [0, -26], post: true },
-    { name: 'BOFFICE', x: 20, z: -48, watch: [25, -16], post: true },
-    { name: 'BWRECK', x: 27, z: -31, watch: [25, -16], post: true },
-    { name: 'BDOCK', x: 35, z: -46, watch: [16, -41], post: true },
+    { name: 'BOFFICE', x: 18, z: -34, watch: [25, -16], post: true },
+    { name: 'BWRECK', x: 22.8, z: -29.5, watch: [25, -16], post: true },
+    { name: 'BDOCK', x: 34, z: -20.5, watch: [25, -16], post: true },
     { name: 'SEAWALL', x: -34, z: 28 },
     { name: 'BATTERY', x: -33, z: 7 },
     { name: 'AMAIN', x: -23, z: 0 },
