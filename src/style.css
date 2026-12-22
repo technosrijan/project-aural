@@ -3,7 +3,7 @@
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
   background: #0b0e14; color: #fff;
-  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.35 var(--display);
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   touch-action: none; overscroll-behavior: none;
@@ -13,7 +13,7 @@ html, body {
 #input-layer { position: fixed; inset: 0; z-index: 1; touch-action: none; }
 #hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 
-.hud-soon { display: none; position: absolute; top: -1.35em; font: 600 9px/1 -apple-system, system-ui, sans-serif; font-style: normal;
+.hud-soon { display: none; position: absolute; top: -1.35em; font: 600 9px/1 var(--display); font-style: normal;
   color: #ffd166; letter-spacing: 0.06em; text-transform: uppercase; }
 .hud-handle { display: none; position: absolute; right: 0.4%; bottom: 0.4%; width: 22%; height: 22%; min-width: 16px; min-height: 16px;
   border-radius: 50%; background: #ffd166; transform: translate(10%, 10%); }
@@ -131,7 +131,7 @@ html.portrait:not(.rot) .rotate-overlay { display: flex; animation: ro-in 0.25s 
 @keyframes ro-tip { 0%, 22% { transform: rotate(0); } 48%, 82% { transform: rotate(90deg); } 100% { transform: rotate(0); } }
 @keyframes ro-glow { 0%, 40% { opacity: 0; } 52%, 80% { opacity: 1; } 95%, 100% { opacity: 0; } }
 .rotate-overlay h2 { margin: 0 0 10px; font-weight: 700; font-size: 19px; letter-spacing: 0.052em; text-transform: uppercase; }
-.rotate-overlay p { margin: 0; max-width: 290px; font: 500 13.5px/1.45 -apple-system, system-ui, sans-serif; color: rgba(238, 242, 247, 0.62); }
+.rotate-overlay p { margin: 0; max-width: 290px; font: 500 13.5px/1.45 var(--display); color: rgba(238, 242, 247, 0.62); }
 .ro-anyway { margin-top: 34px; padding: 10px 22px; border-radius: 999px; border: 1px solid rgba(238, 242, 247, 0.22); background: rgba(238, 242, 247, 0.05);
   color: rgba(238, 242, 247, 0.8); font: 600 12px/1 var(--display, 'Chakra Petch', system-ui, sans-serif); letter-spacing: 0.054em; text-transform: uppercase; }
 .ro-anyway:active { background: rgba(238, 242, 247, 0.14); }
@@ -162,7 +162,7 @@ body.hud-editing .combat { opacity: 0.25; }
 
 /* ---- match HUD ---- */
 .match { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
-  font-variant-numeric: tabular-nums; font-family: -apple-system, system-ui, sans-serif; }
+  font-variant-numeric: tabular-nums; font-family: var(--display); }
 .m-veil { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: #7d8796; }
 .m-smokes { display: none; }
 
