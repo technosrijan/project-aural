@@ -258,7 +258,7 @@ export class MatchHud {
       this.actMode = mode; this.actGun = gun;
       this.actBtn.className = 'm-act' + (mode ? ' show' : '') + (mode === 2 ? ' defuse' : '') + (mode === 3 ? ' pick' : '') + (this.actHeld ? ' held' : '');
       const g = mode === 3 ? CATALOG.findIndex((c) => c.name.toLowerCase() === gun.toLowerCase()) : -1;
-      this.actLbl.innerHTML = mode === 3 ? `${g >= 0 ? gunMark(g) : ''}<small>Tap to take</small><b>${gun}</b>` : `<small>Hold to</small><b>${mode === 1 ? 'Plant' : 'Defuse'}</b>`;
+      this.actLbl.innerHTML = mode === 3 ? `${g >= 0 ? gunMark(g) : ''}<small>Take</small><b>${gun}</b>` : `<small>Hold to</small><b>${mode === 1 ? 'Plant' : 'Defuse'}</b>`;
       if (mode) this.placeAct();
       if (!mode) { this.actHeld = false; this.actPointer = -1; }
     }
