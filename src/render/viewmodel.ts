@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler,
-  Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
+  Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler,
+  Group, HemisphereLight, InstancedMesh, Matrix4, MeshStandardMaterial,
+  Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { CATALOG } from '../arsenal/catalog';
 import { Action } from '../arsenal/gunFacts';
@@ -13,37 +13,9 @@ import { airLight } from './light';
 import { LOOK } from './look';
 import { decalSheet } from './decalSheet';
 import { sightGlass, type SightGlass, RETICLE } from './sightGlass';
+import { MuzzleFlash } from './muzzleFlash';
 import { FpHands } from './fpHands';
 import type { Tuning } from '../config/tuning';
-
-/** A star-shaped flash with a hot core, drawn once into a small canvas. */
-function flashTexture(): CanvasTexture {
-  const n = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = n;
-  const g = cv.getContext('2d')!;
-  const c = n / 2;
-  const grad = g.createRadialGradient(c, c, 0, c, c, c);
-  grad.addColorStop(0, 'rgba(255,255,240,1)');
-  grad.addColorStop(0.18, 'rgba(255,220,140,0.9)');
-  grad.addColorStop(0.45, 'rgba(255,140,40,0.25)');
-  grad.addColorStop(1, 'rgba(255,100,20,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, n, n);
-  // five spikes of uneven length
-  g.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 5; k++) {
-    const a = k / 5 * Math.PI * 2 + 0.3, len = c * (0.65 + 0.35 * ((k * 37) % 5) / 4);
-    g.save(); g.translate(c, c); g.rotate(a);
-    const sg = g.createLinearGradient(0, 0, len, 0);
-    sg.addColorStop(0, 'rgba(255,235,170,0.9)'); sg.addColorStop(1, 'rgba(255,150,50,0)');
-    g.fillStyle = sg;
-    g.beginPath(); g.moveTo(0, -c * 0.09); g.lineTo(len, 0); g.lineTo(0, c * 0.09); g.closePath(); g.fill();
-    g.restore();
-  }
-  const t = new CanvasTexture(cv);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
 
 /**
  * The gun on screen. It lives in its own scene with its own fixed-FOV camera and
@@ -81,7 +53,8 @@ export class ViewModel {
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;
   private readonly gun = new Group();
-  private readonly flash: Mesh;
+  readonly muzzle = new MuzzleFlash();
+  private readonly flash = this.muzzle.mesh;
   /** guns by id, filled in as their files arrive (gunLibrary) */
   private readonly guns: (GunView | undefined)[] = [];
   private readonly mat: GunMaterial;
@@ -104,7 +77,6 @@ export class ViewModel {
   private kickYaw = 0; private kickYawV = 0;
   private kickRoll = 0; private kickRollV = 0;
   private kickRise = 0; private kickRiseV = 0;
-  private flashUntil = 0;
   private flashGlow = 0;
   private strafeTilt = 0;
   /** seconds since the last shot, for the action cycling */
@@ -203,11 +175,7 @@ export class ViewModel {
     this.want(0);
     this.gun.rotation.order = 'YXZ';
 
-    const fm = new MeshBasicMaterial({ map: flashTexture(), color: 0xffe2a0, transparent: true, blending: AdditiveBlending, depthWrite: false });
-    this.flash = new Mesh(new PlaneGeometry(0.16, 0.16), fm);
     this.flash.position.set(0, 0, -0.6);
-    this.flash.visible = false;
-    this.flash.frustumCulled = false;
     this.gun.add(this.flash);
     this.scene.add(this.gun);
 
@@ -307,11 +275,8 @@ export class ViewModel {
     this.kickYawV += (this.rnd() - 0.5) * 1.2 * ads;
     this.kickRollV += (this.rnd() - 0.3) * 2.2 * ads;
     this.kickRiseV += ps.kickRot * 0.5 * (0.4 + this.adsW * 0.6);
-    this.flashUntil = now + 40;
-    this.flashGlow = 1;
-    this.flash.rotation.z = this.rnd() * Math.PI * 2;
-    const fs = ps.flashSize * (0.8 + this.rnd() * 0.5) * (1 - this.adsW * 0.35);
-    this.flash.scale.set(fs, fs, fs);
+    this.flashGlow = CATALOG[this.slot]?.sound.quiet ? 0.15 : 1;
+    this.muzzle.fire(now, ps.flashSize * (1 - this.adsW * 0.35), () => this.rnd());
     this.actT = 0;
     this.cylTurns++;
     if (ps.shell <= 0) return;
@@ -526,7 +491,7 @@ export class ViewModel {
 
     this.gun.position.copy(p);
     this.gun.rotation.set(r.x, r.y, r.z);
-    this.flash.visible = now < this.flashUntil;
+    this.muzzle.update(now);
     this.poseArms(g, hx, hy, hz + this.pumpZ);
   }
 

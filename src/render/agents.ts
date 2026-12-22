@@ -613,6 +613,16 @@ export class AgentView {
     this.hitPending[actor] = 1;
   }
 
+  /** Where the muzzle of actor i's gun was drawn last. False if it isn't on screen. */
+  muzzleOf(i: number, out: Vector3): boolean {
+    const ag = this.agents[i];
+    if (!ag || !ag.root.visible) return false;
+    const b = ag.gun.geometry.boundingBox ?? (ag.gun.geometry.computeBoundingBox(), ag.gun.geometry.boundingBox!);
+    // the barrel is the gun's long axis (+z from the grip), near the top of the gun
+    out.set((b.min.x + b.max.x) / 2, b.max.y * 0.7, b.max.z).applyMatrix4(ag.gun.matrixWorld);
+    return true;
+  }
+
   /** Every agent once, visible, for shader warm-up. */
   warm(fn: () => void): void {
     if (!this.lib) return;

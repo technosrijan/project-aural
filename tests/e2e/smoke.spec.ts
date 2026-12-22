@@ -848,6 +848,73 @@ async function expectAimAtShot(page: Page, what: string): Promise<void> {
   for (const m of marks) { expect(Math.abs(m.dx), `${what} ${m.mark} sideways`).toBeLessThanOrEqual(1); expect(Math.abs(m.dy), `${what} ${m.mark} up or down`).toBeLessThanOrEqual(1); }
 }
 
+test('effects: bullets into every kind of surface, hits, flashes and the blast (pictures for review)', async ({ page }) => {
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.addStyleTag({ content: '#hud, .combat, .radar, #debug, .c-status { visibility: hidden !important; }' });
+  // close to a wall: one column per surface, each row older than the one above
+  await page.evaluate(() => {
+    const a = (window as any).__aural, p = a.sim.player;
+    a.tuning.bots.count = 0; a.sim.syncBots();
+    p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    a.setView(Math.PI / 2, 0);
+  });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    const a = (window as any).__aural, V = a.sim.player.pos, w = a.sim.world;
+    const o = V.clone(); o.y += 1.6;
+    const wall = w.raycast(o, V.clone().set(-1, 0, 0), 60);
+    a.sim.player.pos.x = o.x - wall + 2.6; a.sim.player.prevPos.copy(a.sim.player.pos);
+    const now = performance.now(), x = o.x - wall, C = [[0.6, 0.5, 0.36], [0.4, 0.2, 0.08], [0.4, 0.42, 0.45], [0.5, 0.7, 0.8], [0.7, 0.55, 0.35]];
+    for (let k = 0; k < 5; k++) [15, 90, 220].forEach((age, r) => {
+      a.fx.impact(x, 2.3 - r * 0.62, o.z + 1.6 - k * 0.8, 1, 0, 0, k, a.colour(C[k][0], C[k][1], C[k][2]), 2.6, 1, now - age);
+    });
+    a.fx.bits.hold = now;
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/screens/fx-walls.png' });
+  // an agent firing at you, a body hit, a headshot, a shield hit and a kill, side by side
+  await page.evaluate(() => {
+    const a = (window as any).__aural, p = a.sim.player;
+    a.tuning.bots.count = 5; a.sim.syncBots(); a.sim.you.godMode = true;
+    p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); a.setView(Math.PI, -0.05);
+    for (let i = 1; i <= 5; i++) {
+      const b = a.sim.actors[i];
+      b.brain = null; b.godMode = true; b.cmd.buttons = 0; b.cmd.moveX = b.cmd.moveY = 0; b.cmd.pitch = 0;
+      b.s.pos.set(-3.2 + (i - 1) * 1.6, 0.1, 57.5); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      b.cmd.yaw = b.s.yaw = b.s.prevYaw = 0;
+    }
+  });
+  await page.waitForTimeout(900);
+  await page.evaluate(() => {
+    const a = (window as any).__aural, now = performance.now(), s = a.sim.actors, m = a.sim.player.pos.clone();
+    a.muzzleOf(1, m); a.fx.muzzle(m.x, m.y, m.z, 0, 0, -1, 1, false, now - 12);
+    a.fx.tracer(m.x, m.y, m.z, 0.4, 1.5, 54, now - 8, 1);
+    a.fx.body(s[2].s.pos.x, 1.2, 57.2, 0, 0, 1, false, false, false, 4, now - 60);
+    a.fx.body(s[3].s.pos.x, 1.65, 57.2, 0, 0, 1, true, false, false, 4, now - 60);
+    a.fx.body(s[4].s.pos.x, 1.2, 57.2, 0, 0, 1, false, true, false, 4, now - 60);
+    a.fx.body(s[5].s.pos.x, 1.2, 57.2, 0, 0, 1, false, false, true, 4, now - 90);
+    a.fx.bits.hold = now;
+    a.vm.muzzle.fire(now, 1, () => 0.4); a.vm.muzzle.hold = true;
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/screens/fx-hits.png' });
+  await page.evaluate(() => {
+    const a = (window as any).__aural, now = performance.now();
+    a.vm.muzzle.hold = false;
+    a.fx.blast(0, 0.1, 72, now - 260); a.fx.bits.hold = now;
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/screens/fx-blast.png' });
+  // and a real spray, everything live
+  await page.evaluate(() => { const a = (window as any).__aural; a.fx.bits.hold = 0; a.controls.fireHeld = true; });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: 'test-results/screens/fx-spray.png' });
+  expect(errors).toEqual([]);
+});
+
 test('gun looks: every gun at the hip and aimed in, without the buttons (pictures for review)', async ({ page }) => {
   test.setTimeout(600_000);
   await page.setViewportSize({ width: 852, height: 393 });

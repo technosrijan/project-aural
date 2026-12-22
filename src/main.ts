@@ -3,7 +3,7 @@ import { rectOf, setPromptDelay, updateViewport, vh } from './platform/viewport'
 import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { loadTuning, saveTuningSoon } from './config/tuning';
 import {
@@ -37,6 +37,7 @@ import { AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
 import { lightState } from './render/light';
 import { Effects } from './render/effects';
+import { surfaceAt } from './render/surface';
 import { CombatHud } from './hud/combatHud';
 import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
@@ -159,6 +160,10 @@ gfx.scene.add(dropView.group);
 const shadows = new BlobShadows(16);
 gfx.scene.add(shadows.mesh);
 const fx = new Effects();
+/** how big a mark each kind of gun leaves (a shotgun's pellets are small, a sniper's bullet isn't) */
+const IMPACT_SIZE: Partial<Record<string, number>> = { sniper: 1.6, shotgun: 0.75, sidearm: 0.85, smg: 0.85, heavy: 1.15 };
+const shotD = new Vector3(), hitColour = new Color();
+let sprayHeat = 0, sprayAt = 0;
 for (const m of fx.meshes) gfx.scene.add(m);
 const smokeView = new SmokeView(sim.smokes);
 gfx.scene.add(smokeView.group);
@@ -382,7 +387,14 @@ function placeMenuSquad(): void {
           // the camera sees each one whole (feet, waist, head), and nobody stands against a wall
           if (!got.every((q) => sim.lineClear(cx, camY, cz, q.x, q.y + 0.15, q.z) && sim.lineClear(cx, camY, cz, q.x, q.y + 1.0, q.z)
             && sim.lineClear(cx, camY, cz, q.x, q.y + 1.75, q.z) && roomAt(q.x, q.y + 1.0, q.z, 0.55))) continue;
-          best = got; bestCost = cost;
+          // a crate or a ledge across the bottom of the picture spoils it, even to the side of them
+          let clutter = 0;
+          for (const d of [1.4, 2.2, 3.2, 4.4]) for (const w of [-0.75, -0.4, 0.4, 0.75]) {
+            const y = floorAt(cx + fx * d + rx * w * d, cz + fz * d + rz * w * d, floor + 1.4);
+            if (!Number.isFinite(y) || Math.abs(y - floor) > 0.15) clutter += d < 3 ? 1 : 0.5;
+          }
+          if (cost + clutter >= bestCost) continue;
+          best = got; bestCost = cost + clutter;
           menuCam.x = cx; menuCam.y = camY; menuCam.z = cz; menuCam.yaw = yaw;
         }
       }
@@ -610,15 +622,26 @@ function handleEvents(now: number): void {
         // tracer from roughly where the muzzle is on screen
         muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
         muzzle.y -= 0.1 * (1 - ads) + 0.02;
-        fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.55);
+        const quiet = CATALOG[ev.slot[e]]?.sound.quiet;
+        fx.tracer(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, quiet ? 0.3 : 0.7);
+        if (sniper) fx.beam(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.55, 0.7, 0.9);
+        // smoke off the barrel, thicker the longer you spray; none in the way of a scope or a careful first shot
+        sprayHeat = Math.min(1, sprayHeat * Math.exp(-(now - sprayAt) / 500) + 0.16); sprayAt = now;
+        if (sprayHeat > 0.3 && ads < 1) fx.wisp(muzzle.x + fwd.x * 0.25, muzzle.y + 0.02, muzzle.z + fwd.z * 0.25, sprayHeat, now);
       } else if (mine) {
-        fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.35);
+        fx.tracer(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.4);
       } else {
         const a = sim.actors[who];
         if (a) {
           const yw = a.s.yaw;
           muzzle.set(v[o] - Math.sin(yw) * 0.55 + Math.cos(yw) * 0.1, v[o + 1] - 0.3, v[o + 2] - Math.cos(yw) * 0.55 - Math.sin(yw) * 0.1);
-          if (!CATALOG[ev.slot[e]]?.sound.quiet) fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          const view = isFoe(a) ? foeView() : allyViewNow();
+          if ('muzzleOf' in view) (view as AgentView).muzzleOf(who, muzzle);
+          const g = CATALOG[ev.slot[e]], quiet = !!g?.sound.quiet;
+          shotD.set(bx - v[o], by - v[o + 1], bz - v[o + 2]).normalize();
+          if (!pellet) fx.muzzle(muzzle.x, muzzle.y, muzzle.z, shotD.x, shotD.y, shotD.z, Math.min(1.5, g?.pose.flashSize ?? 1), quiet, now);
+          if (!quiet) fx.tracer(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          if (g?.cls === 'sniper') fx.beam(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.9, 0.6, 0.4);
           // a bot's flash lights its surroundings too, if it's near and brighter than what's lit now
           const fd = Math.hypot(muzzle.x - eye.x, muzzle.z - eye.z);
           if (fd < 35 && flashI < 0.9) { flashI = 1.1; flashP.copy(muzzle); }
@@ -628,13 +651,15 @@ function handleEvents(now: number): void {
       const tgt = ev.target[e];
       if (ev.flags[e] & EVF_WORLD) {
         fMarks++;
-        fx.decals.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], 0.07 + Math.random() * 0.03);
-        fx.puffs.add(bx + v[o + 6] * 0.03, by + v[o + 7] * 0.03, bz + v[o + 8] * 0.03, 0.9, 0.8, 0.62, now);
-        if (Math.hypot(bx - eye.x, bz - eye.z) < 45) fx.sparks.add(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], mine ? 3 : 2);
+        const far = Math.hypot(bx - eye.x, by - eye.y, bz - eye.z);
+        const surf = surfaceAt(sim.world, bx, by, bz, v[o + 6], v[o + 7], v[o + 8], hitColour);
+        fx.impact(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], surf, hitColour, far, IMPACT_SIZE[CATALOG[ev.slot[e]]?.cls ?? 'rifle'] ?? 1, now);
       } else if (tgt >= 0) {
-        fx.puffs.add(bx, by, bz, 1.0, 0.18, 0.12, now);
         fHits++;
         const head = (ev.flags[e] & EVF_HEAD) !== 0;
+        shotD.set(bx - v[o], by - v[o + 1], bz - v[o + 2]).normalize();
+        // not on yourself: a burst in your own face would only blind you
+        if (tgt !== 0) fx.body(bx, by, bz, shotD.x, shotD.y, shotD.z, head, (ev.flags[e] & EVF_SHIELD) !== 0, (ev.flags[e] & EVF_KILL) !== 0, Math.hypot(bx - eye.x, bz - eye.z), now);
         if (mine) {
           hits++; if (head) heads++;
           if ((ev.flags[e] & EVF_SHIELD) && !bench.running) audio.shield();
@@ -829,7 +854,7 @@ function onCharge(now: number, who: number, what: number, site: number): void {
   } else if (what === ChargeState.Detonated) {
     const ch = m.charge;
     chargeView.explode(now, ch.x, ch.y, ch.z);
-    for (let i = 0; i < 14; i++) fx.puffs.add(ch.x + (Math.random() - 0.5) * 3, ch.y + 0.4 + Math.random() * 2, ch.z + (Math.random() - 0.5) * 3, 1, 0.6, 0.35, now);
+    fx.blast(ch.x, ch.y, ch.z, now);
     feel.hurt();
     if (!bench.running) { audio.smokePop(0, 0); audio.hurt(0); }
   } else if (what === 9 && who === 0) {
@@ -941,7 +966,7 @@ function frame(now: number): void {
   leanRoll += (-p.lean * 0.16 - leanRoll) * Math.min(1, (Math.min(dtMs, 100) / 1000) * 14);
   // camera life (bob, landing dip, sprint FOV): the render camera only; shots use `eye`
   const dtSec = Math.min(stepMs, 100) / 1000;
-  if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); }
+  if (p.landTick !== lastLandTick) { lastLandTick = p.landTick; feel.land(p.landSpeed); if (p.landSpeed > 4 && you.alive) fx.thud(p.pos.x, p.pos.y, p.pos.z, Math.min(1.5, p.landSpeed / 6), now); }
   const speedH = Math.hypot(p.vel.x, p.vel.z);
   const lateral = p.vel.x * Math.cos(yaw) - p.vel.z * Math.sin(yaw);
   feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads, lateral);
@@ -1002,7 +1027,7 @@ function frame(now: number): void {
   }
   // tracers, marks, hit markers and sounds for this frame's shots
   handleEvents(now);
-  fx.update(now, gfx.camera.quaternion);
+  fx.update(now);
   const simT = sim.tick - 1 + alpha;
   matchHud.smokeVeil(smokeView.update(simT, now, eye));
   if (you.alive && you.abilityOut) {
@@ -1429,6 +1454,7 @@ function begin(c: MenuChoice): void {
       smokes: you.load.smokes, rifle: you.w.has(0), winner: m.winner, left: (m.phaseEnd - sim.tick) / TICK_RATE,
       kind: m.kind, charge: m.charge.state, team: you.team } : null;
   },
+  fx, colour: (r: number, g: number, b: number) => new Color().setRGB(r, g, b), muzzleOf: (i: number, out: Vector3) => enemyAgents.muzzleOf(i, out),
   /** hold or release the plant/defuse button */
   act: (on: boolean) => { matchHud.actHeld = on; },
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),

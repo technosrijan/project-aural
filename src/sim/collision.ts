@@ -51,11 +51,13 @@ export class CollisionWorld {
   private readonly ray = new Ray();
 
   // the colliding boxes, for rays: centre, half size, rotation about x (cos, sin); 8 floats each
+  /** the boxes rays can hit, in hitBox's order */
+  readonly solid: readonly Box[];
   private readonly rb: Float32Array;
   private readonly rbCount: number;
 
   constructor(boxes: readonly Box[]) {
-    const solid = boxes.filter((b) => b.collide);
+    const solid = this.solid = boxes.filter((b) => b.collide);
     this.rbCount = solid.length;
     this.rb = new Float32Array(solid.length * 8);
     solid.forEach((b, i) => {
