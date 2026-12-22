@@ -26,7 +26,6 @@ import { SmokeView } from './render/smoke';
 import { MatchHud } from './hud/matchHud';
 import { CameraFeel } from './game/cameraFeel';
 import { ViewModel } from './render/viewmodel';
-import { finishOf, pickFinish } from './arsenal/finishPick';
 import { gunLibrary } from './render/gunLibrary';
 import { GunPreview } from './render/gunPreview';
 import { CATALOG } from './arsenal/catalog';
@@ -195,16 +194,8 @@ document.body.appendChild(crosshair);
 const combat = new CombatHud();
 const matchHud = new MatchHud();
 matchHud.gunDefs = () => CATALOG.map((_, i) => sim.gunDef(i));
-// the armory's turning gun, drawn into the hole in the shop panel
+// the lobby armory's turning gun, drawn into the hole in its panel
 const shopGun = new GunPreview(gfx.renderer);
-matchHud.shopPanel.onShow = (g) => shopGun.show(g, finishOf(g));
-matchHud.shopPanel.onFinish = (g, f) => { pickFinish(g, f); shopGun.show(g, f); vm.refreshFinish(); };
-function drawShopGun(dt: number): void {
-  // the renderer works in backing-store pixels (pixel ratio 1, sized by hand), so scale the CSS box
-  const cv = gfx.renderer.domElement, rr = rectOf(matchHud.shopPanel.view), cr = rectOf(cv);
-  const k = cv.height / Math.max(1, cr.height);
-  shopGun.render(gfx.renderer, { x: (rr.left - cr.left) * k, y: (rr.top - cr.top) * k, w: rr.width * k, h: rr.height * k }, cv.height, dt);
-}
 
 gunMarkStyles(CATALOG.length);
 const hud = new Hud(tuning);
@@ -1182,7 +1173,6 @@ function frame(now: number): void {
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
-  if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);

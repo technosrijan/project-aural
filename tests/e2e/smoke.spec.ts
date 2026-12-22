@@ -487,7 +487,7 @@ async function clearBots(page: Page) {
       if (!t) { a.controls.fireHeld = false; return 0; }
       const dx = t.s.pos.x - p.pos.x, dy = t.s.pos.y - p.pos.y, dz = t.s.pos.z - p.pos.z;
       a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
-      a.sim.you.w.reserve[a.sim.you.w.slot] = 99;
+      a.sim.you.w.reserve[a.sim.you.w.slot] = 99; a.sim.you.w.mag[a.sim.you.w.slot] = 12; // a long reload here only slows the test
       a.controls.fireHeld = !a.controls.fireHeld || a.sim.you.w.slot === 0;
       return a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive && b.squad !== 0).length;
     });
@@ -508,32 +508,26 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   expect(m.credits).toBe(800);
   expect(m.rifle).toBe(false);
   await page.screenshot({ path: 'test-results/screens/match-shop.png' });
-  // gear tab: the light shield is selected, so tapping its card buys it; again sells, again rebuys
-  await page.locator('.s-tab[data-tab="gear"]').click();
+  // one tap buys, a second gives it back
   await page.locator('.s-card[data-item="2"]').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
   await page.locator('.s-card[data-item="2"]').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 800);
   await page.locator('.s-card[data-item="2"]').click();
-  // a smoke: tap selects it, the buy button buys it
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
   await page.locator('.s-card[data-item="4"]').click();
-  await page.locator('.s-buy').click();
   await page.waitForFunction(() => (window as any).__aural.match().credits === 200);
   m = await page.evaluate(() => (window as any).__aural.match());
   expect(m.shield).toBe(25);
   expect(m.smokes).toBe(2);
-  // the rifle costs too much on the pistol round (and the shop shows it turning)
-  await page.locator('.s-tab[data-tab="rifle"]').click();
+  // everything to buy is on the one screen, inside it and big enough to hit
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.s-card')].map((e) => e.getBoundingClientRect()).filter((r) => r.width < 90 || r.height < 40 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth).length);
+  expect(tiles).toBe(0);
+  // the rifle costs too much on the pistol round: its numbers show, and nothing is bought
   await page.locator('.s-card[data-item="32"]').click();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(300);
+  await expect(page.locator('.s-what b')).toHaveText('Tempest');
   await page.screenshot({ path: 'test-results/screens/match-shop-rifle.png' });
-  // pick another finish: the chip lights up and the turning gun repaints
-  await page.locator(".s-finishes button[data-finish=\"2\"]").click();
-  await expect(page.locator(".s-finishes button.on")).toHaveAttribute("data-finish", "2");
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: "test-results/screens/match-shop-finish.png" });
-  await page.locator('.s-card[data-item="32"]').click();
-  await page.waitForTimeout(100);
   expect((await page.evaluate(() => (window as any).__aural.match())).rifle).toBe(false);
   // Ready starts the round 3 s later
   await page.locator('.m-shop-foot [data-a=ready]').click();
