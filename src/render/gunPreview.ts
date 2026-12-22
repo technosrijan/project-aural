@@ -79,7 +79,7 @@ export class GunPreview {
     this.camera.aspect = r.w / r.h;
     const vfov = this.camera.fov * Math.PI / 180;
     const th = Math.tan(vfov / 2);
-    const dist = Math.max((len * 0.6) / (th * this.camera.aspect), (this.size.y * 0.8) / th, (len * 0.3) / th);
+    const dist = Math.max((len * 0.55) / (th * this.camera.aspect), (this.size.y * 0.8) / th, (len * 0.3) / th);
     this.camera.position.set(0, 0.02, dist);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();
@@ -91,7 +91,7 @@ export class GunPreview {
     renderer.setViewport(r.x, y, r.w, r.h);
     renderer.getClearColor(this.oldClear);
     const oldA = renderer.getClearAlpha();
-    renderer.setClearColor(0x0d121b, 1);
+    renderer.setClearColor(0x27313f, 1);
     renderer.clear(true, true, false);
     renderer.setClearColor(this.oldClear, oldA);
     if (this.gun >= 0 && this.want === this.gun) renderer.render(this.scene, this.camera);

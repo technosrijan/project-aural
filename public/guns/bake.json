@@ -1,5 +1,5 @@
 {
- "hash": "ca70e0e1",
+ "hash": "cf7f97f1",
  "files": {
   "rifle": {
    "parts": [
@@ -9,8 +9,8 @@
     "decal",
     "lens"
    ],
-   "tris": 26948,
-   "bytes": 175672
+   "tris": 23562,
+   "bytes": 159896
   },
   "pistol": {
    "parts": [
@@ -19,8 +19,8 @@
     "action",
     "decal"
    ],
-   "tris": 11172,
-   "bytes": 75476
+   "tris": 10544,
+   "bytes": 72688
   },
   "smg": {
    "parts": [
@@ -30,8 +30,8 @@
     "decal",
     "lens"
    ],
-   "tris": 22678,
-   "bytes": 150580
+   "tris": 20529,
+   "bytes": 140632
   },
   "shotgun": {
    "parts": [
@@ -39,8 +39,8 @@
     "action",
     "decal"
    ],
-   "tris": 23766,
-   "bytes": 143648
+   "tris": 20283,
+   "bytes": 130292
   },
   "sniper": {
    "parts": [
@@ -49,8 +49,8 @@
     "action",
     "decal"
    ],
-   "tris": 31821,
-   "bytes": 201204
+   "tris": 27475,
+   "bytes": 183008
   },
   "needle": {
    "parts": [
@@ -59,8 +59,8 @@
     "action",
     "decal"
    ],
-   "tris": 13424,
-   "bytes": 86944
+   "tris": 12778,
+   "bytes": 83772
   },
   "flicker": {
    "parts": [
@@ -69,8 +69,8 @@
     "action",
     "decal"
    ],
-   "tris": 11678,
-   "bytes": 82936
+   "tris": 10779,
+   "bytes": 78444
   },
   "warden": {
    "parts": [
@@ -78,8 +78,8 @@
     "action",
     "decal"
    ],
-   "tris": 11017,
-   "bytes": 74692
+   "tris": 10367,
+   "bytes": 72648
   },
   "rattler": {
    "parts": [
@@ -89,8 +89,8 @@
     "decal",
     "lens"
    ],
-   "tris": 15658,
-   "bytes": 107864
+   "tris": 14652,
+   "bytes": 103424
   },
   "brawler": {
    "parts": [
@@ -99,8 +99,8 @@
     "action",
     "decal"
    ],
-   "tris": 22494,
-   "bytes": 147672
+   "tris": 19651,
+   "bytes": 134068
   },
   "quill": {
    "parts": [
@@ -110,8 +110,8 @@
     "decal",
     "lens"
    ],
-   "tris": 25821,
-   "bytes": 171680
+   "tris": 22853,
+   "bytes": 158644
   },
   "verdict": {
    "parts": [
@@ -121,8 +121,8 @@
     "decal",
     "lens"
    ],
-   "tris": 30808,
-   "bytes": 193892
+   "tris": 26179,
+   "bytes": 172804
   },
   "saber": {
    "parts": [
@@ -132,8 +132,8 @@
     "decal",
     "lens"
    ],
-   "tris": 29384,
-   "bytes": 181408
+   "tris": 25473,
+   "bytes": 164320
   },
   "kestrel": {
    "parts": [
@@ -142,8 +142,8 @@
     "action",
     "decal"
    ],
-   "tris": 28343,
-   "bytes": 178208
+   "tris": 25298,
+   "bytes": 165524
   },
   "anvil": {
    "parts": [
@@ -153,8 +153,8 @@
     "decal",
     "lens"
    ],
-   "tris": 28573,
-   "bytes": 183884
+   "tris": 25221,
+   "bytes": 168192
   }
  }
 }

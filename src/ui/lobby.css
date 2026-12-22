@@ -7,7 +7,8 @@
 .lb-scrim { position: absolute; inset: 0; pointer-events: none; transition: background 0.35s var(--ease);
   background: linear-gradient(90deg, rgba(6, 9, 14, 0.78) 0, rgba(6, 9, 14, 0.25) 30%, transparent 45%, transparent 62%, rgba(6, 9, 14, 0.55) 100%),
     linear-gradient(180deg, rgba(6, 9, 14, 0.7), transparent 22%, transparent 70%, rgba(6, 9, 14, 0.6)); }
-.lobby[data-tab=armory] .lb-scrim, .lobby[data-tab=career] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.86), rgba(6, 9, 14, 0.62) 55%, rgba(6, 9, 14, 0.8)); }
+.lobby[data-tab=armory] .lb-scrim { background: none; }   /* .lb-gun-view darkens everything but the gun itself */
+.lobby[data-tab=career] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.86), rgba(6, 9, 14, 0.62) 55%, rgba(6, 9, 14, 0.8)); }
 .lobby[data-tab=agents] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.82) 0, rgba(6, 9, 14, 0.3) 32%, transparent 48%, transparent 58%, rgba(6, 9, 14, 0.75) 100%),
   linear-gradient(180deg, rgba(6, 9, 14, 0.6), transparent 22%); }
 .lb-label { font: 600 9px/1 var(--display); letter-spacing: 0.32em; text-transform: uppercase; color: var(--faint); margin: 0 0 6px 2px; }
@@ -167,8 +168,10 @@
 .lb-gun.on small { color: var(--gold); }
 .lb-gun-panel { position: absolute; left: calc(var(--l) + 216px); right: var(--r); top: calc(var(--t) + 58px); bottom: var(--b);
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 210px); grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px 16px; }
-.lb-gun-view { grid-column: 1; grid-row: 1 / 4; min-height: 0; clip-path: var(--cut);
-  background: radial-gradient(ellipse 70% 60% at 50% 55%, rgba(255, 201, 74, 0.08), transparent 70%); box-shadow: inset 0 0 0 1px var(--line); }
+/* a window onto the gun drawn by the game underneath: clear in the middle, dark all around */
+.lb-armory { isolation: isolate; }
+.lb-gun-view { grid-column: 1; grid-row: 1 / 4; min-height: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 75% 75% at 50% 48%, transparent 35%, rgba(6, 9, 14, 0.78) 100%); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 300vmax rgba(6, 9, 14, 0.8); }
 .lb-gun-head { grid-column: 2; display: flex; flex-direction: column; gap: 5px; }
 .lb-gun-cls-name { font: 600 9px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
 .lb-gun-name { margin: 0; font: 700 34px/0.95 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }

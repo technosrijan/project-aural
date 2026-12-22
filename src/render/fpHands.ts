@@ -50,7 +50,7 @@ export class FpHands {
       const mesh = new Mesh(g, this.mat);
       mesh.userData.fit = src.matrixWorld.clone();
       mesh.matrixAutoUpdate = false;
-      mesh.frustumCulled = false;
+      g.computeBoundingSphere();   // a hand below the edge of the screen costs nothing
       this.parts[node.name as Part] = mesh;
       this.root.add(mesh);
     });

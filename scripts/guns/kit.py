@@ -36,6 +36,7 @@ def fillet(pts, seg=4):
     for i in range(n):
         p = pts[i]
         r = p[2] if len(p) > 2 else 0
+        if LOW and r < 0.007: r = 0
         c = Vector(p[:2])
         if r <= 0:
             out.append((c.x, c.y))
@@ -99,7 +100,15 @@ def bm_slab(pts, w, x=0.0, seg=4):
 
 def bm_lathe(prof, segs=24, closed=False):
     """prof: (t, r) along +y from the origin; closed: the outline is a loop (a hollow part)."""
-    if LOW: segs = max(6, segs // 3)
+    if LOW:
+        segs = 8 if max(r for _, r in prof) > 0.012 else 6
+        # a point of the outline stays only when dropping it would show
+        k = 1
+        while not closed and k < len(prof) - 1:
+            (t0, r0), (t, r1), (t2, r2) = prof[k - 1], prof[k], prof[k + 1]
+            flat = abs((r0 + (r2 - r0) * (t - t0) / (t2 - t0) if abs(t2 - t0) > 1e-6 else max(r0, r2)) - r1) < 0.0016
+            if flat: prof = prof[:k] + prof[k + 1:]
+            else: k += 1
     bm = bmesh.new()
     rings = []
     for t, r in prof:
@@ -222,6 +231,30 @@ def drop(ob):
         bpy.data.meshes.remove(me)
 
 
+def unhidden(g):
+    """Drops the triangles nobody can ever see: those buried in another solid of the same part."""
+    tri = g['pos'].reshape(-1, 3, 3)
+    tree = BVHTree.FromPolygons([Vector(p) for p in g['pos']], [(i, i + 1, i + 2) for i in range(0, len(g['pos']), 3)])
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+    k = np.arange(18); z = 1 - (k + 0.5) / 18; ph = k * 2.39996; r = np.sqrt(1 - z * z)
+    hemi = np.stack([r * np.cos(ph), r * np.sin(ph), z], 1)
+    keep = np.zeros(len(tri), bool)
+    bary = np.array([[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]], float); bary /= bary.sum(1, keepdims=True)
+    for i in range(len(tri)):
+        n = Vector(fn[i])
+        if n.length < 0.5: continue
+        t = n.orthogonal().normalized(); bt = n.cross(t)
+        for w in bary:
+            o = Vector(w @ tri[i]) + n * 0.0002
+            for h in hemi:
+                d = t * h[0] + bt * h[1] + n * h[2]
+                loc, hn, j, dist = tree.ray_cast(o, d)
+                if loc is None or Vector(fn[j]).dot(d) < 0: keep[i] = True; break
+            if keep[i]: break
+    v = keep.repeat(3)
+    return {k2: a[v] for k2, a in g.items()}
+
+
 class Gun:
     def __init__(self, key):
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -250,7 +283,7 @@ class Gun:
             bm.verts.ensure_lookup_table()
             co = [v.co for v in bm.verts]
             size = sorted(max(c[i] for c in co) - min(c[i] for c in co) for i in range(3))
-            if size[1] < 0.009 or size[2] < 0.02 or (size[1] < 0.014 and size[2] < 0.03):
+            if size[1] < 0.010 or size[2] < 0.024 or (size[1] < 0.015 and size[2] < 0.034):
                 bm.free()
                 for c in cuts: c.free()
                 return self
@@ -265,6 +298,7 @@ class Gun:
                 es = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
                 if es: bmesh.ops.edgeloop_fill(bm, edges=es)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        seg = min(seg, 2)   # hardened normals make two steps read as round
         ob = to_obj(bm)
         cutters = [to_obj(c, 'c') for c in cuts]
         for c in cutters:
@@ -413,14 +447,14 @@ class Gun:
         for i in range(n):
             a = u0 + off + i * pitch
             bm = bm_slab([(a, v - 0.0046), (a + 0.006, v - 0.0046), (a + 0.006, v), (a, v)], w, x)
-            self.solid(bm, m, shade, bevel=0.0007, seg=1, facets=[((hw, 0, v - 0.0012), (1, 0, 1)), ((hw, 0, v - 0.0034), (1, 0, -1))] if x == 0 else [])
+            self.solid(bm, m, shade, bevel=0.0007, seg=1, facets=[((hw, 0, v - 0.0012), (1, 0, 1))] if x == 0 else [])
         return self
 
     def bolt(self, x, u, v, r, m='steel', shade=0.8, h=0.0012, hexa=True):
         """A socket head screw standing h proud of a side face at x."""
         s = 1 if x > 0 else -1
         cut = bm_lathe([(h * 0.35, r * 0.5), (h * 3, r * 0.5)], 6)
-        self.solid(bm_lathe([(-0.0006, r), (h, r)], 14), m, shade, bevel=min(0.0004, h * 0.4), seg=1, angle=40,
+        self.solid(bm_lathe([(-0.0006, r), (h, r)], 10), m, shade, bevel=min(0.0004, h * 0.4), seg=1, angle=40,
                    cuts=[cut] if hexa else [], mat=aim((x, u, v), (x + s, u, v)))
         if hexa: self.solid(bm_lathe([(h * 0.3, r * 0.52), (h * 0.36, r * 0.52)], 6), 'polymer', 0.35, bevel=0, mat=aim((x, u, v), (x + s, u, v)))
         return self
@@ -442,6 +476,8 @@ class Gun:
             def tree_of(bs):
                 allp = np.concatenate([merged[b]['pos'] for b in bs])
                 return BVHTree.FromPolygons([Vector(p) for p in allp], [(i, i + 1, i + 2) for i in range(0, len(allp), 3)])
+            if not apart:
+                for b in solid: merged[b] = unhidden(merged[b])
             whole = None if apart else tree_of(solid)
             z = np.sqrt(1 - (np.arange(rays) + 0.5) / rays); ph = np.arange(rays) * 2.39996
             r = np.sqrt(1 - z * z)

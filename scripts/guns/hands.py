@@ -87,7 +87,7 @@ def nets(f, lo, hi, h):
     return verts, np.concatenate(quads)
 
 
-def glove(g, bones, paint, tris=2800, h=0.0017):
+def glove(g, bones, paint, tris=2100, h=0.0017):
     """Meshes a glove, thins it, and adds it to the current part; normals come from the field itself, so it shades like clay."""
     f = field(bones)
     pts = np.array([p for b in bones for p in b[1:3]], float); r = 0.03
@@ -127,7 +127,7 @@ def plate(g, at, along, out, L, W, T, m, shade=1.0, e=3.2, taper=0.8):
     c = lambda p: Vector((p[0], -p[2], p[1]))
     a = c(along).normalized(); o = c(out); o = (o - a * o.dot(a)).normalized(); s = a.cross(o)
     M = Matrix((( s.x, a.x, o.x, 0), (s.y, a.y, o.y, 0), (s.z, a.z, o.z, 0), (0, 0, 0, 1))); M.translation = c(at)
-    bm = bm_loft([dict(at=(-L / 2, 0), dir=(1, 0), w=W * taper, h=T * 0.7, e=e), dict(at=(-L * 0.25, T * 0.1), dir=(1, 0), w=W, h=T, e=e), dict(at=(L * 0.3, T * 0.1), dir=(1, 0), w=W * 0.96, h=T, e=e), dict(at=(L / 2, -T * 0.05), dir=(1, 0), w=W * taper, h=T * 0.6, e=e)], 16)
+    bm = bm_loft([dict(at=(-L / 2, 0), dir=(1, 0), w=W * taper, h=T * 0.7, e=e), dict(at=(-L * 0.25, T * 0.1), dir=(1, 0), w=W, h=T, e=e), dict(at=(L * 0.3, T * 0.1), dir=(1, 0), w=W * 0.96, h=T, e=e), dict(at=(L / 2, -T * 0.05), dir=(1, 0), w=W * taper, h=T * 0.6, e=e)], 12)
     g.solid(bm, m, shade, mat=M, bevel=0.0007, seg=1, angle=40)
 
 
@@ -204,19 +204,19 @@ def wrap_l(g):
 
 def arm(g, s):
     """A forearm along +y from the wrist (origin) back to the elbow: cuff, strap, a lit band, a folded sleeve."""
-    L = lambda prof, m, sh=1.0, **k: g.lathe(prof, m, sh, segs=28, **k)
+    L = lambda prof, m, sh=1.0, **k: g.lathe(prof, m, sh, segs=20, **k)
     sq = Matrix.Diagonal((1.0, 1, 0.86, 1))
     def put(prof, m, sh=1.0, **k):
-        g.solid(bm_lathe(prof, 28), m, sh, mat=sq, bevel=k.get('bevel', 0.0012), angle=35)
+        g.solid(bm_lathe(prof, 20), m, sh, mat=sq, bevel=k.get('bevel', 0.0012), angle=35)
     put([(-0.012, 0.0225), (0.004, 0.0262), (0.030, 0.0285), (0.034, 0.0270)], 'cuff', 1.25, bevel=0.0016)
     put([(0.010, 0.0290), (0.026, 0.0300)], 'glovePad', 1.0)
     put([(0.0340, 0.0282), (0.0385, 0.0284)], 'sleeveGlow', bevel=0.0004)
     # the sleeve: soft folds, wider toward the elbow
     p = []
-    for i in range(24):
-        t = i / 23
+    for i in range(18):
+        t = i / 17
         p.append((0.038 + t * 0.42, 0.0300 + 0.0150 * t + 0.0015 * math.sin(t * 38 + math.sin(t * 9) * 1.6) * (1 - 0.5 * t)))
-    g.solid(bm_lathe([(0.038, 0.026)] + p, 22), 'sleeve', 1.0, mat=sq, bevel=0, smooth=60)
+    g.solid(bm_lathe([(0.038, 0.026)] + p, 18), 'sleeve', 1.0, mat=sq, bevel=0, smooth=60)
     # a hard guard along the top and outside
     out = -1 if s < 0 else 1
     for a in (0.052, 0.112):
