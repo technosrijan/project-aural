@@ -224,6 +224,26 @@ export class ViewModel {
     if (s && s !== 'iron' && s !== 'scope') this.glass.set(s, CATALOG[id].reticle ?? RETICLE);
   }
 
+  /**
+   * Guns that have arrived but never been drawn. One a frame is drawn far out of view, so its shape is
+   * already on the GPU when you come back holding it, instead of going up on the very frame you respawn.
+   */
+  private readonly primeIds: number[] = [];
+  private primed = -1;
+  /** the hands are on screen this frame (not dead, not down a scope), so what is drawn here reaches the GPU */
+  drawn = true;
+  private prime(): void {
+    if (this.primed >= 0) {
+      const v = this.guns[this.primed]; this.primed = -1;
+      if (v) { v.group.position.y = 0; v.group.visible = v.model.id === this.slot; }
+    }
+    if (!this.drawn) return;
+    const id = this.primeIds.pop();
+    if (id === undefined || id === this.slot) return;
+    const v = this.guns[id]; if (!v) return;
+    this.primed = id; v.group.position.y = -500; v.group.visible = true;
+  }
+
   private attach(model: GunAsset): void {
     if (this.guns[model.id]) return;
     const group = new Group();
@@ -244,6 +264,7 @@ export class ViewModel {
     group.visible = model.id === this.slot;
     this.gun.add(group);
     this.guns[model.id] = { group, model, mag, action };
+    if (model.id !== this.slot) this.primeIds.push(model.id);
     if (model.id === this.slot) { this.paint(model.id); this.flash.position.set(...model.muzzle); }
     if (!this.compiled) {
       // the gun shader compiles with the first gun, not on the first frame it shows
@@ -372,6 +393,7 @@ export class ViewModel {
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
     }
+    this.prime();
     const g = this.guns[slot];
     if (!g) { this.flash.visible = false; return; }
     const busy = reload >= 0 || equip > 0;

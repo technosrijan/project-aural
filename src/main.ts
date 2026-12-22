@@ -11,7 +11,7 @@ import {
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
@@ -237,7 +237,7 @@ let pendingButtons = 0;
 let pendingBuy = 0;
 matchHud.onBuy = (code) => { pendingBuy = code; };
 const modeUi = new ModeUi();
-modeUi.onPick = (code) => { pendingBuy = code; };
+modeUi.onPick = (code) => { pendingBuy = code; vm.want(gunOf(code as Item)); };
 modeUi.onReady = () => { pendingBuy = READY; };
 matchHud.onShop = () => controls.releaseAll();
 matchHud.onPlayAgain = () => {
@@ -1020,6 +1020,7 @@ function frame(now: number): void {
   const reloadP = w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1;
   const equipP = w.equipT > 0 ? w.equipT / w.equipTotal : 0;
   vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec, eye.x, eye.y - 0.3, eye.z);
+  vm.drawn = you.alive && !scopedNow && !controls.ads && tuning.feel.viewmodel;
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
     feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
