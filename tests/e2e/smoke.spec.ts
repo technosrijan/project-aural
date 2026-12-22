@@ -1310,6 +1310,83 @@ test('modes: Strike length chips, and the gun picker on the death screen in team
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
+/** a four-finger layout as a player has it on an iPhone 15: x, y in the safe area, size in cm */
+const CLAW: Record<string, [number, number, number]> = {
+  fireLeft: [0.165, 0.2, 1.77], ads: [0.835, 0.21, 1.77], fire: [0.9, 0.76, 1.65], jump: [1, 0.63, 1], crouch: [0.78, 0.935, 0.93], reload: [0.726, 0.8, 0.84],
+  swap: [0.535, 0.935, 0.84], ability: [0.65, 0.935, 0.88], walk: [0.33, 0.935, 0.8], leanL: [0.747, 0.42, 0.8], leanR: [0.835, 0.46, 0.8], joystick: [0.153, 0.8, 2], settings: [0.97, 0.06, 0.75], debug: [0.03, 0.06, 0.75],
+};
+for (const [map, x, y, z, yaw, pitch] of [['piazza', -22, 0, -20, 0.62, 0], ['hanabi', 11, 0, 30, 0.2, 0.02]] as [string, number, number, number, number, number][]) {
+  test(`play screens on ${map}: the match HUD, the kill feed, the scoreboard and coming back (iPhone 15 size)`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 852, height: 393 });
+    await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
+    await page.goto(`./?autostart=match&mode=tdm&size=4&map=${map}`);
+    await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+    await page.waitForFunction(() => (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 60000 });
+    const shot = (n: string) => page.screenshot({ path: `test-results/screens/play-${map}-${n}.png` });
+    await page.evaluate(([claw, x, y, z, yaw, pitch]) => {
+      const a = (window as any).__aural, sim = a.sim, p = sim.you;
+      for (const [id, [hx, hy, size]] of Object.entries(claw as Record<string, number[]>)) Object.assign(a.tuning.hud[id], { x: hx, y: hy, size, visible: true });
+      a.hud.layout(); a.radar.place(); a.combatHud.placeFeed();
+      p.godMode = true;
+      const s = sim.player; s.pos.set(x, y, z); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0); a.setView(yaw, pitch);
+      // everyone else stands still: two of theirs down the street, a teammate close by
+      sim.actors.forEach((b: any, i: number) => {
+        if (b === p) return;
+        b.brain = null; b.godMode = true; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0;
+        const ally = b.squad === p.squad, d = ally ? 4 + i * 2.5 : 9 + i * 1.5, side = ally ? -1.4 - i * 0.4 : 0.6 + (i % 3) * 1.1;
+        b.s.pos.set((x as number) - Math.sin(yaw as number) * d + Math.cos(yaw as number) * side, y, (z as number) - Math.cos(yaw as number) * d - Math.sin(yaw as number) * side); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.cmd.yaw = (yaw as number) + Math.PI * (ally ? 0 : 1);
+      });
+      sim.match.score[0] = 37; sim.match.score[1] = 34; sim.match.phaseEnd = sim.tick + 87 * 60;
+    }, [CLAW, x, y, z, yaw, pitch] as const);
+    await page.waitForTimeout(700);
+    await shot('hud');
+    // a few kills, by different guns, one of them yours and to the head
+    await page.evaluate(() => {
+      const a = (window as any).__aural, sim = a.sim, p = sim.you, foes = sim.actors.filter((b: any) => b.squad !== p.squad), pals = sim.actors.filter((b: any) => b.squad === p.squad && b !== p);
+      sim.match.rules.respawnS = 30;
+      const arm = (b: any, g: number) => { b.w.owned |= 1; b.w.gun[0] = g; b.w.slot = 0; };
+      [[pals[0], 4], [foes[0], 3], [pals[1], 12], [foes[1], 8]].forEach(([b, g]: any) => arm(b, g));
+      sim.kill(foes[3], pals[0], false); sim.kill(pals[2], foes[0], true); sim.kill(foes[2], p, true);
+      sim.actors.forEach((b: any, i: number) => { b.kills += [14, 9, 11, 6, 12, 8, 9, 5][i % 8]; b.deaths += [7, 9, 10, 11, 8, 12, 9, 10][i % 8]; });
+      p.hp = 28; p.w.mag[0] = 4;
+    });
+    await page.waitForTimeout(250);
+    await shot('feed');
+    // nothing written on the screen lies under the camera cut-out, on a button or on other readouts
+    const clash = await page.evaluate(() => {
+      const box = (q: string) => document.querySelector(q)!.getBoundingClientRect(), out: string[] = [];
+      const reads: [string, DOMRect][] = ['.c-hp', '.m-bar', '.c-ammo', '.radar', '.c-feed'].map((q) => [q, box(q)]);
+      reads.forEach(([q, r], i) => {
+        if (r.left < 59 || r.right > innerWidth - 40 || r.top < 0) out.push(`${q} runs off the safe part ${Math.round(r.left)}..${Math.round(r.right)}`);
+        for (let j = 0; j < i; j++) { const o = reads[j][1]; if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) out.push(`${q} over ${reads[j][0]}`); }
+        if (q !== '.c-feed') document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); if (o.width && Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2) out.push(`${q} over ${e.dataset.id}`); });
+      });
+      return out;
+    });
+    expect(clash).toEqual([]);
+    await page.locator('.m-bar').dispatchEvent('pointerdown');
+    await page.waitForTimeout(300);
+    await shot('board');
+    await page.locator('.m-board').dispatchEvent('pointerdown');
+    await page.evaluate(() => {
+      const a = (window as any).__aural, sim = a.sim, p = sim.you, foe = sim.actors.find((b: any) => b.squad !== p.squad && b.alive);
+      sim.match.rules.respawnS = 3; foe.hp = 31; p.godMode = false; sim.kill(p, foe, true); sim.match.rules.respawnS = 30; p.respawnAt = sim.tick + 170;
+    });
+    await expect(page.locator('.mu-pick.on')).toHaveCount(1, { timeout: 10000 });
+    await page.locator('.mu-gun').nth(1).dispatchEvent('pointerdown');
+    await page.waitForTimeout(350);
+    await shot('down');
+    // every gun is a target a thumb can hit, and none lies under the stick or the right fire button
+    const picks = await page.evaluate(() => {
+      const hit = (e: Element) => e.getBoundingClientRect(), g = [...document.querySelectorAll('.mu-gun')].map(hit), k = ['fire', 'joystick'].map((id) => hit(document.querySelector(`.hud-${id}`)!));
+      return { small: g.filter((r) => r.width < 44 || r.height < 44).length, under: g.filter((r) => k.some((o) => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)).length };
+    });
+    expect(picks).toEqual({ small: 0, under: 0 });
+    expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
+  });
+}
+
 test('retake: the charge is down at the start, pick a loadout card, then retake', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('./?autostart=match&mode=retake&size=3');

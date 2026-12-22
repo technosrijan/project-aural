@@ -1,21 +1,7 @@
 /* ---------------------------------------------------------------- mode screens
    Gun picker on the death screen (Team Deathmatch, Deathmatch). Same ink-and-cut
    look as the armory, sized for thumbs. */
-.mu-pick { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--sa-b) + 13%); transform: translateX(-50%);
-  display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; pointer-events: auto; color: var(--text, #fff);
-  background: linear-gradient(160deg, rgba(8, 12, 19, 0.9), rgba(12, 17, 27, 0.82)); clip-path: var(--cut, none); }
-.mu-pick.on { display: flex; animation: ss-fade 0.25s var(--ease, ease) both; }
-.mu-pick-title { font: 600 10px/1 var(--display, system-ui); letter-spacing: 0.3em; text-transform: uppercase; color: var(--mute, #9aa); }
-.mu-pick-row { display: flex; gap: 8px; }
-.mu-gun { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 78px; padding: 9px 10px 8px; border: 0;
-  color: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03)); clip-path: var(--cut-s, none);
-  box-shadow: inset 0 0 0 1px var(--line, rgba(255, 255, 255, 0.2)); transition: transform 0.12s var(--ease, ease); }
-.mu-gun:active { transform: scale(0.95); }
-.mu-gun b { font: 700 12px/1 var(--display, system-ui); letter-spacing: 0.12em; text-transform: uppercase; }
-.mu-gun small { font: 500 9px/1 var(--display, system-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute, #9aa); }
-.mu-gun .m-ico { flex: none; width: 58px; height: 24px; min-height: 24px; }
-.mu-gun.sel { box-shadow: inset 0 0 0 1.5px var(--gold, #ffc94a); background: linear-gradient(160deg, rgba(255, 201, 74, 0.22), rgba(255, 201, 74, 0.05)); }
-.mu-gun.sel b { color: var(--gold, #ffc94a); }
+
 
 /* main menu: how long a match runs on each card, and the Strike length chips */
 

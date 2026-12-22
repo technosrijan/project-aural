@@ -89,6 +89,7 @@ export class MatchHud {
   private actP = -1;
   private obj = '';
   private label = '';
+  private labelUntil = 0;
   private planted = false;
 
   private shown = false;
@@ -113,7 +114,7 @@ export class MatchHud {
     this.scoreA = el<HTMLSpanElement>('m-score a', this.bar, 'span');
     const mid = el('m-mid', this.bar);
     this.clock = el<HTMLSpanElement>('m-clock', mid, 'span');
-    this.phaseLbl = el<HTMLSpanElement>('m-phase', mid, 'span');
+    this.phaseLbl = el<HTMLSpanElement>('m-phase', this.bar, 'span');
     this.scoreB = el<HTMLSpanElement>('m-score b', this.bar, 'span');
     this.pipsB = el('m-pips b', this.bar);
     this.bar.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.onBoard(); });
@@ -130,8 +131,8 @@ export class MatchHud {
     this.buyBtn.textContent = 'BUY';
     this.buyBtn.addEventListener('click', (e) => { e.preventDefault(); this.setShop(true); });
 
-    // in the health panel, after the bar, clear of the line about the charge
-    this.shieldEl = el('m-shield', document.querySelector<HTMLElement>('.c-hp') ?? document.body);
+    // a second bar over the health
+    this.shieldEl = el('m-shield', document.querySelector<HTMLElement>('.c-hp-bars') ?? document.body);
     this.smokeEl = el('m-smokes', document.body);
 
     this.objEl = el('m-obj', this.root);
@@ -237,8 +238,8 @@ export class MatchHud {
   }
 
   /** The scoreboard over the match for a few seconds (tap it to close). */
-  showBoard(now: number, rows: ScoreRow[], ffa: boolean, title: string): void {
-    this.board.innerHTML = `<div class="m-board-card"><div class="m-board-head">${title}</div>${scoreTables(rows, ffa)}<small>Tap to close</small></div>`;
+  showBoard(now: number, rows: ScoreRow[], ffa: boolean, title: string, sub = '', score: [number, number] | null = null): void {
+    this.board.innerHTML = `<div class="m-board-card"><div class="m-board-head"><b>${title}</b><span>${sub}</span></div>${scoreTables(rows, ffa, score)}<small>Tap to close</small></div>`;
     this.board.classList.add('on');
     this.boardUntil = now + 5000;
   }
@@ -265,7 +266,7 @@ export class MatchHud {
     if (this.boardUntil && now > this.boardUntil) this.hideBoard();
     if (shop.shield !== this.shieldV) {
       this.shieldV = shop.shield;
-      this.shieldEl.textContent = shop.shield > 0 ? `◈ ${shop.shield}` : '';
+      this.shieldEl.style.transform = `scaleX(${Math.min(1, shop.shield / 50)})`;
       this.shieldEl.classList.toggle('on', shop.shield > 0);
     }
     if (shop.smokes !== this.smokeV) {
@@ -286,7 +287,9 @@ export class MatchHud {
       this.clock.classList.toggle('low', m.phase === Phase.Live && showClock <= 10 && !v.planted);
       this.shopClock.textContent = m.phase === Phase.Buy ? `Round starts in ${showClock}` : '';
     }
-    if (v.label !== this.label) { this.label = v.label; this.phaseLbl.textContent = v.label; }
+    // the mode's line says its piece when it changes, then gets out of the way (the ladder's is your progress: it stays)
+    if (v.label !== this.label) { this.label = v.label; this.phaseLbl.textContent = v.label; this.phaseLbl.classList.toggle('on', v.label !== ''); this.labelUntil = m.kind === 'ladder' ? 0 : now + 5000; }
+    if (this.labelUntil && now > this.labelUntil) { this.labelUntil = 0; this.phaseLbl.classList.remove('on'); }
     if (m.phase !== this.phase) {
       this.phase = m.phase;
       this.money.classList.toggle('on', m.phase === Phase.Buy && this.economy);

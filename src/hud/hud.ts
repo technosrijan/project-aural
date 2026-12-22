@@ -196,8 +196,10 @@ export class Hud implements HudLike {
       const el = this.els.get(id); if (!el) return;
       b = document.createElement('b'); b.className = 'hud-badge'; el.appendChild(b); this.badges.set(id, b);
     }
-    b.textContent = text;
-    b.style.display = text ? '' : 'none';
+    // small counts are pips you can read without reading
+    const n = Number(text);
+    b.innerHTML = text && n <= 3 ? '<u></u>'.repeat(n) : text;
+    b.style.display = text && text !== '0' ? '' : 'none';
   }
   /** Greys a control out (no smoke left). */
   setDisabled(id: string, off: boolean): void { this.els.get(id)?.classList.toggle('off', off); }
@@ -653,15 +655,17 @@ export class Hud implements HudLike {
     if (q >= 0) el.style.setProperty('--p', String(q));
   }
 
-  /** A short word under a control (the gun you'd swap to). */
-  private readonly labelText = new Map<string, string>();
-  setLabel(id: string, text: string): void {
-    if (this.labelText.get(id) === text) return;
-    this.labelText.set(id, text);
+  /** The gun a control would bring up, drawn in place of its icon (-1: none, the plain icon). */
+  private readonly markOf = new Map<string, number>();
+  setGun(id: string, gun: number, name: string): void {
+    if (this.markOf.get(id) === gun) return;
+    this.markOf.set(id, gun);
     const el = this.els.get(id); if (!el) return;
-    let b = el.querySelector<HTMLElement>('.hud-sub');
-    if (!b) { b = document.createElement('b'); b.className = 'hud-sub'; el.appendChild(b); }
-    b.textContent = text;
+    let b = el.querySelector<HTMLElement>('.gm');
+    if (!b) { b = document.createElement('i'); b.className = 'gm'; el.appendChild(b); }
+    b.style.setProperty('--g', String(Math.max(0, gun)));
+    el.classList.toggle('has-gun', gun >= 0);
+    el.title = gun >= 0 ? name : CONTROL_NAMES[id] ?? id;
   }
 
   /** A quick pulse on a control's icon (each shot on the fire buttons). */

@@ -4,14 +4,26 @@
  * transform and opacity so it never triggers layout in the frame loop.
  */
 import { GUN_NAMES } from '../sim/weapons';
+import { gunMark } from '../ui/gunMark';
+import { faceNamed } from '../ui/faces';
+import { freeSpot, taken } from '../ui/spots';
+
+/** What the death screen says about how you went down. */
+export interface DeathInfo {
+  /** who did it, 'a fall' or 'the blast' */
+  killer: string; agent: string; gun: number; head: boolean;
+  /** the health they were left with, and the damage you did to them in that life */
+  left: number; dealt: number;
+}
 
 export class CombatHud {
   private readonly root: HTMLDivElement;
   private readonly hpFill: HTMLDivElement;
   private readonly hpText: HTMLSpanElement;
+  private readonly hpEl: HTMLDivElement;
   private readonly ammoMag: HTMLSpanElement;
   private readonly ammoRes: HTMLSpanElement;
-  private readonly gunName: HTMLSpanElement;
+  private readonly gunName: HTMLElement;
   private readonly score: HTMLDivElement;
   private readonly reload: HTMLDivElement;
   private readonly reloadFill: HTMLDivElement;
@@ -23,6 +35,10 @@ export class CombatHud {
   private readonly death: HTMLDivElement;
   private readonly deathText: HTMLDivElement;
   private readonly deathCount: HTMLDivElement;
+  private readonly deathNum: HTMLElement;
+  private readonly deathWord: HTMLElement;
+  private readonly deathRing: SVGCircleElement;
+  private deathOf = 0;
   readonly spread: HTMLDivElement;
   private readonly scopeEl: HTMLDivElement;
   private readonly calloutEl: HTMLDivElement;
@@ -62,14 +78,15 @@ export class CombatHud {
     this.vignette = el('c-vignette', this.root);
     const status = el('c-status', this.root);
     const hp = el('c-hp', status);
-    el('c-hp-ico', hp, 'i');
     this.hpText = el('c-hp-num', hp, 'span');
-    const bar = el('c-hp-bar', hp);
+    // the shield (matchHud.ts) lies over the health in the same column
+    const bar = el('c-hp-bar', el('c-hp-bars', hp));
     this.hpFill = el('c-hp-fill', bar);
     const ammo = this.ammoEl = el('c-ammo', status);
     this.ammoMag = el('c-mag', ammo, 'span');
     this.ammoRes = el('c-res', ammo, 'span');
-    this.gunName = el('c-gun', ammo, 'span');
+    this.gunName = el('c-gun gm', ammo, 'i');
+    this.hpEl = hp;
     this.score = el('c-score', this.root);
     this.reload = el('c-reload', this.root);
     this.reload.textContent = 'RELOADING';
@@ -87,8 +104,11 @@ export class CombatHud {
     this.scopeEl = el('c-scope', document.body);
     this.scopeEl.innerHTML = '<b class="tube"></b><b class="glass"></b>' + reticle('heavy') + reticle('light') + '<i class="dot" data-aim="mid"></i>';
     this.death = el('c-death', this.root);
-    this.deathText = el('c-death-title', this.death);
-    this.deathCount = el('c-death-count', this.death);
+    const card = el('c-death-card', this.death);
+    this.deathText = el('c-death-who', card);
+    this.deathCount = el('c-death-count', card);
+    this.deathCount.innerHTML = '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="v" cx="22" cy="22" r="19" pathLength="1"/></svg><b></b><small></small>';
+    this.deathNum = this.deathCount.querySelector('b')!; this.deathWord = this.deathCount.querySelector('small')!; this.deathRing = this.deathCount.querySelector('.v')!;
     this.deathWatch = el('c-death-watch', this.death);
   }
 
@@ -102,10 +122,10 @@ export class CombatHud {
   }
 
   /** A kill of yours: a confirm mark, and the streak named from the second kill on. */
-  callout(now: number, streak: number, head: boolean): void {
+  callout(now: number, streak: number, head: boolean, victim = ''): void {
     const names = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Ace'];
     const name = streak >= 2 ? names[Math.min(5, streak)] : head ? 'Headshot' : 'Eliminated';
-    this.calloutEl.innerHTML = `<i class="c-co-mark${head ? ' head' : ''}"></i><b>${name}</b>${streak >= 2 ? `<small>×${streak}</small>` : ''}`;
+    this.calloutEl.innerHTML = `<span class="c-co-pips">${`<i${head ? ' class="head"' : ''}></i>`.repeat(Math.min(5, Math.max(1, streak)))}</span><b>${name}</b><small>${clean(victim)}</small>`;
     this.calloutEl.className = 'c-callout';
     void this.calloutEl.offsetWidth; // restart the pop
     this.calloutEl.className = 'c-callout on' + (streak >= 2 ? ' streak' : '');
@@ -123,12 +143,13 @@ export class CombatHud {
       this.hp = hp;
       this.hpText.textContent = String(Math.max(0, hp));
       this.hpFill.style.transform = `scaleX(${Math.max(0, hp) / 100})`;
-      this.hpFill.classList.toggle('low', hp <= 30);
+      this.hpEl.classList.toggle('low', hp <= 30);
+      this.hpEl.classList.toggle('mid', hp > 30 && hp <= 60);
     }
-    if (mag !== this.mag) { this.mag = mag; this.ammoMag.textContent = String(mag); this.ammoMag.classList.toggle('low', mag <= 5); }
-    if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = '/ ' + (reserve < 0 ? '∞' : reserve); }
+    if (mag !== this.mag) { this.mag = mag; this.ammoMag.textContent = String(mag); this.ammoEl.classList.toggle('low', mag <= 5); }
+    if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = reserve < 0 ? '∞' : String(reserve); }
     if (out !== this.out) { this.out = out; this.ammoEl.classList.toggle('out', out); }
-    if (slot !== this.slot) { this.slot = slot; this.gunName.textContent = (GUN_NAMES[slot] ?? '').toUpperCase(); }
+    if (slot !== this.slot) { this.slot = slot; this.gunName.style.setProperty('--g', String(slot)); this.gunName.title = GUN_NAMES[slot] ?? ''; }
     if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
   }
 
@@ -191,38 +212,62 @@ export class CombatHud {
     this.hurtAt = now; this.hurtFromX = fromX; this.hurtFromZ = fromZ;
   }
 
-  /** Kill feed: four reused rows, newest on top, each fading after 6 s (no elements made per kill). */
-  kill(now: number, killer: string, victim: string, head: boolean, mine: boolean, killerAlly = false, victimAlly = false): void {
+  /** Kill feed: four reused rows, newest on top, each fading after 6 s (no elements made per kill). gun -1: a fall or the charge. */
+  kill(now: number, killer: string, victim: string, head: boolean, mine: boolean, killerAlly = false, victimAlly = false, gun = -1): void {
     for (let i = this.feedRows.length - 1; i > 0; i--) {
       this.feedText[i] = this.feedText[i - 1]; this.feedMine[i] = this.feedMine[i - 1]; this.feedAt[i] = this.feedAt[i - 1];
     }
-    const tag = (n: string, ally: boolean) => `<b class="${ally ? 'al' : 'en'}">${n.replace(/[<>&]/g, '')}</b>`;
-    this.feedText[0] = `${tag(killer, killerAlly)}<i class="${head ? 'hs' : 'gun'}"></i>${tag(victim, victimAlly)}`;
+    const tag = (n: string, ally: boolean) => `<b class="${ally ? 'al' : 'en'}">${clean(n)}</b>`;
+    this.feedText[0] = `${gun >= 0 || killer ? tag(killer, killerAlly) : ''}${gun >= 0 ? gunMark(gun) : '<i class="c-boom"></i>'}${head ? '<i class="c-hs"></i>' : ''}${tag(victim, victimAlly)}`;
     this.feedMine[0] = mine; this.feedAt[0] = now;
     for (let i = 0; i < this.feedRows.length; i++) {
       const r = this.feedRows[i];
       r.innerHTML = this.feedText[i];
-      r.className = 'c-feed-row' + (this.feedMine[i] ? ' mine' : '') + (this.feedText[i] ? '' : ' gone');
+      r.className = 'c-feed-row' + (this.feedMine[i] ? ' mine' : '') + (this.feedText[i] ? '' : ' gone') + (i ? '' : ' new');
     }
   }
 
+  /** The feed keeps to the right, off the player's buttons wherever they are. Checked now and then, not per frame. */
+  placeFeed(): void {
+    const { x, y } = freeSpot(FEED_W, FEED_H, 'right', 46, taken('.hud-btn, .m-bar, .c-status'), 6);
+    const r = `${Math.round(x + FEED_W)}px`, t = `${Math.round(y)}px`;
+    if (this.feed.style.left !== r) this.feed.style.left = r;
+    if (this.feed.style.top !== t) this.feed.style.top = t;
+  }
+
+  /** How you went down, for the death screen: called with the kill itself. */
+  killedBy(d: DeathInfo): void {
+    const who = d.killer === 'a fall' ? 'You fell' : d.killer === 'the blast' ? 'The charge went off' : clean(d.killer);
+    const pic = d.agent ? faceNamed(d.agent) : '';
+    this.deathText.innerHTML = (pic ? `<i class="c-death-face" style="background-image:url(${pic})"></i>` : '') +
+      `<div class="c-death-txt"><small>${d.agent ? 'Eliminated by' : 'Eliminated'}</small><b>${who}</b>` +
+      (d.gun >= 0 ? `<span>${gunMark(d.gun)}${GUN_NAMES[d.gun] ?? ''}${d.head ? '<em>Headshot</em>' : ''}</span>` : '') + '</div>' +
+      (d.agent ? `<div class="c-death-duel"><span><b>${d.dealt}</b>You dealt</span><span class="${d.left <= 35 ? 'close' : ''}"><b>${Math.max(0, d.left)}</b>Their health</span></div>` : '');
+  }
+
   /** watching: the teammate you're watching after a Strike death ('' for none): the screen clears to show their view. */
-  dead(on: boolean, killer: string, head: boolean, secondsLeft: number, watching = ''): void {
+  dead(on: boolean, secondsLeft: number, watching = ''): void {
     if (on !== this.deadShown) {
       this.deadShown = on;
       this.death.classList.toggle('on', on);
-      if (on) this.deathText.textContent = killer === 'a fall' ? 'You fell' : `Killed by ${killer}${head ? ' (headshot)' : ''}`;
-      this.deathLeft = -1;
+      document.body.classList.toggle('dead', on);
+      this.deathLeft = -2; this.deathOf = Math.max(1, secondsLeft);
     }
     if (!on) watching = '';
     if (watching !== this.watching) {
       this.watching = watching;
       this.death.classList.toggle('spectate', watching !== '');
-      this.deathWatch.innerHTML = watching ? `Watching <b>${watching}</b><small>Tap fire for the next teammate</small>` : '';
+      this.deathWatch.innerHTML = watching ? `Watching <b>${clean(watching)}</b><small>Tap fire for the next teammate</small>` : '';
     }
     if (on) {
       const s = secondsLeft < 0 ? -1 : Math.max(0, Math.ceil(secondsLeft));
-      if (s !== this.deathLeft) { this.deathLeft = s; this.deathCount.textContent = s < 0 ? 'Out until the next round' : `Back in ${s}`; }
+      if (s !== this.deathLeft) {
+        this.deathLeft = s;
+        this.deathNum.textContent = s < 0 ? '' : String(s); this.deathWord.textContent = s < 0 ? 'Out until the next round' : 'Back in';
+        this.deathCount.classList.toggle('out', s < 0);
+        // the ring runs down on its own between seconds
+        this.deathRing.style.strokeDashoffset = String(s < 0 ? 0 : 1 - Math.max(0, s - 1) / this.deathOf);
+      }
     }
   }
 
@@ -271,6 +316,10 @@ export class CombatHud {
     }
   }
 }
+
+const clean = (n: string): string => n.replace(/[<>&]/g, '');
+/** the room the feed takes with all four rows showing (px) */
+const FEED_W = 150, FEED_H = 88;
 
 /**
  * A scope's reticle as line art, 100 units to the glass's radius. Every line is drawn twice:

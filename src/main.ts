@@ -15,6 +15,8 @@ import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, hasCharge, isFfaKind
 import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
+import './ui/play.css';
+import { gunMarkStyles } from './ui/gunMark';
 import { ChargeView } from './render/charge';
 import { DropView } from './render/drops';
 import { ALLY } from './render/soldier';
@@ -204,6 +206,7 @@ function drawShopGun(dt: number): void {
   shopGun.render(gfx.renderer, { x: (rr.left - cr.left) * k, y: (rr.top - cr.top) * k, w: rr.width * k, h: rr.height * k }, cv.height, dt);
 }
 
+gunMarkStyles(CATALOG.length);
 const hud = new Hud(tuning);
 const controls = new Controls(layer, tuning, hud);
 hud.requestGyro = () => controls.requestGyro();
@@ -260,7 +263,8 @@ matchHud.onBoard = () => {
   const m = sim.match;
   if (!m) return;
   audio.ui('tap');
-  matchHud.showBoard(performance.now(), scoreRows(), isFfaKind(m.kind), isRoundMode(m.kind) ? `Round ${m.round + 1}` : 'Scoreboard');
+  matchHud.showBoard(performance.now(), scoreRows(), isFfaKind(m.kind), isRoundMode(m.kind) ? `Round ${m.round + 1}` : MODE_TITLE[m.kind] ?? 'Scoreboard',
+    `${MAP.name} · ${isRoundMode(m.kind) ? `first to ${m.rules.winRounds}` : m.kind === 'ladder' ? `${sim.ladder.length} guns` : `first to ${m.rules.killTarget}`}`, isFfaKind(m.kind) ? null : [m.score[0], m.score[1]]);
 };
 // the minimap, and what it shows this frame
 const radar = new Radar(MAP);
@@ -286,10 +290,10 @@ controls.onAction = (id) => {
   if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
 };
 
-const onResize = () => { updateViewport(); applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); };
+const onResize = () => { updateViewport(); applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); combat.placeFeed(); };
 applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
-setInterval(() => { if (!hud.editing) radar.place(); }, 2000);
+setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } }, 2000);
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
@@ -311,8 +315,10 @@ let lastFrame = 0;
 let started = false;
 let lastEvent = 0;
 let shots = 0, hits = 0, heads = 0;
-let killedBy = '';
-let killedByHead = false;
+/** damage you've done to each player since they last came back, for the death screen */
+const dealt = new Map<number, number>();
+/** the scoreboard's title in the modes without rounds */
+const MODE_TITLE: Record<string, string> = { tdm: 'Team deathmatch', ffa: 'Deathmatch', ladder: 'Gun ladder' };
 let deathEye = 0;
 // round modes: the teammate you watch after you die (-1 none), and the fire button last frame (a tap moves on)
 let specIdx = -1;
@@ -459,8 +465,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
   matchHud.setMatch(true);
   vm.want(sim.you.w.gun[0]);
   setTimeout(() => gunLibrary.prefetchAll(), 6000);
-  yaw = sim.player.yaw; pitch = 0; flinchP = flinchY = 0;
-  killedBy = '';
+  dealt.clear(); yaw = sim.player.yaw; pitch = 0; flinchP = flinchY = 0;
   lastClock = -1;
   streak = 0;
   const who = (a: Actor) => ({ name: a.index === 0 ? 'You' : a.name, you: a.index === 0,
@@ -687,7 +692,7 @@ function handleEvents(now: number): void {
           combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers);
           if (!bench.running) audio.hit(head);
           if (tgt >= DUMMY_BASE) dummies.flash(tgt - DUMMY_BASE, now);
-          else (isFoe(sim.actors[tgt]) ? foeView() : allyViewNow()).flash(tgt, now, head);
+          else { (isFoe(sim.actors[tgt]) ? foeView() : allyViewNow()).flash(tgt, now, head); dealt.set(tgt, kill ? 0 : (dealt.get(tgt) ?? 0) + ev.dmg[e]); }
         }
         if (tgt === 0) {
           const a = sim.actors[who];
@@ -713,16 +718,20 @@ function handleEvents(now: number): void {
       const k = sim.actors[who], vi = sim.actors[victim];
       const fell = who === victim && (ev.flags[e] & EVF_WORLD) !== 0; // fell out of the map
       const blast = who === victim; // the charge went off (or a fall)
-      if (k && vi) combat.kill(now, fell ? 'Fall' : blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi));
+      if (k && vi) combat.kill(now, fell ? 'Fall' : blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi), blast ? -1 : k.w.current);
       if (who === 0 && !blast) {
         if (!bench.running) audio.kill(); else bench.kills++;
         // kill streaks: within 4 s of each other, or all in one Strike round
         streak = now - streakAt < 4000 || (sim.match?.kind === 'strike' && streak > 0) ? streak + 1 : 1;
         streakAt = now;
-        combat.callout(now, streak, head);
+        combat.callout(now, streak, head, vi?.name ?? '');
         if (streak >= 2 && !bench.running) audio.streak(streak);
       }
-      if (victim === 0) { killedBy = fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?'; killedByHead = head; streak = 0; specIdx = -1; }
+      if (victim === 0) {
+        combat.killedBy({ killer: fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?', agent: blast || !k ? '' : AGENTS[(isAlly(k) ? allyAgents : enemyAgents).agentOf(k.index)].name, gun: blast || !k ? -1 : k.w.current, head,
+          left: k ? Math.ceil(k.hp) : 0, dealt: Math.round(dealt.get(who) ?? 0) });
+        streak = 0; specIdx = -1;
+      }
     } else if (who === 0 && !bench.running) {
       if (type === Ev.Reload) audio.reload(ev.slot[e], sim.gunDef(ev.slot[e]).reloadMs / 1000);
       else if (type === Ev.Swap) audio.swap();
@@ -768,7 +777,6 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     const level = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1;
     matchHud.showBanner(now, m.round === last ? 'FINAL ROUND' : `ROUND ${m.round}`,
       `${level ? 'Last round decides it · ' : ''}Everyone has the ${GUN_NAMES[card.gun]}`, 'round', 2200);
-    killedBy = '';
     if (!bench.running) audio.buy(false);
   } else if (phase === Phase.Buy && m.kind === 'retake') {
     streak = 0;
@@ -776,7 +784,6 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     const level = m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1;
     matchHud.showBanner(now, m.round === last ? 'FINAL ROUND' : `ROUND ${m.round}`,
       level ? 'Last round decides it' : attacking ? `Charge down on ${site} · you guard it` : `Charge down on ${site} · retake and defuse`, 'round', 2200);
-    killedBy = '';
     if (!bench.running) audio.buy(false);
   } else if (phase === Phase.Buy) {
     streak = 0;
@@ -786,7 +793,6 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
       : m.score[0] === m.rules.winRounds - 1 && m.score[1] === m.rules.winRounds - 1 ? 'Last round decides it'
         : r === 1 ? (attacking ? 'Buy, then plant the charge on A or B' : 'Buy, then hold A and B') : `${m.score[0]} – ${m.score[1]}`;
     matchHud.showBanner(now, swapNow ? 'SWITCHING SIDES' : r === last ? 'FINAL ROUND' : `ROUND ${r}`, sub, 'round', swapNow ? 3000 : 2200);
-    killedBy = '';
     if (!bench.running) audio.buy(false);
     // the shop opens itself at the start of each buy phase
     matchHud.setShop(true);
@@ -857,6 +863,7 @@ function scoreRows(): ScoreRow[] {
     name: a.index === 0 ? 'You' : a.name,
     agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index)].name,
     kills: a.kills, deaths: a.deaths, alive: a.alive, squad: a.index === 0 ? 0 : a.squad === sim.you.squad ? 0 : 1, you: a.index === 0,
+    gun: a.squad === sim.you.squad && a.alive ? a.w.current : -1,
   }));
 }
 
@@ -1066,7 +1073,7 @@ function frame(now: number): void {
     hud.setRing('fire', left, low); hud.setRing('fireLeft', left, low);
     hud.setRing('reload', w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1);
     const other = w.slot === 0 ? 1 : 0;
-    hud.setLabel('swap', you.w.has(other) ? (GUN_NAMES[w.gun[other]] ?? '').toUpperCase() : '');
+    hud.setGun('swap', you.w.has(other) ? w.gun[other] : -1, GUN_NAMES[w.gun[other]] ?? '');
   }
   enemySteps(dtSec);
   matchTick(now);
@@ -1139,7 +1146,7 @@ function frame(now: number): void {
   // aimed in through a sight with glass: the reticle is in the glass (render/sightGlass.ts), so the crosshair goes
   combat.sighted(you.alive && tuning.feel.viewmodel && vm.hasGlass && vm.adsWeight > 0.6);
   combat.reloading(reloadP);
-  combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
+  combat.dead(!you.alive, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
     spec ? spec.name : '');
   const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.kind !== 'ladder' && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
@@ -1470,7 +1477,7 @@ function begin(c: MenuChoice): void {
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
-  startMatch, startPractice, matchHud, radar, warmMs: () => lastWarmMs,
+  startMatch, startPractice, matchHud, radar, combatHud: combat, warmMs: () => lastWarmMs,
   vm, guns: gunLibrary,
   buy: (code: number) => { pendingBuy = code; },
   ability: () => { pendingButtons |= BTN_ABILITY; },

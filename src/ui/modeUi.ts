@@ -1,5 +1,6 @@
 import './modes.css';
 import { ITEM_OF_GUN, Item, gunOf, itemDef } from '../sim/match';
+import { gunMark } from './gunMark';
 import { GUN_IDS } from '../arsenal/catalog';
 import type { LoadoutCard } from '../sim/modes';
 import { GUN_KINDS, GUN_NAMES } from '../sim/weapons';
@@ -36,13 +37,14 @@ export class ModeUi {
   constructor() {
     this.picker = document.createElement('div');
     this.picker.className = 'mu-pick';
-    this.picker.innerHTML = '<div class="mu-pick-title">Next life</div><div class="mu-pick-row"></div>';
+    this.picker.innerHTML = '<div class="mu-pick-title">Come back with</div><div class="mu-pick-row"></div>';
     const row = this.picker.querySelector('.mu-pick-row') as HTMLDivElement;
     for (const id of DM_GUNS) {
       const b = document.createElement('button');
       b.className = 'mu-gun';
       b.dataset.item = String(id);
-      b.innerHTML = `<i class="m-ico ico-${id}"></i><b>${itemDef(id).name}</b><small>${KIND[id] ?? ''}</small>`;
+      b.title = KIND[id] ?? '';
+      b.innerHTML = `${gunMark(gunOf(id))}<b>${itemDef(id).name}</b>`;
       row.appendChild(b);
       this.chips.set(id, b);
     }
@@ -111,6 +113,7 @@ export class ModeUi {
     if (show !== this.pickerOn) {
       this.pickerOn = show;
       this.picker.classList.toggle('on', show);
+      document.body.classList.toggle('picking', show);
     }
     if (show && current !== this.picked) this.setPicked(current);
   }
