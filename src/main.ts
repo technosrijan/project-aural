@@ -1267,7 +1267,7 @@ function matchTick(now: number): void {
       : m.phase === Phase.Live ? `ROUND ${m.round} · ${retake ? (attacking ? 'GUARD' : 'RETAKE') : attacking ? 'ATTACK' : 'DEFEND'}` : '';
     if (m.phase === Phase.Buy && ch.carrier === 0) v.obj = 'You carry the charge this round';
     else if (m.phase === Phase.Live) {
-      if (ch.state === ChargeState.Carried && ch.carrier === 0) v.obj = sim.siteAt(you.s.pos.x, you.s.pos.z) >= 0 ? 'On site · hold to plant' : 'You have the charge';
+      if (ch.state === ChargeState.Carried && ch.carrier === 0) v.obj = sim.siteAt(you.s.pos.x, you.s.pos.z) >= 0 ? 'On site' : 'You have the charge';
       else if (ch.state === ChargeState.Dropped) v.obj = attacking ? 'Charge dropped · pick it up' : 'They dropped the charge';
       else if (ch.state === ChargeState.Planted) {
         v.planted = true;
