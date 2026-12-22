@@ -874,6 +874,49 @@ test('gun looks: every gun at the hip and aimed in, without the buttons (picture
   expect(errors).toEqual([]);
 });
 
+test('night sights: aimed at an enemy down a dark lane, the readouts keep off the scope glass (iPhone 15 size)', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
+  await page.goto('./?autostart=match&mode=ladder&map=hanabi');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
+  await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
+  for (const [g, lane] of [[10, 'alley'], [12, 'market'], [0, 'alley'], [11, 'market'], [4, 'alley'], [13, 'market']] as const) {
+    const v = SCENERY.hanabi.views.find((w) => w[0] === lane)!;
+    await page.evaluate(([g, x, y, z]) => {
+      const a = (window as any).__aural, p = a.sim.you, foes = a.sim.actors.filter((b: any) => b !== p);
+      p.godMode = true; a.controls.ads = false;
+      foes.forEach((b: any, i: number) => {
+        b.brain = null; b.godMode = true; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.yaw = Math.PI - 0.5;
+        b.s.pos.set(i ? 200 : x + 0.35, i ? -50 : y, i ? 200 : z - 17); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      });
+      const s = a.sim.player; s.pos.set(x, y, z); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0);
+      a.setView(0, -0.03);
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, [g, v[1], v[2], v[3]] as number[]);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/night-${g}.png` });
+    if (!await page.evaluate(() => document.body.classList.contains('scoped'))) continue;
+    // the map, health and ammo sit wholly outside the glass
+    const inside = await page.evaluate(() => {
+      const q = document.querySelector('.c-scope .glass')!.getBoundingClientRect(), cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2, R = q.width / 2;
+      return ['.radar', '.c-hp', '.c-ammo'].filter((s) => {
+        const e = document.querySelector(s)!, r = e.getBoundingClientRect(), round = s === '.radar';
+        const d = round ? Math.hypot((r.left + r.right) / 2 - cx, (r.top + r.bottom) / 2 - cy) - r.width / 2
+          : Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom));
+        return d < R - 1;
+      });
+    });
+    expect(inside, `gun ${g}: readouts on the glass`).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('sights: every gun aimed in, and its reticle on the shot (screenshots of the sights)', async ({ page }) => {
   test.setTimeout(500_000);
   await page.goto('./?autostart');

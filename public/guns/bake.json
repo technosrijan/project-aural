@@ -1,5 +1,5 @@
 {
- "hash": "d063596e",
+ "hash": "4bbf6ef7",
  "files": {
   "rifle": {
    "parts": [
@@ -110,8 +110,8 @@
     "decal",
     "lens"
    ],
-   "tris": 26384,
-   "bytes": 175088
+   "tris": 25821,
+   "bytes": 171680
   },
   "verdict": {
    "parts": [
@@ -132,8 +132,8 @@
     "decal",
     "lens"
    ],
-   "tris": 29889,
-   "bytes": 184944
+   "tris": 29384,
+   "bytes": 181408
   },
   "kestrel": {
    "parts": [
@@ -153,8 +153,8 @@
     "decal",
     "lens"
    ],
-   "tris": 28561,
-   "bytes": 184268
+   "tris": 28573,
+   "bytes": 183884
   }
  }
 }

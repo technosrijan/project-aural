@@ -368,7 +368,7 @@ export const CATALOG: GunSpec[] = [
     pattern: [0.36, 0.0, 0.44, 0.06, 0.48, -0.06, 0.4, 0.04, 0.44, -0.05, 0.46, 0.06, 0.4, -0.06, 0.44, 0.05, 0.46, -0.04],
     mobility: 1.0, pen: 1,
     pose: {
-      hipP: [0.15, -0.17, -0.4], hipR: [0, 0.06, 0], adsZ: -0.182,
+      hipP: [0.15, -0.17, -0.4], hipR: [0, 0.06, 0], adsZ: -0.17,
       sprP: [0.13, -0.19, -0.37], sprR: [-0.2, 0.58, 0.3],
       kick: 0.028, kickRot: 0.055, flashSize: 0.9, reload: 0, magDrop: 0.24, shell: 0.95, shellColor: 0xd9a640, ejectAt: 0,
     },
@@ -417,7 +417,7 @@ export const CATALOG: GunSpec[] = [
     ],
     mobility: 0.97, pen: 2,
     pose: {
-      hipP: [0.15, -0.17, -0.42], hipR: [0, 0.06, 0], adsZ: -0.112,
+      hipP: [0.15, -0.17, -0.42], hipR: [0, 0.06, 0], adsZ: -0.1,
       sprP: [0.13, -0.19, -0.37], sprR: [-0.2, 0.58, 0.3],
       kick: 0.034, kickRot: 0.075, flashSize: 1.1, reload: 0, magDrop: 0.28, shell: 1.05, shellColor: 0xd9a640, ejectAt: 0,
     },

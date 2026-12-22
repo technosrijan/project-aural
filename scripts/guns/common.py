@@ -67,18 +67,20 @@ def brake(g, v, u, L=0.05, r=0.0145, m='polymer', shade=1.2, ports=3, segs=20, b
     g.rod((0, u + L * 0.12, v), (0, u + L * 0.7, v), bore * 0.98, 'void', bevel=0)
 
 
-def ring_sight(g, sy, u0, L, r_in, r_out, flare=1.25, m='polymer', shade=1.0, ribs=True, squareness=2.0, rim='grip'):
+def ring_sight(g, sy, u0, L, r_in, r_out, flare=1.25, m='polymer', shade=1.0, ribs=True, squareness=2.0, rim='grip', wide=None):
     """
     A hollow optic body from u0 (the eyepiece, toward the shooter) forward L. The inside flares, so
-    from the eye the far rim sits just inside the near one and nothing narrows the view.
+    from the eye the far rim sits just inside the near one and nothing narrows the view
+    (wide: the inside's flare, when the wall is thinner at the far end).
     """
+    wide = wide or flare
     if squareness <= 2.05:
-        prof = [(0, r_in), (0.0, r_out), (L * 0.22, r_out), (L * 0.30, r_out * 0.93), (L * 0.52, r_out * 0.96), (L * 0.68, r_out * flare * 0.97), (L * 0.98, r_out * flare), (L, r_out * flare * 0.985), (L, r_in * flare), (L * 0.05, r_in * 1.02)]
+        prof = [(0, r_in), (0.0, r_out), (L * 0.22, r_out), *([(L * 0.30, r_out * 0.93), (L * 0.52, r_out * 0.96)] if wide == flare else [(L * 0.30, r_out * 1.06), (L * 0.52, r_out * 1.15)]), (L * 0.68, r_out * flare * 0.97), (L * 0.98, r_out * flare), (L, r_out * flare * 0.985), (L, r_in * wide), (L * 0.05, r_in * 1.02)]
         g.lathe(prof, m, shade, at=(0, u0, sy), segs=40, closed=True, bevel=0.0011, angle=20)
         # rubber eyepiece ring, knurled
-        g.lathe([(-0.0045, r_in * 1.02), (-0.0055, r_in * 1.12), (-0.0045, r_out * 1.03), (0.0075, r_out * 1.05), (0.0085, r_out * 0.98), (0.0085, r_in * 1.02)], rim, 1.0, at=(0, u0, sy), segs=40, closed=True, bevel=0.0008, angle=20)
+        g.lathe([(-0.0045, r_in * 1.02), (-0.0055, r_in * 1.12), (-0.0045, r_out * 1.01), (0.0075, r_out * 1.03), (0.0085, r_out * 0.98), (0.0085, r_in * 1.02)], rim, 1.0, at=(0, u0, sy), segs=40, closed=True, bevel=0.0008, angle=20)
         # the dark inside, so the wall reads as depth
-        g.lathe([(0.001, r_in * 1.01), (L * 0.99, r_in * flare * 0.995), (L * 0.99, r_in * flare * 1.0), (0.001, r_in * 1.015)], 'void', at=(0, u0, sy), segs=40, closed=True, bevel=0)
+        g.lathe([(0.001, r_in * 1.01), (L * 0.99, r_in * wide * 0.995), (L * 0.99, r_in * wide * 1.0), (0.001, r_in * 1.015)], 'void', at=(0, u0, sy), segs=40, closed=True, bevel=0)
 
 
 def lens(g, sy, u, r, squash=1.0, sq=2.0, n=40):
