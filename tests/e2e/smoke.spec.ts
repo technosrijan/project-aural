@@ -1496,7 +1496,7 @@ test('gameplay rules: guns drop and can be taken, endless spare ammo in deathmat
   // team deathmatch: the spare ammo reads as endless
   await page.goto('./?autostart=match&mode=tdm&size=3');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
-  await expect(page.locator('.c-res')).toHaveText('/ ∞', { timeout: 10000 });
+  await expect(page.locator('.c-res')).toHaveText('∞', { timeout: 10000 });
   expect(errors).toEqual([]);
 });
 

@@ -245,12 +245,21 @@ export class CombatHud {
       (d.agent ? `<div class="c-death-duel"><span><b>${d.dealt}</b>You dealt</span><span class="${d.left <= 35 ? 'close' : ''}"><b>${Math.max(0, d.left)}</b>Their health</span></div>` : '');
   }
 
+  private cardUp = false;
+  private cardSince = 0;
+  private showCard(on: boolean): void {
+    this.cardUp = on;
+    this.death.classList.toggle('read', !on);
+    document.body.classList.toggle('dead-card', on);
+  }
+
   /** watching: the teammate you're watching after a Strike death ('' for none): the screen clears to show their view. */
   dead(on: boolean, secondsLeft: number, watching = ''): void {
     if (on !== this.deadShown) {
       this.deadShown = on;
       this.death.classList.toggle('on', on);
       document.body.classList.toggle('dead', on);
+      this.showCard(on); this.cardSince = performance.now();
       this.deathLeft = -2; this.deathOf = Math.max(1, secondsLeft);
     }
     if (!on) watching = '';
@@ -259,6 +268,8 @@ export class CombatHud {
       this.death.classList.toggle('spectate', watching !== '');
       this.deathWatch.innerHTML = watching ? `Watching <b>${clean(watching)}</b><small>Tap fire for the next teammate</small>` : '';
     }
+    // watching a teammate: once you've read who got you, the card makes way for the round
+    if (on && watching && this.cardUp && performance.now() - this.cardSince > 3500) this.showCard(false);
     if (on) {
       const s = secondsLeft < 0 ? -1 : Math.max(0, Math.ceil(secondsLeft));
       if (s !== this.deathLeft) {

@@ -58,7 +58,7 @@ body.in-match .c-score { display: none; }
 .m-mid { flex: 1; display: grid; place-items: center; }
 .m-clock { font: 700 16px/1 var(--display); letter-spacing: 0.02em; }
 .m-clock.low, .m-clock.planted { color: #ff7a84; }
-.m-phase { position: absolute; left: 50%; top: calc(100% + 5px); transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; background: var(--ink-a);
+.m-phase { position: absolute; left: 50%; top: calc(100% + 11px); transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; background: var(--ink-a);
   font: 600 9.5px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: rgba(236, 244, 255, 0.86); opacity: 0; transition: opacity 0.4s; }
 .m-phase.on { opacity: 1; }
 /* who is still up, a short bar each, under their side's score */
@@ -66,7 +66,7 @@ body.in-match .c-score { display: none; }
 .m-pips.a { left: 0; } .m-pips.b { right: 0; flex-direction: row-reverse; }
 .m-pips i { width: 7px; height: 5px; background: rgba(236, 244, 255, 0.24); box-shadow: 0 0 0 1px rgba(4, 7, 12, 0.4); }
 .m-pips.a i.up { background: var(--ally); } .m-pips.b i.up { background: var(--enemy); }
-.m-obj { position: absolute; left: 50%; top: calc(var(--sa-t) + 60px); transform: translateX(-50%); white-space: nowrap; padding: 6px 14px; background: var(--ink-a);
+.m-obj { position: absolute; left: 50%; top: calc(var(--sa-t) + 67px); transform: translateX(-50%); white-space: nowrap; padding: 6px 14px; background: var(--ink-a);
   font: 600 10.5px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); opacity: 0; transition: opacity 0.3s; }
 .m-obj.on { opacity: 1; }
 .m-money { position: absolute; left: 50%; top: calc(var(--sa-t) + 84px); transform: translateX(-50%); align-items: stretch; height: 34px; pointer-events: auto; }
@@ -205,7 +205,11 @@ body.in-match .c-score { display: none; }
 .c-death-watch b { color: #6ff3de; }
 .c-death-watch small { font: 500 10px/1 var(--display); color: rgba(236, 244, 255, 0.72); }
 /* while you're down the fight's readouts step back; the controls stay where the thumbs are */
-body.dead .c-hp, body.dead .c-ammo, body.dead .c-reload, body.dead .c-callout { visibility: hidden; }
+body.dead .c-hp, body.dead .c-ammo, body.dead .c-reload, body.dead .c-callout, body.dead .c-notice, body.dead .m-hint { visibility: hidden; }
+body.dead-card .m-obj, body.dead-card .m-phase, body.dead-card .c-feed, .m-banner.on ~ .m-obj { opacity: 0; }
+.c-death-card { transition: opacity 0.3s; }
+.c-death.spectate.read .c-death-card { opacity: 0; }
+body.dead:not(.picking) .hud-btn:not(.hud-fire):not(.hud-fireLeft):not(.hud-settings) { opacity: 0.22 !important; }
 body.picking .hud-btn:not(.hud-joystick):not(.hud-fire):not(.hud-fireLeft):not(.hud-settings) { visibility: hidden; }
 body.picking .hud-fire, body.picking .hud-fireLeft, body.picking .hud-joystick { opacity: 0.3 !important; }
 .mu-pick { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--pb, var(--sa-b)) + 10px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 7px; pointer-events: auto; color: #fff; }
