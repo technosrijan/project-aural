@@ -54,7 +54,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2}'],
         // a map's own big files (textures, models) download when the map is first played, then stay for offline play
         // (and the sharp texture set, which the game fetches itself a moment after it starts)
         globIgnores: ['maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*'],

@@ -27,6 +27,8 @@ export interface Rig { at(bone: string): Vector3; left: number; }
 export interface AgentDef {
   name: string;
   body: 'male' | 'female';
+  /** a figure of our own (scripts/agents), in place of the dressed base body */
+  sculpted?: string;
   hair: string[];
   pal: AgentPalette;
   gear(rig: Rig, add: (p: GearPart) => void): void;
@@ -132,10 +134,10 @@ const HALF = Math.PI / 2;
 export const AGENTS: AgentDef[] = [
   {
     // a sharp duelist: fitted jacket with a high collar, one armoured shoulder, teal lines
-    name: 'Vesper', body: 'male', hair: ['Hair_SimpleParted', 'Eyebrows_Regular'],
+    name: 'Vesper', sculpted: 'vesper', body: 'male', hair: ['Hair_SimpleParted', 'Eyebrows_Regular'],
     pal: {
-      skin: 0xd1a07f, top: 0x3d6073, sleeve: 0x3d6073, forearm: 0x2c4655, glove: 0x2a2d33, belt: 0x23262b,
-      legs: 0x454b56, boots: 0x2a2b30, hair: 0x2a1c15, brow: 0x241812, accent: 0x9aa7b1, glow: 0x39f0dc, iris: 0x5fb7c4,
+      skin: 0xdba684, top: 0x363f5c, sleeve: 0x363f5c, forearm: 0x363f5c, glove: 0x262833, belt: 0x1c7f80,
+      legs: 0x363947, boots: 0x262833, hair: 0x201e2a, brow: 0x17151d, accent: 0x7d8496, glow: 0x46e0d2, iris: 0x3a9a9c,
     },
     gear(r, add) {
       const L = r.left;

@@ -11,6 +11,7 @@ import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
 import { AGENTS, CLOTH, gearOf, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
+import { loadSculpted } from './sculpted';
 import { MOUTH } from './face';
 import { airLight } from './light';
 import CLIP_SPEED from './agentClips.json';
@@ -42,12 +43,14 @@ export interface AgentLib {
   templates: Object3D[];
   /** per agent: scale that puts the head where the hit sphere is */
   scales: number[];
-  /** per body: clips with the pelvis height fitted to that body */
-  clips: Record<'male' | 'female', Map<string, AnimationClip>>;
-  /** per agent: where the face is, for painting it */
-  faces: Vector4[];
-  /** per body: how the head sits when it looks straight ahead over a gun */
-  heads: Record<'male' | 'female', Quaternion>;
+  /** per agent: the figure at full detail, for the lobby (null: the template is all there is) */
+  full: (BufferGeometry | null)[];
+  /** per agent: clips with the pelvis height fitted to its legs */
+  clips: Map<string, AnimationClip>[];
+  /** per agent: where the face is, for painting it (null: the face is modelled) */
+  faces: (Vector4 | null)[];
+  /** per agent: how the head sits when it looks straight ahead over a gun */
+  heads: Quaternion[];
   guns: BufferGeometry[];
   /** per gun: where the hands go */
   holds: Hold[];
@@ -60,6 +63,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export async function loadAgents(): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
   // and every gun's small third-person version (scripts/guns/bake.py)
+  const own = Promise.all(AGENTS.map((d) => (d.sculpted ? loadSculpted(`${base}${d.sculpted}.agent`) : null)));
   const [male, female, hair, anims, tp] = await Promise.all([...['male', 'female', 'hair', 'anims'].map((n) => base + n), import.meta.env.BASE_URL + 'guns/third-person'].map((n) => loader.loadAsync(n + '.glb')));
   const bodies = { male: male.scene, female: female.scene };
 
@@ -70,20 +74,28 @@ export async function loadAgents(): Promise<AgentLib> {
 
   // clips per body: the library's pelvis height scaled to each body's legs
   const ualPelvis = 0.9167;
-  const clips = { male: new Map<string, AnimationClip>(), female: new Map<string, AnimationClip>() };
-  for (const k of ['male', 'female'] as const) {
-    let pel = ualPelvis;
-    bodies[k].traverse((o) => { if (o.name === 'pelvis') pel = (o as Bone).position.z; });
-    const ratio = pel / ualPelvis;
+  const fitted = (pel: number): Map<string, AnimationClip> => {
+    const out = new Map<string, AnimationClip>(), ratio = pel / ualPelvis;
     for (const c of anims.animations) {
       const cc = c.clone();
       for (const t of cc.tracks) if (t.name === 'pelvis.position') for (let i = 0; i < t.values.length; i++) t.values[i] *= ratio;
-      clips[k].set(c.name, cc);
+      out.set(c.name, cc);
     }
-  }
+    return out;
+  };
+  const pelvisOf = (b: Object3D): number => { let pel = ualPelvis; b.traverse((o) => { if (o.name === 'pelvis') pel = (o as Bone).position.z; }); return pel; };
+  const bodyClips = { male: fitted(pelvisOf(bodies.male)), female: fitted(pelvisOf(bodies.female)) };
+  const bodyHeads = { male: levelHead(bodies.male, bodyClips.male), female: levelHead(bodies.female, bodyClips.female) };
 
-  const templates: Object3D[] = [], scales: number[] = [], faces: Vector4[] = [];
-  for (const def of AGENTS) {
+  const templates: Object3D[] = [], scales: number[] = [], faces: (Vector4 | null)[] = [], full: (BufferGeometry | null)[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [];
+  const made = await own;
+  for (const [i, def] of AGENTS.entries()) {
+    const s = made[i];
+    if (s) {
+      const c = fitted(s.pelvis);
+      scales.push((BODY.headY + BODY.headRadius) / s.top); templates.push(s.template); full.push(s.full); faces.push(null); clips.push(c); heads.push(levelHead(s.template, c));
+      continue;
+    }
     const src = cloneSkinned(bodies[def.body]);
     let sm: SkinnedMesh | null = null;
     src.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) sm = o as SkinnedMesh; });
@@ -96,14 +108,14 @@ export async function loadAgents(): Promise<AgentLib> {
     const hb = mesh.skeleton.bones.findIndex((b) => b.name === 'Head'), hp0 = new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[hb]).invert());
     faces.push(new Vector4(hp0.x, hp0.y, hp0.z, MOUTH[def.body]));
     mesh.frustumCulled = false;
-    templates.push(src);
+    templates.push(src); full.push(null); clips.push(bodyClips[def.body]); heads.push(bodyHeads[def.body]);
   }
 
   const byKey = new Map<string, BufferGeometry>();
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, scales, faces, clips, guns, heads: { male: levelHead(bodies.male, clips.male), female: levelHead(bodies.female, clips.female) }, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, full, scales, faces, clips, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -297,17 +309,17 @@ export class Agent {
   weight = 1;
   private kick = 0;
 
-  constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number) {
+  /** close: seen from near (the lobby), so at full detail */
+  constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number, close = false) {
     // a negative rim colour: each agent's own accent colour (the lobby), lifted toward white, as a soft light; in a match, a thin line
     const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
-    const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, face: lib.faces[agent] });
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, face: lib.faces[agent] ?? undefined });
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
-      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; }
+      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; if (close && lib.full[agent]) (o as SkinnedMesh).geometry = lib.full[agent]; }
     });
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
       const b = this.model.getObjectByName(n);
@@ -320,7 +332,7 @@ export class Agent {
     this.model.rotation.y = Math.PI; // the bodies face +z; ours face -z
     this.root.add(this.model);
     this.mixer = new AnimationMixer(this.model);
-    const clips = lib.clips[def.body];
+    const clips = lib.clips[agent];
     for (const [id, name, which, loop] of CLIP_OF) {
       const c = clips.get(name);
       const a = this.mixer.clipAction(c ? cachedPart(c, which) : new AnimationClip(name, 1, []));
@@ -483,7 +495,7 @@ export class Agent {
     }
     // the head stays on the target, tipped onto the stock
     const nk = neck.quaternion, hd = head.quaternion;
-    qn.copy(F).multiply(this.lib.heads[this.lib.defs[this.agent].body]);
+    qn.copy(F).multiply(this.lib.heads[this.agent]);
     AX.set(1, 0, 0).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, -pitch * 0.85 + aim.nod));
     AX.set(0, 0, 1).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, aim.tilt + lean * 0.3));
     q1.copy(qp).multiply(nk).multiply(hd);   // where it would end up by itself
@@ -695,7 +707,7 @@ export class AgentView {
   /** Every agent once, visible, for shader warm-up. */
   warm(fn: () => void): void {
     if (!this.lib) return;
-    const tmp = AGENTS.map((_, i) => new Agent(this.lib!, i, this.rim, this.rimColor));
+    const tmp = AGENTS.map((_, i) => new Agent(this.lib!, i, this.rim, this.rimColor, this.relaxed));
     for (const t of tmp) this.mesh.add(t.root);
     fn();
     for (const t of tmp) this.mesh.remove(t.root);
@@ -712,7 +724,7 @@ export class AgentView {
       const want = this.agentOf(i, a.look);
       if (!ag || ag.agent !== want) {
         if (ag) this.mesh.remove(ag.root);
-        ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor);
+        ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor, this.relaxed);
         ag.relaxed = this.relaxed;
         this.mesh.add(ag.root);
       }

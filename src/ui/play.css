@@ -162,7 +162,7 @@ body.in-match .c-score { display: none; }
 
 /* ---------------------------------------------------------------- under the crosshair: a kill, a reload, a word */
 .c-mark { position: absolute; left: calc(50% - 48px); top: calc(50% + 32px); width: 96px; height: 96px; visibility: hidden; }
-.c-callout { position: absolute; left: 50%; top: calc(50% + 111px); transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 7px; opacity: 0; white-space: nowrap; }
+.c-callout { position: absolute; left: 50%; top: calc(50% + 109px); transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 7px; opacity: 0; white-space: nowrap; }
 .c-callout.on { opacity: 1; }
 .c-callout b { font: 700 12.5px/1 var(--display); letter-spacing: 0.03em; }
 .c-callout small { font: 600 11px/1 var(--display); color: #ff9ba2; }
