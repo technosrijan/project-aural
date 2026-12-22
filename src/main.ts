@@ -1037,7 +1037,7 @@ function frame(now: number): void {
   hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85, dtSec);
   flashI *= Math.exp(-38 * dtSec);
   world.flash(flashP.x, flashP.y, flashP.z, flashI > 0.02 ? flashI : 0);
-  combat.update(now, yaw, eye.x, eye.z, spreadPx > 6 ? spreadPx : 0);
+  combat.update(now, yaw, eye.x, eye.z, spreadPx);
   // hit flash fades fast; low health drains the colour and a heartbeat comes in, quicker the lower you are
   hurtFlash *= Math.exp(-5.5 * dtSec);
   gfx.hurt = you.alive ? hurtFlash : 0;

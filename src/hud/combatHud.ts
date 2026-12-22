@@ -44,6 +44,8 @@ export class CombatHud {
   private deadShown = false;
   private deathLeft = -1;
   private spreadPx = -1;
+  private ringR = 0;
+  private ringAt = 0;
   private readonly feedRows: HTMLDivElement[] = [];
   private readonly feedText = ['', '', '', ''];
   private readonly feedMine = [false, false, false, false];
@@ -215,7 +217,7 @@ export class CombatHud {
 
   /**
    * Per frame. yaw: your view yaw; px, pz: your position. spreadPx: radius of the
-   * spread circle in CSS px (0 hides it).
+   * spread circle in CSS px (0 hides it, easing out).
    */
   update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
     if (this.calloutUntil && now > this.calloutUntil) { this.calloutUntil = 0; this.calloutEl.classList.remove('on'); }
@@ -241,11 +243,20 @@ export class CombatHud {
       this.vignette.style.opacity = '0';
       this.arrow.style.opacity = '0';
     }
-    const sp = Math.round(spreadPx);
-    if (sp !== this.spreadPx) {
-      this.spreadPx = sp;
-      if (sp <= 0) this.spread.style.opacity = '0';
-      else { this.spread.style.opacity = '1'; this.spread.style.width = this.spread.style.height = `${sp * 2}px`; }
+    // the ring eases toward where shots can land (a jump, a sprint, landing) instead of jumping
+    // there in one frame: it opens quickly, closes a little slower, and fades out as it gets small
+    const dt = this.ringAt ? Math.min(0.1, Math.max(0, (now - this.ringAt) / 1000)) : 0;
+    this.ringAt = now;
+    const target = Math.max(0, spreadPx);
+    const rate = target > this.ringR ? 16 : 9;
+    this.ringR += (target - this.ringR) * (1 - Math.exp(-rate * dt));
+    if (Math.abs(target - this.ringR) < 0.05) this.ringR = target;
+    const r = Math.round(this.ringR * 4) / 4;
+    if (r !== this.spreadPx) {
+      this.spreadPx = r;
+      const op = Math.min(1, Math.max(0, (r - 4) / 6));
+      this.spread.style.opacity = op > 0 ? op.toFixed(2) : '0';
+      if (op > 0) this.spread.style.width = this.spread.style.height = `${(r * 2).toFixed(1)}px`;
     }
   }
 }
