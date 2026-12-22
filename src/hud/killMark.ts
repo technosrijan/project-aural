@@ -80,12 +80,12 @@ export class KillMark {
     c.restore();
     // one more segment for each kill of the streak, the newest one flaring
     if (this.n >= 2) {
-      const gap = 0.36, from = Math.PI / 2 + ((this.n - 1) * gap) / 2;
+      const gap = 0.36, from = -Math.PI / 2 - ((this.n - 1) * gap) / 2; // over the top, clear of the words below
       for (let i = 0; i < this.n; i++) {
         const last = i === this.n - 1, on = last ? back((t - 90) / 130) : 1; if (on <= 0) continue;
         c.lineWidth = last ? 3 + 4 * Math.exp(-Math.max(0, t - 90) / 90) : 3;
         c.strokeStyle = last && t < 230 ? PALE : GOLD; c.lineCap = 'butt';
-        const mid = from - i * gap;
+        const mid = from + i * gap;
         c.beginPath(); c.arc(0, 0, R + 11 + leave * 3, mid - 0.14 * on, mid + 0.14 * on); c.stroke();
       }
     }
