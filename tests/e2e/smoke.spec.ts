@@ -1361,7 +1361,8 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
       sim.actors.forEach((b: any, i: number) => { b.kills += [14, 9, 11, 6, 12, 8, 9, 5][i % 8]; b.deaths += [7, 9, 10, 11, 8, 12, 9, 10][i % 8]; });
       p.hp = 28; p.w.mag[0] = 4;
     });
-    await page.waitForTimeout(600);
+    // slow machines draw a few frames a second: wait until the new rows have slid in
+    await page.waitForFunction((f) => (window as any).__aural.stats.totalFrames > f + 5, await page.evaluate(() => (window as any).__aural.stats.totalFrames));
     await shot('feed');
     // nothing written on the screen lies under the camera cut-out, on a button or on other readouts
     const clash = await page.evaluate(() => {
