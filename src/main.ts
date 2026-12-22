@@ -90,7 +90,7 @@ document.body.appendChild(canvas);
 const gfx = new GameRenderer(canvas, tuning, !labWantsCopy() && !params.has('copy'));
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
-const world = buildWorldMesh(gfx.renderer);
+const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
 gfx.scene.add(world.mesh);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
@@ -123,6 +123,7 @@ const enemyAgents = new AgentView(sunTest, 0.95, 0xff3b30);
 const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
 // the main menu's squad: three agents standing in the middle of the map's vista, a soft white rim like a showcase light
 const menuAgents = new AgentView(sunTest, 0.75, -1);
+menuAgents.relaxed = true;
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = '';
 // your agent stands in front (the Agents tab puts whoever you're looking at there); the other two fill in behind

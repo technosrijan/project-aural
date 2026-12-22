@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, TorusGeometry, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, TorusGeometry, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -17,7 +17,8 @@ export interface AgentPalette {
   hair: number; brow: number; accent: number; glow: number;
 }
 
-export interface GearPart { geo: BufferGeometry; bone: string; color: number; glow?: number; }
+/** drape: hangs from the pelvis but follows each thigh the lower it is */
+export interface GearPart { geo: BufferGeometry; bone: string; color: number; glow?: number; drape?: boolean }
 
 /** Where the bones sit in bind pose, plus which side is the character's left (+x or -x). */
 export interface Rig { at(bone: string): Vector3; left: number; }
@@ -47,6 +48,79 @@ const box = (s: [number, number, number], p: Vector3, rot?: [number, number, num
 const cyl = (r0: number, r1: number, h: number, p: Vector3, rot?: [number, number, number], seg = 9, open = false, scale?: [number, number, number]) =>
   place(new CylinderGeometry(r1, r0, h, seg, 1, open), p, rot, scale);
 const ring = (r: number, t: number, p: Vector3, rot?: [number, number, number], seg = 16) => place(new TorusGeometry(r, t, 4, seg), p, rot);
+
+/**
+ * A skin stretched over a row of rings, closed at both ends: boots, cuffs, coat tails. A ring is a
+ * rounded box shape: its middle, half sizes, how square it is (2: an ellipse, 4: nearly a box), and
+ * whether it lies flat (a leg's) or stands up facing z (a foot's). `floor` flattens what is below it.
+ */
+interface Ring { c: [number, number, number]; a: number; b: number; n?: number; up?: boolean; floor?: number }
+function loft(rings: Ring[], seg = 14, open = false): BufferGeometry {
+  const P: number[] = [], I: number[] = [], pw = (x: number, n: number) => Math.sign(x) * Math.pow(Math.abs(x), 2 / n);
+  for (const r of rings) for (let i = 0; i < seg; i++) {
+    const t = (i / seg) * Math.PI * 2, n = r.n ?? 2.3, u = r.a * pw(Math.cos(t), n), w = r.b * pw(Math.sin(t), n);
+    if (r.up) P.push(r.c[0] + u, Math.max(r.floor ?? -9, r.c[1] + w), r.c[2]); else P.push(r.c[0] + u, r.c[1], r.c[2] - w);
+  }
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < seg; i++) {
+    const a = k * seg + i, b = k * seg + (i + 1) % seg;
+    I.push(a, b, b + seg, a, b + seg, a + seg);
+  }
+  if (!open) for (const k of [0, rings.length - 1]) {
+    const m = P.length / 3, c = rings[k].c;
+    P.push(c[0], Math.max(rings[k].floor ?? -9, c[1]), c[2]);
+    for (let i = 0; i < seg; i++) { const a = k * seg + i, b = k * seg + (i + 1) % seg; if (k) I.push(m, a, b); else I.push(m, b, a); }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A pair of boots over the bare feet (dress() leaves those out): shaft and cuff on the shin, the foot, a toe cap that bends with the toes, and a tread. */
+function boots(r: Rig, add: (p: GearPart) => void, o: { upper: number; sole: number; trim: number; top?: number; bulk?: number }): void {
+  const top = o.top ?? 0.3, k = o.bulk ?? 1;
+  for (const s of ['l', 'r'] as const) {
+    const f = r.at('foot_' + s), b = r.at('ball_' + s), x = f.x, out = Math.sign(x) * 0.006;
+    const heel = f.z - 0.062, toe = b.z + 0.092;
+    // the shaft: from the ankle up the shin, with a rolled cuff
+    add({ geo: loft([
+      { c: [x, 0.085, f.z + 0.012], a: 0.05 * k, b: 0.062 * k }, { c: [x, 0.13, f.z + 0.002], a: 0.047 * k, b: 0.058 * k }, { c: [x, 0.2, f.z - 0.002], a: 0.053 * k, b: 0.064 * k },
+      { c: [x, top - 0.035, f.z - 0.002], a: 0.062 * k, b: 0.072 * k }, { c: [x, top - 0.033, f.z - 0.002], a: 0.069 * k, b: 0.079 * k }, { c: [x, top, f.z - 0.002], a: 0.07 * k, b: 0.08 * k }, { c: [x, top + 0.004, f.z - 0.002], a: 0.06 * k, b: 0.07 * k },
+    ]), bone: 'calf_' + s, color: o.upper });
+    // the foot, heel to instep
+    add({ geo: loft([
+      { c: [x, 0.055, heel - 0.012], a: 0.026, b: 0.04, up: true, n: 2.6 }, { c: [x, 0.066, heel + 0.006], a: 0.042 * k, b: 0.062, up: true, n: 2.6, floor: 0.012 }, { c: [x, 0.075, f.z], a: 0.047 * k, b: 0.075, up: true, n: 2.5, floor: 0.012 },
+      { c: [x, 0.068, f.z + 0.045], a: 0.048 * k, b: 0.068, up: true, n: 2.4, floor: 0.012 }, { c: [x + out, 0.048, b.z - 0.035], a: 0.053 * k, b: 0.05, up: true, n: 2.4, floor: 0.012 }, { c: [x + out, 0.038, b.z + 0.012], a: 0.055 * k, b: 0.041, up: true, n: 2.5, floor: 0.012 },
+    ]), bone: 'foot_' + s, color: o.upper });
+    // the toe cap
+    add({ geo: loft([
+      { c: [x + out, 0.036, b.z - 0.012], a: 0.057 * k, b: 0.044, up: true, n: 2.6, floor: 0.01 }, { c: [x + out, 0.034, b.z + 0.04], a: 0.055 * k, b: 0.04, up: true, n: 2.6, floor: 0.01 },
+      { c: [x + out, 0.03, toe - 0.022], a: 0.045 * k, b: 0.033, up: true, n: 2.4, floor: 0.01 }, { c: [x + out, 0.024, toe], a: 0.022, b: 0.016, up: true, n: 2.2, floor: 0.01 },
+    ]), bone: 'ball_' + s, color: o.trim });
+    // the tread: a raised heel and a sole that rolls with the toes
+    add({ geo: loft([{ c: [x, -0.008, heel + 0.036], a: 0.045 * k, b: 0.05, n: 3 }, { c: [x, 0.024, heel + 0.036], a: 0.049 * k, b: 0.055, n: 3 }], 12), bone: 'foot_' + s, color: o.sole });
+    add({ geo: loft([{ c: [x + out * 0.5, 0.0, b.z - 0.045], a: 0.05 * k, b: 0.07, n: 3 }, { c: [x + out * 0.5, 0.022, b.z - 0.045], a: 0.055 * k, b: 0.075, n: 3 }], 12), bone: 'foot_' + s, color: o.sole });
+    add({ geo: loft([{ c: [x + out, -0.006, b.z + 0.03], a: 0.054 * k, b: 0.062, n: 2.6 }, { c: [x + out, 0.02, b.z + 0.03], a: 0.059 * k, b: 0.067, n: 2.6 }], 14), bone: 'ball_' + s, color: o.sole });
+    // two straps
+    for (const y of [0.125, 0.19]) add({ geo: loft([{ c: [x, y - 0.011, f.z], a: 0.054 * k + (y - 0.12) * 0.08, b: 0.066 * k + (y - 0.12) * 0.08 }, { c: [x, y + 0.011, f.z], a: 0.055 * k + (y - 0.12) * 0.08, b: 0.067 * k + (y - 0.12) * 0.08 }], 12, true), bone: 'calf_' + s, color: o.trim });
+  }
+}
+
+/** Trouser legs gathered over the boot tops. */
+function cuffs(r: Rig, add: (p: GearPart) => void, color: number, y = 0.3, k = 1): void {
+  for (const s of ['l', 'r'] as const) {
+    const f = r.at('foot_' + s), c = r.at('calf_' + s), z = (f.z + c.z) / 2 - 0.012;
+    add({ geo: loft([{ c: [f.x, y - 0.012, f.z], a: 0.06 * k, b: 0.07 * k }, { c: [f.x, y + 0.012, f.z], a: 0.082 * k, b: 0.092 * k }, { c: [f.x, y + 0.06, z - 0.008], a: 0.084 * k, b: 0.094 * k }, { c: [f.x, y + 0.13, z], a: 0.074 * k, b: 0.086 * k }], 14, true), bone: 'calf_' + s, color });
+  }
+}
+
+/** A coat's tail: hangs from the belt around the hips. */
+function skirt(r: Rig, add: (p: GearPart) => void, color: number, drop: number, w: number, trim: number): void {
+  const p = r.at('pelvis'), y = p.y + 0.075, z = p.z + 0.012, d = 0.124;
+  add({ geo: loft([{ c: [0, y, z + 0.01], a: w * 0.86, b: d }, { c: [0, y - 0.05, z], a: w * 0.98, b: d * 1.12 }, { c: [0, y - drop, z - 0.008], a: w * 1.1, b: d * 1.26 }, { c: [0, y - drop, z - 0.008], a: w * 1.05, b: d * 1.2 }], 20, true), bone: 'pelvis', color, drape: true });
+  add({ geo: loft([{ c: [0, y - drop - 0.001, z - 0.008], a: w * 1.107, b: d * 1.268 }, { c: [0, y - drop + 0.014, z - 0.007], a: w * 1.105, b: d * 1.262 }], 20, true), bone: 'pelvis', color: trim, drape: true });
+}
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const HALF = Math.PI / 2;
@@ -86,6 +160,9 @@ export const AGENTS: AgentDef[] = [
         add({ geo: box([0.16, 0.006, 0.006], v(a.x + sgn * 0.11, a.y + 0.035, a.z + 0.02)), bone: 'lowerarm_' + s, color: 0x39f0dc, glow: 1 });
       }
       void pel;
+      boots(r, add, { upper: 0x23262c, sole: 0x111317, trim: 0x39434d, top: 0.33 });
+      cuffs(r, add, 0x454b56, 0.33);
+      skirt(r, add, 0x35566a, 0.15, 0.198, 0x24343f);
     },
   },
   {
@@ -121,6 +198,9 @@ export const AGENTS: AgentDef[] = [
         const c = r.at('calf_' + s);
         add({ geo: rbox([0.1, 0.1, 0.05], v(c.x, c.y, c.z + 0.06)), bone: 'calf_' + s, color: 0xf07a32 });
       }
+      boots(r, add, { upper: 0x4a382b, sole: 0x1c1613, trim: 0x6a4c36, top: 0.24, bulk: 0.95 });
+      cuffs(r, add, 0x9a8264, 0.235, 0.92);
+      skirt(r, add, 0x44566a, 0.12, 0.222, 0xf07a32);
     },
   },
   {
@@ -159,6 +239,8 @@ export const AGENTS: AgentDef[] = [
         const c = r.at('calf_' + s);
         add({ geo: rbox([0.12, 0.12, 0.06], v(c.x, c.y + 0.01, c.z + 0.065), undefined, 0.02), bone: 'calf_' + s, color: 0xa77b47 });
       }
+      boots(r, add, { upper: 0x3a372e, sole: 0x15140f, trim: 0x8a6538, top: 0.31, bulk: 1.14 });
+      cuffs(r, add, 0x565a4a, 0.31, 1.12);
     },
   },
   {
@@ -189,9 +271,14 @@ export const AGENTS: AgentDef[] = [
       // belt with a light disc at the front
       add({ geo: cyl(0.14, 0.135, 0.035, v(0, waist.y - 0.07, waist.z), undefined, 16, false, [1.05, 1, 0.85]), bone: 'pelvis', color: 0xc9a24a });
       add({ geo: cyl(0.025, 0.025, 0.01, v(0, waist.y - 0.07, waist.z + 0.12), [HALF, 0, 0]), bone: 'pelvis', color: 0xffd27a, glow: 1 });
+      boots(r, add, { upper: 0xe9e6df, sole: 0x7a6a45, trim: 0xc9a24a, top: 0.36, bulk: 0.95 });
+      skirt(r, add, 0xe9e6df, 0.17, 0.225, 0xc9a24a);
     },
   },
 ];
+
+/** cloth hangs off the body: how far a region's skin is pushed out (metres), and how deep its folds are */
+export const CLOTH: Partial<Record<Region, [number, number]>> = { legs: [0.011, 0.006], sleeve: [0.009, 0.005], top: [0.006, 0.0025] };
 
 /** Which colour region a skin vertex is in, from its strongest bone and where it sits. */
 export function regionOf(bone: string, x: number, y: number, z: number, head: Vector3, left: number): Region {

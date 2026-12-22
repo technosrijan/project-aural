@@ -70,9 +70,9 @@ function groundGlsl(): string {
         float n = texture(uTex, vec3(vPos.xz * 0.09, ${L.Plaster}.0)).a;
         float keep = hash12(floor(vPos.xz / ${cell}) + 17.0);
         float gW = step(keep * 1.5, gin + (n - 0.5) * 1.6);
-        vec3 earth = tex(uv, ${L.Dirt}.0, false).rgb * ${v3(K.groundTint)};
+        vec3 earth = texG(uv, ${L.Dirt}.0, gx, gy).rgb * ${v3(K.groundTint)};
         ${K.groundGrass > 0 ? `float gn = texture(uTex, vec3(vPos.xz * 0.05, ${L.Siding}.0)).a;
-        vec3 grass = tex(uv, ${L.Grass}.0, false).rgb;
+        vec3 grass = texG(uv, ${L.Grass}.0, gx, gy).rgb;
         grass = mix(vec3(dot(grass, vec3(0.33))), grass, 0.7) * vec3(0.9, 0.95, 0.78);
         earth = mix(earth, grass, smoothstep(0.42, 0.62, gn) * smoothstep(0.6, 2.0, gin) * ${f1(K.groundGrass)});` : ''}
         // a packed, lighter track down the middle of each patch
@@ -100,11 +100,11 @@ function rugGlsl(): string {
         float ring = abs(max(ax, ay) - 0.43) * 0.8 - 0.018;
         float gl = (0.5 - max(ax, ay)) * 0.8 - 0.005;
         float fr = max(fwidth(ring), 0.001);
-        vec3 rc = ${cream} * (0.94 + 0.1 * tex(uv, ${L.Tile}.0, false).a);
+        vec3 rc = ${cream} * (0.94 + 0.1 * texG(uv, ${L.Tile}.0, gx, gy).a);
         rc = mix(rc, ${copper} * 0.95, smoothstep(fr, -fr, ring));
         rc = mix(rc, ${teal}, smoothstep(fs, -fs, star) * smoothstep(-fh, fh, heart));
         rc = mix(rc, ${grout}, smoothstep(fr, -fr, gl));
-        rc = mix(rc, ${copper} * (0.9 + 0.2 * tex(vPos.xz * 0.5, ${L.Metal}.0, true).r), smoothstep(-0.2 - fwR, -0.2 + fwR, rd));
+        rc = mix(rc, ${copper} * (0.9 + 0.2 * texG(uv, ${L.Metal}.0, gx, gy).r), smoothstep(-0.2 - fwR, -0.2 + fwR, rd));
         albedo = mix(albedo, rc, smoothstep(fwR, -fwR, rd));
       }
     }`).join('\n');
@@ -165,20 +165,25 @@ float sunShadow() {
   c.z -= uShBias;
   float o = uShTexel;
   // hardware 2x2 filtering on each tap: a soft but clean edge, like a painted shadow
-  float s = texture(uShadow, c) * 2.0;
-  s += texture(uShadow, c + vec3(o, o * 0.4, 0.0));
+  float s = texture(uShadow, c + vec3(o, o * 0.4, 0.0));
   s += texture(uShadow, c + vec3(-o * 0.4, o, 0.0));
   s += texture(uShadow, c + vec3(-o, -o * 0.4, 0.0));
   s += texture(uShadow, c + vec3(o * 0.4, -o, 0.0));
-  return s / 6.0;
+  return s * 0.25;
 }
+// Every quad of pixels lies in one triangle, and a triangle is one material, so the usual sampling (which
+// is quicker on a phone than explicit gradients) picks the right mip wherever only the material decides.
 vec4 tex(vec2 uv, float layer, bool box) {
   vec2 u = box ? uv : uv * LSCALE[int(layer)];
-  // gradients taken before the branch, so mip selection is right at material edges
-  vec2 gx = dFdx(u), gy = dFdy(u);
   float hi = HIIDX[int(layer)];
-  if (uHiOn > 0.5 && hi >= 0.0) return textureGrad(uTexHi, vec3(u, hi), gx, gy);
-  return textureGrad(uTex, vec3(u, layer), gx, gy);
+  if (uHiOn > 0.5 && hi >= 0.0) return texture(uTexHi, vec3(u, hi));
+  return texture(uTex, vec3(u, layer));
+}
+// for a read that only some pixels of a surface need: the gradients come from outside the branch
+vec4 texG(vec2 uv, float layer, vec2 gx, vec2 gy) {
+  float k = LSCALE[int(layer)], hi = HIIDX[int(layer)];
+  if (uHiOn > 0.5 && hi >= 0.0) return textureGrad(uTexHi, vec3(uv * k, hi), gx * k, gy * k);
+  return textureGrad(uTex, vec3(uv * k, layer), gx * k, gy * k);
 }
 
 // wall paint by area, so each part of the map reads at a glance
@@ -238,6 +243,7 @@ void main() {
   // broad, slow noise, read once and used for wear, worn ground and the painted wash
   vec4 macro = textureLod(uTex, vec3(vPos.xz * 0.05 + vPos.y * 0.03, ${L.Plaster}.0), 2.0);
   float viewD = length(vPos - cameraPosition);
+  vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec4 t = tex(uv, layer, box);
   if (m == ${Mat.Sign}) {
     // a lit sign: the glyphs glow in the sign's colour on a dark panel
@@ -255,8 +261,7 @@ void main() {
     if (m == ${Mat.Floor}) {
       // ground: dirt and grass patches worn into the paving, mostly near walls
       float d = smoothstep(0.36, 0.26, macro.a) * 0.3;
-      vec3 dirt = tex(uv, ${L.Dirt}.0, false).rgb * vec3(1.0, 0.95, 0.88);
-      albedo = mix(albedo, dirt, d);
+      if (d > 0.004) albedo = mix(albedo, texG(uv, ${L.Dirt}.0, gx, gy).rgb * vec3(1.0, 0.95, 0.88), d);
     } else {
       // chipped paint: more wear low down and at random patches; a dark lip at each chip edge
       float mask = layer == ${L.Plaster}.0 || layer == ${L.Siding}.0 ? t.a : tex(uv, ${L.Plaster}.0, false).a;
@@ -264,11 +269,11 @@ void main() {
       // clean paint with a little wear: scuffed low down and the odd patch, never all over
       // clean modern paint: only the odd scuffed patch
       float wear = 0.01 + 0.08 * smoothstep(0.74, 0.9, big) + wearBias;
-      vec3 bare = tex(uv, under, false).rgb;
       float paint = smoothstep(wear - 0.012, wear + 0.012, mask);
       // a painted light rim on the paint's edge, like a brush catching the chip
       float lip = smoothstep(wear + 0.05, wear + 0.012, mask) * paint;
-      albedo = mix(bare * 0.92, albedo * (1.0 + 0.1 * lip), paint);
+      albedo *= 1.0 + 0.1 * lip;
+      if (paint < 0.996) albedo = mix(texG(uv, under, gx, gy).rgb * 0.92, albedo, paint);
     }
   }
 
@@ -283,7 +288,7 @@ ${rugGlsl()}
     float fw = max(fwidth(d), 0.002);
     if (d < fw) {
       bool isA = dA < dB;
-      vec3 site = tex(uv, ${L.Tile}.0, false).rgb * (isA ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)});
+      vec3 site = texG(uv, ${L.Tile}.0, gx, gy).rgb * (isA ? ${v3(K.cobbleA)} : ${v3(K.cobbleB)});
       vec2 c = isA ? vec2(${f1((K.siteRectA[0] + K.siteRectA[2]) / 2)}, ${f1((K.siteRectA[1] + K.siteRectA[3]) / 2)})
                    : vec2(${f1((K.siteRectB[0] + K.siteRectB[2]) / 2)}, ${f1((K.siteRectB[1] + K.siteRectB[3]) / 2)});
       // read from the attackers' side (south), so up the letter is -z
@@ -291,18 +296,18 @@ ${rugGlsl()}
       float gd = isA ? glyphA(q) : glyphB(q);
       float gw = max(fwidth(gd), 0.002);
       float letterW = smoothstep(0.16 + gw, 0.16 - gw, gd) * 0.85;
-      site = mix(site, vec3(0.95, 0.94, 0.9) * (0.88 + 0.12 * tex(uv, ${L.Tile}.0, false).a), letterW);
+      site = mix(site, vec3(0.95, 0.94, 0.9) * (0.88 + 0.12 * texG(uv, ${L.Tile}.0, gx, gy).a), letterW);
       float borderW = smoothstep(-0.6 - fw, -0.6 + fw, d);
       float hazW = smoothstep(-0.45 - fw, -0.45 + fw, d);
-      site = mix(site, (isA ? ${v3(K.borderA)} : ${v3(K.borderB)}) * (0.9 + 0.2 * tex(uv, ${L.Metal}.0, false).r), borderW);
-      ${K.monastery || K.siteTrim === 'brass' ? 'site = mix(site, vec3(0.86, 0.66, 0.27) * (0.85 + 0.3 * tex(uv, ' + L.Metal + '.0, false).r), hazW * (1.0 - smoothstep(-0.3 - fw, -0.3 + fw, d)));' : 'site = mix(site, tex(uv, ' + L.Hazard + '.0, false).rgb, hazW);'}
+      site = mix(site, (isA ? ${v3(K.borderA)} : ${v3(K.borderB)}) * (0.9 + 0.2 * texG(uv, ${L.Metal}.0, gx, gy).r), borderW);
+      ${K.monastery || K.siteTrim === 'brass' ? 'site = mix(site, vec3(0.86, 0.66, 0.27) * (0.85 + 0.3 * texG(uv, ' + L.Metal + '.0, gx, gy).r), hazW * (1.0 - smoothstep(-0.3 - fw, -0.3 + fw, d)));' : 'site = mix(site, texG(uv, ' + L.Hazard + '.0, gx, gy).rgb, hazW);'}
       albedo = mix(albedo, site, smoothstep(fw, -fw, d));
     }
   }
   // walls stand on a plinth: a course of the map's own stone, timber or panel, with a lip that catches the light
   if (vertical && m == ${Mat.Wall} && vPos.y < ${f1(PLINTH)}) {
     vec2 pu = vec2(dot(vPos.xz, vec2(-N.z, N.x)), vPos.y) * 0.5;
-    albedo = tex(pu, ${PLINTH_LAYER}.0, ${PLINTH_LAYER === L.Panel}).rgb * ${v3(hexRGB(K.cladding))};
+    albedo = texG(pu, ${PLINTH_LAYER}.0, gx, gy).rgb * ${v3(hexRGB(K.cladding))};
     float lip = ${f1(PLINTH)} - vPos.y;
     albedo *= lip < 0.07 ? 1.18 : 1.0 - 0.28 * smoothstep(0.13, 0.07, lip);
   }
@@ -375,8 +380,9 @@ export interface WorldMesh {
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
  */
-export function buildWorldMesh(renderer: WebGLRenderer): WorldMesh {
-  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMesh {
+  // each step sharpens far floors a little and costs another read for every pixel of them
+  const maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
   const S = staticGeo(), w = S.world, pg = S.props, fol = S.foliage, plates = S.plates;
   const attrs = (g: BufferGeometry, src: { pos: ArrayLike<number>; nor: ArrayLike<number>; uv: ArrayLike<number>; mat: ArrayLike<number>; face: ArrayLike<number>; idx: ArrayLike<number> }) => {
     const n = src.mat.length, i8 = new Int8Array(n * 4), fc = new Int16Array(n * 4);
