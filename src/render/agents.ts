@@ -336,8 +336,10 @@ export class Agent {
   }
 
   /** the light where it stands: the baked air light, and how much of the sun reaches it (0..1) */
-  light(x: number, y: number, z: number, sun: number): void {
+  /** gain: how much brighter than the place itself (the lobby's lamps) */
+  light(x: number, y: number, z: number, sun: number, gain = 1): void {
     airLight(x, y, z, this.air.light);
+    if (gain !== 1) for (let k = 0; k < 18; k++) this.air.light[k] *= gain;
     this.air.sun.value = sun;
     this.gunAir.light.set(this.air.light); this.gunAir.sun.value = sun;
   }
@@ -602,6 +604,8 @@ export class AgentView {
 
   /** the lobby's squad carries its guns low */
   relaxed = false;
+  /** and lit like a stage: always in the sun, and this much brighter than the street round them */
+  lamps = 1.35;
 
   setLibrary(lib: AgentLib): void { this.lib = lib; }
   get ready(): boolean { return this.lib !== null; }
@@ -693,7 +697,7 @@ export class AgentView {
       }
       const fl = now < this.flashUntil[i];
       ag.mat.color.copy(fl ? (this.flashHead[i] ? HEADFLASH : FLASH) : WHITE);
-      ag.light(x, y + 1.1, z, this.shade[i]);
+      if (this.relaxed) ag.light(x, y + 1.1, z, 1, this.lamps); else ag.light(x, y + 1.1, z, this.shade[i]);
       if (sink < 0.3) {
         this.feet[f * 4] = x; this.feet[f * 4 + 1] = y; this.feet[f * 4 + 2] = z; this.feet[f * 4 + 3] = a.alive ? 0.45 : 0.75;
         f++;

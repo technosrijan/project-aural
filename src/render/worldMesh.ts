@@ -491,8 +491,10 @@ export interface WorldMesh {
 
 /** how the map is parted for drawing: squares this wide, metres */
 const PART = 28;
+/** the small pieces in smaller squares, so they stop close to where they should */
+const FINE_PART = 14;
 /** pieces thinner than a couple of fingers are left out of the parts further off than this, metres (a scope brings them closer) */
-const FINE = 27;
+const FINE = 25;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
 function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[] } {
   const pos = g.getAttribute('position').array as Float32Array, lists = new Map<number, number[]>();
@@ -503,7 +505,7 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
     let key = far ? 1000 + (Math.abs(x) > 48 ? (x > 0 ? 1 : 2) : z > 0 ? 3 : 4) : Math.floor((x + 48) / PART) * 16 + Math.floor((z + 80) / PART);
     if (t >= pieces && !far) {
       const e = (i: number, j: number) => Math.hypot(pos[i] - pos[j], pos[i + 1] - pos[j + 1], pos[i + 2] - pos[j + 2]), p = e(a, b), q = e(b, c), r = e(c, a), h = (p + q + r) / 2, area = 2 * Math.sqrt(Math.max(0, h * (h - p) * (h - q) * (h - r)));
-      if (area < 0.03 || area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p)) < 0.066) key += 500;
+      if (area < 0.03 || area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p)) < 0.066) key = 500 + Math.floor((x + 48) / FINE_PART) * 16 + Math.floor((z + 80) / FINE_PART);
     }
     const l = lists.get(key); if (l) l.push(t); else lists.set(key, [t]);
   }
