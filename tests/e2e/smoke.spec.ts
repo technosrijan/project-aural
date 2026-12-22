@@ -371,7 +371,7 @@ test('fixed joystick: starts only on its home and reads from the centre', async 
 
 // Time is stepped by hand here, a sixtieth of a second at a time, so the pictures show what a phone at full speed
 // shows even though CI draws a few frames a second.
-test('kill moment: a body shot, a headshot and the third of a streak, frame by frame (pictures for review)', async ({ page }) => {
+for (const only of [0, 1, 2]) test(`kill moment: ${['a body shot', 'a headshot', 'the third of a streak'][only]}, frame by frame (pictures for review)`, async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 852, height: 393 });
   await page.addInitScript(() => {
@@ -399,7 +399,7 @@ test('kill moment: a body shot, a headshot and the third of a streak, frame by f
   await page.evaluate(() => (window as any).__byHand());
   await page.waitForTimeout(400);
   const kills = [['body', false], ['head', true], ['third', true]] as const;
-  for (let k = 0; k < kills.length; k++) {
+  for (let k = 0; k <= only; k++) {
     const [name, head] = kills[k];
     const down = await page.evaluate(([k, head]) => {
       const w = window as any, a = w.__aural, sim = a.sim, foe = sim.actors.filter((b: any) => b.squad !== sim.you.squad)[k as number], eyeY = sim.player.pos.y + 1.6;
@@ -415,10 +415,11 @@ test('kill moment: a body shot, a headshot and the third of a streak, frame by f
     }, [k, head] as const);
     console.log('KILL', name, JSON.stringify(down));
     expect(down.alive).toBe(false);
+    // one kill's pictures to a page: the test browser runs out of memory on all three
     let at = 0;
-    for (const f of [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 28, 36, 48, 62, 66]) {
+    for (const f of k === only ? [0, 2, 4, 6, 8, 11, 15, 21, 30, 48] : [30]) {
       await page.evaluate((n) => { for (let i = 0; i < n; i++) (window as any).__step(1000 / 60); }, f - at); at = f;
-      await page.screenshot({ path: `test-results/screens/kill-${name}-${String(f).padStart(2, '0')}.png` });
+      if (k === only) await page.screenshot({ path: `test-results/screens/kill-${name}-${String(f).padStart(2, '0')}.png` });
     }
   }
   expect(errors).toEqual([]);
