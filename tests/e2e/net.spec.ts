@@ -45,7 +45,7 @@ test('connection test: link through public relays', async ({ browser }) => {
 // The whole thing: one page hosts a Team Deathmatch from Play with friends, the other
 // joins by code, and both play it: the guest sees the host where the host is.
 test('play with friends: host a match, a second phone joins and plays it', async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const ctx = await browser.newContext();
   const host = await ctx.newPage(), guest = await ctx.newPage();
   for (const [p, n] of [[host, 'host'], [guest, 'guest']] as const) p.on('pageerror', (e) => console.log(`PAGEERROR ${n}:`, e.stack || e.message));
@@ -57,7 +57,14 @@ test('play with friends: host a match, a second phone joins and plays it', async
   await host.locator('.fr button[data-a="mode"][data-v="tdm"]').click();
   await guest.goto(`./?sig=local&join=${code}`);
   // the guest shows up in the host's lobby
-  await expect(host.locator('.fr-p', { hasNotText: 'host' }).filter({ hasText: /Player/ }).first()).toBeVisible({ timeout: 60000 });
+  // (loading the game takes CI's software GPU up to a minute or more; linking gets its own minute after that)
+  const t0 = Date.now();
+  await guest.locator('.fr').waitFor({ timeout: 100_000 });
+  const t1 = Date.now();
+  const says = () => guest.locator('.fr').innerText().then((t) => t.replace(/\s+/g, ' ').slice(0, 300));
+  try {
+    await expect(host.locator('.fr-p', { hasNotText: 'host' }).filter({ hasText: /Player/ }).first()).toBeVisible({ timeout: 60000 });
+  } catch (e) { console.log('GUEST SAYS', await says()); throw e; } finally { console.log(`MP guest loaded in ${t1 - t0} ms, linked in ${Date.now() - t1} ms`); }
   await host.screenshot({ path: 'test-results/screens/lobby-host.png' });
   await guest.screenshot({ path: 'test-results/screens/lobby-guest.png' });
   await host.locator('.fr button[data-a="start"]').click();
