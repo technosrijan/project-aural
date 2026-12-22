@@ -39,3 +39,19 @@ export function freeSpot(w: number, h: number, side: 'left' | 'right', homeInset
   }
   return { x: bx, y: by };
 }
+
+/** The nearest clear place to a point, for a button that comes and goes beside the player's own (centre given, corner returned). */
+export function freeNear(w: number, h: number, cx: number, cy: number, obs: readonly GameRect[], gap = 6): { x: number; y: number } {
+  const s = playRect(SR), x1 = s.left + s.width - 4 - w, y1 = s.top + s.height - 4 - h;
+  let best = Infinity, bx = cx - w / 2, by = cy - h / 2;
+  for (let y = s.top + s.height * 0.3; y <= y1; y += 6) for (let x = vw() * 0.54; x <= x1; x += 6) {
+    let o = 0;
+    for (const r of obs) {
+      const a = Math.min(x + w, r.right + gap) - Math.max(x, r.left - gap), b = Math.min(y + h, r.bottom + gap) - Math.max(y, r.top - gap);
+      if (a > 0 && b > 0) o += a * b;
+    }
+    const score = o * 40 + Math.hypot(x + w / 2 - cx, y + h / 2 - cy);
+    if (score < best) { best = score; bx = x; by = y; }
+  }
+  return { x: bx, y: by };
+}

@@ -102,58 +102,18 @@ body.menu-open .m-shield, body.menu-open .m-act, body.menu-open #debug { visibil
 .match, .combat { font-family: -apple-system, system-ui, sans-serif; }
 
 
-/* round banners: a band that wipes in, the title with a slight slide */
-.m-banner { top: 27%; transform: none; transition: opacity 0.35s; }
-.m-banner.on { animation: none; }
-.m-banner-title { font: 700 34px/1 var(--display); letter-spacing: 0.3em; padding: 10px 40px 10px calc(40px + 0.3em); text-transform: uppercase;
-  background: linear-gradient(90deg, transparent, rgba(8, 11, 17, 0.82) 18%, rgba(8, 11, 17, 0.82) 82%, transparent); position: relative; }
-.m-banner-title::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 2px; background: currentColor; opacity: 0.8; }
-.m-banner.on .m-banner-title { animation: banner-in 0.5s var(--ease) both; }
-.m-banner.on .m-banner-sub { animation: ss-fade 0.4s 0.2s both; }
-.m-banner.won .m-banner-title { color: var(--ally); }
-.m-banner.lost .m-banner-title { color: var(--enemy); }
-.m-banner.go .m-banner-title { color: var(--gold); }
-.m-banner-sub { margin-top: 7px; font: 600 10.5px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: rgba(255, 255, 255, 0.82); }
-@keyframes banner-in { from { opacity: 0; letter-spacing: 0.6em; clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
-
 /* ---------------------------------------------------------------- kill feed, callouts, hit feedback */
 
 @keyframes co-pop { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 
 /* ---------------------------------------------------------------- armory (shop) */
 
-.m-over button { font: 700 12px/1 var(--display); letter-spacing: 0.22em; text-transform: uppercase; padding: 12px 24px; border-radius: 0;
-  border: 0; box-shadow: inset 0 0 0 1px var(--line-hi); background: rgba(255, 255, 255, 0.06); clip-path: var(--cut-s); }
-.m-over button.primary { background: var(--gold); color: #1b1405; box-shadow: none; }
-.m-over button:active { transform: scale(0.97); }
+
 
 /* ---------------------------------------------------------------- scoreboard and end of match */
 
 
-.m-over { background: radial-gradient(ellipse at 50% 30%, rgba(14, 20, 30, 0.86), rgba(4, 6, 10, 0.95)); }
-.m-over.on { animation: ss-fade 0.3s both; }
-.m-over-card { display: flex; flex-direction: column; align-items: center; gap: 10px; max-height: 100%; padding: 8px 0; }
-.m-over-head { display: flex; flex-direction: column; align-items: center; }
-.m-over-card h1 { font: 700 44px/1 var(--display); letter-spacing: 0.36em; padding-left: 0.36em; text-transform: uppercase; animation: banner-in 0.6s var(--ease) both; }
-.m-over-card.won h1 { color: var(--ally); text-shadow: 0 0 24px rgba(63, 224, 200, 0.35); }
-.m-over-card.lost h1 { color: var(--enemy); text-shadow: 0 0 24px rgba(255, 77, 90, 0.35); }
-.m-over-card.draw h1 { color: var(--gold); }
-.m-over-score { font: 700 22px/1 var(--display); margin: 6px 0 2px; }
-.m-over-card p { margin: 2px 0; }
-.m-over-you { font: 600 10px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute) !important; }
-.m-over-body { display: flex; gap: 14px; align-items: stretch; animation: ss-fade 0.4s 0.25s both; }
-.m-mvp { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; width: 128px; padding: 10px 12px; clip-path: var(--cut);
-  background: linear-gradient(180deg, rgba(255, 201, 74, 0.06), rgba(255, 201, 74, 0.28)); box-shadow: inset 0 -3px 0 var(--gold); }
-.m-mvp.foe { background: linear-gradient(180deg, rgba(255, 77, 90, 0.06), rgba(255, 77, 90, 0.26)); box-shadow: inset 0 -3px 0 var(--enemy); }
-.m-mvp-tag { align-self: flex-start; font: 700 9px/1 var(--display); letter-spacing: 0.3em; color: #1b1405; background: var(--gold); padding: 3px 6px; margin-bottom: auto; }
-.m-mvp b { font: 700 18px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
-.m-mvp small { font-size: 10px; color: var(--mute); }
-.m-mvp-stats { display: flex; gap: 12px; margin-top: 6px; }
-.m-mvp-stats span { display: flex; flex-direction: column; font: 600 8px/1.2 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--mute); }
-.m-mvp-stats i { font: 700 18px/1 var(--display); font-style: normal; color: var(--text); letter-spacing: 0; }
-.m-over-btns { display: flex; gap: 10px; animation: ss-fade 0.4s 0.4s both; }
-.m-over-card > div.m-over-btns { justify-content: center; }
-@media (max-height: 380px), (orientation: portrait) and (pointer: coarse) and (max-width: 380px) { .m-over-card h1 { font-size: 32px; } .sb-team td { padding: 3px 7px; } .m-mvp { width: 110px; } }
+
 
 
 /* the old global "on" button style is gold and !important; the menu has its own selected looks */
@@ -239,10 +199,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 
 /* ---------------------------------------------------------------- ammo out, notices, spectating, pick up */
 
-.m-act.pick .ring { background: conic-gradient(var(--gold) 360deg, rgba(255,255,255,0.18) 0); }
-.m-act.pick .ico { left: 20px; top: 31px; width: 36px; height: 10px; border-radius: 2px; background: #fff;
-  clip-path: polygon(0 20%, 72% 20%, 72% 0, 100% 0, 100% 60%, 40% 60%, 32% 100%, 14% 100%, 20% 60%, 0 60%); }
-.m-act.pick .ico::after { display: none; }
+
 /* ---------------------------------------------------------------- armory v2: tabs, gun list, turning gun, stat bars */
 
 
@@ -341,39 +298,8 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 /* match over, laid out for a phone on its side: the result, your XP, the MVP and the buttons
    on the left, the players on the right, all inside the safe area */
 body.over-open .match { visibility: hidden; }
-.m-over { box-sizing: border-box; padding: calc(var(--sa-t) + 10px) calc(var(--pr, var(--sa-r)) + 14px)
-  calc(var(--pb, var(--sa-b)) + 10px) calc(var(--pl, var(--sa-l)) + 14px); }
-.m-over-card { flex-direction: row; align-items: center; justify-content: center; gap: 26px; width: 100%; max-height: 100%; padding: 0; }
-.m-over-l { display: flex; flex-direction: column; align-items: stretch; gap: 10px; flex: 0 1 310px; min-width: 0; }
-.m-over-card.solo .m-over-l { flex-basis: 380px; }
-.m-over-head { align-items: center; }
-.m-over-card h1 { font-size: 40px; letter-spacing: 0.3em; padding-left: 0.3em; }
-.m-over-score { font-size: 20px; }
-.m-over-extra { font-size: 12px; }
-.m-over .m-xp { width: 100%; margin: 8px 0 0; }
-.m-over-r { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; animation: ss-fade 0.4s 0.25s both; }
-.m-over .sb-tables { flex-direction: column; gap: 8px; }
-.m-over .sb-team { min-width: 250px; }
-.m-mvp { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: auto; padding: 8px 14px 8px 10px;
-  animation: ss-fade 0.4s 0.3s both; }
-.m-mvp-art { width: 52px; height: 52px; margin: -8px 0 -8px -10px; background: 50% 16% / cover no-repeat; box-shadow: inset 0 -2px 0 var(--glow, #fff); }
-.m-mvp-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.m-mvp-tag { margin: 0 0 2px; font-size: 8px; padding: 2px 5px; }
-.m-mvp b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-mvp-stats { margin: 0; }
-.m-over-btns { gap: 8px; }
-.m-over-btns button { flex: 1 1 0; padding: 12px 6px; letter-spacing: 0.16em; white-space: nowrap; }
-.m-over-btns button.primary { flex-grow: 1.4; }
-.m-xp.up .m-xp-bar i { animation-name: m-xp-up; animation-duration: 1.6s; }
 @keyframes m-xp-up { 0% { transform: scaleX(var(--a)); } 50% { transform: scaleX(1); } 50.1% { transform: scaleX(0); } 100% { transform: scaleX(var(--b)); } }
-.m-xp.up .m-xp-bar { animation: m-xp-flash 0.5s 1.7s both; }
 @keyframes m-xp-flash { 0% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } 40% { box-shadow: 0 0 14px rgba(255, 214, 110, 0.9); } 100% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } }
-@media (max-height: 400px), (orientation: portrait) and (pointer: coarse) and (max-width: 400px) {
-  .m-over-card h1 { font-size: 32px; }
-  .m-over-score { font-size: 17px; margin: 4px 0 1px; }
-  .m-over-l { gap: 8px; }
-  .m-over .sb-team td { padding: 3px 8px; }
-}
 
 /* ---------------------------------------------------------------- first-time control setup */
 .fs { position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 13, 0.86); color: var(--text);

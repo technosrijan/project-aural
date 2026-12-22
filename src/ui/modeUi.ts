@@ -127,5 +127,5 @@ export class ModeUi {
 function cardHtml(c: LoadoutCard): string {
   const shield = c.shield >= 50 ? 'Heavy shield' : c.shield > 0 ? 'Light shield' : 'No shield';
   return `<em>${c.name}</em><i class="m-ico ico-${ITEM_OF_GUN[c.gun]}"></i><b>${GUN_NAMES[c.gun]}</b><small>${GUN_KINDS[c.gun]}</small>` +
-    `<span class="mu-card-gear"><span>◈ ${shield}</span><span>${'● '.repeat(c.smokes).trim()} Smoke${c.smokes > 1 ? 's' : ''}</span></span>`;
+    `<span class="mu-card-gear"><span>${shield}</span><span>${c.smokes ? `${c.smokes} smoke${c.smokes > 1 ? 's' : ''}` : 'No smokes'}</span></span>`;
 }

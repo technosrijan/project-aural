@@ -1,4 +1,8 @@
 import { faceNamed } from '../ui/faces';
+import { gunMark } from '../ui/gunMark';
+import { freeNear, taken } from '../ui/spots';
+import { vh, vw } from '../platform/viewport';
+import { CATALOG } from '../arsenal/catalog';
 import { Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
 import { ShopPanel } from './shop';
@@ -138,7 +142,7 @@ export class MatchHud {
     this.objEl = el('m-obj', this.root);
     // hold to plant or defuse: its own touch, so it works alongside move and look thumbs
     this.actBtn = el<HTMLButtonElement>('m-act', document.body, 'button');
-    this.actBtn.innerHTML = '<i class="ring"></i><i class="ico"></i>';
+    this.actBtn.innerHTML = '<i class="fill"></i><i class="ico"></i>';
     this.actLbl = el<HTMLSpanElement>('m-act-lbl', this.actBtn, 'span');
     const up = (e: PointerEvent) => { if (e.pointerId === this.actPointer) { this.actPointer = -1; this.actHeld = false; this.actBtn.classList.remove('held'); } };
     this.actBtn.addEventListener('pointerdown', (e) => {
@@ -253,11 +257,19 @@ export class MatchHud {
     if (mode !== this.actMode || (mode === 3 && gun !== this.actGun)) {
       this.actMode = mode; this.actGun = gun;
       this.actBtn.className = 'm-act' + (mode ? ' show' : '') + (mode === 2 ? ' defuse' : '') + (mode === 3 ? ' pick' : '') + (this.actHeld ? ' held' : '');
-      this.actLbl.textContent = mode === 1 ? 'HOLD · PLANT' : mode === 2 ? 'HOLD · DEFUSE' : mode === 3 ? `TAP · TAKE ${gun.toUpperCase()}` : '';
+      const g = mode === 3 ? CATALOG.findIndex((c) => c.name.toLowerCase() === gun.toLowerCase()) : -1;
+      this.actLbl.innerHTML = mode === 3 ? `${g >= 0 ? gunMark(g) : ''}<small>Tap to take</small><b>${gun}</b>` : `<small>Hold to</small><b>${mode === 1 ? 'Plant' : 'Defuse'}</b>`;
+      if (mode) this.placeAct();
       if (!mode) { this.actHeld = false; this.actPointer = -1; }
     }
     const q = Math.round(progress * 60) / 60;
     if (q !== this.actP) { this.actP = q; this.actBtn.style.setProperty('--p', String(q)); }
+  }
+
+  /** Beside the right thumb, clear of the player's own buttons wherever those are. */
+  private placeAct(): void {
+    const { x, y } = freeNear(128, 50, vw() * 0.74, vh() * 0.56, taken('.hud-btn'));
+    this.actBtn.style.left = `${Math.round(x)}px`; this.actBtn.style.top = `${Math.round(y)}px`;
   }
 
   /** Per frame. */

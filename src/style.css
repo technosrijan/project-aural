@@ -23,12 +23,8 @@ html, body {
   background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px); }
 body.hud-editing .hud-grid { display: block; }
 body.hud-editing #input-layer { background: rgba(5,7,12,0.45); }
-body.hud-editing .hud-btn { border-style: dashed; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.08); }
 body.hud-editing .hud-joystick > span { opacity: 1; }
 body.hud-editing .hud-soon { display: block; }
-body.hud-editing .hud-btn.hidden-ctl { border-style: dotted; }
-body.hud-editing .hud-btn.overlap { border-color: #ff5a4a; border-style: solid; background: rgba(255,90,74,0.15); }
-body.hud-editing .hud-btn.selected { border: 2px solid #ffd166; background: rgba(255,209,102,0.18); box-shadow: 0 0 0 3px rgba(255,209,102,0.25); }
 body.hud-editing .hud-btn.selected .hud-handle { display: block; }
 .hud-editbar { display: none; position: fixed; z-index: 20; top: calc(var(--sa-t) + 6px); left: 50%; transform: translateX(-50%);
   gap: 6px; align-items: center; padding: 5px 8px; border-radius: 10px; background: rgba(10,12,18,0.9); pointer-events: auto; white-space: nowrap; font-size: 12px; }
@@ -170,15 +166,6 @@ body.hud-editing .combat { opacity: 0.25; }
 /* ---- match HUD ---- */
 .match { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
   font-variant-numeric: tabular-nums; font-family: -apple-system, system-ui, sans-serif; }
-.m-banner { position: absolute; left: 0; right: 0; top: 24%; text-align: center; opacity: 0; transform: scale(0.96);
-  transition: opacity 0.25s, transform 0.25s; }
-.m-banner.on { opacity: 1; transform: none; }
-.m-banner-title { display: inline-block; font-size: 34px; font-weight: 900; letter-spacing: 0.22em; padding: 4px 26px 4px calc(26px + 0.22em);
-  background: linear-gradient(90deg, transparent, rgba(8,10,16,0.7) 20%, rgba(8,10,16,0.7) 80%, transparent); }
-.m-banner.won .m-banner-title { color: #5ff2d6; }
-.m-banner.lost .m-banner-title { color: #ff6a5a; }
-.m-banner.go .m-banner-title { color: #ffd166; }
-.m-banner-sub { margin-top: 4px; font-size: 12px; letter-spacing: 0.1em; color: #d8dde6; }
 .m-veil { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: #7d8796; }
 .m-smokes { display: none; }
 
@@ -190,15 +177,6 @@ body.hud-editing .combat { opacity: 0.25; }
 .ico-5 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cg fill='%23d6dde6'%3E%3Cpath d='M18 12h52l6 5h14v5H76l-4 3H58l-2 4H44l-3 9h-9l3-9h-4l-5 3H6v-7h14z'/%3E%3Crect x='46' y='24' width='9' height='15' rx='1'/%3E%3Crect x='62' y='24' width='6' height='11' rx='1'/%3E%3Crect x='38' y='6' width='14' height='6' rx='1'/%3E%3C/g%3E%3Crect x='22' y='16' width='30' height='2' fill='%23ffc85a'/%3E%3C/svg%3E"); background-size: 88% auto; }
 .ico-6 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 40'%3E%3Cg fill='%23d6dde6'%3E%3Cpath d='M4 16h22l6-3h30l2-1h52v5H64v3h-4l-3 3H44l-3 10h-9l3-10h-4l-8 8H8l6-8H4z'/%3E%3Crect x='66' y='18' width='26' height='6' rx='2'/%3E%3C/g%3E%3Crect x='70' y='19' width='18' height='1.6' fill='%232b2e35'/%3E%3Crect x='34' y='15' width='22' height='2' fill='%23d94a3c'/%3E%3C/svg%3E"); background-size: 88% auto; }
 .ico-7 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 40'%3E%3Cg fill='%23d6dde6'%3E%3Cpath d='M4 18h20l6-4h34l2-1h30v2h30v4H96v3H66l-3 3H46l-3 9h-9l3-9h-6l-8 7H8l6-7H4z'/%3E%3Crect x='36' y='4' width='34' height='7' rx='3'/%3E%3Crect x='30' y='3' width='8' height='9' rx='2'/%3E%3Crect x='68' y='2' width='10' height='11' rx='2'/%3E%3Crect x='44' y='11' width='5' height='4'/%3E%3Crect x='58' y='11' width='5' height='4'/%3E%3C/g%3E%3Crect x='38' y='17' width='26' height='2' fill='%233ff2df'/%3E%3C/svg%3E"); background-size: 88% auto; }
-.m-over { position: fixed; inset: 0; z-index: 35; display: none; align-items: center; justify-content: center; background: rgba(6,8,13,0.85);
-  color: #fff; font-family: -apple-system, system-ui, sans-serif; }
-.m-over.on { display: flex; }
-.m-over-card { text-align: center; }
-.m-over-card h1 { margin: 0; font-size: 52px; font-weight: 900; letter-spacing: 0.3em; padding-left: 0.3em; }
-.m-over-card.won h1 { color: #5ff2d6; }
-.m-over-card.lost h1 { color: #ff6a5a; }
-.m-over-score { font-size: 28px; font-weight: 800; margin: 4px 0; }
-.m-over-card p { color: #c8ced8; margin: 2px 0 14px; }
 
 /* the shop and the match-over screen sit inside the match layer, so hide what would show through them */
 body.shop-open #debug, body.shop-open #hud, body.shop-open #crosshair, body.shop-open .combat,
@@ -255,20 +233,5 @@ body.sighted #crosshair, body.sighted .c-spread { opacity: 0; }
 /* ---------------------------------------------------------------- objective */
 
 @keyframes planted { 50% { color: #ffb0a4; } }
-.m-act { position: fixed; z-index: 12; display: none; right: calc(var(--pr, var(--sa-r)) + 22%); bottom: calc(var(--pb, var(--sa-b)) + 38%);
-  width: 76px; height: 76px; border-radius: 50%; border: 0; padding: 0; background: rgba(12,14,20,0.55); touch-action: none; --p: 0; }
-.m-act.show { display: block; }
-.m-act .ring { position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(#ffb03a calc(var(--p) * 360deg), rgba(255,255,255,0.18) 0);
-  -webkit-mask: radial-gradient(circle, transparent 31px, #000 32px); mask: radial-gradient(circle, transparent 31px, #000 32px); }
-.m-act.defuse .ring { background: conic-gradient(#5fe3cb calc(var(--p) * 360deg), rgba(255,255,255,0.18) 0); }
-.m-act .ico { position: absolute; left: 25px; top: 27px; width: 26px; height: 17px; border-radius: 3px; background: #fff; }
-.m-act .ico::after { content: ''; position: absolute; left: 5px; top: 5px; width: 16px; height: 4px; background: #ff4a36; }
-.m-act.defuse .ico::after { background: #5fe3cb; }
-.m-act.held { background: rgba(255,176,58,0.3); transform: scale(0.95); }
-.m-act-lbl { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 4px; white-space: nowrap; font-size: 9px;
-  font-weight: 800; letter-spacing: 0.14em; color: #fff; text-shadow: 0 1px 2px #000; }
-.m-over-card.draw h1 { color: #ffd166; }
-.m-over-extra { font-size: 13px; color: #ffd8a8 !important; }
 /* the full performance check, with everything over the picture left out */
 body.lab-nohud > *:not(#game):not(.bench-modal) { display: none !important; }

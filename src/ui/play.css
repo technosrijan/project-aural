@@ -298,3 +298,100 @@ body.scoped .c-hp-bars, body.scoped .c-gun, body.scoped .m-phase { display: none
 .s-stat em { font-style: normal; font-weight: 700; color: #fff; }
 .s-stat i { display: block; height: 4px; margin-top: 6px; background: rgba(236, 244, 255, 0.16); }
 .s-stat s { display: block; height: 100%; background: #fff; transform-origin: 0 50%; }
+
+/* ---------------------------------------------------------------- plant, defuse, take a gun: the bar fills while you hold */
+.m-act { position: fixed; z-index: 12; display: none; width: 128px; height: 50px; padding: 0; border: 0; border-radius: 0; color: #fff; text-align: left; touch-action: none; --p: 0;
+  --c: var(--gold); background: rgba(9, 13, 20, 0.8); clip-path: var(--cut-s); }
+.m-act.show { display: block; }
+.m-act.defuse { --c: var(--ally); }
+.m-act .fill { position: absolute; inset: 0; background: var(--c); opacity: 0.55; transform: scaleX(var(--p)); transform-origin: 0 50%; }
+.m-act::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c); }
+.m-act.held { background: rgba(236, 244, 255, 0.3); }
+.m-act .ico { position: absolute; left: 15px; top: 14px; width: 24px; height: 19px; background: var(--c); clip-path: polygon(22% 0, 78% 0, 78% 26%, 100% 26%, 100% 100%, 0 100%, 0 26%, 22% 26%); }
+.m-act .ico::after { content: ''; position: absolute; left: 4px; right: 4px; top: 9px; height: 4px; background: #0b1017; }
+.m-act.pick .ico { display: none; }
+.m-act-lbl { position: absolute; left: 50px; top: 0; bottom: 0; right: 8px; display: flex; flex-direction: column; justify-content: center; gap: 4px; white-space: nowrap; }
+.m-act.pick .m-act-lbl { left: 12px; }
+.m-act-lbl small { font: 600 9.5px/1 var(--display); color: rgba(236, 244, 255, 0.76); }
+.m-act-lbl b { font: 700 17px/1 var(--display); }
+.m-act-lbl .gm { --h: 16px; position: absolute; right: 2px; top: 7px; }
+
+/* ---------------------------------------------------------------- round banners */
+.m-banner { position: absolute; left: 0; right: 0; top: 25%; text-align: center; opacity: 0; transition: opacity 0.3s; --c: #fff; }
+.m-banner.on { opacity: 1; }
+.m-banner.won { --c: #58f0d9; } .m-banner.lost { --c: #ff7a84; } .m-banner.go { --c: var(--gold); }
+.m-banner-title { display: inline-block; position: relative; padding: 11px 34px 12px; font: 700 28px/1 var(--display); letter-spacing: 0.02em; color: var(--c); background: rgba(9, 13, 20, 0.82); clip-path: var(--cut-s); }
+.m-banner-title::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c); }
+.m-banner.on .m-banner-title { animation: banner-in 0.22s ease-out both; }
+.m-banner-sub { width: max-content; margin: 5px auto 0; padding: 5px 12px; background: var(--ink-a); font: 600 11.5px/1 var(--display); }
+.m-banner-sub:empty { display: none; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* ---------------------------------------------------------------- Retake: two loadouts to pick from */
+.mu-deck { position: fixed; z-index: 24; left: 50%; top: 52%; transform: translate(-50%, -50%); display: none; flex-direction: column; gap: 8px; color: #fff; pointer-events: auto; }
+.mu-deck.on { display: flex; animation: ss-fade 0.14s both; }
+.mu-deck-head { display: flex; align-items: baseline; justify-content: space-between; text-shadow: var(--shade); }
+.mu-deck-head b { font: 700 18px/1 var(--display); }
+.mu-deck-clock { font: 600 12px/1 var(--display); }
+.mu-deck-row { display: flex; gap: 8px; }
+.mu-card { position: relative; width: 186px; height: 124px; padding: 0; border: 0; border-radius: 0; color: #fff; text-align: left; background: rgba(9, 13, 20, 0.86); clip-path: var(--cut-s); }
+.mu-card em { position: absolute; left: 13px; top: 11px; font: 600 11px/1 var(--display); font-style: normal; color: rgba(236, 244, 255, 0.76); }
+.mu-card .m-ico { position: absolute; left: 13px; right: 13px; top: 25px; height: 44px; width: auto; min-height: 0; background-size: contain; background-repeat: no-repeat; background-position: 50% 50%; opacity: 1; }
+.mu-card b { position: absolute; left: 13px; bottom: 33px; font: 700 18px/1 var(--display); }
+.mu-card small { position: absolute; right: 13px; bottom: 34px; font: 500 10.5px/1 var(--display); color: rgba(236, 244, 255, 0.76); }
+.mu-card-gear { position: absolute; left: 13px; right: 13px; bottom: 11px; display: flex; justify-content: space-between; white-space: nowrap; font: 600 11px/1 var(--display); color: #6ff3de; }
+.mu-card.sel { background: rgba(70, 50, 8, 0.94); }
+.mu-card.sel::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--gold); }
+.mu-card.sel b { color: var(--gold); }
+.mu-card:active { background: rgba(236, 244, 255, 0.4); }
+.mu-ready { align-self: stretch; height: 42px; padding: 0; border: 0; border-radius: 0; font: 700 14px/1 var(--display); letter-spacing: 0.04em; color: #1b1405; background: var(--gold); clip-path: var(--cut-s); }
+.mu-ready:active { background: #fff; }
+
+/* ---------------------------------------------------------------- the match is over: result, XP, best player and what next on the left, everyone on the right */
+.m-over { position: fixed; inset: 0; z-index: 35; display: none; align-items: center; justify-content: center; color: #fff; background: rgba(7, 10, 16, 0.92); box-sizing: border-box; font-variant-numeric: tabular-nums;
+  padding: calc(var(--sa-t) + 8px) calc(var(--pr, var(--sa-r)) + 14px) calc(var(--pb, var(--sa-b)) + 8px) calc(var(--pl, var(--sa-l)) + 14px); }
+.m-over.on { display: flex; animation: ss-fade 0.2s both; }
+.m-over-card { --c: var(--gold); display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; max-height: 100%; }
+.m-over-card.won { --c: #58f0d9; } .m-over-card.lost { --c: #ff7a84; }
+.m-over-l { display: flex; flex-direction: column; gap: 10px; flex: 0 1 318px; min-width: 0; }
+.m-over-card.solo .m-over-l { flex-basis: 380px; }
+.m-over-head { position: relative; padding-left: 16px; }
+.m-over-head::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 5px; background: var(--c); }
+.m-over-card h1 { margin: 0; font: 700 40px/1 var(--display); letter-spacing: 0; color: var(--c); }
+.m-over-card p { margin: 0; }
+.m-over-score { margin-top: 5px !important; font: 700 19px/1 var(--display); }
+.m-over-extra { margin-top: 5px !important; font: 600 12px/1.2 var(--display); color: var(--gold); }
+.m-over-you { margin-top: 6px !important; font: 600 11.5px/1 var(--display); color: rgba(236, 244, 255, 0.76); }
+.m-xp { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+.m-xp-top { display: flex; justify-content: space-between; align-items: baseline; font: 600 11.5px/1 var(--display); color: rgba(236, 244, 255, 0.76); }
+.m-xp-top b { font: 700 16px/1 var(--display); color: var(--gold); }
+.m-xp.up .m-xp-top span { color: var(--gold); }
+.m-xp-bar { height: 5px; background: rgba(236, 244, 255, 0.18); overflow: hidden; }
+.m-xp-bar i { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; animation: m-xp-fill 1.1s 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.m-xp.up .m-xp-bar i { animation-name: m-xp-up; animation-duration: 1.6s; }
+.m-xp-parts { display: flex; flex-wrap: wrap; gap: 3px 12px; font: 500 10.5px/1.3 var(--display); color: rgba(236, 244, 255, 0.72); }
+.m-xp-parts em { font-style: normal; font-weight: 700; color: #fff; }
+.m-mvp { position: relative; display: flex; align-items: center; gap: 12px; height: 54px; padding-right: 14px; background: rgba(236, 244, 255, 0.1); clip-path: var(--cut-s); }
+.m-mvp-art { flex: none; align-self: stretch; width: 54px; background: 50% 16% / cover no-repeat; }
+.m-mvp-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.m-mvp-tag { font: 600 10px/1 var(--display); color: var(--gold); }
+.m-mvp b { font: 700 16px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-mvp small { display: none; }
+.m-mvp-stats { display: flex; gap: 14px; }
+.m-mvp-stats span { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 500 9.5px/1 var(--display); color: rgba(236, 244, 255, 0.72); }
+.m-mvp-stats i { font: 700 18px/1 var(--display); font-style: normal; color: #fff; }
+.m-over-btns { display: flex; gap: 7px; }
+.m-over-btns button { flex: 1 1 0; height: 44px; padding: 0 6px; border: 0; border-radius: 0; white-space: nowrap; color: #fff; background: rgba(236, 244, 255, 0.14); clip-path: var(--cut-s); font: 700 13px/1 var(--display); letter-spacing: 0.02em; }
+.m-over-btns button.primary { flex-grow: 1.5; background: var(--gold); color: #1b1405; }
+.m-over-btns button:active { background: #fff; color: #0b1017; }
+.m-over-r { max-height: 100%; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.m-over .sb-tables { flex-direction: column; gap: 6px; }
+.m-over .sb-team { min-width: 290px; }
+@media (max-height: 400px), (orientation: portrait) and (pointer: coarse) and (max-width: 400px) { .m-over-card h1 { font-size: 32px; } .m-over-l { gap: 8px; } }
+.m-over .sb-team td { height: 25px; } .m-over .sb-title { height: 27px; } .m-over .sb-title b { font-size: 18px; } .m-over .sb-team th { padding: 5px 10px 2px 0; }
+
+/* arranging the controls: each keeps its own look with a dashed box for the space it takes; what you move is gold, what overlaps is red */
+body.hud-editing .hud-btn { outline: 1.5px dashed rgba(236, 244, 255, 0.55); outline-offset: 2px; }
+body.hud-editing .hud-btn.hidden-ctl { outline-style: dotted; outline-color: rgba(236, 244, 255, 0.3); }
+body.hud-editing .hud-btn.overlap { outline: 2px solid #ff5a68; }
+body.hud-editing .hud-btn.selected { outline: 2px solid var(--gold); }
