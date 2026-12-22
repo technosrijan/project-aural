@@ -334,7 +334,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 /* aimed in: the sight does the work, with a crisp red dot over it */
 #crosshair.ads .xl, #crosshair.ads .xr { display: none !important; }
 #crosshair.ads .xd { display: block !important; width: 4px; height: 4px; left: -2px; top: -2px; border-radius: 50%; background: #2dff86;
-  box-shadow: 0 0 4px rgba(255, 59, 47, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.35); }
+  box-shadow: 0 0 4px rgba(45, 255, 134, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.35); }
 /* the preview in the controls settings */
 .xh-stage { position: relative; height: 70px; margin: 2px 0 6px; background: linear-gradient(135deg, #7a8a9c, #c9b79b 45%, #4e5b6a); clip-path: var(--cut-s); }
 .xh-preview { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --u: calc(1px * var(--xs, 1));
