@@ -1,4 +1,5 @@
-import { Color, MeshLambertMaterial } from 'three';
+import { Color, MeshLambertMaterial, type Vector4 } from 'three';
+import { FACE_GLSL } from './face';
 import { LOOK } from './look';
 
 /**
@@ -25,6 +26,8 @@ export interface CharMatOpts {
    * six directions to airOf(material), so it goes blue in a shady lane and warm by a sunlit wall
    */
   air: boolean;
+  /** paints a face on skin whose aGlow is -1: the unposed head's joint, and how high the lips are above it (face.ts) */
+  face?: Vector4;
 }
 
 /** what a material with `air` reads: 18 numbers of light, and how much sun reaches it */
@@ -44,12 +47,14 @@ export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMate
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRim = { value: opts.rim };
     sh.uniforms.uRimColor = { value: rimColor };
+    if (opts.face) sh.uniforms.uFace = { value: opts.face };
     sh.uniforms.uGlowK = { value: opts.glow };
     if (opts.air) { sh.uniforms.uAir = { value: air.light }; sh.uniforms.uSunK = air.sun; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aGlow;
 varying float vGlow;
+${opts.face ? 'varying vec3 vFace;' : ''}
 ${opts.animated ? `attribute float aBone;
 attribute vec4 aAnim;
 // aAnim.x: gait phase (radians), y: stride 0..1, z: lower-body yaw relative to
@@ -63,6 +68,7 @@ vec3 rotXAbout(vec3 p, float a, float h) {
 ${opts.animated ? `if (aBone < 2.5 || aBone > 3.5) objectNormal = rotY(objectNormal, aAnim.z);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlow = aGlow;
+${opts.face ? 'vFace = position;' : ''}
 ${opts.animated ? `
 {
   float st = aAnim.y;
@@ -92,7 +98,10 @@ ${opts.animated ? `
       .replace('#include <common>', `#include <common>
 uniform float uRim, uGlowK;
 uniform vec3 uRimColor;
-varying float vGlow;`);
+varying float vGlow;${opts.face ? '\nvarying vec3 vFace;\nuniform vec4 uFace;' + FACE_GLSL : ''}`);
+    if (opts.face) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+float faceRim = 1.0;
+if (vGlow < -0.5) diffuseColor.rgb = facePaint(diffuseColor.rgb, vFace, uFace, faceRim);`);
     if (opts.toon) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', (opts.air ? '#define AIR\nuniform vec3 uAir[6];\nuniform float uSunK;\n' : '') + TOON_LIGHT);
     }
@@ -106,13 +115,13 @@ varying float vGlow;`);
   vec3 wn = (vec4(vn, 0.0) * viewMatrix).xyz;
   outgoingLight *= 0.9 + 0.16 * clamp(wn.y, 0.0, 1.0);
   float edge = smoothstep(0.52, 0.8, rim);
-  outgoingLight += uRimColor * edge * uRim * 0.85;` : `
+  outgoingLight += uRimColor * edge * uRim * 0.85${opts.face ? ' * faceRim' : ''};` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
-  outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, vGlow);
+  outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.face ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
 

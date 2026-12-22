@@ -1,6 +1,6 @@
 import {
   AnimationAction, AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute,
-  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack,
+  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack, Vector4,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -8,8 +8,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
-import { AGENTS, CLOTH, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
+import { AGENTS, CLOTH, gearOf, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
+import { MOUTH } from './face';
 import { airLight } from './light';
 import CLIP_SPEED from './agentClips.json';
 import { CATALOG } from '../arsenal/catalog';
@@ -42,6 +43,8 @@ export interface AgentLib {
   scales: number[];
   /** per body: clips with the pelvis height fitted to that body */
   clips: Record<'male' | 'female', Map<string, AnimationClip>>;
+  /** per agent: where the face is, for painting it */
+  faces: Vector4[];
   /** per body: how the head sits when it looks straight ahead over a gun */
   heads: Record<'male' | 'female', Quaternion>;
   guns: BufferGeometry[];
@@ -78,7 +81,7 @@ export async function loadAgents(): Promise<AgentLib> {
     }
   }
 
-  const templates: Object3D[] = [], scales: number[] = [];
+  const templates: Object3D[] = [], scales: number[] = [], faces: Vector4[] = [];
   for (const def of AGENTS) {
     const src = cloneSkinned(bodies[def.body]);
     let sm: SkinnedMesh | null = null;
@@ -89,6 +92,8 @@ export async function loadAgents(): Promise<AgentLib> {
     // the top of the bare head goes to the top of the hit sphere
     scales.push((BODY.headY + BODY.headRadius) / Math.max(1.5, mesh.geometry.boundingBox!.max.y));
     mesh.geometry = dress(def, mesh, hairGeo);
+    const hb = mesh.skeleton.bones.findIndex((b) => b.name === 'Head'), hp0 = new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[hb]).invert());
+    faces.push(new Vector4(hp0.x, hp0.y, hp0.z, MOUTH[def.body]));
     mesh.frustumCulled = false;
     templates.push(src);
   }
@@ -97,7 +102,7 @@ export async function loadAgents(): Promise<AgentLib> {
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, scales, clips, guns, heads: { male: levelHead(bodies.male, clips.male), female: levelHead(bodies.female, clips.female) }, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, scales, faces, clips, guns, heads: { male: levelHead(bodies.male, clips.male), female: levelHead(bodies.female, clips.female) }, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -128,7 +133,6 @@ function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeom
   const at = (n: string): Vector3 => bind.get(n)?.clone() ?? new Vector3();
   const left = Math.sign(at('upperarm_l').x) || 1;
   const rig: Rig = { at, left };
-  const head = at('Head');
 
   const pal = def.pal as unknown as Record<string, number>;
   const col = new Color();
@@ -139,13 +143,14 @@ function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeom
     const g = mesh.geometry.clone();
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
     const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
-    const n = pos.count, c = new Float32Array(n * 3), nor = g.getAttribute('normal'), foot = new Uint8Array(n);
+    const n = pos.count, c = new Float32Array(n * 3), nor = g.getAttribute('normal'), foot = new Uint8Array(n), glow = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       let best = 0, bw = -1;
       for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
-      const r = regionOf(skel.bones[best].name, pos.getX(i), pos.getY(i), pos.getZ(i), head, left);
-      col.setHex(r === 'eye' ? 0x1a1614 : pal[r]);
+      const r = regionOf(skel.bones[best].name, pos.getY(i));
+      col.setHex(r === 'face' ? pal.skin : pal[r]);
       foot[i] = r === 'boots' ? 1 : 0;
+      if (r === 'face') glow[i] = -1; // the shader paints it
       const cloth = CLOTH[r];
       if (cloth) {
         // clothes, not skin: pushed out from the body, with soft folds running round the limbs
@@ -158,7 +163,7 @@ function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeom
       c[i * 3] = col.r * sh; c[i * 3 + 1] = col.g * sh; c[i * 3 + 2] = col.b * sh;
     }
     g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('aGlow', new Float32BufferAttribute(glow, 1));
     // the boots are modelled: the bare feet inside them aren't drawn
     const ix = g.index;
     if (ix) { const keep: number[] = []; for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), d = ix.getX(t + 2); if (!(foot[a] && foot[b] && foot[d])) keep.push(a, b, d); } g.setIndex(keep); }
@@ -189,7 +194,7 @@ function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeom
     const hg = hairGeo.get(h);
     if (hg) rigid(hg.clone(), 'Head', h.startsWith('Eyebrows') ? def.pal.brow : def.pal.hair);
   }
-  def.gear(rig, (p: GearPart) => rigid(p.geo, p.bone, p.color, p.glow ?? 0, p.drape));
+  gearOf(def, rig, (p: GearPart) => rigid(p.geo, p.bone, p.color, p.glow ?? 0, p.drape));
   const out = mergeGeometries(parts, false);
   if (!out) throw new Error('could not merge ' + def.name);
   return out;
@@ -289,7 +294,7 @@ export class Agent {
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, glow: 1.7, air: true });
+    this.mat = characterMaterial({ rim, rimColor, glow: 1.7, air: true, face: lib.faces[agent] });
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
@@ -524,11 +529,11 @@ export class Agent {
 
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
-const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: 0.1, tilt: -0.16 };
+const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: 0.05, tilt: -0.16 };
 const PISTOL: Pose = { x: -0.03, y: -0.05, z: 0.44, pitch: 0, yaw: 0, roll: 0, twist: -0.12, nod: 0.04, tilt: 0 };
 const RUN: Pose = { x: -0.13, y: -0.24, z: 0.22, pitch: 0.28, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0 };
 const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0 };
-const CARRY: Pose = { x: -0.15, y: -0.33, z: 0.2, pitch: 0.42, yaw: 1.05, roll: 0.2, twist: -0.12, nod: 0, tilt: 0.02 };
+const CARRY: Pose = { x: -0.15, y: -0.33, z: 0.2, pitch: 0.42, yaw: 1.05, roll: 0.2, twist: -0.12, nod: -0.1, tilt: 0.02 };
 const P0: Pose = { ...RIFLE };
 function mixPose(o: Pose, a: Pose, b: Pose, k: number): Pose {
   for (const q of Object.keys(a) as (keyof Pose)[]) o[q] = a[q] + (b[q] - a[q]) * k;

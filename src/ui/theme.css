@@ -218,7 +218,9 @@ body.in-match .m-money { left: calc(50% + 172px); }
 .sb-team table { width: 100%; border-collapse: separate; border-spacing: 0 2px; font: 600 11px/1 var(--display); }
 .sb-team th { font: 600 8.5px/1 var(--display); letter-spacing: 0.2em; color: var(--faint); text-align: right; padding: 0 8px 2px; }
 .sb-team td { padding: 4px 8px; text-align: right; background: rgba(255, 255, 255, 0.05); }
-.sb-team td:first-child { text-align: left; display: flex; align-items: baseline; gap: 6px; }
+.sb-team td:first-child { position: relative; text-align: left; display: flex; align-items: baseline; gap: 6px; padding-left: 34px; }
+.sb-face { position: absolute; left: 2px; top: 0; bottom: 0; width: 26px; background: 50% 16% / cover no-repeat; }
+.sb-team tr.down .sb-face { filter: grayscale(1) brightness(0.6); }
 .sb-team td b { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .sb-team td small { font-size: 8.5px; color: var(--mute); }
 .sb-team.ally td:first-child { box-shadow: inset 2px 0 0 var(--ally); }
@@ -567,9 +569,7 @@ body.over-open .match { visibility: hidden; }
 .m-over .sb-team { min-width: 250px; }
 .m-mvp { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: auto; padding: 8px 14px 8px 10px;
   animation: ss-fade 0.4s 0.3s both; }
-.m-mvp-art { position: relative; width: 34px; height: 34px; margin: 4px; transform: rotate(45deg); display: grid; place-items: center;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 0 18px color-mix(in srgb, var(--glow, #fff) 55%, transparent); }
-.m-mvp-art span { transform: rotate(-45deg); font: 700 16px/1 var(--display); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.m-mvp-art { width: 52px; height: 52px; margin: -8px 0 -8px -10px; background: 50% 16% / cover no-repeat; box-shadow: inset 0 -2px 0 var(--glow, #fff); }
 .m-mvp-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .m-mvp-tag { margin: 0 0 2px; font-size: 8px; padding: 2px 5px; }
 .m-mvp b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

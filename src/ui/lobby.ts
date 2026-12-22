@@ -8,6 +8,7 @@ import { logoMark } from './logo';
 import './lobby.css';
 import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
 import { AGENTS } from '../render/agentDefs';
+import { faceOf } from './faces';
 import { CATALOG, type GunClass } from '../arsenal/catalog';
 import { finishOf, pickFinish } from '../arsenal/finishPick';
 
@@ -145,7 +146,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // ---------------------------------------------------------------- agents
     '<section class="lb-page lb-agents">' +
       '<div class="lb-agent-list">' + AGENTS.map((a, i) =>
-        `<button class="lb-agent" data-agent="${i}" style="--ac:${accent(i)};--i:${i}"><i class="lb-agent-sw" style="background:linear-gradient(135deg, ${hex(a.pal.top)}, ${hex(a.pal.accent)})"></i>` +
+        `<button class="lb-agent" data-agent="${i}" style="--ac:${accent(i)};--i:${i}"><i class="lb-agent-sw" style="background-image:url(${faceOf(i)})"></i>` +
         `<b>${a.name}</b><small>${ROLES[i].role}</small></button>`).join('') + '</div>' +
       '<div class="lb-agent-info"><small class="lb-agent-role"></small><h2 class="lb-agent-name"></h2><p class="lb-agent-line"></p>' +
         '<button class="lb-agent-pick">Select</button></div>' +
@@ -241,8 +242,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     $('.lb-me-agent').textContent = AGENTS[p.agent].name;
     const me = $('.lb-slot.me');
     me.style.setProperty('--ac', accent(p.agent));
-    const pal = AGENTS[p.agent].pal;
-    (me.querySelector('.lb-slot-art') as HTMLElement).style.background = `linear-gradient(150deg, ${hex(pal.accent)}, ${hex(pal.top)} 60%, ${hex(pal.legs)})`;
+    (me.querySelector('.lb-slot-art') as HTMLElement).style.backgroundImage = `url(${faceOf(p.agent)})`;
   };
 
   // ---- daily challenges
