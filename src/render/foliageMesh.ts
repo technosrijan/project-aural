@@ -65,7 +65,9 @@ float sunShadow() {
 }
 void main() {
   vec4 t = texture(uTex, vec3(vUv, vLayer));
-  if (t.a < 0.5) discard;
+  // the edge of a leaf covers part of a pixel: say how much, and the picture's samples smooth it
+  float cut = clamp((t.a - 0.5) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0);
+  if (cut < 0.02) discard;
   vec3 N = normalize(vN);
   vec3 albedo = t.rgb * TINT[vTint];
   // blossom: the leaf painting's light and shade, recoloured pink
@@ -83,7 +85,7 @@ void main() {
   if (vTint >= 9) col += albedo * (vTint == 10 ? vec3(0.55, 0.32, 0.3) : vec3(0.26, 0.14, 0.17)) * (0.6 + 0.4 * vAo);
   float dist = length(vPos - cameraPosition);
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, cut);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -116,7 +118,7 @@ export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>
   const uTime = { value: 0 };
   const pick = (...k: string[]) => Object.fromEntries(k.map((n) => [n, shared[n]]));
   const mat = new ShaderMaterial({
-    vertexShader: vert, fragmentShader: frag, side: DoubleSide,
+    vertexShader: vert, fragmentShader: frag, side: DoubleSide, alphaToCoverage: true,
     uniforms: {
       ...pick('uTex', 'uShadow', 'uShadowM', 'uShadowOn', 'uShTexel', 'uShBias', 'uSunDir', 'uSun', 'uSky', 'uGround', 'uFog', 'uFogNear', 'uFogFar'),
       uTime,

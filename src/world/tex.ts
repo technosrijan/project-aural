@@ -28,7 +28,8 @@ export const enum L {
   Grass = 8,
   Metal = 9,
   Leaves = 10,
-  Vine = 11,
+  /** a clipped hedge: small leaves packed close */
+  Hedge = 11,
   Tuft = 12,
   Window = 13,
   Awning = 14,
@@ -487,28 +488,24 @@ function leaves(): Layer {
   return L;
 }
 
-function vine(): Layer {
-  const L = new Layer();
+/** a clipped hedge: small leaves laid over one another, light on the top ones, dark between */
+function hedge(): Layer {
+  const L = new Layer(), N = 34;
   L.each((u, v, i) => {
-    let cov = 0, lit = 0;
-    // a few strands hanging down with leaves along them; v = 1 at the top
-    for (let s = 0; s < 5; s++) {
-      const x0 = 0.1 + 0.8 * hash(s, 0, 121);
-      const len = 0.4 + 0.6 * hash(s, 1, 121);
-      if (v < 1 - len) continue;
-      const sx = x0 + 0.04 * Math.sin(v * 14 + s);
-      const dx = Math.abs(u - sx);
-      if (dx < 0.006) { cov = 1; lit = Math.max(lit, 0.2); }
-      for (let k = 0; k < 14; k++) {
-        const ly = 1 - len * (k + 0.5) / 14;
-        const side = k % 2 ? 1 : -1;
-        const lx = sx + side * 0.03;
-        const d = Math.hypot((u - lx) / 0.035, (v - ly) / 0.024);
-        if (d < 1) { cov = 1; lit = Math.max(lit, 1 - d * 0.6); }
+    const cx = Math.floor(u * N), cy = Math.floor(v * N);
+    let top = -1, lit = 0, hue = 0;
+    for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+      const gx = (cx + k + N) % N, gy = (cy + j + N) % N;
+      for (let m = 0; m < 2; m++) {
+        const z = hash(gx + m * 31, gy, 122); if (z <= top) continue;
+        const px = (cx + k + hash(gx + m * 31, gy, 123)) / N, py = (cy + j + hash(gx + m * 31, gy, 124)) / N, a = hash(gx + m * 31, gy, 125) * Math.PI * 2, r = (0.95 + 0.5 * hash(gx + m * 31, gy, 126)) / N;
+        const dx = u - px, dy = v - py, lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
+        const d = Math.hypot(lx / r, ly / (r * 0.52));
+        if (d < 1) { top = z; lit = 0.15 + z * 0.62 + (dy * Math.cos(a) * 0 + dy / r) * 0.22 - (Math.abs(ly) < r * 0.05 ? 0.09 : 0); hue = hash(gx + m * 31, gy, 127); }
       }
     }
-    L.set(i, lerp3(hex(0x2c5e26), hex(0x7db84c), clamp01(lit)));
-    L.a[i] = cov;
+    const big = fbm(u, v, 3, 3, 128) - 0.5;
+    L.set(i, top < 0 ? hex(0x1c3d1e) : lerp3(lerp3(hex(0x1f4420), hex(0x86ab52), clamp01(lit + big * 0.35)), hex(0x5d9a5a), hue * 0.3));
   });
   return L;
 }
@@ -716,7 +713,7 @@ function solar(): Layer {
   return L;
 }
 
-const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, vine, tuft, windowTex, awning, cobble,
+const PAINTERS: Array<() => Layer> = [plaster, brick, stoneBase, siding, wood, roof, flagstone, dirt, grass, metal, leaves, hedge, tuft, windowTex, awning, cobble,
   concrete, terracotta, panel, hazard, grate, tile, sign, solar];
 
 /** Some layers painted at another size (the same pictures with more detail), as RGBA bytes, size x size per layer. */

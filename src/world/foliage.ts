@@ -4,8 +4,7 @@ import type { Planter } from './props';
 
 /**
  * Alpha-cut foliage: trees outside the arena walls whose crowns show over them,
- * vines hanging down wall faces, grass tufts along wall bases, and bushes in the
- * window planters. All visual only; tufts sit within 0.2 m of a wall.
+ * grass tufts along wall bases, and bushes in pots, hedges and the window planters. All visual only; tufts sit within 0.2 m of a wall.
  * Per vertex: texture layer, ambient occlusion and how much the wind moves it.
  */
 export class FoliageGeo {
@@ -157,6 +156,12 @@ export type TreeStyle = 'olive' | 'palm' | 'sakura';
 export function fillPlanters(g: FoliageGeo, planters: readonly Planter[], R: () => number, bloom = 0.35): void {
   for (const p of planters) {
     const { f } = p;
+    if (p.pot) { for (let k = 0; k < 2; k++) crown(g, f.p(p.s0, p.y + p.pot * (0.35 + k * 0.45), p.pot * 0.75), p.pot * 0.95, f.p(p.s0, p.y, p.pot * 0.7), R, k && R() < bloom * 1.6 ? FTint.Bloom : FTint.Leaf, 0.12); continue; }
+    if (p.hedge) {
+      // new shoots along a hedge's shoulder: flat cards leaning out of it, so its edge isn't a ruler's
+      for (let s = p.s0; s < p.s1 - 0.2; s += 0.3) { const w = 0.46, h = 0.24, y = p.y + 0.06 + R() * 0.05, nn = f.dir(0, 0.8, 0.6), flip = R() < 0.5; g.card(f.p(s, y, -0.02), f.p(s + w, y, -0.02), f.p(s + w, y + h, -0.12), f.p(s, y + h, -0.12), [nn, nn, nn, nn], L.Leaves, FTint.LeafDark, [0.55, 0.55, 1, 1], [0, 0, 0.12, 0.12], flip ? [[1, 0.2], [0, 0.2], [0, 0.9], [1, 0.9]] : [[0, 0.2], [1, 0.2], [1, 0.9], [0, 0.9]]); }
+      continue;
+    }
     for (let s = p.s0 + 0.2; s < p.s1; s += 0.45) {
       const c = f.p(s, p.y + 0.18, 0.16);
       crown(g, c, 0.32, f.p(s, p.y, 0.1), R, R() < bloom ? FTint.Bloom : FTint.Leaf, 0.25);

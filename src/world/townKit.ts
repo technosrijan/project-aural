@@ -141,7 +141,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       };
       if (!fest) put(len > 3.4 ? 1 + Math.floor(len / 9) : 0, 0.24, 2.85, 3.5, 0.5, 14, (s) => { lantern(g, f, s, 3.0, flat); anchor('lamp', sd, s, 3.2); });
       if (!fest && !monk && u.house) put(R() < 0.6 ? 1 : 0, 0.14, 2.4, u.h - 0.6, 0.2, 8, (s) => { F.pipe(s, top - 0.45); anchor('conduit', sd, s, 3.5); });
-      if ((modern && R() < 0.75) || (town === 'hill' && R() < 0.12)) put(modern ? 2 : 1, 0.5, 3.35, 4.1, 0.45, 10, (s) => {
+      if (modern && R() < 0.75) put(2, 0.5, 3.35, 4.1, 0.45, 10, (s) => {
         const y0 = 3.45;
         F.b(s - 0.42, s + 0.42, y0, y0 + 0.55, 0, 0.38, Mat.Metal); F.b(s - 0.34, s + 0.34, y0 + 0.06, y0 + 0.49, 0.38, 0.39, Mat.Vent, 1 | 4 | 8 | 16 | 32, true); F.b(s - 0.35, s + 0.35, y0 - 0.06, y0, 0, 0.3, Mat.Metal);
         anchor('ac', sd, s, y0 + 0.27);
@@ -161,17 +161,16 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         F.take(s - 1.5, s + 1.5, 0.8, 2.5);
       }
 
-      // greenery: vines down from the roof and grass along the foot of the wall
-      const vineTint = flat ? FTint.Bloom : FTint.Vine;
-      for (let s = a + 0.6; s < b - 0.6; s += 1.4 + R() * 2.2) {
-        if (modern || R() > (monk ? 0.08 : fest ? 0.12 : flat ? 0.3 : 0.55)) continue;
-        const w = 0.7 + R() * 0.7;
-        let hang = 1.8 + R() * Math.min(3.2, top - 2.6);
-        while (hang > 1.1 && !(F.free(s - w / 2, s + w / 2, top - hang, top - 0.6) && clear(sd, s - w / 2, s + w / 2, top - hang, top - 0.1, 0.02, 0.2))) hang -= 0.4;
-        if (hang <= 1.1) continue;
-        vine(fg, f, s, w, top - 0.12, hang, vineTint);
-        anchor('vine', sd, s, Math.min(top, u.h) - hang / 2);
-      }
+      // greenery: pots of flowers in iron rings, two or three to a group above head height, and grass along the wall's foot
+      if (!modern) put(Math.round(len / (monk ? 11 : fest ? 10 : 7) + R() * 0.8 - 0.3), 0.5, 2.4, 3.3, 0.4, 14, (s) => {
+        const n = 2 + (R() < 0.45 ? 1 : 0), clay = fest ? Mat.Trim : town === 'harbour' && R() < 0.5 ? Mat.Shutter : Mat.RoofTile;
+        for (let k = 0; k < n; k++) {
+          const q = s + (k - (n - 1) / 2) * 0.36, y = 2.46 + (k % 2) * 0.26 + R() * 0.05, r = 0.1;
+          pot(g, f, q, y, r, 0.2, clay); f.box(g, q - r - 0.02, q + r + 0.02, y + 0.1, y + 0.125, 0, r * 2 + 0.05, Mat.Metal, { skip: 1 });
+          planters.push({ f, s0: q, s1: q, y: y + 0.2, pot: 0.15 + R() * 0.05 });
+        }
+        anchor('pot', sd, s, 2.6);
+      });
       for (let s = a + 0.4; s < b - 0.4; s += 0.6 + R() * 1.4) {
         if (R() > (modern ? 0.08 : flat ? 0.25 : 0.45)) continue;
         if (!F.free(s - 0.2, s + 0.2, 0, 0.4) || !clear(sd, s - 0.3, s + 0.3, 0.05, 0.6, 0.02, 0.3)) continue;
@@ -338,11 +337,16 @@ function lantern(g: Geo, f: Frame, s: number, y: number, brass: boolean): void {
   f.box(g, s - 0.1, s + 0.1, h0 - 0.04, h0, c0, c1, cage, {});
 }
 
-/** a vine hanging flat down the wall from the roof */
-function vine(fg: FoliageGeo, f: Frame, s: number, w: number, y1: number, hang: number, tint: number): void {
-  const y0 = y1 - hang, nn = f.dir(0, 0.25, 1), sw = 0.25;
-  fg.card(f.p(s - w / 2, y0, 0.04), f.p(s + w / 2, y0, 0.04), f.p(s + w / 2, y1, 0.06), f.p(s - w / 2, y1, 0.06),
-    [nn, nn, nn, nn], L.Vine, tint, [0.8, 0.8, 1, 1], [sw, sw, 0, 0], [[0, 1 - hang / 2.5], [w / 1.2, 1 - hang / 2.5], [w / 1.2, 1], [0, 1]]);
+/** a plant pot against the wall: eight-sided, wider at the lip */
+function pot(g: Geo, f: Frame, s: number, base: number, r: number, h: number, mat: number): void {
+  const n = 8, d = r + 0.02, P = (a: number, q: number, y: number): V3 => f.p(s + Math.cos(a) * q, base + y, d + Math.sin(a) * q);
+  const rows: [number, number, number, number][] = [[0, h * 0.8, r * 0.68, r * 0.95], [h * 0.8, h, r * 1.08, r * 1.08]];
+  for (let k = 0; k < n; k++) {
+    const a0 = (Math.PI * 2 * k) / n, a1 = (Math.PI * 2 * (k + 1)) / n, am = (a0 + a1) / 2;
+    if (Math.sin(am) < -0.5) continue;
+    for (const [y0, y1, r0, r1] of rows) g.quad(P(a1, r0, y0), P(a0, r0, y0), P(a0, r1, y1), P(a1, r1, y1), f.dir(Math.cos(am), 0.1, Math.sin(am)), mat, [[k * 0.1, y0], [k * 0.1 + 0.1, y0], [k * 0.1 + 0.1, y1], [k * 0.1, y1]], [0.8, 0.8, 1, 1]);
+  }
+  g.quad(P(Math.PI * 1.25, r, h - 0.03), P(Math.PI * 1.75, r, h - 0.03), P(Math.PI * 0.25, r, h - 0.03), P(Math.PI * 0.75, r, h - 0.03), [0, 1, 0], Mat.Bark, [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]], 0.5);
 }
 
 /** a tuft of grass at the foot of the wall */

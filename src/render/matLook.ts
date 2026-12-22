@@ -37,8 +37,10 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Sign]: { tint: 0x4ff0e0, layer: L.Sign, under: -1 },
   [Mat.Solar]: { tint: 0xffffff, layer: L.Solar, under: -1 },
   [Mat.Hazard]: { tint: 0xffffff, layer: L.Hazard, under: -1 },
+  [Mat.Hedge]: { tint: 0xa3b08c, layer: L.Hedge, under: -1 },
+  [Mat.Batten]: { tint: 0xe2c08e, layer: L.Wood, under: -1 },
 };
-export const N_MATS = 28;
+export const N_MATS = 29;
 
 /** what each of the eight house paints lies on (-1: the map's own plaster or concrete), and how much that lifts the paint */
 export function wallLook(): { layer: number[]; lift: number[] } {

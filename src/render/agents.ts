@@ -290,11 +290,12 @@ export class Agent {
   private kick = 0;
 
   constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number) {
-    // a negative rim colour: each agent's own accent colour (the lobby), lifted toward white
+    // a negative rim colour: each agent's own accent colour (the lobby), lifted toward white, as a soft light; in a match, a thin line
+    const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, glow: 1.7, air: true, face: lib.faces[agent] });
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, face: lib.faces[agent] });
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
@@ -322,7 +323,7 @@ export class Agent {
     }
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
     // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
-    this.gunMat = characterMaterial({ rim, rimColor, glow: 1.7, air: true });
+    this.gunMat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.gunAir = airOf(this.gunMat);
     this.gunMat.vertexColors = true;
     this.gunMat.flatShading = true;

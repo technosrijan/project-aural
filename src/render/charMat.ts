@@ -26,6 +26,8 @@ export interface CharMatOpts {
    * six directions to airOf(material), so it goes blue in a shady lane and warm by a sunlit wall
    */
   air: boolean;
+  /** the rim is a line of one width on the screen, not a band as wide as the limb it lies on: a thin outline up close */
+  line?: boolean;
   /** paints a face on skin whose aGlow is -1: the unposed head's joint, and how high the lips are above it (face.ts) */
   face?: Vector4;
 }
@@ -114,14 +116,17 @@ if (vGlow < -0.5) diffuseColor.rgb = facePaint(diffuseColor.rgb, vFace, uFace, f
   // painted look: a touch of light from above, and a crisp rim that hugs the outline
   vec3 wn = (vec4(vn, 0.0) * viewMatrix).xyz;
   outgoingLight *= 0.9 + 0.16 * clamp(wn.y, 0.0, 1.0);
-  float edge = smoothstep(0.52, 0.8, rim);
+  float edge = smoothstep(0.52, 0.8, rim);${opts.line ? `
+  // how many pixels to where the surface turns away: past the first few there is no line, so it never fills the gap between arm and body
+  float turn = 1.0 - rim;
+  edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : ''}
   outgoingLight += uRimColor * edge * uRim * 0.85${opts.face ? ' * faceRim' : ''};` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.face ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.face ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
 

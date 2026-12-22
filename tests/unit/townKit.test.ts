@@ -37,7 +37,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
     expect(n('window')).toBeGreaterThan(100);
     expect(n('door')).toBeGreaterThan(30);
     expect(n('lamp')).toBeGreaterThan(15);
-    if (!K.modern) expect(n('vine')).toBeGreaterThan(12);
+    if (!K.modern) expect(n('pot')).toBeGreaterThan(12);
   });
 
   it('has no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house', () => {
@@ -60,7 +60,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
       if (near(x, y, z) > 0.1) far++;
     }
     expect(far).toBe(0);
-    // grass and vines stay close too
+    // grass and pot plants stay close too
     const f = kit.foliage;
     const ffar: string[] = [];
     for (let i = 0; i < f.pos.length; i += 3) {

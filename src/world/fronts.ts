@@ -1,5 +1,6 @@
 import { Mat } from '../sim/mapTypes';
 import { L } from './tex';
+import type { Frame, Geo } from './geo';
 import type { Face, WinOpts } from './facade';
 import type { SignLook } from './signs';
 
@@ -385,10 +386,9 @@ function fest(kind: Kind, c: Ctx, start: number): void {
   }
   const noren = (s: number, w: number, y: number) => { const n = Math.max(2, Math.round(w / 0.42)); for (let k = 0; k < n; k++) F.b(s - w / 2 + (w * k) / n + 0.012, s - w / 2 + (w * (k + 1)) / n - 0.012, y - 0.62, y, 0.02 + (k % 2) * 0.012, 0.034 + (k % 2) * 0.012, Mat.Shutter, 0, true); F.b(s - w / 2 - 0.1, s + w / 2 + 0.1, y - 0.01, y + 0.035, 0.02, 0.055, Mat.Plank, 0); };
   const lamp = (s: number) => {
-    if (!c.ok(s - 0.3, s + 0.3, 2.3, 3.1, 0.7)) return;
-    F.b(s - 0.025, s + 0.025, 2.98, 3.03, 0, 0.44, Mat.Metal, 1);
-    for (const [y0, y1, r] of [[2.4, 2.5, 0.13], [2.5, 2.78, 0.18], [2.78, 2.88, 0.13]] as const) F.b(s - r, s + r, y0, y1, 0.4 - r, 0.4 + r, Mat.Lamp, 0);
-    for (const y of [2.36, 2.88]) F.b(s - 0.1, s + 0.1, y, y + 0.05, 0.3, 0.5, Mat.Metal, 0);
+    if (!c.ok(s - 0.3, s + 0.3, 2.3, 3.25, 0.7)) return;
+    F.b(s - 0.02, s + 0.02, 3.17, 3.21, 0, 0.36, Mat.Metal, 1); F.b(s - 0.012, s + 0.012, 3.03, 3.18, 0.3, 0.324, Mat.Metal, 0);
+    paperLantern(g, f, s, 2.5, 0.312, 0.17, 0.54);
     c.anchor('lamp', s, 2.7);
   };
   ground(c, {
@@ -420,4 +420,21 @@ function fest(kind: Kind, c: Ctx, start: number): void {
   if (!kura) { const n = Math.max(1, Math.round(len / 3.0)); for (let k = 0; k <= n; k++) { const x = Math.max(a + 0.09, Math.min(b - 0.09, a + (len * k) / n)); if (c.ok(x - 0.1, x + 0.1, 0.1, 2.9, 0.2) && F.free(x - 0.02, x + 0.02, 0.1, top - 0.6)) F.b(x - 0.09, x + 0.09, 0, top - 0.5, 0, 0.065, Mat.Plank, 1 | 4); } }
   F.b(a, b, top - 0.52, top - 0.08, 0, 0.13, kura ? Mat.Frame : Mat.Plank, 1 | 16 | 32);
   if (!kura) for (let x = a + 0.25; x < b; x += 0.5) F.b(x - 0.04, x + 0.04, top - 0.16, top - 0.06, 0.13, 0.36, Mat.Plank, 1);
+}
+
+/** a paper lantern: a round body of ribbed paper between two dark hoops, a painted band and a tassel under it */
+export function paperLantern(g: Geo, f: Frame, s: number, y: number, d: number, r: number, h: number): void {
+  const n = 12, ring = (a: number, q: number, v: number) => f.p(s + Math.cos(a) * q, y + v, d + Math.sin(a) * q);
+  // the paper bellies out, pinched a little at every hoop of bamboo
+  const rows: [number, number, number][] = [], m = 5;
+  for (let k = 0; k <= m; k++) { const t = k / m, q = r * (0.66 + 0.34 * Math.sin(Math.PI * (0.12 + t * 0.76))); rows.push([q * 0.95, h * (0.07 + 0.86 * t), 0.62]); if (k < m) { const u = (k + 0.5) / m; rows.push([r * (0.68 + 0.34 * Math.sin(Math.PI * (0.12 + u * 0.76))), h * (0.07 + 0.86 * u), 1]); } }
+  const wrap = (r0: number, y0: number, a0: number, r1: number, y1: number, a1: number, mat: number) => {
+    for (let i = 0; i < n; i++) {
+      const p = (Math.PI * 2 * i) / n, q = (Math.PI * 2 * (i + 1)) / n, c = (p + q) / 2, up = (r0 - r1) / Math.max(0.02, y1 - y0);
+      g.quad(ring(q, r0, y0), ring(p, r0, y0), ring(p, r1, y1), ring(q, r1, y1), f.dir(Math.cos(c), up, Math.sin(c)), mat, [[i * 0.05, y0], [i * 0.05 + 0.05, y0], [i * 0.05 + 0.05, y1], [i * 0.05, y1]], [a0, a0, a1, a1]);
+    }
+  };
+  for (let k = 0; k + 1 < rows.length; k++) wrap(rows[k][0], rows[k][1], rows[k][2], rows[k + 1][0], rows[k + 1][1], rows[k + 1][2], Mat.Lamp);
+  for (const [v0, v1] of [[0, 0.075], [0.925, 1]]) { wrap(r * 0.62, h * v0, 0.8, r * 0.62, h * v1, 1, Mat.Bark); g.quad(ring(-2.36, r * 0.86, h * (v0 ? 1 : 0)), ring(-0.79, r * 0.86, h * (v0 ? 1 : 0)), ring(0.79, r * 0.86, h * (v0 ? 1 : 0)), ring(2.36, r * 0.86, h * (v0 ? 1 : 0)), [0, v0 ? 1 : -1, 0], Mat.Bark, [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); }
+  f.box(g, s - 0.02, s + 0.02, y - 0.15, y, d - 0.02, d + 0.02, Mat.Awning, {});
 }

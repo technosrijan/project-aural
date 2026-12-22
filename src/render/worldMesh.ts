@@ -396,7 +396,7 @@ ${rugGlsl()}
       float borderW = smoothstep(-0.6 - fw, -0.6 + fw, d);
       float hazW = smoothstep(-0.45 - fw, -0.45 + fw, d);
       site = mix(site, (isA ? ${v3(K.borderA)} : ${v3(K.borderB)}) * (0.9 + 0.2 * texG(uv, ${L.Metal}.0, gx, gy).r), borderW);
-      ${K.monastery || K.siteTrim === 'brass' ? 'site = mix(site, vec3(0.86, 0.66, 0.27) * (0.85 + 0.3 * texG(uv, ' + L.Metal + '.0, gx, gy).r), hazW * (1.0 - smoothstep(-0.3 - fw, -0.3 + fw, d)));' : 'site = mix(site, texG(uv, ' + L.Hazard + '.0, gx, gy).rgb, hazW);'}
+      ${!K.modern || K.siteTrim === 'brass' ? 'site = mix(site, vec3(0.86, 0.66, 0.27) * (0.85 + 0.3 * texG(uv, ' + L.Metal + '.0, gx, gy).r), hazW * (1.0 - smoothstep(-0.3 - fw, -0.3 + fw, d)));' : 'site = mix(site, texG(uv, ' + L.Hazard + '.0, gx, gy).rgb, hazW);'}
       albedo = mix(albedo, site, smoothstep(fw, -fw, d));
     }
   }

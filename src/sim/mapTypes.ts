@@ -34,6 +34,10 @@ export const enum Mat {
   Sign = 24,
   Solar = 25,
   Hazard = 26,
+  /** a clipped hedge */
+  Hedge = 27,
+  /** pale sawn timber: a crate's frame */
+  Batten = 28,
 }
 
 export interface Box {

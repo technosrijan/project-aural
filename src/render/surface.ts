@@ -17,7 +17,7 @@ const kindOf = (l: L): Surface => {
     case L.Wood: case L.Siding: return Surface.Wood;
     case L.Metal: case L.Panel: case L.Grate: case L.Hazard: return Surface.Metal;
     case L.Window: case L.Solar: case L.Sign: return Surface.Glass;
-    case L.Dirt: case L.Grass: case L.Leaves: case L.Awning: return Surface.Soft;
+    case L.Dirt: case L.Grass: case L.Leaves: case L.Hedge: case L.Awning: return Surface.Soft;
     default: return Surface.Stone;
   }
 };

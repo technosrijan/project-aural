@@ -151,9 +151,9 @@ const LAYOUT: Layout = {
     [-12, -2, 12, 3, 5.4], [-12, 21, 12, 26, 5.4],       // low shops round the court, so the tree shows over them
   ],
   callouts: [
-    { text: 'LANTERN ALLEY', x: -16.4, z: 36 }, { text: 'NOODLE ROW', x: -12, z: 32.6 }, { text: 'MARKET STEPS', x: 0.6, z: 30 },
-    { text: 'CANAL WALK', x: 10.4, z: 33 }, { text: 'BRIDGE ST', x: 6, z: 25.6 }, { text: 'TEA HOUSE', x: 26.6, z: 27 },
-    { text: 'BLOSSOM COURT', x: -6, z: 3.4 },
+    { text: '提灯横丁 LANTERN ALLEY', x: -16.4, z: 36 }, { text: '麺通り NOODLE ROW', x: -12, z: 32.6 }, { text: '市場 MARKET STEPS', x: 0.6, z: 30 },
+    { text: '運河 CANAL WALK', x: 10.4, z: 33 }, { text: '橋通り BRIDGE ST', x: 6, z: 25.6 }, { text: '茶屋 TEA HOUSE', x: 26.6, z: 27 },
+    { text: '桜広場 BLOSSOM COURT', x: -6, z: 3.4 },
   ],
   siteA: [-26, -8, -15, 6], siteB: [15, -8, 26, 6],
   atk: [-11, 37, 11, 47], dfn: [-11, -23, 11, -13],

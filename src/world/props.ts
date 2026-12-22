@@ -1,8 +1,7 @@
 import { MAP, Mat, type Box } from '../sim/map';
 import { Frame, Geo, type V3 } from './geo';
 import { townOf } from './fronts';
-import { posterFor } from './names';
-import type { SignPlate } from './signs';
+import { coverBase, coverKinds, dressCover } from './cover';
 
 /**
  * Battens on the crates and tree trunks. The houses' own dressing (windows, doors,
@@ -10,109 +9,35 @@ import type { SignPlate } from './signs';
  */
 
 /** a planter box's top, for foliage to fill */
-export interface Planter { f: Frame; s0: number; s1: number; y: number }
+export interface Planter { f: Frame; s0: number; s1: number; y: number; /** the loose top of a clipped hedge: small leaves, no flowers */ hedge?: boolean; /** a pot by the wall: one bush */ pot?: number }
 
-export interface Props { geo: Geo; planters: Planter[]; plates: SignPlate[] }
+export interface Props { geo: Geo; planters: Planter[] }
 
-/** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes (the monastery keeps its wooden chests). */
+/** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes (in the transit district; the old towns have wooden crates). */
 export function isCase(b: Box): boolean {
-  if (b.mat !== Mat.Cover || !b.collide || MAP.look.monastery || MAP.look.crates === 'wood') return false;
+  if (b.mat !== Mat.Cover || !b.collide || !MAP.look.modern) return false;
   const h = Math.abs(Math.sin(b.cx * 12.9898 + b.cz * 78.233) * 43758.5453) % 1;
   return h < 0.67;
 }
 
-/** A wall standing on its own as cover (as tall as a person or more): painted like the houses, and framed in stone. */
+/** A block standing on its own as cover (as tall as a person or more): cover.ts makes a thing of it. */
 export function isCoverWall(b: Box): boolean {
   return b.collide && !b.hide && b.rx === 0 && (b.mat === Mat.Stone || b.mat === Mat.Trim) && Math.abs(b.cy - b.sy / 2) < 0.01 && b.sy >= 1.6 && b.sy <= 3.3
     && Math.min(b.sx, b.sz) >= 0.9 && Math.max(b.sx, b.sz) <= 14 && !!MAP.geom?.layout.cover.some((c) => Math.abs((c[0] + c[2]) / 2 - b.cx) < 0.01 && Math.abs((c[1] + c[3]) / 2 - b.cz) < 0.01);
 }
 export const coverTone = (b: Box): number => Math.floor((Math.abs(Math.sin(b.cx * 7.13 + b.cz * 3.71) * 9631.7) % 1) * MAP.look.palette.length);
 
-/** its frame: a plinth, a post at every corner, a coping along the top with a shadow gap under it, and a sunk panel on long faces */
-function coverWall(g: Geo, b: Box, plates: SignPlate[]): void {
-  // four ways to dress one, so two that stand together don't match
-  const seed = Math.abs(Math.sin(b.cx * 3.91 + b.cz * 7.77) * 4713.3) % 1, kind = Math.floor(seed * 3.999), town = townOf({ ...MAP.look, harbour: MAP.look.backdrop === 'sea' });
-  const hx = b.sx / 2, hz = b.sz / 2, y1 = b.sy, fest = !!MAP.look.festival, modern = !!MAP.look.modern;
-  const post = fest ? Mat.Plank : modern ? Mat.Metal : Mat.Stone, cap = fest ? Mat.RoofTile : modern ? Mat.Metal : Mat.Stone;
-  for (const [n, hs, hd] of [[[0, 0, 1], hx, hz], [[0, 0, -1], hx, hz], [[1, 0, 0], hz, hx], [[-1, 0, 0], hz, hx]] as [V3, number, number][]) {
-    const f = new Frame([b.cx + n[0] * hd, 0, b.cz + n[2] * hd], [n[2], 0, -n[0]], n);
-    const pw = Math.min(0.26, hs * 0.3), o = 0.045;
-    f.box(g, -hs - o, hs + o, 0, 0.34, 0, 0.07, modern ? Mat.Metal : Mat.Stone, { skip: 1 | 4, aoLow: 0.6 });
-    f.box(g, -hs - o, -hs + pw, 0.34, y1 - 0.16, 0, o, post, { skip: 1 | 4 | 8 });
-    f.box(g, hs - pw, hs + o, 0.34, y1 - 0.16, 0, o, post, { skip: 1 | 4 | 8 });
-    // long walls get a middle post or two
-    const span = 2 * (hs - pw), k = Math.floor(span / 3.2);
-    for (let i = 1; i <= k; i++) { const s = -hs + pw + (span * i) / (k + 1); f.box(g, s - 0.11, s + 0.11, 0.34, y1 - 0.16, 0, o * 0.8, post, { skip: 1 | 4 | 8 }); }
-    if (!modern) f.box(g, -hs - 0.03, hs + 0.03, y1 - 0.24, y1 - 0.16, 0, 0.028, Mat.Accent, { skip: 1 | 16 | 32 });
-    else f.box(g, -hs + pw, hs - pw, y1 - 0.21, y1 - 0.17, 0, 0.03, Mat.Lamp, { skip: 1 | 16 | 32 });
-    // each bay between posts is dressed, so nothing you stand behind is a blank sheet
-    const L0 = -hs + pw, bays = k + 1, top = y1 - (modern ? 0.21 : 0.24), mid = 0.34 + (top - 0.34) * 0.46;
-    for (let i = 0; i < bays; i++) {
-      const s0 = L0 + (span * i) / bays + (i ? 0.11 : 0), s1 = L0 + (span * (i + 1)) / bays - (i < k ? 0.11 : 0), w = s1 - s0;
-      if (w < 0.35) continue;
-      const c = (s0 + s1) / 2, tall = top - 0.34;
-      if (kind === 1 && w > 0.8 && tall > 1.05 && (i + (n[0] + n[2] > 0 ? 0 : 1)) % 2 === 0) {
-        // a framed print, lit in the evening towns
-        const ph = Math.min(tall - 0.16, 1.45), pw2 = Math.min(w - 0.14, ph * 0.95) / 2, y = 0.34 + tall / 2, p = f.p(c, y, 0.055);
-        f.box(g, c - pw2 - 0.05, c + pw2 + 0.05, y - ph / 2 - 0.05, y + ph / 2 + 0.05, 0, 0.03, modern ? Mat.Metal : Mat.Plank, { skip: 1 });
-        const look = posterFor(town, (seed * 17.3 + i * 0.37 + (n[0] + 1) * 0.21 + n[2] * 0.11 + 1) % 1);
-        plates.push({ text: look.text, look, x: p[0], y: p[1], z: p[2], nx: n[0], nz: n[2], w: pw2 * 2, h: ph });
-        continue;
-      }
-      if (kind === 2 && !fest) {
-        if (modern) {
-          // a kiosk: a glass front on a low base, shelves lit behind it
-          f.box(g, s0, s1, 0.34, 0.62, 0, 0.03, Mat.Accent, { skip: 1 | 4 | 16 | 32 });
-          g.quad(f.p(s0, 0.62, 0.012), f.p(s1, 0.62, 0.012), f.p(s1, top, 0.012), f.p(s0, top, 0.012), f.dir(0, 0, 1), Mat.Window, [[0, 0], [1, 0], [1, 1], [0, 1]], 0.85);
-          const m = Math.max(1, Math.round(w / 0.9));
-          for (let j = 0; j <= m; j++) { const s = s0 + (w * j) / m; f.box(g, Math.max(s0, s - 0.02), Math.min(s1, s + 0.02), 0.62, top, 0.01, 0.045, Mat.Metal, { skip: 1 | 4 | 8 }); }
-        } else {
-          // courses of cut stone
-          const rows = Math.max(2, Math.round(tall / 0.36)), h = tall / rows;
-          for (let r = 0; r < rows; r++) for (let x = s0 - (r % 2 ? 0.36 : 0); x < s1; x += 0.72) { const a = Math.max(s0, x) + 0.01, e = Math.min(s1, x + 0.72) - 0.01; if (e - a > 0.06) f.box(g, a, e, 0.34 + r * h + 0.01, 0.34 + (r + 1) * h - 0.01, 0, 0.026, Mat.Stone, { skip: 1 }); }
-        }
-        continue;
-      }
-      if (kind === 3 && !fest) {
-        if (modern) {
-          // a steel roller shutter
-          for (let y = 0.36; y < top - 0.06; y += 0.13) f.box(g, s0, s1, y, Math.min(top, y + 0.085), 0, 0.03, Mat.Metal, { skip: 1 | 16 | 32 });
-          f.box(g, s0, s1, 0.34, 0.44, 0, 0.045, Mat.Hazard, { skip: 1 | 4 | 16 | 32, fit: false });
-        } else {
-          // tongue and groove boards with a brace across
-          const m = Math.max(2, Math.round(w / 0.2));
-          for (let j = 0; j < m; j++) f.box(g, s0 + (w * j) / m + 0.006, s0 + (w * (j + 1)) / m - 0.006, 0.34, top, 0, 0.02, Mat.Shutter, { skip: 1 | 4 | 8 });
-          for (const y of [0.52, top - 0.26]) f.box(g, s0, s1, y, y + 0.1, 0.02, 0.045, Mat.Shutter, { skip: 1 | 16 | 32 });
-        }
-        continue;
-      }
-      if (fest) {
-        // a lattice screen: upright battens and two rails over the paper
-        const m = Math.max(2, Math.round(w / 0.42));
-        for (let j = 1; j < m; j++) { const s = s0 + (w * j) / m; f.box(g, s - 0.016, s + 0.016, mid, top, 0, 0.022, Mat.Plank, { skip: 1 | 4 | 8 }); }
-        f.box(g, s0, s1, mid - 0.035, mid + 0.035, 0, 0.034, Mat.Plank, { skip: 1 | 16 | 32 });
-        f.box(g, s0, s1, 0.34, mid - 0.035, 0, 0.016, Mat.Door, { skip: 1 | 4 | 16 | 32 });
-      } else if (modern) {
-        // a service panel: a coloured kick band, a seam, and a louvre or a hatch
-        f.box(g, s0, s1, 0.34, 0.6, 0, 0.018, Mat.Accent, { skip: 1 | 4 | 16 | 32 });
-        f.box(g, s0, s1, mid - 0.012, mid + 0.012, 0, 0.012, Mat.Metal, { skip: 1 | 16 | 32 });
-        const hw = Math.min(0.42, w * 0.32);
-        if ((i + Math.round(b.cx * 3 + n[0] + n[2] * 2)) & 1) f.box(g, c - hw, c + hw, mid + 0.16, mid + 0.16 + hw * 0.9, 0, 0.03, Mat.Vent, { skip: 1, fit: true });
-        else { f.box(g, c - hw, c + hw, mid + 0.1, mid + 0.1 + hw * 1.1, 0, 0.022, Mat.Metal, { skip: 1 }); f.box(g, c - hw + 0.05, c + hw - 0.05, mid + 0.15, mid + 0.05 + hw * 1.1, 0.022, 0.034, Mat.Case, { skip: 1 }); }
-      } else {
-        // a boarded lower half in the area's colour under a stone rail
-        f.box(g, s0, s1, 0.34, mid - 0.04, 0, 0.02, MAP.look.wallUnder === 'brick' || MAP.look.backdrop === 'sea' ? Mat.Shutter : Mat.Accent, { skip: 1 | 4 | 16 | 32 });
-        f.box(g, s0, s1, mid - 0.04, mid + 0.04, 0, 0.04, Mat.Stone, { skip: 1 | 16 | 32 });
-      }
-    }
-  }
-  const f = new Frame([b.cx, 0, b.cz], [1, 0, 0], [0, 0, 1]);
-  f.box(g, -hx - 0.065, hx + 0.065, y1 - 0.16, y1 + 0.03, -hz - 0.065, hz + 0.065, cap, {});
+const mapTown = () => townOf({ ...MAP.look, harbour: MAP.look.backdrop === 'sea' });
+/** the material each cover block shows between its dressing (-1: painted plaster) */
+export function coverBases(boxes: readonly Box[]): Map<Box, number> {
+  const cover = boxes.filter(isCoverWall), kinds = coverKinds(cover, mapTown());
+  return new Map(cover.map((b, i) => [b, coverBase(kinds[i])]));
 }
 
 export function buildProps(boxes: readonly Box[], g = new Geo()): Props {
-  const planters: Planter[] = [], plates: SignPlate[] = [];
-  for (const b of boxes) if (isCoverWall(b)) coverWall(g, b, plates);
+  const planters: Planter[] = [], town = mapTown();
+  const cover = boxes.filter(isCoverWall), kinds = coverKinds(cover, town);
+  cover.forEach((b, i) => dressCover(g, b, kinds[i], planters, town));
   for (const b of boxes) {
     if (!isCase(b)) continue;
     // cargo case: dark corner guards on every vertical edge, a hazard band near the top, a rim round the lid
@@ -128,21 +53,34 @@ export function buildProps(boxes: readonly Box[], g = new Geo()): Props {
       f.box(g, -hs + e, hs - e, y1 - 0.05, y1 + o, -o, o, Mat.Metal, {});
     }
   }
-  // battens on every wooden crate: a frame strip on each edge and a diagonal-free band in the middle
+  // a wooden crate: boards laid across, a frame of lighter battens, a brace from corner to corner, iron on the corners
   for (const b of boxes) {
     if (b.mat !== Mat.Cover || !b.collide || isCase(b)) continue;
-    const hx = b.sx / 2, hz = b.sz / 2, y0 = b.cy - b.sy / 2, y1 = b.cy + b.sy / 2, e = 0.09, o = 0.018;
+    const hx = b.sx / 2, hz = b.sz / 2, y0 = b.cy - b.sy / 2, y1 = b.cy + b.sy / 2, e = 0.1, o = 0.045, H = y1 - y0;
     for (const [n, hs, hd] of [[[0, 0, 1], hx, hz], [[0, 0, -1], hx, hz], [[1, 0, 0], hz, hx], [[-1, 0, 0], hz, hx]] as [V3, number, number][]) {
-      const tf: V3 = [n[2], 0, -n[0]];
-      const f = new Frame([b.cx + n[0] * hd, 0, b.cz + n[2] * hd], tf, n);
-      f.box(g, -hs - o, -hs + e, y0, y1, -o, o, Mat.Plank, { skip: 4 });
-      f.box(g, hs - e, hs + o, y0, y1, -o, o, Mat.Plank, { skip: 4 });
-      f.box(g, -hs + e, hs - e, y1 - e, y1 + o, -o, o, Mat.Plank, {});
-      f.box(g, -hs + e, hs - e, y0 + 0.02, y0 + e + 0.02, -o, o, Mat.Plank, { aoLow: 0.6 });
-      if (b.sy > 1.6) f.box(g, -hs + e, hs - e, (y0 + y1) / 2 - e / 2, (y0 + y1) / 2 + e / 2, -o, o, Mat.Plank, {});
+      const f = new Frame([b.cx + n[0] * hd, 0, b.cz + n[2] * hd], [n[2], 0, -n[0]], n);
+      const rows = Math.max(3, Math.round((H - 2 * e) / 0.24)), h = (H - 2 * e) / rows;
+      for (let r = 0; r < rows; r++) f.box(g, -hs + e, hs - e, y0 + e + h * r + 0.008, y0 + e + h * (r + 1) - 0.008, 0, 0.016, Mat.Plank, { skip: 1 | 16 | 32, ao: r % 2 ? 0.86 : 1 });
+      const k = Math.max(1, Math.round((2 * hs) / 1.5)), w = (2 * hs) / k;
+      for (let q = 0; q <= k; q++) { const s = -hs + w * q; f.box(g, Math.max(-hs - o, s - e), Math.min(hs + o, s + e), y0, y1 - e, 0, o, Mat.Batten, { skip: 1 | 4 | 8, aoLow: 0.65 }); }
+      f.box(g, -hs - o, hs + o, y1 - e, y1 + o * 0.5, 0, o, Mat.Batten, { skip: 1 | 16 | 32 });
+      f.box(g, -hs - o, hs + o, y0, y0 + e, 0, o, Mat.Batten, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
+      for (let q = 0; q < k; q++) {
+        // the brace leans the other way in the next bay
+        const s0 = -hs + w * q + e, s1 = s0 + w - 2 * e, up = (q + (n[0] + n[2] > 0 ? 0 : 1)) % 2 === 0, ya = y0 + e, yb = y1 - e, t = 0.13, a = up ? s0 : s1, c = up ? s1 : s0, sg = up ? 1 : -1;
+        const P: [number, number][] = [[a, ya], [a + sg * t, ya], [c, yb - t], [c, yb], [c - sg * t, yb], [a, ya + t]], F3 = P.map(([s, y]) => f.p(s, y, 0.034));
+        const uv = P.map(([s, y]): [number, number] => [(s + y) * 0.5, (s - y) * 0.5]);
+        const nn = f.dir(0, 0, 1);
+        if (up) { g.quad(F3[0], F3[1], F3[2], F3[3], nn, Mat.Batten, [uv[0], uv[1], uv[2], uv[3]]); g.quad(F3[0], F3[3], F3[4], F3[5], nn, Mat.Batten, [uv[0], uv[3], uv[4], uv[5]]); }
+        else { g.quad(F3[1], F3[0], F3[3], F3[2], nn, Mat.Batten, [uv[1], uv[0], uv[3], uv[2]]); g.quad(F3[3], F3[0], F3[5], F3[4], nn, Mat.Batten, [uv[3], uv[0], uv[5], uv[4]]); }
+      }
+      for (const sg of [-1, 1]) for (const [u, v] of [[y0 + 0.03, y0 + 0.2], [y1 - 0.2, y1 - 0.01]] as const) { const p = sg * hs; f.box(g, Math.min(p, p - sg * 0.16) - (sg < 0 ? o + 0.008 : 0), Math.max(p, p - sg * 0.16) + (sg > 0 ? o + 0.008 : 0), u, v, 0, o + 0.008, Mat.Metal, { skip: 1 }); }
     }
+    // the lid: boards with a gap between, over a dark inside
+    const f = new Frame([b.cx, 0, b.cz], [1, 0, 0], [0, 0, 1]), m = Math.max(3, Math.round(b.sx / 0.3)), w = b.sx / m;
+    for (let q = 0; q < m; q++) f.box(g, -hx + w * q + 0.008, -hx + w * (q + 1) - 0.008, y1, y1 + 0.02, -hz, hz, Mat.Plank, { skip: 4, ao: q % 2 ? 0.88 : 1 });
   }
-  return { geo: g, planters, plates };
+  return { geo: g, planters };
 }
 
 /** tree trunks from the foliage layout (x, z, r0, r1, height per tree): tapered hexagonal posts */

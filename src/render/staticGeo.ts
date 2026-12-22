@@ -4,7 +4,7 @@ import { buildTownKit } from '../world/townKit';
 import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
 import { Geo, smoothFaces } from '../world/geo';
-import { buildFoliage, greatCherry } from '../world/foliage';
+import { buildFoliage, fillPlanters, greatCherry, rng } from '../world/foliage';
 import { townOf } from '../world/fronts';
 import { spreadPosters } from '../world/names';
 import { bakeMap } from './worldDef';
@@ -20,11 +20,12 @@ export function staticGeo() {
   const props = new Geo(), town = { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' };
   const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, town, signBoxes(callouts), props) : null;
   // curved things (columns, trunks, landmarks) are joined up below; the houses' own pieces are all flat
-  const flat = props.quads.length, prints = buildProps(MAP_BOXES, props).plates;
+  const flat = props.quads.length, cover = buildProps(MAP_BOXES, props);
   // the walls, with the holes for doors and windows cut out and each house in its own paint
   const world = bakeMap({ skipLight: true, holes: kit?.openings, parts: kit?.parts });
-  const plates = [...callouts, ...prints, ...(kit?.plates ?? [])];
+  const plates = [...callouts, ...(kit?.plates ?? [])];
   const foliage = buildFoliage(K.foliage ?? (K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive'), kit?.foliage);
+  fillPlanters(foliage.geo, cover.planters, rng(515));
   addTrunks(props, foliage.trunks);
   for (const m of MAP.geom?.layout.landmarks ?? []) if (m.kind === 'sakura') greatCherry(foliage.geo, (m.r[0] + m.r[2]) / 2, (m.r[1] + m.r[3]) / 2, m.h);
   if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, props, plates); signBrackets(callouts, props); }

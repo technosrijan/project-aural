@@ -333,7 +333,7 @@ export class Face {
     this.hole(s0, s1, 0.005, h, D, Mat.Metal, Mat.Metal, Mat.Stone);
     this.flat(s0, s1, 0.01, h, -D + 0.01, Mat.Metal, [0.6, 0.6, 0.85, 0.85]);
     for (let y = 0.12; y < h - 0.1; y += 0.17) this.b(s0, s1, y, y + 0.1, -D + 0.01, -D + 0.045, Mat.Metal, 1 | 16 | 32);
-    this.b(s0, s1, 0.01, 0.12, -D + 0.01, -D + 0.07, Mat.Hazard, 1 | 4 | 16 | 32);
+    this.b(s0, s1, 0.01, 0.12, -D + 0.01, -D + 0.07, Mat.Metal, 1 | 4 | 16 | 32);
     this.rim(s0 - 0.12, s1 + 0.12, 0, h + 0.12, 0.12, 0, 0.06, Mat.Metal, false);
     this.b(s0 - 0.12, s1 + 0.12, h + 0.12, h + 0.44, 0, h > 2.15 ? 0.26 : 0.1, Mat.Metal, 1);
   }
