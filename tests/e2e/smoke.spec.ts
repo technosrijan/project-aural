@@ -27,6 +27,10 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   // the loading screen steps aside once the map and agents are in
   await page.waitForFunction(() => (window as any).__aural.bootDone(), null, { timeout: 20000 });
   await page.waitForTimeout(800);
+  // alone, one person stands there: you
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.lb-plate')].filter((e) => e.style.opacity !== '0').length), { timeout: 20000 }).toBe(1);
+  await expect(page.locator('.lb-together')).toHaveCount(1);
+  await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
   // the lobby's other tabs: agents, the armory's turning gun, career
   await page.locator('.lb-tabs button[data-tab=agents]').click();
