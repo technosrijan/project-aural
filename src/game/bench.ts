@@ -22,6 +22,8 @@ export class Benchmark {
   fire = false;
   /** shots fired, bots killed and bot-frames in view during the run */
   shots = 0; kills = 0; maxBotsInView = 0;
+  /** the performance check: no shooting and five enemies kept in view, so every pass draws the same */
+  lab = false;
   private target = -1;
   private targetCheck = 0;
   private saved: { count: number; difficulty: string; god: boolean } | null = null;
@@ -41,6 +43,12 @@ export class Benchmark {
     this.stuckT = 0;
     this.lastDistToWp = Infinity;
     this.rec.reset();
+    this.toStart(sim);
+  }
+
+  /** back to the first step of the route */
+  toStart(sim: Sim): void {
+    this.wp = 1; this.stuckT = 0; this.lastDistToWp = Infinity;
     const p = sim.player;
     p.pos.set(BENCH_ROUTE[0], 0.05, BENCH_ROUTE[1]);
     p.prevPos.copy(p.pos);
@@ -67,6 +75,7 @@ export class Benchmark {
     const heading = Math.atan2(-dx, -dz); // yaw that faces the waypoint
     this.yaw = heading + 0.9 * Math.sin(this.elapsed * 1.1);
     this.pitch = 0.12 * Math.sin(this.elapsed * 0.7);
+    if (this.lab) { this.fire = false; this.parade(sim, heading); this.aimMove(dx, dz, d); return; }
     // endless ammo for the run, so it never stops to swap
     const w = sim.you.w;
     if (w.reserve[0] < 30) w.reserve[0] = 75;
@@ -83,7 +92,22 @@ export class Benchmark {
         this.fire = true;
       } else this.target = -1;
     }
-    // world direction to the camera's local axes
+    this.aimMove(dx, dz, d);
+  }
+
+  /** five living enemies walking ahead of you, in a loose row across the view */
+  private parade(sim: Sim, heading: number): void {
+    const p = sim.player.pos, fx = -Math.sin(heading), fz = -Math.cos(heading);
+    for (let i = 1; i < sim.actors.length; i++) {
+      const s = sim.actors[i].s, side = (i - 3) * 1.6, ahead = 6 + (i % 3) * 2;
+      s.pos.set(p.x + fx * ahead - fz * side, 0.05, p.z + fz * ahead + fx * side);
+      s.prevPos.copy(s.pos);
+      sim.actors[i].alive = true; sim.actors[i].hp = 100;
+    }
+  }
+
+  /** world direction to the camera's local axes */
+  private aimMove(dx: number, dz: number, d: number): void {
     const ux = dx / (d || 1), uz = dz / (d || 1);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.moveY = ux * -sy + uz * -cy;

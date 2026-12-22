@@ -22,6 +22,7 @@ export interface SettingsHooks {
   requestGyro(): Promise<string>;
   editHud(): void;
   runBenchmark(): void;
+  runCheck(): void;
   setOverlay(v: boolean): void;
   pxPerCmInfo(): string;
   /** a match or practice is running behind the screen (offers back to spawn / leave) */
@@ -522,6 +523,7 @@ export class SettingsScreen {
         rows: [
           { kind: 'toggle', id: 'overlay', label: 'Performance overlay', desc: 'Frame rate, frame time and draw calls in the corner while you play.', paths: ['debug.overlay'], after: () => h.setOverlay(t.debug.overlay) },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
+          { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About 80 seconds. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone. The game reloads itself once on the way.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
         ],
       },
       {

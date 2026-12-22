@@ -43,6 +43,7 @@ import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
+import { PerfLab, labResumes, labWantsDirect } from './game/perfLab';
 import { Pacer } from './game/pacer';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -85,7 +86,7 @@ rotateOverlay();
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
-const gfx = new GameRenderer(canvas, tuning);
+const gfx = new GameRenderer(canvas, tuning, labWantsDirect() || params.has('direct'));
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer);
@@ -211,6 +212,7 @@ const panel = new SettingsScreen(tuning, {
   // from the main menu, the layout editor opens over the practice range (as the menu's Controls button does)
   editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
   runBenchmark: () => startBench(60),
+  runCheck: () => startLab(),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => started && !menuOpen,
@@ -475,6 +477,35 @@ function startBench(seconds: number): void {
   stats.dropped = 0; stats.totalFrames = 0;
   drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
   warmPlay();
+}
+
+/** The full performance check (game/perfLab.ts): the benchmark's route, once per part. */
+const lab = new PerfLab({
+  gfx,
+  hud: (v) => document.body.classList.toggle('lab-nohud', !v),
+  radar: (v) => radar.show(v),
+  agents: (v) => { labAgents = v; },
+  gun: (v) => { labGun = v; },
+});
+let labAgents = true, labGun = true;
+function startLab(): void {
+  if (sim.match) startPractice();
+  const seen = tuning.render.dynamicResolution;
+  tuning.render.dynamicResolution = false;
+  const scale = tuning.render.renderScale;
+  tuning.render.renderScale = 1;
+  bench.lab = true;
+  startBench(1e9);
+  lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
+    bench.lab = false;
+    tuning.render.dynamicResolution = seen; tuning.render.renderScale = scale;
+    bench.running = false;
+    bench.restore(sim);
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, standalone: isStandalone,
+      msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
+    (window as any).__aural.lab = r;
+    showBenchResult(r);
+  });
 }
 
 function finishBench(): void {
@@ -1094,10 +1125,13 @@ function frame(now: number): void {
   sky.update(gfx.camera.position, now / 1000);
   world.tick(now / 1000);
   gfx.vignette = 1;
-  gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  if (!labAgents) foeView().mesh.visible = false;
+  gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  if (!labAgents) foeView().mesh.visible = true;
   if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
+  if (lab.running) lab.frame(dtMs, cpuMs);
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1406,7 +1440,13 @@ function begin(c: MenuChoice): void {
 };
 
 requestAnimationFrame(frame);
-if (params.get('bench') === 'auto') {
+if (params.get('bench') === 'lab' || labResumes()) {
+  // the full performance check (it reloads the page once and carries on here)
+  started = true;
+  restoreAfterMenu();
+  const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
+  go();
+} else if (params.get('bench') === 'auto') {
   started = true;
   overlay.setVisible(true);
   startBench(Number(params.get('seconds')) || 60);
@@ -1427,7 +1467,7 @@ if (params.get('bench') === 'auto') {
   startScreen(begin, menuHooks);
 }
 // first time on this phone: ask how they hold it, over the lobby or a friend's room
-if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
+if (!params.has('bench') && !labResumes() && !params.has('autostart') && needsFirstRun()) {
   firstRun(tuning, {
     preset: (i) => hud.usePreset(i), requestGyro: () => void controls.requestGyro(),
     save: () => saveTuningSoon(tuning), sfx: (k) => { audio.unlock(); audio.ui(k); },

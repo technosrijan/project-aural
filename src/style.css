@@ -393,3 +393,5 @@ body.sighted #crosshair, body.sighted .c-spread { opacity: 0; }
   font-weight: 800; letter-spacing: 0.14em; color: #fff; text-shadow: 0 1px 2px #000; }
 .m-over-card.draw h1 { color: #ffd166; }
 .m-over-extra { font-size: 13px; color: #ffd8a8 !important; }
+/* the full performance check, with everything over the picture left out */
+body.lab-nohud > *:not(#game):not(.bench-modal) { display: none !important; }

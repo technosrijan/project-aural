@@ -54,14 +54,18 @@ export class GameRenderer {
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
-  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+  /** the performance check: a fixed render scale (0: the usual one) */
+  forceScale = 0;
+
+  /** direct: draw straight to an antialiased canvas, with no picture in between */
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning, readonly direct = false) {
     this.canvas = canvas;
     this.tuning = tuning;
     this.msaa = tuning.render.msaa;
     this.renderer = new WebGLRenderer({
       canvas,
       // the picture is drawn into a multisampled target and copied out with sharpening, so the canvas itself needs none
-      antialias: false,
+      antialias: direct,
       powerPreference: 'high-performance',
       stencil: false,
       alpha: false,
@@ -208,7 +212,7 @@ export class GameRenderer {
     const rt = this.rt!;
     rt.viewport.set(0, 0, this.width, this.height);
     rt.scissor.set(0, 0, this.width, this.height);
-    r.setRenderTarget(rt);
+    r.setRenderTarget(this.direct ? null : rt);
     try {
       r.render(this.scene, this.camera);
       if (overlay) { r.autoClear = false; r.clearDepth(); r.render(overlay.scene, overlay.camera); }
@@ -222,7 +226,14 @@ export class GameRenderer {
   render(overlay: { scene: Object3D; camera: Camera } | null = null): void {
     const r = this.renderer;
     r.info.reset();
-    const s = this.scale;
+    const s = this.forceScale || this.scale;
+    if (this.direct && s >= 0.999) {
+      r.setRenderTarget(null);
+      r.render(this.scene, this.camera);
+      if (overlay) { r.autoClear = false; r.clearDepth(); r.render(overlay.scene, overlay.camera); r.autoClear = true; }
+      this.drawCalls = r.info.render.calls; this.triangles = r.info.render.triangles;
+      return;
+    }
     const sharpen = this.tuning.render.sharpen ?? 0;
     this.sharpU.value = sharpen * 1.6;
     this.hurtU.value = this.hurt;
