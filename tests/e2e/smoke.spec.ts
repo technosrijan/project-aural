@@ -818,11 +818,13 @@ async function expectAimAtShot(page: Page, what: string): Promise<void> {
   const glass = await page.evaluate(() => { const v = (window as any).__aural.vm; return v.hasGlass && document.body.classList.contains('sighted') ? v.glassKind : null; });
   if (glass) {
     const box = await page.evaluate(() => {
-      const c = (window as any).__aural.gfx.renderer.domElement.getBoundingClientRect(), R = Math.min(c.width, c.height) * 0.07;
-      return { x: (c.left + c.right) / 2 - R, y: (c.top + c.bottom) / 2 - R, width: 2 * R, height: 2 * R };
+      const c = (window as any).__aural.gfx.renderer.domElement.getBoundingClientRect(), R = Math.ceil(Math.min(c.width, c.height) * 0.07), mx = (c.left + c.right) / 2, my = (c.top + c.bottom) / 2;
+      // whole points, or the picture's edges get rounded and the middle shifts
+      const x = Math.floor(mx) - R, y = Math.floor(my) - R;
+      return { x, y, width: 2 * R, height: 2 * R, mx: mx - x, my: my - y };
     });
-    const shot = (await page.screenshot({ clip: box })).toString('base64');
-    marks.push(await page.evaluate(async ([b64, size, glass]) => {
+    const shot = (await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } })).toString('base64');
+    marks.push(await page.evaluate(async ([b64, size, glass, mx, my]) => {
       const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
       const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
       const g = cv.getContext('2d')!; g.drawImage(im, 0, 0);
@@ -837,8 +839,8 @@ async function expectAimAtShot(page: Page, what: string): Promise<void> {
       let use = pts;
       if (glass === 'prism' || glass === 'delta') { const top = rot ? Math.max(...pts.map((p) => p[0])) : Math.min(...pts.map((p) => p[1])); use = pts.filter((p) => Math.abs((rot ? p[0] : p[1]) - top) < 1.6); }
       const lo = [Math.min(...use.map((p) => p[0])), Math.min(...use.map((p) => p[1]))], hi = [Math.max(...use.map((p) => p[0])), Math.max(...use.map((p) => p[1]))];
-      return { mark: 'glass ' + glass, dx: ((lo[0] + hi[0]) / 2 - im.width / 2) * k, dy: ((lo[1] + hi[1]) / 2 - im.height / 2) * k };
-    }, [shot, box.width, glass] as const));
+      return { mark: 'glass ' + glass, dx: (lo[0] + hi[0]) / 2 * k - (mx as number), dy: (lo[1] + hi[1]) / 2 * k - (my as number) };
+    }, [shot, box.width, glass, box.mx, box.my] as const));
   }
   console.log('AIM', what, JSON.stringify(marks));
   expect(marks.length, what + ' shows an aiming mark').toBeGreaterThan(0);
