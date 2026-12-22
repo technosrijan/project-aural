@@ -2,12 +2,13 @@
 
 ## Assets
 
-Every visual and sound in Aural is original to this project:
+Apart from the packs listed below, every visual and sound in Aural is original to this project:
 
-- The map is built from boxes in code (`src/sim/map.ts`).
-- The grid texture is drawn at startup on a canvas (`src/render/worldMesh.ts`).
-- The app icons are drawn by `scripts/make-icons.mjs`.
-- The placeholder shot sound is synthesised at startup (`src/audio/audio.ts`).
+- The towns are built in code (`src/world`), from textures painted by `scripts/bakeTextures.ts` and skies painted by `scripts/sky`.
+- The guns, gloves and sights are modelled by the Blender scripts in `scripts/guns`.
+- The agents' faces, outfits, armour and gear are original (`src/render/agentDefs.ts`, `src/render/face.ts`).
+- The app icons are drawn by `scripts/make-icons.mjs`; the interface and its icons by hand (`src/hud/icons.ts`, `src/ui`).
+- Every sound is synthesised (`src/audio`).
 
 Third-party assets (all CC0 1.0, public domain):
 
@@ -26,8 +27,10 @@ The packs as downloaded are in `assets-src/`; `scripts/bakeAgents.ts` turns them
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | MIT | Collision queries for the player capsule and hitscan |
 | [lil-gui](https://github.com/georgealways/lil-gui) | MIT | Live tuning panel (about 30 kB; writing an equivalent panel by hand is not worth it) |
 | [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa) / Workbox | MIT | Manifest and offline service worker |
+| [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) | MIT | Signing the messages that let two phones find each other |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT | The join code as a QR picture |
 | [Vite](https://vitejs.dev), [TypeScript](https://www.typescriptlang.org) | MIT, Apache-2.0 | Build |
-| [Vitest](https://vitest.dev) | MIT | Unit tests for the movement code (dev only) |
+| [Vitest](https://vitest.dev) | MIT | Unit tests (dev only) |
 | [Playwright](https://playwright.dev) | Apache-2.0 | WebKit smoke tests and the scripted perf run (dev only) |
 | [glTF Transform](https://gltf-transform.dev), [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Baking the agent files (dev only); meshopt decoding ships with three.js |
 

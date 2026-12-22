@@ -1,6 +1,11 @@
 # Aural
 
-An original tactical FPS built as an iPhone Home Screen web app. Milestone 1: grey-box map, movement, touch controls, debug tools.
+An original tactical FPS that runs as an iPhone Home Screen web app: no app store, no download screen, playable offline once loaded.
+
+- **Seven modes:** Strike (plant or stop the charge), Retake, Duel, Team deathmatch, Deathmatch, Gun ladder and Practice, against bots or with friends.
+- **Six maps:** Piazza, Bazaar, Relay, Kora, Cayo and Hanabi.
+- **Fifteen guns**, each with its own sight, sound, recoil and three finishes, and four agents.
+- **Touch and gyro**, with every button's place, size and opacity yours to set.
 
 Live build: https://technosrijan.github.io/project-aural/
 
@@ -8,7 +13,7 @@ Live build: https://technosrijan.github.io/project-aural/
 
 1. Open the link in Safari.
 2. Share, then Add to Home Screen. Open Aural from the Home Screen icon (full screen, no browser bars).
-3. Hold the phone sideways and tap Start.
+3. Hold the phone sideways and tap Play.
 
 ## Controls
 
@@ -35,13 +40,19 @@ npx playwright install webkit && npm run test:e2e   # WebKit smoke tests + scrip
 
 `?autostart` skips the start screen. `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
 
-## Layout
+## How it is put together
 
-- `src/sim` fixed 60 Hz simulation driven by input commands, map, capsule collision
-- `src/render` WebGL2 renderer, dynamic resolution, map mesh, dummies
+- `src/sim` the game itself: a fixed 60 Hz simulation driven by input commands (maps, collision, guns, bots, modes, economy). It never touches the screen, so tests and friends' matches run the same code
+- `src/render` the WebGL2 picture: one world shader, texture arrays, light baked per vertex, agents, first-person guns, effects
+- `src/world` how a town is built: facades, shopfronts, signs, cover, planting, and the baked light files
+- `src/ui`, `src/hud` lobby, settings, and everything on screen in a match (`src/ui/play.css`)
 - `src/input` touch, gyro, keyboard and mouse
-- `src/hud` on-screen buttons and the layout editor
-- `src/debug` overlay, frame stats, tuning panel
-- `src/game` hitscan, aim slowdown, benchmark
+- `src/audio` every sound, made in code
+- `src/net` matches with friends, phone to phone
+- `src/arsenal` the guns' numbers and looks
+- `src/platform`, `src/debug` iPhone specifics, benchmark, performance check, tuning panel
+- `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
+
+After changing a map or anything that builds one, bake its light again: `node scripts/bakeLight.ts <map> 96`. A test fails if you forget.
 
 See CREDITS.md for libraries and assets.
