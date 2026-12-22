@@ -53,6 +53,8 @@ export class Actor {
   readonly w = new WeaponState();
   /** the bot's own command for this tick (unused for the player) */
   readonly cmd: InputCommand = makeCommand();
+  /** the agent a person picked (-1: a bot, drawn as whoever the match gives it) */
+  look = -1;
   hp = 100;
   alive = true;
   respawnAt = 0;
@@ -197,7 +199,7 @@ const smokeAt = new Vector3();
 export type Mode = 'practice' | 'match';
 
 /** A person on another phone in a multiplayer match. squad 0 plays with the host, 1 against. */
-export interface HumanSlot { name: string; squad: number; primary?: Gun }
+export interface HumanSlot { name: string; squad: number; look?: number; primary?: Gun }
 
 export class Sim {
   tick = 0;
@@ -330,7 +332,7 @@ export class Sim {
       const sq = ffa ? idx : h.squad ? 1 : 0;
       const a = new Actor(idx, sq === 0 || ffa ? Team.Attack : Team.Defend, h.name, sq);
       if (ffa) a.team = Team.Defend;
-      a.remote = true;
+      a.remote = true; a.look = h.look ?? -1;
       this.actors.push(a);
     }
     const skill = SKILLS[difficulty] ?? SKILLS.normal;
@@ -601,14 +603,14 @@ export class Sim {
    * Multiplayer client: builds the roster the host sent (already turned so you are 0).
    * Nobody here has a brain; the host's updates move them.
    */
-  setRoster(list: readonly { name: string; team: Team; squad: number; remote: boolean }[]): void {
+  setRoster(list: readonly { name: string; team: Team; squad: number; remote: boolean; look?: number }[]): void {
     this.actors.length = 1;
     const you = this.actors[0];
     you.team = list[0].team; you.squad = list[0].squad;
     for (let i = 1; i < list.length; i++) {
       const r = list[i];
       const a = new Actor(i, r.team, r.name, r.squad);
-      a.remote = r.remote;
+      a.remote = r.remote; a.look = r.look ?? -1;
       a.w.refill(this.defs);
       this.actors.push(a);
     }

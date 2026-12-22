@@ -68,6 +68,8 @@ export interface MenuHooks {
   controls?: () => void;
   /** Play with friends: host or join a match with other phones */
   friends?: () => void;
+  /** in a room: the host starts the match for everyone */
+  startParty?: () => void;
   /** the player chose another agent (Agents tab) */
   agent?: (i: number) => void;
   /** the Agents tab is showing agent i (they stand at the front while you look) */

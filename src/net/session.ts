@@ -31,7 +31,7 @@ const PRESSES = BTN_RELOAD | BTN_SWAP | BTN_ABILITY | BTN_JUMP;
 /** a world update every this many ticks (60 / 2 = 30 per second) */
 const SNAP_EVERY = 2;
 
-export interface RosterEntry { name: string; team: Team; squad: number; remote: boolean }
+export interface RosterEntry { name: string; team: Team; squad: number; remote: boolean; /** the agent a person picked */ look?: number }
 
 export interface StartMsg {
   t: 'start';
@@ -346,7 +346,7 @@ export class ClientSession {
     const list: RosterEntry[] = new Array(m.list.length);
     for (let h = 0; h < m.list.length; h++) {
       const r = m.list[h];
-      list[this.idx(h)] = { name: r.name, team: r.team, squad: this.sq(r.squad), remote: h !== m.you && (h === 0 || r.remote) };
+      list[this.idx(h)] = { name: r.name, team: r.team, squad: this.sq(r.squad), remote: h !== m.you && (h === 0 || r.remote), look: r.look };
     }
     sim.mode = 'match';
     sim.match = new Match(m.rules, m.kind);
@@ -599,7 +599,7 @@ export function makeStart(sim: Sim, you: number, map: string, hostName = 'Host')
   const m = sim.match!;
   return {
     t: 'start', you, kind: m.kind, rules: m.rules, map,
-    list: sim.actors.map((a) => ({ name: a.index === 0 ? hostName : a.name, team: a.team, squad: a.squad, remote: a.remote })),
+    list: sim.actors.map((a) => ({ name: a.index === 0 ? hostName : a.name, team: a.team, squad: a.squad, remote: a.remote, look: a.look })),
   };
 }
 

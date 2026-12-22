@@ -12,7 +12,7 @@ import {
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
-import { DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
+import { MODE_INFO, DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
 import './ui/play.css';
@@ -58,7 +58,7 @@ import { showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
-import { lobbyGunRect, lobbyPlates, lobbyTab, startScreen } from './ui/lobby';
+import { closeLobby, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
 import type { NetController, HostStartConfig } from './net/controller';
@@ -134,21 +134,16 @@ enemyAgents.roomFor = allyAgents.roomFor = (x, y, z, dx, dz, far) => {
   const floor = sim.world.raycast(roomO.set(x + dx * (far - 0.4), y + 0.5, z + dz * (far - 0.4)), roomD.set(0, -1, 0), 1.2);
   return floor > 0.8 || floor < 0.2 ? 0 : r;
 };
-// the main menu's squad: three agents standing in the middle of the map's vista, a soft white rim like a showcase light
+// the main menu's stage: you, alone or with the friends in your room, in the middle of the map's vista under a soft rim light
 const menuAgents = new AgentView(sunTest, 0.75, -1);
 menuAgents.relaxed = true;
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = '';
-// your agent stands in front (the Agents tab puts whoever you're looking at there); the other two fill in behind
+// your agent stands on the stage (the Agents tab puts whoever you're looking at there)
 let menuLead = profile().agent;
-const menuOrder = [0, 1, 2, 3];
-menuAgents.pin = (i) => {
-  // your agent in front, the others behind in order (no list built per call: this runs every frame)
-  if (i === 1) return menuLead;
-  let k = i - 2;
-  for (const g of menuOrder) if (g !== menuLead && k-- === 0) return g;
-  return 0;
-};
+/** the agents of the friends in your room, in the places beside you; none while you play alone */
+const menuFriends: number[] = [];
+menuAgents.pin = (i) => (i === 1 ? menuLead : menuFriends[i - 2] ?? 0);
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
 void loadAgents().then((lib) => {
@@ -462,6 +457,7 @@ function startMatch(): void {
 function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
   const setup = { rules };
   matchHud.economy = kind === 'strike';
+  sim.you.look = profile().agent;
   matchHud.setMatch(true);
   vm.want(sim.you.w.gun[0]);
   setTimeout(() => gunLibrary.prefetchAll(), 6000);
@@ -469,7 +465,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
   lastClock = -1;
   streak = 0;
   const who = (a: Actor) => ({ name: a.index === 0 ? 'You' : a.name, you: a.index === 0,
-    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index)].name });
+    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(isAlly(a) ? allyAgents : enemyAgents).agentOf(a.index, a.look)].name });
   showIntro({
     mode: matchName(kind, setup.rules), map: MAP.name,
     side: kind === 'duel' ? `Arena around ${sim.match!.arenaSite === 0 ? 'A' : 'B'} · same guns for both · first to ${setup.rules.winRounds}`
@@ -737,7 +733,7 @@ function handleEvents(now: number): void {
         if (streak >= 2 && !bench.running) audio.streak(streak);
       }
       if (victim === 0) {
-        combat.killedBy({ killer: fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?', agent: blast || !k ? '' : AGENTS[(isAlly(k) ? allyAgents : enemyAgents).agentOf(k.index)].name, gun: blast || !k ? -1 : k.w.current, head,
+        combat.killedBy({ killer: fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?', agent: blast || !k ? '' : AGENTS[(isAlly(k) ? allyAgents : enemyAgents).agentOf(k.index, k.look)].name, gun: blast || !k ? -1 : k.w.current, head,
           left: k ? Math.ceil(k.hp) : 0, dealt: Math.round(dealt.get(who) ?? 0) });
         streak = 0; specIdx = -1;
       }
@@ -870,7 +866,7 @@ function showResults(): void {
 function scoreRows(): ScoreRow[] {
   return sim.actors.map((a) => ({
     name: a.index === 0 ? 'You' : a.name,
-    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index)].name,
+    agent: a.index === 0 ? AGENTS[profile().agent].name : AGENTS[(a.squad === sim.you.squad ? allyAgents : enemyAgents).agentOf(a.index, a.look)].name,
     kills: a.kills, deaths: a.deaths, alive: a.alive, squad: a.index === 0 ? 0 : a.squad === sim.you.squad ? 0 : 1, you: a.index === 0,
     gun: a.squad === sim.you.squad && a.alive ? a.w.current : -1,
   }));
@@ -1339,7 +1335,8 @@ const menuHooks: MenuHooks = {
   settings: () => { panel.toggle(); },
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
   friends: () => { void openFriends(); },
-  agent: (i) => { menuLead = i; vm.setArms(i); },
+  startParty: () => net?.start(),
+  agent: (i) => { menuLead = i; vm.setArms(i); net?.setAgent(i); },
   agentLook: (i) => { menuLead = i; },
   armory: (g, f) => { menuGun = g; shopGun.show(g, f); },
   finish: () => vm.refreshFinish(),
@@ -1377,6 +1374,10 @@ function scopeSway(dt: number): void {
   yaw += (nx - swayX) * DEG; pitch += (ny - swayY) * DEG;
   swayX = nx; swayY = ny;
 }
+/** 0 alone, 1 or 2 with that many friends beside you */
+let menuWide = 0;
+/** does the place hold anyone: yours, or a friend's while the lobby shows the party */
+const onStage = (i: number): boolean => menuShow[i] && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
 /** the pictures for public/agents: right up to the front agent's face (tests) */
 let portraitOn = false;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
@@ -1409,7 +1410,26 @@ async function openFriends(join?: string): Promise<void> {
       },
       stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'Their phone went quiet (app closed or out of range)', 'info'); },
       setNet: (n) => { net = n; },
-      toMenu: () => { friends?.leave(); net = null; if (sim.net) { sim.net = null; startPractice(); } showMenu(); },
+      agent: () => profile().agent,
+      party: (n) => {
+        const others = n && n.linked ? n.state.players.filter((q) => q.id !== n.myId) : [];
+        menuFriends.length = 0;
+        for (const q of others.slice(0, 2)) menuFriends.push((q.agent ?? 0) % AGENTS.length);
+        const mode = n ? MODE_INFO.find((q) => q.id === n.state.kind) : null;
+        setParty(n && !n.closed && !n.inMatch ? {
+          hosting: n.role === 'host', mode: mode?.name ?? 'Match', line: `${MAP.name} · Room ${n.state.code}`,
+          members: [{ name: n.name, agent: profile().agent, me: true, host: n.role === 'host' },
+            ...others.map((q) => ({ name: q.name, agent: (q.agent ?? 0) % AGENTS.length, me: false, host: q.id === 'host' }))],
+        } : null);
+      },
+      toMenu: () => {
+        // the room stays open behind the lobby, so whoever joins shows up beside you; a match under way ends for you
+        if (net?.role === 'host' && net.inMatch && net.matchOver()) net.stopMatch(); // played it out: back to the lobby together
+        if (!net || net.inMatch || net.closed) { friends?.leave(); net = null; }
+        if (sim.net) sim.net = null;
+        if (sim.match) startPractice();
+        showMenu();
+      },
     });
   }
   friends.show(join);
@@ -1439,6 +1459,7 @@ function warmPlay(): void {
 let lastWarmMs = 0;
 
 function enterPlay(): void {
+  closeLobby();
   restoreAfterMenu();
   started = true;
   lastFrame = 0;
@@ -1555,6 +1576,7 @@ if (!params.has('bench') && !labResumes() && !params.has('autostart') && needsFi
 function showMenu(): void {
   controls.releaseAll();
   matchHud.hideOver();
+  closeLobby();
   startScreen(begin, menuHooks);
 }
 
@@ -1573,11 +1595,14 @@ function menuFrame(now: number): void {
   const staged = squad && menuSquadPlaced === MAP.id;
   gfx.camera.position.set(staged ? menuCam.x : v[0], staged ? menuCam.y : v[1], staged ? menuCam.z : v[2]);
   let pitch = v[4], fov = 0, yaw = v[3];
+  // alone, the lens closes in so that one person fills the stage; it eases back as friends step in
+  const wide = lobbyTab() === 'agents' || portraitOn ? 0 : Math.min(2, menuFriends.length);
+  menuWide += (wide - menuWide) * Math.min(1, (menuLast ? now - menuLast : 0) / 260);
   if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
     const dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 1.2 + 0.12 * menuClose);
+    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 1.04 + 0.08 * menuWide + 0.28 * menuClose);
     pitch = Math.atan2(aimY - gfx.camera.position.y, d);
-    const hfov = portraitOn ? 12 : 60 - 22 * menuClose;
+    const hfov = portraitOn ? 12 : 47 + 6.5 * menuWide - 9 * menuClose;
     fov = hfov - tuning.camera.hfov;
     // the front agent a little left of centre (the gap between the party seats and the match card); centred on the Agents tab
     const at = 0.487 + 0.013 * menuClose;
@@ -1589,7 +1614,7 @@ function menuFrame(now: number): void {
   menuAgents.mesh.visible = squad;
   if (squad) {
     if (menuSquadPlaced !== MAP.id) placeMenuSquad();
-    menuAgents.update(menuSquad, 1, 0, now, (a) => menuShow[menuSquad.indexOf(a)]);
+    menuAgents.update(menuSquad, 1, 0, now, (a) => onStage(menuSquad.indexOf(a)));
   }
   sky.update(gfx.camera.position);
   gfx.vignette = 0;
@@ -1600,7 +1625,7 @@ function menuFrame(now: number): void {
   for (let k = 0; k < 3; k++) {
     const a = menuSquad[k + 1];
     platePts[k] = null;
-    if (!squad || !menuShow[k + 1]) continue;
+    if (!squad || !onStage(k + 1)) continue;
     plateV.set(a.s.pos.x, a.s.pos.y, a.s.pos.z).project(gfx.camera);
     if (plateV.z >= 1) continue;
     const y = cr.top + (1 - plateV.y) * 0.5 * cr.height;

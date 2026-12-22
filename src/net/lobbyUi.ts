@@ -26,8 +26,12 @@ export interface FriendsDeps {
   stall(on: boolean): void;
   /** main keeps the controller for its frame hooks */
   setNet(n: NetController | null): void;
-  /** close everything and show the main menu */
+  /** show the lobby; the room stays open unless a match is on */
   toMenu(): void;
+  /** the room changed: who is in it, or nobody any more (null) */
+  party(n: NetController | null): void;
+  /** the agent you play */
+  agent(): number;
 }
 
 const NAME_KEY = 'aural.name';
@@ -112,23 +116,23 @@ export class FriendsScreen {
       mapId: this.d.mapId,
       hostStart: (cfg: HostStartConfig) => { this.hide(); this.d.hostStart(cfg); },
       onStart: (kind: MatchKind) => { this.hide(); this.d.guestStart(kind); },
-      onLeave: (why: string) => { this.d.matchGone(why); this.status = why; this.show(); },
+      onLeave: (why: string) => { if (this.net) this.d.party(this.net); this.d.matchGone(why); this.status = why; this.show(); },
       onStall: (on: boolean) => this.d.stall(on),
-      onLobby: (s: LobbyState) => { this.stateNow = s; if (this.showing) this.render(); },
+      onLobby: (s: LobbyState) => { this.stateNow = s; if (this.net) this.d.party(this.net); if (this.showing) this.render(); },
       switchMap: (map: string, code: string) => {
         this.status = 'The host is on another map: switching…'; this.render();
         const u = new URL(location.href);
         u.searchParams.set('map', map); u.searchParams.set('join', code);
         setTimeout(() => location.replace(u.toString()), 400);
       },
-      onStatus: (text: string, ok: boolean) => { this.status = text; this.statusOk = ok; const s = this.el.querySelector('.fr-status'); if (s) { s.textContent = text; s.classList.toggle('ok', ok); } },
+      onStatus: (text: string, ok: boolean) => { this.status = text; this.statusOk = ok; if (this.net) this.d.party(this.net); const s = this.el.querySelector('.fr-status'); if (s) { s.textContent = text; s.classList.toggle('ok', ok); } },
     };
   }
 
   private async host(): Promise<void> {
     this.status = 'Opening a room…'; this.render();
-    this.net = await NetController.host(this.d.sim, this.hooks(), this.name);
-    this.d.setNet(this.net);
+    this.net = await NetController.host(this.d.sim, this.hooks(), this.name, this.d.agent());
+    this.d.setNet(this.net); this.d.party(this.net);
     this.render();
   }
 
@@ -136,8 +140,8 @@ export class FriendsScreen {
     code = cleanCode(code);
     if (code.length !== 4) return;
     this.status = `Joining ${code}…`; this.render();
-    this.net = await NetController.join(this.d.sim, this.hooks(), this.name, code);
-    this.d.setNet(this.net);
+    this.net = await NetController.join(this.d.sim, this.hooks(), this.name, code, this.d.agent());
+    this.d.setNet(this.net); this.d.party(this.net);
     const u = new URL(location.href);
     if (u.searchParams.has('join')) { u.searchParams.delete('join'); history.replaceState(null, '', u.toString()); }
     this.render();
@@ -146,7 +150,7 @@ export class FriendsScreen {
   leave(): void {
     this.net?.leave();
     this.net = null; this.stateNow = null; this.status = '';
-    this.d.setNet(null);
+    this.d.setNet(null); this.d.party(null);
   }
 
   private render(): void {
@@ -156,7 +160,7 @@ export class FriendsScreen {
 
   private top(sub: string, start = ''): string {
     return `<header class="fr-top"><div><h2>Play with friends</h2><small>${sub}</small></div>
-      <div class="fr-row">${start}${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">Menu</button></div></header>`;
+      <div class="fr-row">${start}${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">${this.net && !this.net.inMatch ? 'Back to the lobby' : 'Menu'}</button></div></header>`;
   }
 
   private renderStart(): void {

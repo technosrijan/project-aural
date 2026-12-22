@@ -57,8 +57,16 @@ const emblem = (k: string, cls = 'lb-emb') => `<svg class="${cls}" viewBox="0 0 
 const thumb = (id: string) => `<i class="map-art art-${id} lb-thumb" style="background-image:url(${import.meta.env.BASE_URL}maps/${id}.webp)"></i>`;
 const MODE_HUE: Record<string, number> = { strike: 40, retake: 6, duel: 176, tdm: 212, ffa: 330, ladder: 268, practice: 142 };
 
-/** the open lobby, for the frame loop: plates over the squad and the armory's gun */
-let live: { el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string } | null = null;
+/** who stands with you: nobody while you play alone, your friends once they are in your room */
+export interface PartyMember { name: string; agent: number; me: boolean; host: boolean }
+export interface Party { members: PartyMember[]; /** this phone runs the room */ hosting: boolean; /** what the room plays */ mode: string; line: string }
+let party: Party | null = null;
+export function setParty(p: Party | null): void { party = p; live?.sync(); }
+/** Takes the lobby away (a friend's match began under it). */
+export function closeLobby(): void { live?.close(); }
+
+/** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
+let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string } | null = null;
 
 /** Places the name plates over the squad's heads (CSS px; null hides one). */
 const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
@@ -131,10 +139,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // ---------------------------------------------------------------- play
     '<section class="lb-page lb-play">' +
       '<div class="lb-daily"><div class="lb-daily-head"><span>Daily</span><b class="lb-daily-count"></b><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
-      '<div class="lb-party">' +
-        `<div class="lb-slot me"><i class="lb-slot-art"></i><b>${esc(name)}</b><small class="lb-me-agent"></small><em aria-label="Ready"></em></div>` +
-        [0, 1].map(() => `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>Invite</b><small>Friends</small></button>`).join('') +
-      '</div>' +
+      '<div class="lb-party"></div>' +
       '<div class="lb-launch">' +
         `<button class="lb-change" style="--map-img:url(${import.meta.env.BASE_URL}maps/${MAP.id}.webp)"><span class="lb-change-emb"></span>` +
           '<span class="lb-change-txt"><small class="lb-change-tag"></small><b class="lb-change-mode"></b><small class="lb-change-map"></small></span>' +
@@ -230,19 +235,31 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     markSeen();
   }
 
-  // ---- squad and plates
-  const squadAgents = (): number[] => [p.agent, ...[0, 1, 2, 3].filter((i) => i !== p.agent)].slice(0, 3);
+  // ---- you on the stage, your friends beside you once they're in, and everyone's seat in the corner
   const syncSquad = () => {
-    const ag = squadAgents();
+    const others = party?.members.filter((m) => !m.me) ?? [];
+    const onStage = [{ name, agent: p.agent }, ...others];
     plates.forEach((pl, k) => {
-      pl.style.setProperty('--ac', accent(ag[k]));
-      (pl.querySelector('b') as HTMLElement).textContent = k === 0 ? name : AGENTS[ag[k]].name;
-      (pl.querySelector('small') as HTMLElement).textContent = k === 0 ? AGENTS[ag[k]].name : 'Squadmate';
+      const m = onStage[k];
+      pl.style.setProperty('--ac', accent(m?.agent ?? 0));
+      (pl.querySelector('b') as HTMLElement).textContent = m?.name ?? '';
+      (pl.querySelector('small') as HTMLElement).textContent = m ? AGENTS[m.agent].name : '';
     });
-    $('.lb-me-agent').textContent = AGENTS[p.agent].name;
-    const me = $('.lb-slot.me');
-    me.style.setProperty('--ac', accent(p.agent));
-    (me.querySelector('.lb-slot-art') as HTMLElement).style.backgroundImage = `url(${faceOf(p.agent)})`;
+    const seat = (m: PartyMember) => `<div class="lb-slot me" style="--ac:${accent(m.agent)}"><i class="lb-slot-art" style="background-image:url(${faceOf(m.agent)})"></i>` +
+      `<b>${esc(m.name)}</b><small>${m.host ? 'Host' : AGENTS[m.agent].name}</small><em aria-label="Ready"></em></div>`;
+    // three seats and a way to add more: past that, how many others there are
+    const seats = party ? party.members.slice(0, 3) : [], more = (party?.members.length ?? 0) - seats.length;
+    $('.lb-party').innerHTML = !party
+      ? `<button class="lb-together" data-a="friends"><i>${ICON.friends}</i><span><b>Play with friends</b><small>They join you here with a code</small></span></button>`
+      : seats.map(seat).join('') + `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>${more > 0 ? `+${more} more` : party.hosting ? 'Invite' : 'Room'}</b><small>Room</small></button>`;
+    el.classList.toggle('in-party', !!party);
+    const play = $<HTMLButtonElement>('.play');
+    play.disabled = !!party && !party.hosting;
+    (play.querySelector('b') as HTMLElement).textContent = !party ? 'Play' : party.hosting ? 'Start' : 'Waiting for the host';
+    if (party) {
+      $('.lb-change-mode').textContent = party.mode; $('.lb-change-tag').textContent = 'Your room'; $('.lb-change-map').textContent = party.line;
+      sub.textContent = `${party.mode} · ${party.line}`;
+    } else sync();
   };
 
   // ---- daily challenges
@@ -258,7 +275,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   };
 
   // ---- the mode, map and options
-  const sync = () => {
+  function sync(): void {
     el.querySelectorAll<HTMLElement>('.mode-card').forEach((b) => b.classList.toggle('on', b.dataset.kind === c.kind));
     const mode = MODES.find((m) => m.kind === c.kind)!;
     const size = c.kind === 'duel' ? c.duelSize : c.size;
@@ -294,7 +311,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       b.textContent = m.sizes.length ? `${n} v ${n}` : m.kind === 'practice' ? 'Solo' : '8 players';
     });
     try { localStorage.setItem(MENU_KEY, JSON.stringify(c)); } catch { /* private mode */ }
-  };
+  }
 
   // ---- agents tab
   const syncAgents = () => {
@@ -395,13 +412,13 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     sfx(on ? 'whoosh' : 'tap');
   };
 
-  syncSquad(); syncDaily(); sync();
+  syncDaily(); sync(); syncSquad();
   setTimeout(() => { void prefetchMaps(MAP.id); }, 2500);
   document.body.appendChild(el);
   document.body.classList.add('menu-open');
   setMenuOpen(true);
   requestAnimationFrame(moveBar);
-  live = { el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab };
+  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab };
   let done = false;
   const close = () => {
     el.remove(); document.body.classList.remove('menu-open'); setMenuOpen(false);
@@ -421,7 +438,8 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     }
     const tb = t.closest('.lb-tabs button') as HTMLElement | null;
     if (tb) { e.preventDefault(); setTab(tb.dataset.tab!); return; }
-    if (t.closest('.lb-change')) { e.preventDefault(); openSheet(true); return; }
+    // in a room the match is chosen on the room's own screen
+    if (t.closest('.lb-change')) { e.preventDefault(); if (party) { if (!done && hooks.friends) { done = true; close(); hooks.friends(); } } else openSheet(true); return; }
     if (t.closest('.lb-done, .lb-sheet-x')) { e.preventDefault(); openSheet(false); return; }
     if (t.classList.contains('lb-sheet')) { e.preventDefault(); openSheet(false); return; }
 
@@ -473,10 +491,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     if (gun) { e.preventDefault(); sfx('tap'); c.primary = Number(gun.dataset.gun); sync(); return; }
     if (!t.closest('.play') || done) return;
     e.preventDefault();
+    if (party && !party.hosting) return;
     done = true;
     launchFx(sub.textContent ?? '');
+    const together = party;
     close();
-    onStart({ ...c });
+    if (together) hooks.startParty?.(); else onStart({ ...c });
   });
   return el;
 }

@@ -87,7 +87,18 @@
 .lb-slot.inv b { color: rgba(238, 242, 247, 0.75); }
 .lb-slot.inv:active { background: rgba(255, 255, 255, 0.1); }
 
-/* ---- play: name plates over the squad */
+/* alone: one way in for friends, not empty seats waiting for them */
+.lb-together { display: flex; align-items: center; gap: 11px; height: 52px; padding: 0 18px 0 13px; text-align: left; background: rgba(10, 14, 21, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(214, 232, 255, 0.2); clip-path: var(--cut-s); transition: transform 0.14s var(--ease), background 0.14s; }
+.lb-together:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.14); }
+.lb-together i { width: 26px; height: 26px; color: var(--gold); } .lb-together i svg { width: 100%; height: 100%; display: block; }
+.lb-together span { display: flex; flex-direction: column; gap: 5px; }
+.lb-together b { font: 700 12.5px/1 var(--display); } .lb-together small { font: 500 10px/1 var(--display); color: rgba(238, 242, 247, 0.7); }
+.lobby .play:disabled { filter: saturate(0.25) brightness(0.8); } .lobby.in-party .play:disabled b { font-size: 15px; letter-spacing: 0.03em; }
+.lobby .play:disabled::after { display: none; }
+.lobby.in-party .lb-change-go { visibility: hidden; }
+
+/* ---- play: name plates over the people on the stage */
 .lb-plates { position: absolute; inset: 0; pointer-events: none; }
 .lb-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
   margin: 4px 0 0 0; max-width: 160px; transition: opacity 0.3s; will-change: transform; }

@@ -628,7 +628,7 @@ export class AgentView {
   get ready(): boolean { return this.lib !== null; }
 
   /** the agent actor i plays */
-  agentOf(i: number): number { return this.pin ? this.pin(i) : (i * 3 + this.seed) % AGENTS.length; }
+  agentOf(i: number, look = -1): number { return look >= 0 ? look % AGENTS.length : this.pin ? this.pin(i) : (i * 3 + this.seed) % AGENTS.length; }
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
@@ -690,7 +690,7 @@ export class AgentView {
       const a = actors[i];
       let ag = this.agents[i];
       if (!a || !pick(a) || !this.lib) { if (ag) ag.root.visible = false; continue; }
-      const want = this.agentOf(i);
+      const want = this.agentOf(i, a.look);
       if (!ag || ag.agent !== want) {
         if (ag) this.mesh.remove(ag.root);
         ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor);

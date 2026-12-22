@@ -12,7 +12,7 @@ import { makeCode } from './signal';
  * main.ts holds one of these while you're in a room and calls its tick hooks.
  */
 
-export interface LobbyPlayer { id: string; name: string; squad: number }
+export interface LobbyPlayer { id: string; name: string; squad: number; /** the agent they picked */ agent?: number }
 
 export interface LobbyState {
   code: string;
@@ -63,21 +63,21 @@ export class NetController {
   closed = false;
   private room!: Room;
 
-  private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string) {
+  private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0) {
     this.state = { code, map: hooks.mapId, kind: 'tdm', size: 3, length: 'quick', fill: true, difficulty: 'normal', players: [], playing: false };
   }
 
-  static async host(sim: Sim, hooks: NetMainHooks, name: string, code = makeCode()): Promise<NetController> {
-    const c = new NetController('host', sim, hooks, name, code);
-    c.state.players = [{ id: 'host', name, squad: 0 }];
+  static async host(sim: Sim, hooks: NetMainHooks, name: string, agent = 0, code = makeCode()): Promise<NetController> {
+    const c = new NetController('host', sim, hooks, name, code, agent);
+    c.state.players = [{ id: 'host', name, squad: 0, agent }];
     const saved = loadSettings();
     if (saved) Object.assign(c.state, saved);
     await c.open();
     return c;
   }
 
-  static async join(sim: Sim, hooks: NetMainHooks, name: string, code: string): Promise<NetController> {
-    const c = new NetController('guest', sim, hooks, name, code);
+  static async join(sim: Sim, hooks: NetMainHooks, name: string, code: string, agent = 0): Promise<NetController> {
+    const c = new NetController('guest', sim, hooks, name, code, agent);
     await c.open();
     return c;
   }
@@ -120,7 +120,7 @@ export class NetController {
 
   private onLink(l: PeerLink, name: string): void {
     if (this.role === 'guest') {
-      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId });
+      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId, agent: this.agent });
       this.status(this.room.sig.up);
       return;
     }
@@ -157,6 +157,7 @@ export class NetController {
           p = { id: from, name, squad: a > b ? 1 : 0 };
           this.state.players.push(p);
         }
+        p.agent = agentNo(m.agent);
         // back after dropping out of the match in progress: straight into their old place
         const back = this.host?.findDropped(name, (id) => id !== from && this.room.links.get(id)?.state === 'open');
         if (back && back.id !== from && this.state.playing) {
@@ -168,6 +169,9 @@ export class NetController {
       } else if (m.t === 'squad') {
         const p = this.state.players.find((x) => x.id === from);
         if (p && !this.state.playing) { p.squad = m.squad ? 1 : 0; this.pushLobby(); }
+      } else if (m.t === 'agent') {
+        const p = this.state.players.find((x) => x.id === from);
+        if (p) { p.agent = agentNo(m.agent); this.pushLobby(); }
       } else if (m.t === 'leave') {
         this.room.links.get(from)?.close('left');
       }
@@ -219,6 +223,17 @@ export class NetController {
     if (p) { p.squad = p.squad ? 0 : 1; this.pushLobby(); }
   }
 
+  /** you picked another agent while in the room */
+  setAgent(agent: number): void {
+    this.agent = agent;
+    if (this.role === 'guest') { if (this.linked) this.sendJson(this.room.hostId, { t: 'agent', agent }); return; }
+    this.state.players[0].agent = agent;
+    this.pushLobby();
+  }
+
+  /** host: always; guest: while the link to the host is up */
+  get linked(): boolean { return !this.closed && (this.role === 'host' || this.room.hostLink()?.state === 'open'); }
+
   get myId(): string { return this.role === 'host' ? 'host' : this.room.id; }
 
   /** host: start (or restart) the match with everyone in the lobby */
@@ -234,7 +249,7 @@ export class NetController {
       const side = p.squad ? 1 : 0;
       return taken[side]++ < cap;
     });
-    const humans: HumanSlot[] = guests.map((p) => ({ name: p.name, squad: ffa ? 1 : p.squad }));
+    const humans: HumanSlot[] = guests.map((p) => ({ name: p.name, squad: ffa ? 1 : p.squad, look: agentNo(p.agent) }));
     this.host?.close();
     this.hooks.hostStart({ mode: st.kind, size: st.size, length: st.length, fill: st.fill, difficulty: st.difficulty, humans });
     // humans sit right after the host, in this order
@@ -284,6 +299,9 @@ export class NetController {
     setTimeout(() => this.room.close(), 150);
   }
 }
+
+/** an agent number from another phone: a small whole number or the first agent */
+const agentNo = (v: unknown): number => { const n = Math.floor(Number(v)); return n >= 0 && n < 16 ? n : 0; };
 
 const KEY = 'aural.lobby.v1';
 function loadSettings(): Partial<LobbyState> | null {

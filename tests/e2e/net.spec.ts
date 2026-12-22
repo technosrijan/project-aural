@@ -67,7 +67,24 @@ test('play with friends: host a match, a second phone joins and plays it', async
   } catch (e) { console.log('GUEST SAYS', await says()); throw e; } finally { console.log(`MP guest loaded in ${t1 - t0} ms, linked in ${Date.now() - t1} ms`); }
   await host.screenshot({ path: 'test-results/screens/lobby-host.png' });
   await guest.screenshot({ path: 'test-results/screens/lobby-guest.png' });
-  await host.locator('.fr button[data-a="start"]').click();
+  // the room stays open behind the lobby, with the friend on the stage beside you and in the party's seats
+  await host.locator('.fr button[data-a="menu"]').click();
+  await expect(host.locator('.lb-slot.me')).toHaveCount(2, { timeout: 20000 });
+  const plates = (p: typeof host) => p.evaluate(() => [...document.querySelectorAll<HTMLElement>('.lb-plate')].filter((e) => e.style.opacity !== '0' && e.textContent).length);
+  await host.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 60000 });
+  await expect.poll(() => plates(host), { timeout: 30000 }).toBe(2);
+  await host.waitForTimeout(1500);
+  await host.screenshot({ path: 'test-results/screens/lobby-together.png' });
+  // the guest waits in the lobby too, picks another agent, and the host sees it
+  await guest.locator('.fr button[data-a="menu"]').click();
+  await expect(guest.locator('.lobby .play')).toBeDisabled();
+  await guest.locator('.lb-tabs [data-tab=agents]').click();
+  await guest.locator('.lb-agent[data-agent="2"]').click();
+  await guest.locator('.lb-agent-pick').click();
+  await guest.locator('.lb-tabs [data-tab=play]').click();
+  await expect(host.locator('.lb-slot.me').nth(1)).toContainText('Bramble', { timeout: 20000 });
+  await host.locator('.lobby .play').click();
+  await expect(guest.locator('.lobby')).toHaveCount(0, { timeout: 60000 });
   await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client' && (window as any).__aural.sim.actors.length >= 2, null, { timeout: 60000 });
   // let a few seconds of match go by on both
   await guest.waitForTimeout(8000);
