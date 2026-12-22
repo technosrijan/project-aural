@@ -6,7 +6,7 @@ Apart from the packs listed below, every visual and sound in Aural is original t
 
 - The towns are built in code (`src/world`), from textures painted by `scripts/bakeTextures.ts` and skies painted by `scripts/sky`.
 - The guns, gloves and sights are modelled by the Blender scripts in `scripts/guns`.
-- The agents' faces, outfits, armour and gear are original (`src/render/agentDefs.ts`, `src/render/face.ts`).
+- The agents are original: their bodies, faces, hair, outfits and their own movement are made in code (`scripts/agents`).
 - The app icons are drawn by `scripts/make-icons.mjs`; the interface and its icons by hand (`src/hud/icons.ts`, `src/ui`).
 - Every sound is synthesised (`src/audio`).
 
@@ -14,7 +14,7 @@ Third-party assets (all CC0 1.0, public domain):
 
 | Asset | Author | Licence | Used for |
 | --- | --- | --- | --- |
-| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (free standard version) | Quaternius | CC0 1.0 | The agents' base bodies and hair. Colours, armour and gear are original (`src/render/agentDefs.ts`) |
+| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (free standard version) | Quaternius | CC0 1.0 | How a body bends: the joints' weights and the skeleton our own agents are fitted to. None of its shapes are shown |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (free standard version) | Quaternius | CC0 1.0 | The agents' animations |
 
 The packs as downloaded are in `assets-src/`; the figures you play as are our own, sculpted in code by `scripts/agents` (it takes only the skeleton, the way skin follows bones, and the animation clips from the packs) into `public/agents/`. Any other asset added later must be original or CC0 and will be listed here.

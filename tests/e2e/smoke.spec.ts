@@ -1151,14 +1151,15 @@ test('sights: every gun aimed in, and its reticle on the shot (screenshots of th
   expect(errors).toEqual([]);
 });
 
-test('sights after dying: the mark is on the shot in every new life, however the last one ended', async ({ page }) => {
+// sixteen lives, in two tests that can run side by side (the software GPU is slow)
+for (const half of [0, 1]) test(`sights after dying ${half + 1} of 2: the mark is on the shot in every new life, however the last one ended`, async ({ page }) => {
   test.setTimeout(500_000);
   await page.goto('./?autostart=match&mode=tdm&size=1');
   await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 10 && (window as any).__aural.match()?.left > 60, null, { timeout: 90000 });
   const guns: number[] = await page.evaluate(() => (window as any).__aural.sim.defs.map((d: any, i: number) => i));
   // how each life ends: aimed, firing, leaning, crouched, reloading, mid-swap, another gun picked while dead
   const ends = ['aimed', 'firing', 'leaning', 'crouched', 'reloading', 'swapping', 'new gun picked', 'aimed and firing at 90% resolution'];
-  for (let i = 0; i < ends.length * 2; i++) {
+  for (let i = half * ends.length; i < (half + 1) * ends.length; i++) {
     const how = ends[i % ends.length], g = guns[(i * 7 + 2) % guns.length], next = guns[(i * 5 + 1) % guns.length];
     await page.evaluate(([how, g, i]) => {
       const a = (window as any).__aural, p = a.sim.you, r = a.tuning.render;
