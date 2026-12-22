@@ -110,10 +110,12 @@ varying float vGlow;`);
   // painted look: a touch of light from above, and a crisp rim that hugs the outline
   vec3 wn = (vec4(vn, 0.0) * viewMatrix).xyz;
   outgoingLight *= 0.9 + 0.16 * clamp(wn.y, 0.0, 1.0);
-  float edge = smoothstep(0.52, 0.8, rim);${opts.line ? `
+  float edge = smoothstep(${opts.line ? '0.52, 0.8' : '0.6, 0.92'}, rim);${opts.line ? `
   // how many pixels to where the surface turns away: past the first few there is no line, so it never fills the gap between arm and body
   float turn = 1.0 - rim;
-  edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : ''}
+  edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : `
+  // on the stage it is a lamp behind and above, off to one side: it catches shoulders, hair and sleeves, never the underside of a jaw
+  edge *= (0.2 + 0.8 * smoothstep(-0.1, 0.75, dot(vn, vec3(-0.62, 0.72, -0.31)))) * smoothstep(-0.45, 0.15, vn.y);`}
   outgoingLight += uRimColor * edge * uRim * 0.85;` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));

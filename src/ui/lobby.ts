@@ -66,7 +66,7 @@ export function setParty(p: Party | null): void { party = p; live?.sync(); }
 export function closeLobby(): void { live?.close(); }
 
 /** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
-let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string } | null = null;
+let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
 
 /** Places the name plates over the squad's heads (CSS px; null hides one). */
 const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
@@ -96,6 +96,9 @@ export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
     live.plates[b.i].style.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`;
   }
 }
+
+/** The gun you've chosen to start with, for your agent to hold. */
+export function lobbyGun(): number { return live ? live.gun() : 0; }
 
 /** The lobby's open tab, or null with the lobby closed. */
 export function lobbyTab(): string | null { return live ? live.tab() : null; }
@@ -418,7 +421,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   document.body.classList.add('menu-open');
   setMenuOpen(true);
   requestAnimationFrame(moveBar);
-  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab };
+  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
   let done = false;
   const close = () => {
     el.remove(); document.body.classList.remove('menu-open'); setMenuOpen(false);

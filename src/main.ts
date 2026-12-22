@@ -34,7 +34,7 @@ import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
 import { BlobShadows, BotView } from './render/bots';
-import { AgentView, loadAgents } from './render/agents';
+import { CARRIES, AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
 import { lightState } from './render/light';
 import { Effects } from './render/effects';
@@ -55,10 +55,10 @@ import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
 import { showIntro } from './ui/intro';
-import { mvp, type ScoreRow } from './ui/scoreboard';
+import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
-import { closeLobby, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
+import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
 import type { NetController, HostStartConfig } from './net/controller';
@@ -818,7 +818,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
     matchHud.showBanner(now, 'MATCH OVER', draw ? 'Level on kills' : won ? 'You win' : isFfaKind(m.kind) ? `${sim.actors[winner]?.name ?? '?'} wins` : 'They win',
       draw ? 'round' : won ? 'won' : 'lost', 1800);
     if (!bench.running) audio.roundEnd(won);
-    setTimeout(() => { if (sim.match === m) finishMatch(); }, 1500);
+    setTimeout(() => { if (sim.match === m) showResults(); }, 1800);
   } else if (reason === EndReason.Draw) {
     matchHud.showBanner(now, 'ROUND DRAWN', 'Level on health · nobody scores', 'round', 3000);
   } else {
@@ -830,72 +830,8 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
           : won ? 'Enemy team eliminated' : 'Your team was eliminated';
     matchHud.showBanner(now, won ? 'ROUND WON' : 'ROUND LOST', why, won ? 'won' : 'lost', phase === Phase.Over ? 2000 : 3800);
     if (!bench.running) audio.roundEnd(won);
-    if (phase === Phase.Over) setTimeout(() => { if (sim.match === m) finishMatch(); }, 1600);
+    if (phase === Phase.Over) setTimeout(() => { if (sim.match === m) showResults(); }, 2000);
   }
-}
-
-/**
- * The end of a match: the picture cuts to the map's stage, where whoever was best makes their agent's own
- * winning move beside the result; a tap or a few seconds go on to the numbers. The match itself keeps running
- * underneath (friends' phones are still listening to the host), it just isn't drawn.
- */
-const finale = { on: false, at: 0, wait: 0 as ReturnType<typeof setTimeout> | 0, then: null as (() => void) | null };
-function startFinale(outcome: number, scoreLine: string, rows: ScoreRow[], then: () => void): void {
-  const best = mvp(rows), who = best ? AGENTS.findIndex((x) => x.name === best.agent) : -1;
-  if (agentsReady && menuSquadPlaced !== MAP.id) placeMenuSquad();
-  if (!best || who < 0 || !agentsReady || !menuShow[1] || bench.running) { then(); return; }
-  menuLead = who;
-  menuAgents.cheer(1, true);
-  matchHud.finale(outcome, scoreLine, best);
-  finale.on = true; finale.at = performance.now(); finale.then = then;
-  finale.wait = setTimeout(() => nextFinale(), 4200);
-}
-function nextFinale(): void {
-  if (finale.wait) clearTimeout(finale.wait);
-  finale.wait = 0;
-  const go = finale.then;
-  finale.then = null;
-  if (go) go();
-  matchHud.hideFinale();
-}
-/** The results were left (or the match was): back to drawing the match. */
-function endFinale(): void {
-  if (!finale.on) return;
-  if (finale.wait) clearTimeout(finale.wait);
-  finale.on = false; finale.wait = 0; finale.then = null;
-  matchHud.hideFinale();
-  menuLead = profile().agent;
-}
-matchHud.onOverGone = endFinale;
-matchHud.onFinaleTap = () => { if (performance.now() - finale.at > 700) nextFinale(); };
-const finaleHid: { visible: boolean }[] = [];
-function drawFinale(now: number): void {
-  const lead = menuSquad[1], dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-  // a slow push in, and the agent left of centre so that the words have the other half
-  const k = 1 - Math.exp(-(now - finale.at) / 1500), hfov = 50 - 8 * k;
-  gfx.camera.position.set(menuCam.x, menuCam.y, menuCam.z);
-  gfx.camera.rotation.set(Math.atan2(lead.s.pos.y + 0.98 - menuCam.y, d), Math.atan2(-dx, -dz) - Math.atan(0.23 * 2 * Math.tan((hfov * Math.PI) / 360)), 0);
-  gfx.updateProjection(false, hfov - tuning.camera.hfov);
-  finaleHid.length = 0;
-  for (const o of gfx.scene.children) if (o.visible && o !== world.mesh && o !== sky.mesh && o !== menuAgents.mesh && !(o as { isLight?: boolean }).isLight) { o.visible = false; finaleHid.push(o); }
-  menuAgents.mesh.visible = true;
-  menuAgents.update(menuSquad, 1, 0, now, (a) => a === lead);
-  gfx.hurt = gfx.lowHealth = 0;
-  sky.update(gfx.camera.position);
-  world.tick(now / 1000, gfx.camera);
-  gfx.vignette = 1;
-  gfx.render(null);
-  menuAgents.mesh.visible = false;
-  for (const o of finaleHid) o.visible = true;
-}
-
-/** The match is decided: the best player's moment, then the results. */
-function finishMatch(): void {
-  const m = sim.match;
-  if (!m) return;
-  startFinale(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, isRoundMode(m.kind) || m.kind === 'tdm' ? `${m.score[0]} – ${m.score[1]}` : `${matchName(m.kind)} on ${MAP.name}`,
-    scoreRows(), () => { if (sim.match === m) showResults(); });
-  if (finale.on) audio.ui('whoosh');
 }
 
 /** End screen for whatever mode just finished. */
@@ -967,8 +903,18 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 // ---------------------------------------------------------------- frame
 const pacer = new Pacer();
 
+// tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
+let byHand = false, handing = false;
+function stepFrames(n: number, ms = 1000 / 60): void {
+  byHand = handing = true;
+  let t = lastFrame;
+  for (let i = 0; i < n; i++) { t += ms; frame(t); }
+  handing = false;
+}
+
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (byHand && !handing) return;
+  if (!byHand) requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
   const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
@@ -1112,6 +1058,7 @@ function frame(now: number): void {
     targets[k + 2] = sim.dummyPrev[i * 2 + 1] + (sim.dummyPos[i * 2 + 1] - sim.dummyPrev[i * 2 + 1]) * alpha;
   }
   const foes = foeView(), mates = allyViewNow();
+  enemyAgents.reach = allyAgents.reach = 24 * Math.max(1, 0.55 / Math.tan((gfx.camera.fov * DEG) / 2));
   foes.update(sim.actors, alpha, sim.tick, now, isFoe);
   // the teammate you're watching isn't drawn (you're looking out of their eyes)
   mates.update(sim.actors, alpha, sim.tick, now, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);
@@ -1248,15 +1195,12 @@ function frame(now: number): void {
   // 5. resolution, then draw
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
-  if (finale.on) drawFinale(now);
-  else {
-    sky.update(gfx.camera.position);
-    world.tick(now / 1000, gfx.camera);
-    gfx.vignette = 1;
-    if (!labAgents) foeView().mesh.visible = false;
-    gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
-    if (!labAgents) foeView().mesh.visible = true;
-  }
+  sky.update(gfx.camera.position);
+  world.tick(now / 1000, gfx.camera);
+  gfx.vignette = 1;
+  if (!labAgents) foeView().mesh.visible = false;
+  gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  if (!labAgents) foeView().mesh.visible = true;
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);
@@ -1405,7 +1349,7 @@ const menuHooks: MenuHooks = {
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
   friends: () => { void openFriends(); },
   startParty: () => net?.start(),
-  agent: (i) => { menuLead = i; menuAgents.cheer(1); vm.setArms(i); net?.setAgent(i); },
+  agent: (i) => { menuLead = i; vm.setArms(i); net?.setAgent(i); },
   agentLook: (i) => { menuLead = i; },
   armory: (g, f) => { menuGun = g; shopGun.show(g, f); },
   finish: () => vm.refreshFinish(),
@@ -1446,6 +1390,7 @@ function scopeSway(dt: number): void {
 /** 0 alone, 1 or 2 with that many friends beside you */
 let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
+const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); };
 const onStage = (i: number): boolean => menuShow[i] && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
 /** the pictures for public/agents: right up to the front agent's face (tests) */
 let portraitOn = false;
@@ -1595,7 +1540,7 @@ function begin(c: MenuChoice): void {
     sky.mesh.scale.setScalar(0);
   },
   /** hold or release the plant/defuse button */
-  act: (on: boolean) => { matchHud.actHeld = on; },
+  act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, carries: CARRIES,
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,
@@ -1659,6 +1604,7 @@ function menuFrame(now: number): void {
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
   // With the squad up it uses a longer lens aimed at them (bigger agents, less stretch at the edges);
   // the Agents tab closes in on whoever stands in front.
+  poseLead();
   const lead = menuSquad[1], close = lobbyTab() === 'agents' ? 1 : 0;
   menuClose += (close - menuClose) * Math.min(1, (menuLast ? now - menuLast : 0) / 220);
   if (squad && menuSquadPlaced !== MAP.id) placeMenuSquad();

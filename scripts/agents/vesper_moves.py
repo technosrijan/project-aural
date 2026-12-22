@@ -40,18 +40,7 @@ def low(clip,lean,drop,swing=1.,sway=1.):
     return f,d
 def idle(t,dur=4.):
     p=r.rest();b=np.sin(2*np.pi*t/dur);p.move((0,-.045-.004*b,-.01));p.spin('pelvis','y',-.16);p.foot('r',(-.150,.086,-.215),-.55,knee=(-.1,0,1));p.foot('l',(.140,.086,.090),.05);p.spin('spine_01','x',.05);p.spin('spine_03','x',.015*b);return p
-def win(t,dur=4.2):
-    """two fingers off the brow, thrown away; then the thumb is back in the belt and the chin is up"""
-    p,b,s=stand(t,dur);up=env(t,.25,.75,1.25,1.95);go=ease((t-1.02)/.22);end=ease((t-1.7)/.9)
-    p.move((-.012*end,-.010*up*(1-go),.012*go*up));p.spin('spine_02','x',.05*up*(1-go)-.045*end);p.spin('spine_03','y',.16*up*(1-go)-.10*go*up-.07*end)
-    for n,k in(('neck_01',.45),('Head',.55)): p.spin(n,'y',k*(-.06+.10*up+.12*end));p.spin(n,'x',k*(.02+.24*up*(1-go)-.16*go*up-.10*end));p.spin(n,'z',k*(.02+.12*up*(1-go)-.07*end))
-    sp=p.R('spine_03');sp=sp/np.linalg.norm(sp,axis=0);o=p.at('spine_03');rest=r.rest();ro=rest.at('spine_03');carry=lambda v:o+sp@np.linalg.inv(rest.R('spine_03'))@(V(v)-ro);hd=p.R('Head');hp=p.at('Head')
-    belt=carry((-.190,1.075,.105));brow=hp+hd@V([-.142,.135,.145]);off=hp+hd@V([-.330,.215,.330])
-    q=brow+(off-brow)*go;g=belt+(q-belt)*up+V([-.10,0,.12])*np.sin(np.pi*up)
-    f=V([.52,-.80,.16])*(1-up)+(V([.60,.78,-.10])*(1-go)+V([-.25,.85,.50])*go)*up;th=V([.62,.55,.45])*(1-up)+(V([-.45,.40,-.80])*(1-go)+V([.55,.40,-.72])*go)*up
-    p.hand('r',g,f,th,pole=V([-1.,-.35,-.60])*(1-up)+V([-1.,-.65,-.05])*up);p.curl('r',.42+.45*up,('ring','pinky'));p.curl('r',.42*(1-up)+.04*up,('index','middle'),thumb=.25+.4*up)
-    p.hand('l',V([.300,.925,.020-.006*s]),(.06,-1,.10),(-.10,.10,1.),pole=(.75,-.8,-.55));p.curl('l',.34+.30*end,thumb=.3);return p
-C={'lobby':bake(r,lobby,13.,12),'win':bake(r,win,4.2,20,False),'idle':bake(r,idle,4.,8)}
+C={'lobby':bake(r,lobby,13.,12),'idle':bake(r,idle,4.,8)}
 for out,src,le,dr,sw in(('walk','Walk_Loop',.05,.030,1.02),('jog','Jog_Fwd_Loop',.10,.045,1.06),('sprint','Sprint_Loop',.16,.040,1.05)):
     f,d=low(src,le,dr,sw);C[out]=bake(r,f,d,24);C[out]['stride']=sw*r.pel/.949
 for c in C.values(): c['names']=r.names

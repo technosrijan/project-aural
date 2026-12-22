@@ -2,8 +2,8 @@ import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, Group, Mat
 
 /**
  * Our own agents, sculpted in code (scripts/agents) and packed small: a skeleton with each agent's own
- * proportions, and the figure at two levels of detail, a full one for the lobby and a lighter one for
- * matches. One draw call each; colour and light live on the corners, so there is no texture to load.
+ * proportions, and the figure at three levels of detail: a full one for the lobby, a lighter one for
+ * matches, and a sparse one for across the map. One draw call each; colour and light live on the corners, so there is no texture to load.
  */
 interface Head {
   name: string;
@@ -18,7 +18,7 @@ interface Head {
   /** its own movement: per bone how many turns and where they start; hips: the pelvis's place, the same way; pace: ground speed it matches (m/s) */
   clips: { name: string; dur: number; turns: [number, number, number][]; hips: [number, number]; pace?: number }[];
 }
-export interface Sculpted { template: Group; full: BufferGeometry; top: number; pelvis: number; clips: AnimationClip[]; pace: Record<string, number> }
+export interface Sculpted { template: Group; full: BufferGeometry; far: BufferGeometry; top: number; pelvis: number; clips: AnimationClip[]; pace: Record<string, number> }
 
 export async function loadSculpted(url: string): Promise<Sculpted> {
   const res = await fetch(url);
@@ -50,7 +50,7 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
   const arm = new Group(); arm.name = 'armature';
   new Matrix4().fromArray(head.root).decompose(arm.position, arm.quaternion, arm.scale);
   head.bones.forEach((b, i) => (b.p < 0 ? arm : bones[b.p]).add(bones[i]));
-  const mesh = new SkinnedMesh(geos[geos.length - 1]);
+  const mesh = new SkinnedMesh(geos[1]);
   mesh.name = head.name; mesh.frustumCulled = false;
   const template = new Group();
   template.add(arm, mesh);
@@ -67,7 +67,7 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
     if (c.pace) pace[c.name] = c.pace;
     return new AnimationClip(c.name, c.dur, tracks);
   });
-  return { template, clips, pace, full: geos[0], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
+  return { template, clips, pace, full: geos[0], far: geos[2] ?? geos[1], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
 }
 
 const LINEAR = Uint16Array.from({ length: 256 }, (_, i) => Math.round(new Color().setRGB(i / 255, 0, 0, 'srgb').r * 65535));

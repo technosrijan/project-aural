@@ -508,6 +508,59 @@ test('agents: four animated agents up close, standing, moving and aiming (screen
   expect(errors).toEqual([]);
 });
 
+// how they move, frame by frame at an even pace (the frames are stepped by hand, so a slow machine shows the same motion)
+test('gaits: agents walk, run, sprint, crouch, strafe and turn, as strips of frames (pictures for review)', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 760, height: 300 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.addStyleTag({ content: 'body > *:not(#game):not(canvas) { opacity: 0 !important; }' });
+  // buttons, the way they push, which way they face (0 toward you, 1 across)
+  const moves: [string, number, number, number, number][] = [['walk', 2, 0, 1, 1], ['run', 0, 0, 1, 1], ['sprint', 16, 0, 1, 1], ['crouch', 512, 0, 1, 1], ['strafe', 0, 1, 0, 0], ['back', 0, 0, -1, 1], ['turn', 0, 0, 0, 0]];
+  for (const [name, buttons, mx, my, across] of moves) {
+    await page.evaluate(([buttons, mx, my, across]) => {
+      const a = (window as any).__aural, sim = a.sim;
+      a.tuning.bots.count = 4; sim.syncBots(); sim.you.godMode = true; a.tuning.feel.viewmodel = false;
+      sim.player.pos.set(0, 0.1, 53.2); sim.player.prevPos.copy(sim.player.pos); sim.player.vel.set(0, 0, 0); a.setView(Math.PI, -0.09);
+      for (let i = 1; i <= 4; i++) {
+        const b = sim.actors[i];
+        b.brain = null; b.godMode = true;
+        // across: they face the way they go, to your left; otherwise they face you
+        b.cmd.buttons = buttons; b.cmd.moveX = mx; b.cmd.moveY = my; b.cmd.pitch = 0; b.cmd.yaw = b.s.yaw = b.s.prevYaw = across ? -Math.PI / 2 : 0;
+        const back = (buttons === 512 ? 0.5 : buttons === 2 ? 0.8 : buttons === 16 ? 2.6 : 2.2) * (across ? my : -mx);
+        b.s.pos.set(2.7 - (i - 1) * 1.8 - (across || mx ? back * (across ? 1 : -1) : 0), 0.1, 57.6); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+      }
+      a.stepFrames(9, 66.667);
+    }, [buttons, mx, my, across] as const);
+    for (let f = 0; f < 6; f++) {
+      await page.evaluate((turn) => {
+        const a = (window as any).__aural;
+        if (turn) for (let i = 1; i <= 4; i++) a.sim.actors[i].cmd.yaw += 0.35;
+        a.stepFrames(1, 66.667);
+      }, name === 'turn');
+      await page.screenshot({ path: `test-results/screens/gait-${name}-${f}.png` });
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+// the lobby: every agent at rest with a gun in both hands, whole and close
+test('carry: every agent in the lobby holds the gun you start with (pictures for review)', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.waitForTimeout(800);
+  await page.locator('.lb-tabs [data-tab=agents]').click();
+  for (let i = 0; i < 4; i++) {
+    await page.locator(`.lb-agent[data-agent="${i}"]`).click();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `test-results/screens/carry-${i}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
@@ -694,13 +747,8 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
   await clearBots(page);
   await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 30000 });
-  // the best player's own winning move first; a tap goes on to the results
-  await expect(page.locator('.m-fin.on')).toHaveCount(1, { timeout: 8000 });
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: 'test-results/screens/match-finale.png' });
-  await page.locator('.m-fin').click({ timeout: 1500 }).catch(() => {}); // on a slow machine it has gone on by itself
   await expect(page.locator('.m-over.on')).toHaveCount(1, { timeout: 8000 });
-  await expect(page.locator('.m-fin.on')).toHaveCount(0);
+  await page.waitForTimeout(500);
   await page.screenshot({ path: 'test-results/screens/match-over.png' });
   await page.locator('.m-over [data-a=again]').click();
   await page.waitForFunction(() => { const m = (window as any).__aural.match(); return m && m.round === 1 && m.score[0] === 0; });
