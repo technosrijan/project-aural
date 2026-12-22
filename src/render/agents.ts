@@ -1,6 +1,6 @@
 import {
   AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
-  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack,
+  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Sphere, Vector3, type KeyframeTrack,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -160,6 +160,9 @@ function cachedPart(c: AnimationClip, which: 'lower' | 'upper' | 'full'): Animat
   return p;
 }
 
+/** everywhere a body can reach from where it stands, lying down or with an arm up (so whoever is behind you isn't drawn) */
+const REACH = new Sphere(new Vector3(0, 1, 0), 2.1);
+
 /** the fall begins where the knees give way (the clip stands wounded for half a second first, which reads as still alive) and runs faster */
 const FALL_FROM = 0.42, FALL_PACE = 1.55;
 
@@ -181,6 +184,8 @@ export class Agent {
   private mixed: Quaternion[] = [];
   private gunKind = -1;
   private dead = false;
+  private skin: Object3D | null = null;
+  private fresh = 4;
   /** it has something of its own to do in the lobby, with no gun in its hands */
   private readonly staged: boolean;
   private readonly loose: Loose[] = [];
@@ -198,7 +203,7 @@ export class Agent {
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
-      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; if (close) (o as SkinnedMesh).geometry = lib.full[agent]; }
+      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; (o as SkinnedMesh).boundingSphere = REACH.clone(); this.skin = o; if (close) (o as SkinnedMesh).geometry = lib.full[agent]; }
     });
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
       const b = this.model.getObjectByName(n);
@@ -259,6 +264,8 @@ export class Agent {
 
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
   update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, step: number, hit: boolean): void {
+    // drawn wherever it is for its first frames, so that it reaches the graphics chip before it matters; then only in view
+    if (this.fresh > 0 && --this.fresh === 0) { if (this.skin) this.skin.frustumCulled = true; this.gun.frustumCulled = true; }
     const T = this.T; T.fill(0);
     const alive = a.alive, act = this.relaxed && this.staged;
     if (act) {
