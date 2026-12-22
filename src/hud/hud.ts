@@ -3,6 +3,7 @@ import {
   type CrosshairStyle, type HudItem, type JoystickMode, type SavedLayout, type Tuning,
 } from '../config/tuning';
 import { pxPerCm, playRect, type SafeRect } from '../platform/device';
+import { vh, vw } from '../platform/viewport';
 import type { HudLike } from '../input/controls';
 import { COMING_SOON, CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
 import { CONTROL_ICONS } from './icons';
@@ -126,7 +127,9 @@ export class Hud implements HudLike {
     for (const [id, el] of this.els) {
       const it = this.item(id);
       const d = it.size * o.scale * ppc;
-      const cx = this.rect.left + it.x * this.rect.width, cy = this.rect.top + it.y * this.rect.height;
+      // a saved spot can sit nearer the edge than the button is wide (a bigger size, another phone): keep it whole
+      const inside = (v: number, max: number) => (d >= max ? max / 2 : Math.max(d / 2 + 1, Math.min(max - d / 2 - 1, v)));
+      const cx = inside(this.rect.left + it.x * this.rect.width, vw()), cy = inside(this.rect.top + it.y * this.rect.height, vh());
       const live = it.visible && !COMING_SOON.has(id);
       el.style.width = el.style.height = d + 'px';
       el.style.fontSize = Math.max(8, Math.min(d * 0.2, 15)) + 'px';
@@ -201,7 +204,9 @@ export class Hud implements HudLike {
     b.innerHTML = text && n <= 3 ? '<u></u>'.repeat(n) : text;
     b.style.display = text && text !== '0' ? '' : 'none';
   }
-  /** Greys a control out (no smoke left). */
+  /** Nothing to do just now (a full magazine): a touch quieter, still easy to find. */
+  setIdle(id: string, on: boolean): void { this.els.get(id)?.classList.toggle('idle', on); }
+  /** Strikes a control out (no smoke left, no ammo to load). */
   setDisabled(id: string, off: boolean): void { this.els.get(id)?.classList.toggle('off', off); }
 
   // ================================================================ editing: touches on the play area

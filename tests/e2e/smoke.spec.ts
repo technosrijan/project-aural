@@ -1305,11 +1305,11 @@ test('modes: Strike length chips, and the gun picker on the death screen in team
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
-/** a four-finger layout as a player has it on an iPhone 15: x, y in the safe area, size in cm */
+/** a four-finger layout read off a player's own iPhone 15 screenshot: x, y in the play area, size in cm */
 const CLAW: Record<string, [number, number, number]> = {
-  fireLeft: [0.165, 0.2, 1.77], ads: [0.835, 0.21, 1.77], fire: [0.9, 0.76, 1.65], jump: [1, 0.63, 1], crouch: [0.78, 0.935, 0.93], reload: [0.726, 0.8, 0.84],
-  swap: [0.535, 0.935, 0.84], ability: [0.65, 0.935, 0.88], walk: [0.33, 0.935, 0.8], leanL: [0.747, 0.42, 0.8], leanR: [0.835, 0.46, 0.8], joystick: [0.153, 0.8, 2], settings: [0.97, 0.06, 0.75], debug: [0.03, 0.06, 0.75],
-};
+  fireLeft: [0.154, 0.195, 1.77], ads: [0.781, 0.202, 1.72], fire: [0.843, 0.727, 1.61], jump: [0.966, 0.607, 1.00], crouch: [0.730, 0.900, 0.91],
+  reload: [0.679, 0.769, 0.81], swap: [0.500, 0.900, 0.87], ability: [0.610, 0.900, 0.87], walk: [0.310, 0.900, 0.77], leanL: [0.699, 0.404, 0.74],
+  leanR: [0.781, 0.446, 0.74], joystick: [0.144, 0.768, 1.91], settings: [0.970, 0.061, 0.72], debug: [0.030, 0.061, 0.72],
 for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['hanabi', -3.5, 0.1, 38, 0, 0.03]] as [string, number, number, number, number, number][]) {
   test(`play screens on ${map}: the match HUD, the kill feed, the scoreboard and coming back (iPhone 15 size)`, async ({ page }) => {
     test.setTimeout(240_000);
@@ -1336,6 +1336,11 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
     }, [CLAW, x, y, z, yaw, pitch] as const);
     await page.waitForTimeout(700);
     await shot('hud');
+    // every button is whole on the screen, clear of the camera cut-out, whatever the layout asks for
+    const cut = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.hud-btn')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight); }).map((e) => e.dataset.id));
+    expect(await cut()).toEqual([]);
+    const off = await page.evaluate(() => { const a = (window as any).__aural, j = a.tuning.hud.jump, was = j.x; j.x = 1; a.hud.layout(); const r = document.querySelector('.hud-jump')!.getBoundingClientRect(); j.x = was; a.hud.layout(); return r.right - innerWidth; });
+    expect(off).toBeLessThanOrEqual(0);
     if (map === 'piazza') {
       // by the fountain on site A, where a shop sign once stood on a block of cover
       const go = (v: number[]) => page.evaluate(([px, pz, w]) => { const a = (window as any).__aural, s = a.sim.player; s.pos.set(px, 0.1, pz); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0); a.setView(w, 0.02); }, v);

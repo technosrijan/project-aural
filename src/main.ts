@@ -1124,7 +1124,8 @@ function frame(now: number): void {
     const out = !bottomless && w.mag[w.slot] <= 0 && w.reserve[w.slot] <= 0;
     combat.status(you.hp, w.mag[w.slot], bottomless ? -1 : w.reserve[w.slot], w.current, you.kills, you.deaths, out);
     // reload only lights up when a reload can happen
-    hud.setDisabled('reload', w.reloadT <= 0 && (w.mag[w.slot] >= def.mag || (!bottomless && w.reserve[w.slot] <= 0)));
+    hud.setDisabled('reload', w.reloadT <= 0 && w.mag[w.slot] < def.mag && !bottomless && w.reserve[w.slot] <= 0);
+    hud.setIdle('reload', w.reloadT <= 0 && w.mag[w.slot] >= def.mag);
   }
   if (unscopeAt > 0 && now >= unscopeAt) { unscopeAt = 0; controls.dropAds(tuning.hudOpts.rescope); }
   if (controls.rescopePending) {

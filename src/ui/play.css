@@ -12,7 +12,7 @@
   --fr: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22rgba(9,13,20,.40)%22 stroke=%22rgba(4,7,12,0.34)%22 stroke-width=%223.4%22/%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22none%22 stroke=%22rgba(236,244,255,.62)%22 stroke-width=%221.4%22/%3E%3C/svg%3E");
   --fr-down: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22rgba(240,246,255,.92)%22 stroke=%22rgba(4,7,12,0.2)%22 stroke-width=%223.4%22/%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%221.4%22/%3E%3C/svg%3E");
   --fr-on: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22rgba(70,50,8,.58)%22 stroke=%22rgba(4,7,12,0.34)%22 stroke-width=%224%22/%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22none%22 stroke=%22%23ffc94a%22 stroke-width=%222%22/%3E%3C/svg%3E");
-  --fr-off: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22rgba(9,13,20,.22)%22 stroke=%22rgba(4,7,12,0.2)%22 stroke-width=%223.1%22/%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22none%22 stroke=%22rgba(236,244,255,.26)%22 stroke-width=%221.1%22/%3E%3C/svg%3E");
+  --fr-off: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22rgba(9,13,20,.36)%22 stroke=%22rgba(4,7,12,0.3)%22 stroke-width=%223.1%22/%3E%3Cpath d=%22M14 4H56V46L46 56H4V14Z%22 fill=%22none%22 stroke=%22rgba(236,244,255,.44)%22 stroke-width=%221.2%22/%3E%3C/svg%3E");
   --ink-a: rgba(9, 13, 20, 0.66); --shade: 0 0 2px rgba(4, 7, 12, 0.95), 0 1px 3px rgba(4, 7, 12, 0.7);
 }
 .gm { --h: 14px; display: inline-block; flex: none; width: calc(var(--h) * 3.4); height: var(--h); background-repeat: no-repeat; }
@@ -84,7 +84,8 @@ body.in-match .c-score { display: none; }
 .hud-btn.pressed { background-image: var(--fr-down); color: #0b1017; }
 .hud-btn.pressed .hud-icon svg { filter: none; }
 .hud-btn.on { background-image: var(--fr-on); color: var(--gold); }
-.hud-btn.off { background-image: var(--fr-off); color: rgba(236, 244, 255, 0.42); }
+.hud-btn.off { background-image: var(--fr-off); color: rgba(236, 244, 255, 0.58); }
+.hud-btn.idle { color: rgba(236, 244, 255, 0.78); }
 .hud-btn.off::after { content: ''; position: absolute; left: 26%; right: 26%; top: calc(50% - 1px); height: 2px; background: rgba(236, 244, 255, 0.6); transform: rotate(-45deg); }
 /* aim and fire: circles, the strongest marks on the screen */
 .hud-fire, .hud-fireLeft, .hud-ads, .hud-joystick { border-radius: 50%; }
