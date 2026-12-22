@@ -1350,10 +1350,10 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
   await page.goto('./?autostart=match&mode=tdm&size=4&map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
   for (const layout of ['his', 0, 1, 2, 3] as (string | number)[]) {
-    const r = await page.evaluate(([claw, layout]) => {
+    const there = await page.evaluate(([claw, layout]) => {
       const a = (window as any).__aural, q = (s: string) => document.querySelector<HTMLElement>(s)!;
       if (layout === 'his') for (const [id, [x, y, size]] of Object.entries(claw as Record<string, number[]>)) Object.assign(a.tuning.hud[id], { x, y, size, visible: true });
-      else if (!a.hud.usePreset || !a.hud.presetCount || (layout as number) >= a.hud.presetCount) return null; else a.hud.usePreset(layout);
+      else if ((layout as number) >= a.hud.presetCount) return false; else a.hud.usePreset(layout);
       a.hud.layout();
       const now = performance.now();
       // the longest of everything: four kills with long names, the objective line, a phase, a streak, a notice, the plant button
@@ -1361,6 +1361,12 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
       a.combatHud.callout(now, 5, true, 'Kestrel'); a.combatHud.notice(now, 'Out of ammo: pick up a gun');
       q('.m-obj').textContent = 'Charge down on A · defuse it'; q('.m-phase').textContent = 'Team deathmatch · first to 50';
       a.radar.place(); a.combatHud.placeFeed(); a.matchHud.setAct(0, 0); a.matchHud.setAct(3, 0, 'Longshot');
+      return true;
+    }, [CLAW, layout] as const);
+    if (!there) continue;
+    await page.waitForTimeout(500); // the kill's name has popped in and settled
+    const r = await page.evaluate(() => {
+      const q = (s: string) => document.querySelector<HTMLElement>(s)!;
       const parts: { n: string; b: boolean; l: number; t: number; r: number; m: number; round: number }[] = [];
       const add = (n: string, e: HTMLElement, b: boolean) => {
         const o = e.getBoundingClientRect(); if (o.width <= 0 || getComputedStyle(e).display === 'none') return;
@@ -1381,9 +1387,7 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
         if (g < 3) out.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`); else if (g < 8) near.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`);
       }));
       return { out, near, feed: q('.c-feed').dataset.n };
-    }, [CLAW, layout] as const);
-    if (!r) continue;
-    await page.waitForTimeout(150);
+    });
     await page.screenshot({ path: `test-results/screens/clear-${layout}.png` });
     console.log(`layout ${layout}: feed rows ${r.feed}, close ${JSON.stringify(r.near)}`);
     expect.soft(r.out, `layout ${layout}`).toEqual([]);
@@ -1444,6 +1448,8 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
     // slow machines draw a few frames a second: wait until the new rows have slid in
     await page.waitForFunction((f) => (window as any).__aural.stats.totalFrames > f + 5, await page.evaluate(() => (window as any).__aural.stats.totalFrames));
     await shot('feed');
+    // the players' own names are whole, even where the feed has the least room
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.c-feed-row:not(.gone) b')].filter((b) => b.offsetWidth && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent))).toEqual([]);
     // nothing written on the screen lies under the camera cut-out, on a button or on other readouts
     const clash = await page.evaluate(() => {
       const box = (q: string) => document.querySelector(q)!.getBoundingClientRect(), out: string[] = [];

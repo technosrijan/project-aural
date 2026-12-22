@@ -144,7 +144,8 @@ body.in-match .c-score { display: none; }
 .c-feed-row { display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px 0 9px; white-space: nowrap; background: var(--ink-a); font: 700 11px/20px var(--display); letter-spacing: 0.02em; text-transform: uppercase;
   clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%, 0 5px); }
 .c-feed-row { max-width: 100%; box-sizing: border-box; } .c-feed-row > * { flex: none; }
-.c-feed-row > b { flex: 0 1 auto; min-width: 22px; overflow: hidden; text-overflow: ellipsis; }
+.c-feed-row > b { flex: 0 1 auto; min-width: 22px; overflow: hidden; }
+.c-feed.narrow .c-feed-row { gap: 4px; padding: 0 5px 0 6px; } .c-feed.narrow .gm { --h: 10px; }
 .c-feed[data-n="2"] .c-feed-row:nth-child(n + 3), .c-feed[data-n="3"] .c-feed-row:nth-child(n + 4) { display: none; }
 .c-feed-row .gm { --h: 11px; }
 .c-feed-row b.al { color: #6ff3de; } .c-feed-row b.en { color: #ff8f97; }
@@ -160,21 +161,21 @@ body.in-match .c-score { display: none; }
 @keyframes feed-in { from { opacity: 0; transform: translateX(14px); } }
 
 /* ---------------------------------------------------------------- under the crosshair: a kill, a reload, a word */
-.c-callout { position: absolute; left: 50%; top: calc(50% + 54px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0; white-space: nowrap; }
+.c-callout { position: absolute; left: 50%; top: calc(50% + 58px); transform: translateX(-50%); display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; gap: 3px 7px; opacity: 0; white-space: nowrap; }
 .c-callout.on { animation: co-pop 0.2s var(--ease) both; }
 .c-callout b { font: 700 14px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
 .c-callout small { font: 700 11px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #ff8f97; }
 .c-callout.streak b { color: var(--gold); font-size: 16px; }
-.c-co-pips { display: flex; gap: 3px; }
+.c-co-pips { grid-column: 1 / 3; display: flex; justify-content: center; gap: 3px; }
 .c-co-pips i { width: 13px; height: 13px; background: var(--enemy); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .c-co-pips i.head { background: var(--gold); }
 .c-dmg { position: absolute; left: calc(50% + 18px); top: calc(50% - 30px); font: 700 15px/1 var(--display); opacity: 0; }
 .c-dmg.on { opacity: 1; } .c-dmg.head { color: var(--gold); }
-.c-reload { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font: 600 10px/1 var(--display); letter-spacing: 0.12em; opacity: 0; text-align: center; }
+.c-reload { position: absolute; left: 50%; top: calc(50% + 32px); transform: translateX(-50%); font: 600 10px/1 var(--display); letter-spacing: 0.12em; opacity: 0; text-align: center; }
 .c-reload.on { opacity: 1; }
 .c-reload-bar { width: 84px; height: 4px; margin-top: 4px; background: rgba(4, 7, 12, 0.6); }
 .c-reload-fill { height: 100%; background: var(--gold); transform-origin: 0 50%; transform: scaleX(0); }
-.c-notice { position: absolute; left: 50%; top: calc(50% + 101px); transform: translateX(-50%); padding: 6px 14px; white-space: nowrap; background: var(--ink-a); font: 600 11px/1 var(--display); letter-spacing: 0.04em; opacity: 0; transition: opacity 0.3s; }
+.c-notice { position: absolute; left: 50%; top: calc(50% + 96px); transform: translateX(-50%); padding: 6px 14px; white-space: nowrap; background: var(--ink-a); font: 600 11px/1 var(--display); letter-spacing: 0.04em; opacity: 0; transition: opacity 0.3s; }
 .c-notice.on { opacity: 1; }
 .c-notice.warn { background: rgba(120, 14, 26, 0.82); }
 

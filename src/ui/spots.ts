@@ -46,7 +46,7 @@ export function freeSpot(w: number, h: number, side: 'left' | 'right', homeInset
   if (br >= gap) return { x: home, y: y0, room: br };
   for (let y = y0; y <= Math.max(y0, H * 0.54 - h); y += 4) for (let x = lo; x <= hi + 0.5; x += 4) {
     const m = room(x, y, w, h, round, obs);
-    const score = (m < gap ? 1e5 + (gap - m) * 1e3 : 0) + (y - y0) * 2 + Math.abs(x - home);
+    const score = (m < gap ? 1e5 + (gap - m) * 1e3 : 0) + (y - y0) * 2 + Math.abs(x - home) * 0.4;
     if (score < best) { best = score; bx = x; by = y; br = m; }
   }
   return { x: bx, y: by, room: br };

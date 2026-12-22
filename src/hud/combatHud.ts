@@ -242,6 +242,7 @@ export class CombatHud {
     if (st.top !== t) st.top = t;
     if (st.maxWidth !== m) st.maxWidth = m;
     if (this.feed.dataset.n !== String(n)) this.feed.dataset.n = String(n);
+    this.feed.classList.toggle('narrow', w < 150);
   }
 
   /** How you went down, for the death screen: called with the kill itself. */
@@ -340,7 +341,7 @@ export class CombatHud {
 const clean = (n: string): string => n.replace(/[<>&]/g, '');
 /** the room the feed takes with all four rows showing (px) */
 /** the kill feed's sizes (px wide, rows), best first */
-const FEEDS: readonly (readonly [number, number])[] = [[156, 4], [156, 3], [132, 4], [132, 3], [156, 2], [132, 2], [112, 3], [112, 2]];
+const FEEDS: readonly (readonly [number, number])[] = [[156, 4], [156, 3], [135, 4], [135, 3], [156, 2], [135, 2], [112, 3], [112, 2]];
 
 /**
  * A scope's reticle as line art, 100 units to the glass's radius. Every line is drawn twice:
