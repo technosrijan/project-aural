@@ -18,7 +18,8 @@ export function loadSharpTextures(maxAnisotropy: number): Promise<DataArrayTextu
 
 async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number): Promise<DataArrayTexture> {
   const base = new URL(import.meta.env.BASE_URL + 'world/', location.href).href;
-  const albedo = base + `${prefix}albedo.webp`, mask = base + `${prefix}mask.webp`;
+  const v = prefix ? `?v=${__SHARP_V__}` : ''; // the small set is replaced whole with each version of the game
+  const albedo = base + `${prefix}albedo.webp${v}`, mask = base + `${prefix}mask.webp${v}`;
   // decode in a worker where the browser can (OffscreenCanvas); on the main thread otherwise
   const data = typeof OffscreenCanvas !== 'undefined'
     ? await new Promise<Uint8Array>((resolve, reject) => {

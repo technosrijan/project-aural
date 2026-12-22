@@ -63,6 +63,8 @@ import type { NetController, HostStartConfig } from './net/controller';
 import type { FriendsScreen } from './net/lobbyUi';
 
 registerSW({ immediate: true });
+// earlier versions kept the sharp wall pictures under one name for ever, so new ones never arrived: drop those copies
+void globalThis.caches?.delete('aural-sharp').then(() => caches.delete('aural-maps')).catch(() => undefined);
 
 // Any startup or frame error shows on screen, so a blank screen on a phone is never a mystery.
 function showError(msg: string): void {

@@ -12,6 +12,7 @@ import { buildSeaMesh } from './seaMesh';
 import { buildFoliageMesh } from './foliageMesh';
 import { MAP } from '../sim/map';
 import { LOOK } from './look';
+import { applySettle } from '../world/coplanar';
 import { SunShadow } from './sunShadow';
 import { bakeMap } from './worldDef';
 import { staticGeo } from './staticGeo';
@@ -163,13 +164,16 @@ float sunShadow() {
   vec3 c = vSh;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z -= uShBias;
-  float o = uShTexel;
-  // hardware 2x2 filtering on each tap: a soft but clean edge, like a painted shadow
-  float s = texture(uShadow, c + vec3(o, o * 0.4, 0.0));
-  s += texture(uShadow, c + vec3(-o * 0.4, o, 0.0));
-  s += texture(uShadow, c + vec3(-o, -o * 0.4, 0.0));
-  s += texture(uShadow, c + vec3(o * 0.4, -o, 0.0));
-  return s * 0.25;
+  // a 3 by 3 tent in four reads, each placed so the phone's own 2 by 2 filter does the rest: edges
+  // run smooth instead of in steps
+  vec2 p = c.xy / uShTexel + 0.5, b = floor(p), f = p - b;
+  b = (b - 0.5) * uShTexel;
+  vec2 w0 = 3.0 - 2.0 * f, w1 = 1.0 + 2.0 * f, o0 = ((2.0 - f) / w0 - 1.0) * uShTexel, o1 = (f / w1 + 1.0) * uShTexel;
+  float s = w0.x * w0.y * texture(uShadow, vec3(b + vec2(o0.x, o0.y), c.z));
+  s += w1.x * w0.y * texture(uShadow, vec3(b + vec2(o1.x, o0.y), c.z));
+  s += w0.x * w1.y * texture(uShadow, vec3(b + vec2(o0.x, o1.y), c.z));
+  s += w1.x * w1.y * texture(uShadow, vec3(b + vec2(o1.x, o1.y), c.z));
+  return s * 0.0625;
 }
 // Every quad of pixels lies in one triangle, and a triangle is one material, so the usual sampling (which
 // is quicker on a phone than explicit gradients) picks the right mip wherever only the material decides.
@@ -484,7 +488,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   mesh.matrixAutoUpdate = false;
 
   // the sun's view of the arena (the skyline outside it is always lit)
-  const shadow = new SunShadow(2048, LOOK.sunDir, { min: new Vector3(-48, -1, -80), max: new Vector3(48, 16, 88) });
+  const shadow = new SunShadow(4096, LOOK.sunDir, { min: new Vector3(-48, -1, -80), max: new Vector3(48, 16, 88) });
   const cam = shadow.camera;
   const u = mat.uniforms;
   u.uShadow.value = shadow.target.depthTexture;
@@ -504,6 +508,11 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   const baked = loadLight(MAP.id, w.vertexCount, pg.mat.length).then((l) => {
     (gi.array as Uint8Array).set(l.world); (giP.array as Uint8Array).set(l.props);
     gi.needsUpdate = giP.needsUpdate = true;
+    // surfaces that shared a plane step a few millimetres apart, so none flickers
+    const at = g.getAttribute('position') as BufferAttribute, atP = gp.getAttribute('position') as BufferAttribute;
+    applySettle(l.settle, at.array as Float32Array, w.normal, 3, w.index, 0);
+    applySettle(l.settle, atP.array as Float32Array, pg.nor, 3, pg.idx, w.vertexCount);
+    at.needsUpdate = atP.needsUpdate = true;
     return performance.now() - t0;
   }).catch((e) => {
     console.warn('map light', e);

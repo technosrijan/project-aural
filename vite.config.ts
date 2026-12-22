@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 function buildId(): string {
   const sha = process.env.GITHUB_SHA?.slice(0, 7)
@@ -14,7 +16,11 @@ const base = process.env.AURAL_BASE ?? '/project-aural/';
 
 export default defineConfig({
   base,
-  define: { __BUILD_ID__: JSON.stringify(buildId()) },
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId()),
+    // the sharp textures' own fingerprint goes in their address, so a phone never keeps an older set
+    __SHARP_V__: JSON.stringify(createHash('sha256').update(readFileSync('public/world/hi-albedo.webp')).update(readFileSync('public/world/hi-mask.webp')).digest('hex').slice(0, 10)),
+  },
   // the bake worker loads its map like the page does (a dynamic import), so it builds as an ES module
   worker: { format: 'es' },
   build: {
@@ -56,7 +62,7 @@ export default defineConfig({
           // each map's sky and baked light: named by content, so a copy once fetched is good for ever
           { urlPattern: /\/assets\/(?:sky|light)-.+\.(?:webp|bin)$/, handler: 'CacheFirst', options: { cacheName: 'aural-light', expiration: { maxEntries: 24 } } },
           { urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } },
-          { urlPattern: /\/world\/hi-[a-z]+\.webp$/, handler: 'CacheFirst', options: { cacheName: 'aural-sharp', expiration: { maxEntries: 8 } } },
+          { urlPattern: /\/world\/hi-[a-z]+\.webp\?v=\w+$/, handler: 'CacheFirst', options: { cacheName: 'aural-sharp-v', expiration: { maxEntries: 4 } } },
         ],
         cleanupOutdatedCaches: true,
         clientsClaim: true,

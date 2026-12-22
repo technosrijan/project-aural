@@ -18,6 +18,7 @@ const { staticGeo } = await import('../src/render/staticGeo');
 const { GiBaker } = await import('../src/render/gi');
 const { giScene } = await import('../src/render/giScene');
 const { packLight } = await import('../src/render/light');
+const { settle } = await import('../src/world/coplanar');
 const t0 = performance.now();
 const { world, props } = staticGeo();
 const b = new GiBaker(giScene());
@@ -27,7 +28,8 @@ b.probes = first;
 b.probes = b.bakeProbes(rays);
 const w = b.bakeVerts(world.position, world.normal, world.index, rays);
 const p = b.bakeVerts(props.pos, props.nor, props.idx, rays);
-const raw = packLight(w, p, b.probes);
+// no two surfaces may share a plane: they would flicker
+const raw = packLight(w, p, b.probes, settle({ pos: world.position, idx: world.index, mat: world.mat }, { pos: props.pos, idx: props.idx, mat: props.mat }));
 const file = join(dirname(fileURLToPath(import.meta.url)), `../src/world/light/light-${map}.bin`);
 mkdirSync(dirname(file), { recursive: true });
 const z = gzipSync(raw, { level: 9 });

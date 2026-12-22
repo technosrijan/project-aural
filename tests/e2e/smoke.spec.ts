@@ -630,6 +630,7 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
   piazza: {
     prefix: 'view',
     views: [
+      ['loggia-wall', -33.5, 0.1, -38.2, 0.0, -0.06], ['loggia-steps', -30.5, 0.1, -36.5, 0.35, -0.02],
       ['spawn', 0, 0.1, 44, 0, 0.04],
       ['mid-street', 0, 0.1, 18, 0, 0.03],
       ['a-main', -29, 0.1, 13, 0, 0.03],

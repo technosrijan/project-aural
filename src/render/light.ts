@@ -14,15 +14,17 @@ const FILES: Record<string, () => string> = {
 };
 export const LIGHT_MAGIC = 0x4c475431;
 
-export interface MapLight { world: Uint8Array; props: Uint8Array; probes: Uint8Array }
+/** settle: pieces that shared a plane with another and how far each moves, [first vertex, millimetres] pairs (world/coplanar.ts) */
+export interface MapLight { world: Uint8Array; props: Uint8Array; probes: Uint8Array; settle: Int32Array }
 
 /**
  * Header (magic, world vertices, prop vertices), then brightness and two colour differences per
  * vertex, coarser for the colour, each stored as a difference from the vertex before so it packs well.
  */
 const QY = 3, QC = 6;
-export function packLight(world: Float32Array, props: Float32Array, probes: Float32Array): Uint8Array {
-  const n = world.length + props.length + probes.length, out = new Uint8Array(12 + n);
+export function packLight(world: Float32Array, props: Float32Array, probes: Float32Array, settle: readonly (readonly [number, number])[]): Uint8Array {
+  const n = world.length + props.length + probes.length, out = new Uint8Array(12 + n + 4 * settle.length);
+  packSettle(out, 12 + n, settle);
   new Uint32Array(out.buffer, 0, 3).set([LIGHT_MAGIC, world.length / 3, props.length / 3]);
   let o = 12;
   // probes: six directions one after another, each like a run of vertices
@@ -42,6 +44,12 @@ export function packLight(world: Float32Array, props: Float32Array, probes: Floa
   return out;
 }
 
+/** four bytes a piece: how many vertices on from the last one (24 bits), then millimetres + 128 */
+export function packSettle(out: Uint8Array, at: number, settle: readonly (readonly [number, number])[]): void {
+  let last = 0;
+  for (const [v, mm] of settle) { const d = v - last; last = v; out[at++] = d & 255; out[at++] = (d >> 8) & 255; out[at++] = (d >> 16) & 255; out[at++] = mm + 128; }
+}
+
 export function unpackLight(d: Uint8Array): MapLight & { nWorld: number; nProps: number } {
   const [magic, nw, np] = new Uint32Array(d.buffer.slice(d.byteOffset, d.byteOffset + 12));
   if (magic !== LIGHT_MAGIC) throw new Error('not a light file');
@@ -58,7 +66,9 @@ export function unpackLight(d: Uint8Array): MapLight & { nWorld: number; nProps:
   };
   const world = take(nw, new Uint8Array(nw * 4).fill(255), 4, 0), props = take(np, new Uint8Array(np * 4).fill(255), 4, 0), probes = new Uint8Array(PROBE_N * 18);
   for (let q = 0; q < 6; q++) take(PROBE_N, probes, 18, q * 3);
-  return { nWorld: nw, nProps: np, world, props, probes };
+  const m = (d.length - o) >> 2, settle = new Int32Array(m * 2);
+  for (let k = 0, v = 0; k < m; k++, o += 4) { v += d[o] | (d[o + 1] << 8) | (d[o + 2] << 16); settle[k * 2] = v; settle[k * 2 + 1] = d[o + 3] - 128; }
+  return { nWorld: nw, nProps: np, world, props, probes, settle };
 }
 
 /** ok: this map's own light file is in use (not the rough stand-in made on the phone) */

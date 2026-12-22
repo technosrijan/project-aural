@@ -1,6 +1,6 @@
 import {
   DepthFormat, DepthTexture, DoubleSide, LessEqualCompare, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, type Material,
-  Object3D, OrthographicCamera, Scene, UnsignedIntType, Vector3, WebGLRenderTarget, type WebGLRenderer,
+  Object3D, OrthographicCamera, Scene, UnsignedShortType, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 
 /**
@@ -17,7 +17,7 @@ export class SunShadow {
   readonly texel: number;
 
   constructor(readonly size: number, sunDir: Vector3, bounds: { min: Vector3; max: Vector3 }) {
-    const depth = new DepthTexture(size, size, UnsignedIntType);
+    const depth = new DepthTexture(size, size, UnsignedShortType);
     depth.format = DepthFormat;
     depth.compareFunction = LessEqualCompare;
     depth.minFilter = depth.magFilter = LinearFilter;

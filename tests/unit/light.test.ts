@@ -16,6 +16,13 @@ describe('map light files', () => {
       const { unpackLight } = await import('../../src/render/light');
       const g = staticGeo(), l = unpackLight(new Uint8Array(gunzipSync(readFileSync(`src/world/light/light-${id}.bin`))));
       expect([l.nWorld, l.nProps], `run: node scripts/bakeLight.ts ${id} 96`).toEqual([g.world.vertexCount, g.props.mat.length]);
+      // no two surfaces in one plane: they flicker against each other as you move
+      const { applySettle, coplanar, settle } = await import('../../src/world/coplanar');
+      const W = { pos: g.world.position, idx: g.world.index, mat: g.world.mat }, P = { pos: Float32Array.from(g.props.pos), idx: g.props.idx, mat: g.props.mat };
+      expect([...l.settle], `run: node scripts/bakeLight.ts ${id} 96`).toEqual(settle(W, P).flat());
+      applySettle(l.settle, W.pos, g.world.normal, 3, W.idx, 0);
+      applySettle(l.settle, P.pos, g.props.nor, 3, P.idx, g.world.vertexCount);
+      expect(coplanar([W, P], 0.0015, 0.01).map((o) => o.at)).toEqual([]);
       let dark = 0;
       for (const a of [l.world, l.props]) for (let v = 0; v < a.length; v += 4) if (a[v] + a[v + 1] + a[v + 2] < 60) dark++;
       expect(dark).toBe(0);
