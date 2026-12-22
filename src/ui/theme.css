@@ -242,7 +242,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-l { flex: 1; min-width: 0; }
 .st-l b { display: flex; align-items: center; gap: 7px; font: 600 13px/1.2 var(--display); letter-spacing: 0.05em; }
 .st-l small { display: block; margin-top: 3px; font: 500 11px/1.35 var(--display); color: var(--mute); }
-.st-dot { width: 6px; height: 6px; flex: none; background: transparent; transform: rotate(45deg); }
+.st-dot { order: 2; width: 6px; height: 6px; flex: none; background: transparent; transform: rotate(45deg); }
 .st-row.mod .st-dot { background: var(--gold); }
 .st-tag { font: 700 9.5px/1 var(--display); font-style: normal; letter-spacing: 0.054em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 201, 74, 0.45); padding: 2px 4px; }
 .st-c { flex: none; display: flex; align-items: center; gap: 10px; }
