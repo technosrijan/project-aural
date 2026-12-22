@@ -1,28 +1,26 @@
 import {
-  AnimationAction, AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute,
-  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack, Vector4,
+  AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
+  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
-import { AGENTS, CLOTH, gearOf, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
+import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
-import { MOUTH } from './face';
+import { loadSculpted } from './sculpted';
 import { airLight } from './light';
 import CLIP_SPEED from './agentClips.json';
 import { CATALOG } from '../arsenal/catalog';
 import FACTS from '../arsenal/guns.gen.json';
 
 /**
- * Agents: the bots and your teammates as animated characters. Bodies, hair and
- * animation clips come from the Quaternius base character and animation packs
- * (CC0, see CREDITS.md), baked small by scripts/bakeAgents.ts; each agent's
- * colours and gear are made in agentDefs.ts and merged into one skinned mesh, so an
- * agent is one draw call, plus one for the gun in its hand.
+ * Agents: the bots and your teammates as animated characters. The figures are our own, sculpted in
+ * code (scripts/agents, sculpted.ts); the shared movement comes from the Quaternius animation pack (CC0,
+ * see CREDITS.md), with each agent's own stance, walk, run and lobby manner laid over it. An agent is one
+ * draw call, plus one for the gun in its hand.
  *
  * Animation runs in two layers: the legs (idle, walk, jog, sprint, jump) blended
  * by ground speed, and the upper body, which is bent around the gun it holds
@@ -42,12 +40,14 @@ export interface AgentLib {
   templates: Object3D[];
   /** per agent: scale that puts the head where the hit sphere is */
   scales: number[];
-  /** per body: clips with the pelvis height fitted to that body */
-  clips: Record<'male' | 'female', Map<string, AnimationClip>>;
-  /** per agent: where the face is, for painting it */
-  faces: Vector4[];
-  /** per body: how the head sits when it looks straight ahead over a gun */
-  heads: Record<'male' | 'female', Quaternion>;
+  /** per agent: the figure at full detail, for the lobby */
+  full: BufferGeometry[];
+  /** per agent: clips with the pelvis height fitted to its legs */
+  clips: Map<string, AnimationClip>[];
+  /** per agent: the ground speed each leg cycle matches (m/s) */
+  pace: Record<string, number>[];
+  /** per agent: how the head sits when it looks straight ahead over a gun */
+  heads: Quaternion[];
   guns: BufferGeometry[];
   /** per gun: where the hands go */
   holds: Hold[];
@@ -59,51 +59,35 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 export async function loadAgents(): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
-  // and every gun's small third-person version (scripts/guns/bake.py)
-  const [male, female, hair, anims, tp] = await Promise.all([...['male', 'female', 'hair', 'anims'].map((n) => base + n), import.meta.env.BASE_URL + 'guns/third-person'].map((n) => loader.loadAsync(n + '.glb')));
-  const bodies = { male: male.scene, female: female.scene };
-
-  const hairGeo = new Map<string, BufferGeometry>();
-  // the files are quantized: each hair mesh's node carries its scale and offset, so bake that in
-  hair.scene.updateMatrixWorld(true);
-  hair.scene.traverse((o) => { if ((o as Mesh).isMesh) hairGeo.set(o.name, (o as Mesh).geometry.clone().applyMatrix4(o.matrixWorld)); });
-
-  // clips per body: the library's pelvis height scaled to each body's legs
+  // the figures, the pack's animation clips, and every gun's small third-person version (scripts/guns/bake.py)
+  const [figures, anims, tp] = await Promise.all([
+    Promise.all(AGENTS.map((d) => loadSculpted(`${base}${d.file}.agent`))), loader.loadAsync(base + 'anims.glb'), loader.loadAsync(import.meta.env.BASE_URL + 'guns/third-person.glb'),
+  ]);
+  // the pack's clips, with the pelvis height scaled to an agent's own legs
   const ualPelvis = 0.9167;
-  const clips = { male: new Map<string, AnimationClip>(), female: new Map<string, AnimationClip>() };
-  for (const k of ['male', 'female'] as const) {
-    let pel = ualPelvis;
-    bodies[k].traverse((o) => { if (o.name === 'pelvis') pel = (o as Bone).position.z; });
-    const ratio = pel / ualPelvis;
+  const fitted = (pel: number): Map<string, AnimationClip> => {
+    const out = new Map<string, AnimationClip>(), ratio = pel / ualPelvis;
     for (const c of anims.animations) {
       const cc = c.clone();
       for (const t of cc.tracks) if (t.name === 'pelvis.position') for (let i = 0; i < t.values.length; i++) t.values[i] *= ratio;
-      clips[k].set(c.name, cc);
+      out.set(c.name, cc);
     }
-  }
-
-  const templates: Object3D[] = [], scales: number[] = [], faces: Vector4[] = [];
-  for (const def of AGENTS) {
-    const src = cloneSkinned(bodies[def.body]);
-    let sm: SkinnedMesh | null = null;
-    src.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) sm = o as SkinnedMesh; });
-    if (!sm) throw new Error('no skinned mesh in ' + def.body);
-    const mesh = sm as SkinnedMesh;
-    mesh.geometry.computeBoundingBox();
+    return out;
+  };
+  const templates: Object3D[] = [], scales: number[] = [], full: BufferGeometry[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], pace: Record<string, number>[] = [];
+  for (const s of figures) {
+    const c = fitted(s.pelvis);
+    for (const own of s.clips) c.set(own.name, own); // its own way of standing and running, over the pack's
     // the top of the bare head goes to the top of the hit sphere
-    scales.push((BODY.headY + BODY.headRadius) / Math.max(1.5, mesh.geometry.boundingBox!.max.y));
-    mesh.geometry = dress(def, mesh, hairGeo);
-    const hb = mesh.skeleton.bones.findIndex((b) => b.name === 'Head'), hp0 = new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[hb]).invert());
-    faces.push(new Vector4(hp0.x, hp0.y, hp0.z, MOUTH[def.body]));
-    mesh.frustumCulled = false;
-    templates.push(src);
+    scales.push((BODY.headY + BODY.headRadius) / s.top);
+    templates.push(s.template); full.push(s.full); clips.push(c); pace.push({ ...CLIP_SPEED, ...s.pace }); heads.push(levelHead(s.template, c));
   }
 
   const byKey = new Map<string, BufferGeometry>();
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, scales, faces, clips, guns, heads: { male: levelHead(bodies.male, clips.male), female: levelHead(bodies.female, clips.female) }, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, full, scales, clips, pace, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -121,103 +105,6 @@ function floatGeometry(src: BufferGeometry, m: Matrix4): BufferGeometry {
   }
   if (src.index) g.setIndex(src.index.clone());
   g.applyMatrix4(m);
-  return g;
-}
-
-/** Paints the body by region, adds hair and gear, all skinned to the body's skeleton. */
-function dress(def: AgentDef, mesh: SkinnedMesh, hairGeo: Map<string, BufferGeometry>): BufferGeometry {
-  const skel = mesh.skeleton;
-  const idx = new Map<string, number>();
-  skel.bones.forEach((b, i) => idx.set(b.name, i));
-  const bind = new Map<string, Vector3>();
-  skel.bones.forEach((b, i) => bind.set(b.name, new Vector3().setFromMatrixPosition(new Matrix4().copy(skel.boneInverses[i]).invert())));
-  const at = (n: string): Vector3 => bind.get(n)?.clone() ?? new Vector3();
-  const left = Math.sign(at('upperarm_l').x) || 1;
-  const rig: Rig = { at, left };
-
-  const pal = def.pal as unknown as Record<string, number>;
-  const col = new Color();
-  const parts: BufferGeometry[] = [];
-
-  // body: colours by region
-  {
-    const g = mesh.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
-    const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
-    const n = pos.count, c = new Float32Array(n * 3), nor = g.getAttribute('normal'), foot = new Uint8Array(n), glow = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      let best = 0, bw = -1;
-      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
-      const r = regionOf(skel.bones[best].name, pos.getY(i));
-      col.setHex(r === 'face' ? pal.skin : pal[r]);
-      foot[i] = r === 'boots' ? 1 : 0;
-      if (r === 'face') glow[i] = -1; // the shader paints it
-      const cloth = CLOTH[r];
-      if (cloth) {
-        // clothes, not skin: pushed out from the body, with soft folds running round the limbs
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), limb = r === 'sleeve' ? Math.abs(x) : y;
-        const d = cloth[0] + cloth[1] * Math.sin(limb * 46 + Math.sin(z * 31 + x * 17) * 1.6);
-        pos.setXYZ(i, x + nor.getX(i) * d, y + nor.getY(i) * d, z + nor.getZ(i) * d);
-      }
-      // a soft painted gradient: a touch darker toward the feet
-      const sh = 0.86 + 0.14 * Math.min(1, pos.getY(i) / 1.6);
-      c[i * 3] = col.r * sh; c[i * 3 + 1] = col.g * sh; c[i * 3 + 2] = col.b * sh;
-    }
-    g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(glow, 1));
-    // the boots are modelled: the bare feet inside them aren't drawn
-    const ix = g.index;
-    if (ix) { const keep: number[] = []; for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), d = ix.getX(t + 2); if (!(foot[a] && foot[b] && foot[d])) keep.push(a, b, d); } g.setIndex(keep); }
-    parts.push(normalize(g));
-  }
-  const rigid = (geo: BufferGeometry, bone: string, color: number, glow = 0, drape = false) => {
-    const g = geo;
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k);
-    const n = g.getAttribute('position').count, bi = idx.get(bone) ?? 0;
-    col.setHex(color);
-    const c = new Float32Array(n * 3), gl = new Float32Array(n).fill(glow), s = new Float32Array(n * 4), w = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; s[i * 4] = bi; w[i * 4] = 1; }
-    if (drape) {
-      const p = g.getAttribute('position'), y0 = at('pelvis').y + 0.05, li = idx.get('thigh_l') ?? 0, ri = idx.get('thigh_r') ?? 0;
-      for (let i = 0; i < n; i++) {
-        const k = Math.max(0, Math.min(0.85, (y0 - p.getY(i)) / 0.12)), side = Math.max(0, Math.min(1, 0.5 + (p.getX(i) * left) / 0.16));
-        s[i * 4 + 1] = li; s[i * 4 + 2] = ri;
-        w[i * 4] = 1 - k; w[i * 4 + 1] = k * side; w[i * 4 + 2] = k * (1 - side);
-      }
-    }
-    g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(gl, 1));
-    g.setAttribute('skinIndex', new Float32BufferAttribute(s, 4));
-    g.setAttribute('skinWeight', new Float32BufferAttribute(w, 4));
-    parts.push(normalize(g));
-  };
-  for (const h of def.hair) {
-    const hg = hairGeo.get(h);
-    if (hg) rigid(hg.clone(), 'Head', h.startsWith('Eyebrows') ? def.pal.brow : def.pal.hair);
-  }
-  gearOf(def, rig, (p: GearPart) => rigid(p.geo, p.bone, p.color, p.glow ?? 0, p.drape));
-  const out = mergeGeometries(parts, false);
-  if (!out) throw new Error('could not merge ' + def.name);
-  return out;
-}
-
-/** Same attribute set and types everywhere, indexed, so the parts merge. */
-function normalize(g: BufferGeometry): BufferGeometry {
-  for (const k of ['skinIndex', 'skinWeight', 'position', 'normal', 'color', 'aGlow']) {
-    const a = g.getAttribute(k) as BufferAttribute;
-    if (!(a.array instanceof Float32Array) || a.normalized || (a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) {
-      const f = new Float32Array(a.count * a.itemSize);
-      for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j);
-      g.setAttribute(k, new Float32BufferAttribute(f, a.itemSize));
-    }
-  }
-  if (!g.index) {
-    const n = g.getAttribute('position').count, ix = new Uint32Array(n);
-    for (let i = 0; i < n; i++) ix[i] = i;
-    g.setIndex(new BufferAttribute(ix, 1));
-  } else if (!(g.index.array instanceof Uint32Array)) {
-    g.setIndex(new BufferAttribute(Uint32Array.from(g.index.array as ArrayLike<number>), 1));
-  }
   return g;
 }
 
@@ -247,7 +134,7 @@ function holdOf(key: string): Hold {
 const enum A {
   Idle, Walk, Jog, Sprint, Jump,
   AimN, Hit,
-  Death, Kneel, CrouchIdle, CrouchFwd,
+  Death, Kneel, CrouchIdle, CrouchFwd, Stage,
   N,
 }
 const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
@@ -256,6 +143,7 @@ const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
   [A.AimN, 'Pistol_Aim_Neutral', 'upper', true], [A.Hit, 'Hit_Chest', 'upper', false],
   [A.Death, 'Death01', 'full', false], [A.Kneel, 'Fixing_Kneeling', 'full', true],
   [A.CrouchIdle, 'Crouch_Idle_Loop', 'lower', true], [A.CrouchFwd, 'Crouch_Fwd_Loop', 'lower', true],
+  [A.Stage, 'lobby', 'full', true],
 ];
 
 function part(c: AnimationClip, which: 'lower' | 'upper' | 'full'): AnimationClip {
@@ -293,21 +181,24 @@ export class Agent {
   private mixed: Quaternion[] = [];
   private gunKind = -1;
   private dead = false;
+  /** it has something of its own to do in the lobby, with no gun in its hands */
+  private readonly staged: boolean;
+  private readonly loose: Loose[] = [];
   /** how hard the shot that ended it was: a heavier one drops it faster */
   weight = 1;
   private kick = 0;
 
-  constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number) {
+  /** close: seen from near (the lobby), so at full detail */
+  constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number, close = false) {
     // a negative rim colour: each agent's own accent colour (the lobby), lifted toward white, as a soft light; in a match, a thin line
     const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
-    const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, face: lib.faces[agent] });
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
-      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; }
+      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; if (close) (o as SkinnedMesh).geometry = lib.full[agent]; }
     });
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
       const b = this.model.getObjectByName(n);
@@ -320,7 +211,7 @@ export class Agent {
     this.model.rotation.y = Math.PI; // the bodies face +z; ours face -z
     this.root.add(this.model);
     this.mixer = new AnimationMixer(this.model);
-    const clips = lib.clips[def.body];
+    const clips = lib.clips[agent];
     for (const [id, name, which, loop] of CLIP_OF) {
       const c = clips.get(name);
       const a = this.mixer.clipAction(c ? cachedPart(c, which) : new AnimationClip(name, 1, []));
@@ -329,7 +220,13 @@ export class Agent {
       if (!loop) a.paused = true;
       this.act[id] = a;
     }
+    this.staged = clips.has('lobby');
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
+    // coat tails and the like: bones that only this code moves
+    this.model.traverse((o) => {
+      const m = /^(tail|scarf|braid|plume)_(\w)$/.exec(o.name), at = (n: string) => this.model.getObjectByName(n) as Bone;
+      if (m) this.loose.push({ bone: o as Bone, tip: at(o.name + '2'), hang: HANGS[m[1]], thigh: m[1] === 'tail' ? at('thigh_' + m[2]) : null, knee: at('calf_' + m[2]), a: 0, v: 0, a2: 0, v2: 0, s: 0 });
+    });
     // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
     this.gunMat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.gunAir = airOf(this.gunMat);
@@ -363,8 +260,9 @@ export class Agent {
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
   update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, step: number, hit: boolean): void {
     const T = this.T; T.fill(0);
-    const alive = a.alive;
-    if (!alive) {
+    const alive = a.alive, act = this.relaxed && this.staged;
+    if (act) T[A.Stage] = 1;
+    else if (!alive) {
       if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE * this.weight; d.paused = false; d.play(); this.dead = true; }
       T[A.Death] = 1;
     } else {
@@ -383,8 +281,8 @@ export class Agent {
           T[A.Idle] = Math.max(0, 1 - wWalk - wJog - wSpr) * up;
           T[A.Walk] = wWalk * up; T[A.Jog] = wJog * up; T[A.Sprint] = wSpr * up;
           T[A.CrouchIdle] = c * (1 - mv); T[A.CrouchFwd] = c * mv;
-          this.act[A.CrouchFwd].timeScale = dir * Math.max(0.6, Math.min(2, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)['Crouch_Fwd_Loop'] ?? 0.75)));
-          const pace = (clip: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)[clip] ?? 1)));
+          this.act[A.CrouchFwd].timeScale = dir * Math.max(0.6, Math.min(2, s / Math.max(0.1, this.lib.pace[this.agent]['Crouch_Fwd_Loop'] ?? 0.75)));
+          const pace = (clip: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, s / Math.max(0.1, this.lib.pace[this.agent][clip] ?? 1)));
           this.act[A.Walk].timeScale = dir * pace('Walk_Loop', 0.6, 2.2);
           this.act[A.Jog].timeScale = dir * pace('Jog_Fwd_Loop', 0.6, 1.4);
           this.act[A.Sprint].timeScale = dir * pace('Sprint_Loop', 0.7, 1.3);
@@ -412,11 +310,46 @@ export class Agent {
     for (let i = 0; i < this.held.length; i++) this.held[i].quaternion.copy(this.mixed[i]);
     this.mixer.update(dt);
     for (let i = 0; i < this.held.length; i++) this.mixed[i].copy(this.held[i].quaternion);
-    const want = alive && !a.acting ? 1 : 0;
+    this.gun.visible &&= !act;
+    const want = alive && !a.acting && !act ? 1 : 0;
     this.grip += (want - this.grip) * (alive ? ease : 1);
     if (this.grip > 0.01 && alive) this.hold(dt, a, speed, -legYaw);
+    if (this.loose.length) this.swing(dt, a, a.s.yaw + Math.PI + legYaw);
     this.kick *= Math.exp(-dt * 16);
   }
+
+  /**
+   * Coat tails, scarves, braids: each hangs as a weight on two hinges. It trails behind a run, lifts in a
+   * drop, swings on after a stop, and a leg going back pushes it out of the way.
+   */
+  private swing(dt: number, a: Actor, yaw: number): void {
+    const h = Math.min(dt, 1 / 30), v = a.s.vel, sy = Math.sin(yaw), cy = Math.cos(yaw);
+    // speed ahead and to the left, in the hips' own frame
+    const ahead = v.x * sy + v.z * cy, left = v.x * cy - v.z * sy;
+    this.wave += dt * (2.2 + Math.abs(ahead) * 1.5);
+    F2.setFromAxisAngle(UP, yaw);
+    this.loose.forEach((l, i) => {
+      const g = l.hang;
+      const drag = Math.max(-0.25, Math.min(g.far, ahead * g.drag)) + Math.max(-0.2, Math.min(0.6, -v.y * 0.07));
+      const flap = Math.min(1, Math.abs(ahead) / 6) * g.flap * Math.sin(this.wave * 1.9 + i * 1.7);
+      l.v += ((drag + flap - l.a) * 70 - l.v * 7.5) * h; l.a += l.v * h;
+      // the leg it hangs over
+      let clear = g.least;
+      if (l.thigh) {
+        l.thigh.updateWorldMatrix(true, false); place(l.knee);
+        SA.setFromMatrixPosition(l.knee.matrixWorld).sub(SB.setFromMatrixPosition(l.thigh.matrixWorld));
+        clear = Math.min(1.5, Math.atan2(-(SA.x * sy + SA.z * cy), Math.max(0.05, -SA.y)) + 0.05);
+      } else l.bone.parent!.updateWorldMatrix(true, false);
+      if (a.alive && l.a < clear) { l.a = clear; l.v = Math.max(l.v, 0); }
+      l.v2 += ((l.a * 1.12 + flap * 2 - l.v * 0.05 - l.a2) * 95 - l.v2 * 8) * h; l.a2 += l.v2 * h;
+      l.s += (Math.max(-0.35, Math.min(0.35, -left * 0.05)) - l.s) * Math.min(1, dt * 7);
+      worldQ(l.bone.parent!, q3);
+      q1.setFromAxisAngle(X, l.a).multiply(q2.setFromAxisAngle(Z, l.s)).premultiply(F2);
+      if (a.alive) l.bone.quaternion.copy(q3.invert().multiply(q1));
+      q2.setFromAxisAngle(X, Math.max(-0.5, Math.min(0.7, l.a2 - l.a))); l.tip.quaternion.copy(q2);
+    });
+  }
+  private wave = 0;
 
   /** 1 alive, down to 0 as life leaves: the outline and the suit's lights go out with it. */
   power(k: number): void {
@@ -437,6 +370,9 @@ export class Agent {
   private grip = 1;
   private sinceShot = 9;
   private run = 0;
+  private cast = 0;
+  private thrown = 0;
+  private smokeOut = false;
   private raise = 0;
   private t = 0;
   private stride = 0;
@@ -459,8 +395,14 @@ export class Agent {
     this.stride += speed * dt * 2.1;
     const rel = a.w.reloadT > 0 && a.w.reloadTotal > 0 ? 1 - a.w.reloadT / a.w.reloadTotal : -1;
     const tip = rel >= 0 ? smooth(rel, 0, 0.16) * (1 - smooth(rel, 0.84, 1)) : 0;
-    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : this.relaxed ? CARRY : RUN, this.relaxed ? 1 : this.run);
-    const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : this.run * 0.8)), lean = a.s.lean;
+    // the smoke: the gun drops to one side while the free hand readies it and lets go, each agent with a gesture of its own
+    if (this.smokeOut && !a.abilityOut) this.thrown = 1;
+    this.smokeOut = a.abilityOut;
+    this.cast += ((a.abilityOut || this.thrown > 0.25 ? 1 : 0) - this.cast) * Math.min(1, dt * 14);
+    this.thrown = Math.max(0, this.thrown - dt / 0.42);
+    const low = this.relaxed ? 1 : Math.max(this.run, this.cast * 0.8);
+    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : this.relaxed ? CARRY : RUN, low);
+    const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : low * 0.8)), lean = a.s.lean;
     // breathing, the step, and the shot's push into the shoulder
     const sway = Math.min(1, speed / 6), bx = Math.sin(this.stride) * 0.008 * sway, by = Math.sin(this.t * 1.7) * 0.003 + Math.abs(Math.cos(this.stride)) * 0.008 * sway;
 
@@ -483,7 +425,7 @@ export class Agent {
     }
     // the head stays on the target, tipped onto the stock
     const nk = neck.quaternion, hd = head.quaternion;
-    qn.copy(F).multiply(this.lib.heads[this.lib.defs[this.agent].body]);
+    qn.copy(F).multiply(this.lib.heads[this.agent]);
     AX.set(1, 0, 0).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, -pitch * 0.85 + aim.nod));
     AX.set(0, 0, 1).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, aim.tilt + lean * 0.3));
     q1.copy(qp).multiply(nk).multiply(hd);   // where it would end up by itself
@@ -521,6 +463,13 @@ export class Agent {
     if (!g.pistol) hp.y -= 0.03;
     hp.multiplyScalar(sc).applyQuaternion(qGun).add(at);
     PO.set(0.5 + this.run * 0.2, -1, 0).applyQuaternion(F);
+    if (this.cast > 0.01) {
+      const c = CASTS[this.agent % CASTS.length], go = this.thrown > 0 ? smooth(1 - this.thrown, 0, 0.3) : 0;
+      V2.lerpVectors(c.ready, c.go, go).multiplyScalar(sc).applyQuaternion(q1.setFromAxisAngle(X, -a.s.pitch * 0.6)).applyQuaternion(F).add(N);
+      hp.lerp(V2, this.cast);
+      qh.slerp(q2.copy(c.readyTurn).slerp(c.goTurn, go).premultiply(F), this.cast);
+      PO.lerp(V2.set(0.9, -0.7, -0.4).applyQuaternion(F), this.cast);
+    }
     this.arm(clL, uaL, laL, haL, hp, qh, PO);
   }
 
@@ -549,6 +498,14 @@ export class Agent {
   }
 }
 
+/** how a loose part hangs: how far a run lifts it (drag, far), how much it flutters, and the least it stands off the body (radians) */
+interface Hang { drag: number; far: number; flap: number; least: number }
+const HANGS: Record<string, Hang> = {
+  tail: { drag: 0.085, far: 0.95, flap: 0.07, least: 0 }, scarf: { drag: 0.19, far: 1.25, flap: 0.2, least: 0.1 },
+  braid: { drag: 0.1, far: 0.7, flap: 0.05, least: 0.04 }, plume: { drag: 0.12, far: 0.9, flap: 0.12, least: 0.05 },
+};
+interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: Bone; a: number; v: number; a2: number; v2: number; s: number }
+
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
 const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: -0.02, tilt: -0.16 };
@@ -569,6 +526,22 @@ function handTurn(y: Vector3, z: Vector3): Quaternion {
   const Y = y.clone().normalize(), Xx = Y.clone().cross(z).normalize(), Zz = Xx.clone().cross(Y);
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(Xx, Y, Zz));
 }
+/** how each agent throws a smoke with the free hand: where the wrist is from the base of the neck, ready and letting go, and how the hand is turned */
+interface Cast { ready: Vector3; go: Vector3; readyTurn: Quaternion; goTurn: Quaternion }
+const cast = (r: number[], rf: number[], rt: number[], g: number[], gf: number[], gt: number[]): Cast => ({
+  ready: new Vector3(...r as [number, number, number]), go: new Vector3(...g as [number, number, number]),
+  readyTurn: handTurn(new Vector3(...rf as [number, number, number]), new Vector3(...rt as [number, number, number])), goTurn: handTurn(new Vector3(...gf as [number, number, number]), new Vector3(...gt as [number, number, number])),
+});
+const CASTS: Cast[] = [
+  // Vesper: two fingers raised for quiet, then the hand sweeps the quiet outward
+  cast([0.07, 0.03, 0.33], [-0.15, 1, 0.1], [-0.75, 0.05, -0.5], [0.2, 0.02, 0.56], [0.25, 0.3, 1], [-0.3, 1, -0.2]),
+  // Kite: wound up behind the ear and pitched overhand
+  cast([0.36, 0.26, -0.06], [0.1, 1, -0.5], [-0.8, 0.2, 0.4], [0.02, -0.02, 0.58], [-0.1, -0.35, 1], [-0.9, 0.3, 0.1]),
+  // Bramble: a slow underarm bowl
+  cast([0.4, -0.5, -0.14], [0.15, -0.9, -0.35], [0.3, 0.2, 1], [0.13, -0.05, 0.52], [0, 0.5, 1], [0.9, 0.3, -0.1]),
+  // Lumen: held out on an open palm, and lifted away
+  cast([0.12, -0.2, 0.42], [-0.15, 0.1, 1], [0.95, 0.1, 0.1], [0.24, 0.2, 0.46], [0.1, 0.75, 0.7], [0.95, -0.1, 0]),
+];
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 const RIGHT_HAND = handTurn(new Vector3(0.18, -0.1, 1), new Vector3(0, 1, 0.25));
 const LEFT_HAND = handTurn(new Vector3(-0.55, 0.12, 0.8), new Vector3(0.8, 0.25, 0.5));
@@ -578,6 +551,7 @@ const HAND_R = new Vector3(0.028, 0.085, 0.018), HAND_L = new Vector3(0.03, 0.08
 /** the gun as a child of the right hand */
 const GUN_IN_HAND = new Matrix4().compose(HAND_R, RIGHT_HAND.clone().invert(), new Vector3(1, 1, 1));
 
+const F2 = new Quaternion();
 const F = new Quaternion(), Q = new Quaternion(), old = new Quaternion(), qp = new Quaternion(), qn = new Quaternion(), qh = new Quaternion(), qGun = new Quaternion();
 const qBack = new Quaternion(), qPitch = new Quaternion(), qLean = new Quaternion(), qStep = new Quaternion(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion();
 const AX = new Vector3(), V0 = new Vector3(), V1 = new Vector3(), V2 = new Vector3(), at = new Vector3(), hp = new Vector3(), PO = new Vector3();
@@ -695,7 +669,7 @@ export class AgentView {
   /** Every agent once, visible, for shader warm-up. */
   warm(fn: () => void): void {
     if (!this.lib) return;
-    const tmp = AGENTS.map((_, i) => new Agent(this.lib!, i, this.rim, this.rimColor));
+    const tmp = AGENTS.map((_, i) => new Agent(this.lib!, i, this.rim, this.rimColor, this.relaxed));
     for (const t of tmp) this.mesh.add(t.root);
     fn();
     for (const t of tmp) this.mesh.remove(t.root);
@@ -712,7 +686,7 @@ export class AgentView {
       const want = this.agentOf(i, a.look);
       if (!ag || ag.agent !== want) {
         if (ag) this.mesh.remove(ag.root);
-        ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor);
+        ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor, this.relaxed);
         ag.relaxed = this.relaxed;
         this.mesh.add(ag.root);
       }

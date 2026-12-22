@@ -495,8 +495,11 @@ const PART = 28;
 const FINE_PART = 14;
 /** pieces thinner than a couple of fingers are left out of the parts further off than this, metres (a scope brings them closer) */
 const FINE = 25;
+/** and the tiniest of those (glazing bars, bolts, slivers under 4 cm) stop at this distance already */
+const TINY = 12;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
 function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[] } {
+  const tiny = new Set<number>();
   const pos = g.getAttribute('position').array as Float32Array, lists = new Map<number, number[]>();
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, x = (pos[a] + pos[b] + pos[c]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
@@ -505,12 +508,16 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
     let key = far ? 1000 + (Math.abs(x) > 48 ? (x > 0 ? 1 : 2) : z > 0 ? 3 : 4) : Math.floor((x + 48) / PART) * 16 + Math.floor((z + 80) / PART);
     if (t >= pieces && !far) {
       const e = (i: number, j: number) => Math.hypot(pos[i] - pos[j], pos[i + 1] - pos[j + 1], pos[i + 2] - pos[j + 2]), p = e(a, b), q = e(b, c), r = e(c, a), h = (p + q + r) / 2, area = 2 * Math.sqrt(Math.max(0, h * (h - p) * (h - q) * (h - r)));
-      if (area < 0.03 || area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p)) < 0.066) key = 500 + Math.floor((x + 48) / FINE_PART) * 16 + Math.floor((z + 80) / FINE_PART);
+      const wide = area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p));
+      if (area < 0.008 || wide < 0.04) tiny.add(t);
+      if (area < 0.03 || wide < 0.066) key = 500 + Math.floor((x + 48) / FINE_PART) * 16 + Math.floor((z + 80) / FINE_PART);
     }
     const l = lists.get(key); if (l) l.push(t); else lists.set(key, [t]);
   }
   const fine: Mesh[] = [];
   const all = [...lists].map(([key, l]) => {
+    // the tiniest last, so that a shorter run of the same list leaves them out
+    if (key >= 500 && key < 1000) l.sort((a, b) => +tiny.has(a) - +tiny.has(b));
     const own = new Uint32Array(l.length * 3), q = new BufferGeometry(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), v = new Vector3();
     l.forEach((t, k) => { for (let j = 0; j < 3; j++) { const i = own[k * 3 + j] = idx[t + j]; v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); lo.min(v); hi.max(v); } });
     for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
@@ -518,7 +525,7 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
     q.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
     const m = new Mesh(q, mat);
     m.matrixAutoUpdate = false; m.name = 'world';
-    if (key >= 500 && key < 1000) fine.push(m);
+    if (key >= 500 && key < 1000) { fine.push(m); m.userData.most = l.reduce((k, t) => k + (tiny.has(t) ? 0 : 3), 0); }
     return m;
   });
   return { all, fine };
@@ -668,7 +675,11 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer
     const reach = FINE * Math.max(1, 0.55 / Math.tan((eye.fov * Math.PI) / 360));
-    for (const m of fine) { const s = m.geometry.boundingSphere!; m.visible = Math.hypot(s.center.x - eye.position.x, s.center.z - eye.position.z) - s.radius < reach; }
+    for (const m of fine) {
+      const s = m.geometry.boundingSphere!, off = Math.hypot(s.center.x - eye.position.x, s.center.z - eye.position.z) - s.radius;
+      m.visible = off < reach;
+      if (m.visible) m.geometry.setDrawRange(0, off < reach * (TINY / FINE) ? Infinity : m.userData.most as number);
+    }
   },
     flash: (x: number, y: number, z: number, k: number) => { (mat.uniforms.uFlash.value as Vector4).set(x, y, z, k); } };
 }

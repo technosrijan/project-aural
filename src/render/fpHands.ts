@@ -60,7 +60,7 @@ export class FpHands {
   /** Sleeves and gloves in an agent's own colours. */
   dress(agent: number): void {
     const p = AGENTS[agent]?.pal ?? AGENTS[0].pal;
-    this.mat.setSlots({ glove: p.glove, glovePad: dim(p.accent, 0.72), sleeve: p.forearm === p.skin ? p.top : p.forearm, cuff: p.belt, sleeveGlow: p.glow });
+    this.mat.setSlots({ glove: p.glove, glovePad: p.guard, sleeve: p.sleeve, cuff: p.cuff, sleeveGlow: p.glow });
   }
 
   get triangles(): number {
@@ -108,8 +108,3 @@ export class FpHands {
   }
 }
 const X4 = new Quaternion();
-
-/** A colour with its channels scaled: hard parts a shade under the agent's own trim, so they don't outshine the gun. */
-function dim(c: number, k: number): number {
-  return (Math.round((c >> 16 & 255) * k) << 16) | (Math.round((c >> 8 & 255) * k) << 8) | Math.round((c & 255) * k);
-}

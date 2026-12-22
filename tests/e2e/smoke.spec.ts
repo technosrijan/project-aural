@@ -486,6 +486,22 @@ test('agents: four animated agents up close, standing, moving and aiming (screen
   });
   await page.waitForTimeout(450);
   await page.screenshot({ path: 'test-results/screens/agents-moving.png' });
+  // close up with nothing in the way: running across, running off, readying a smoke, and crouched
+  await page.addStyleTag({ content: 'body > *:not(#game):not(canvas) { opacity: 0 !important; }' });
+  for (const [k, name] of [[0, 'run'], [1, 'smoke']] as const) {
+    await page.evaluate((k) => {
+      const a = (window as any).__aural, sim = a.sim;
+      sim.player.pos.set(0, 0.1, 53.2); sim.player.prevPos.copy(sim.player.pos); a.setView(Math.PI, -0.06);
+      for (let i = 1; i <= 4; i++) {
+        const b = sim.actors[i], turn = k ? 0.35 * (2.5 - i) * 0.6 : i % 2 ? 1.25 : -1.25;
+        b.cmd.moveX = 0; b.cmd.moveY = k ? 0 : 1; b.cmd.pitch = 0; b.cmd.yaw = b.s.yaw = b.s.prevYaw = turn;
+        b.s.pos.set(-2.4 + (i - 1) * 1.6 + (k ? 0 : i % 2 ? 1.2 : -1.2), 0.1, 56.4 + (k ? 0 : (i - 1) * 0.35)); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+        b.abilityOut = k === 1;
+      }
+    }, k);
+    await page.waitForTimeout(k ? 900 : 420);
+    await page.screenshot({ path: `test-results/screens/agents-${name}.png` });
+  }
   const info = await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; });
   console.log('agents view', JSON.stringify(info));
   expect(info.draws).toBeLessThanOrEqual(100);
@@ -1022,6 +1038,7 @@ test('portraits: each agent alone, from the lobby (pictures for public/agents)',
   for (let i = 0; i < 4; i++) {
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
     await page.waitForTimeout(900);
+    await page.screenshot({ path: `test-results/screens/agent-${i}.png` });
     await page.evaluate((c) => { (window as any).__aural.portrait(c[0], c[1], c[2]); for (const e of document.querySelectorAll<HTMLElement>('body > *:not(#game)')) if (!e.querySelector('canvas')) e.style.opacity = '0'; }, BG[i]);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/screens/portrait-${i}.png` });
