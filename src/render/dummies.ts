@@ -1,6 +1,6 @@
 import {
   BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute,
-  InstancedBufferAttribute, InstancedMesh, Matrix4, SphereGeometry,
+  InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, SphereGeometry, Vector2,
 } from 'three';
 import { characterMaterial } from './charMat';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -29,21 +29,25 @@ export class DummyView {
   private readonly hitUntil: Float64Array;
 
   constructor(count: number) {
-    // drawn exactly as the hit shape: capsule from the feet to BODY.top, head sphere
-    const body = new CapsuleGeometry(BODY.radius, BODY.top - 2 * BODY.radius, 4, 10);
-    body.translate(0, BODY.top / 2, 0);
-    const head = new SphereGeometry(BODY.headRadius, 12, 8);
-    head.translate(0, BODY.headY, 0);
-    // training robot: slate body, a glowing band for eyes, a chest light and a base ring
-    const band = new CylinderGeometry(BODY.headRadius * 1.02, BODY.headRadius * 1.02, 0.045, 14, 1, true);
-    band.translate(0, BODY.headY, 0);
-    const chest = new CylinderGeometry(0.06, 0.06, 0.02, 10);
-    chest.rotateX(Math.PI / 2); chest.translate(0, 1.18, -BODY.radius + 0.005);
-    const ring = new CylinderGeometry(BODY.radius + 0.02, BODY.radius + 0.02, 0.04, 16, 1, true);
-    ring.translate(0, 0.9, 0);
+    // a training robot, its outline kept to the hit shape: a weighted foot, a stem, a padded body with a
+    // target on its chest, shoulder pads, and a head with a glowing band to aim for
+    const r = BODY.radius, H = BODY.headY, hr = BODY.headRadius;
+    const turned = (pts: [number, number][], seg = 18) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), seg);
+    const disc = (rad: number, z: number, y = 1.08) => { const g = new CylinderGeometry(rad, rad, 0.012, 20); g.rotateX(Math.PI / 2); g.translate(0, y, z); return g; };
+    const at = (g: BufferGeometry, x: number, y: number, z: number, rz = 0) => { if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
+    const visor = new CylinderGeometry(hr * 1.03, hr * 1.03, 0.05, 18, 1, true); visor.translate(0, H + 0.012, 0);
     const g = mergeGeometries([
-      paint(body, 0x56657a, 0), paint(head, 0x3b4656, 0), paint(band, 0x58e1ff, 1),
-      paint(chest, 0x58e1ff, 1), paint(ring, 0x2b333e, 0),
+      paint(turned([[0, 0], [r, 0], [r, 0.05], [r - 0.05, 0.1], [0.09, 0.13], [0.075, 0.2], [0.075, 0.5], [0.12, 0.56]]), 0x2b333e, 0),
+      paint(turned([[r + 0.004, 0.018], [r + 0.004, 0.036]]), 0x58e1ff, 1),
+      paint(turned([[0.12, 0.54], [0.2, 0.6], [0.255, 0.7], [0.27, 0.78]]), 0x3b4656, 0),
+      paint(turned([[0.268, 0.78], [0.292, 0.8], [r, 0.92], [r, 1.12], [0.285, 1.24], [0.24, 1.33], [0.15, 1.395], [0.085, 1.41]]), 0xe9e2d2, 0),
+      paint(turned([[r + 0.006, 0.86], [r + 0.006, 0.9]]), 0xf0803a, 0),
+      paint(turned([[0.08, 1.4], [0.062, 1.42], [0.062, 1.5]], 12), 0x2b333e, 0),
+      paint(at(new CapsuleGeometry(0.075, 0.1, 3, 10), 0.27, 1.25, 0, 0.5), 0xf0803a, 0), paint(at(new CapsuleGeometry(0.075, 0.1, 3, 10), -0.27, 1.25, 0, -0.5), 0xf0803a, 0),
+      // the target: the way a bot faces is -z
+      paint(disc(0.135, -r - 0.002), 0x2b333e, 0), paint(disc(0.112, -r - 0.006), 0xf4efe4, 0), paint(disc(0.074, -r - 0.01), 0xf0803a, 0), paint(disc(0.034, -r - 0.014), 0x58e1ff, 1),
+      paint(at(new SphereGeometry(hr, 18, 12), 0, H, 0), 0x3b4656, 0), paint(visor, 0x58e1ff, 1),
+      paint(turned([[hr * 0.62, H + hr * 0.8], [hr * 0.5, H + hr * 0.9], [0, H + hr * 1.02]], 14), 0xf0803a, 0),
     ])!;
     const mat = characterMaterial({ rim: 0.4, rimColor: 0xdff4ff });
     this.mesh = new InstancedMesh(g, mat, count);
