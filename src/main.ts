@@ -557,11 +557,20 @@ function finishBench(): void {
   showBenchResult(result);
 }
 
+/** The run in a sentence and four numbers, above the full figures. */
+function benchSummary(r: Record<string, number>): string {
+  if (typeof r.avgFps !== 'number') return '<p>Every part of the picture was timed. Copy the figures and send them on.</p>';
+  const target = Math.round(r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
+  const say = good ? `Steady ${target} from start to finish.` : fair ? `Close to a steady ${target}, with a few late frames.` : `Below ${target}: this phone is short of time on some frames.`;
+  const cell = (v: string, n: string) => `<span><b>${v}</b>${n}</span>`;
+  return `<p>${say}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), 'frames a second')}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(String(r.droppedFrames), `late of ${r.frames}`)}${cell(`${Math.round(r.avgRenderScale * 100)}%`, 'sharpness')}</div>`;
+}
+
 function showBenchResult(r: object): void {
   const m = document.createElement('div');
   m.className = 'bench-modal';
   const json = JSON.stringify(r, null, 1);
-  m.innerHTML = '<h2>Benchmark result</h2><textarea readonly></textarea>' +
+  m.innerHTML = '<h2>Benchmark result</h2>' + benchSummary(r as Record<string, number>) + '<textarea readonly></textarea>' +
     '<div><button data-a="copy">Copy</button><button data-a="close">Close</button></div>';
   m.querySelector('textarea')!.value = json;
   m.addEventListener('click', async (e) => {
