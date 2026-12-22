@@ -1,10 +1,11 @@
+import { firstRun, needsFirstRun } from './ui/firstRun';
 import { rectOf, updateViewport, vh } from './platform/viewport';
 import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
 import { Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
-import { loadTuning } from './config/tuning';
+import { loadTuning, saveTuningSoon } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
@@ -1425,6 +1426,13 @@ if (params.get('bench') === 'auto') {
   void openFriends(params.get('join')!);
 } else {
   startScreen(begin, menuHooks);
+}
+// first time on this phone: ask how they hold it, over the lobby or a friend's room
+if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
+  firstRun(tuning, {
+    preset: (i) => hud.usePreset(i), requestGyro: () => void controls.requestGyro(),
+    save: () => saveTuningSoon(tuning), sfx: (k) => { audio.unlock(); audio.ui(k); },
+  });
 }
 
 /** Back to the main menu (the map drifts behind it; play is paused). */

@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173/project-aural/',
     trace: 'retain-on-failure',
+    // a phone that has been set up before; the first-time setup has its own test
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'aural.setup', value: '1' }] }] },
   },
   webServer: {
     command: 'npm run preview',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BTN_FIRE, Sim, TICK_RATE, makeCommand } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
 import { RULES_DEFAULTS } from '../../src/sim/match';
+import { GUN_IDS } from '../../src/arsenal/catalog';
 import { MAPS } from '../../src/sim/allMaps';
 import { ClientSession, HostSession, makeStart } from '../../src/net/session';
 import { Chan } from '../../src/net/peer';
@@ -74,6 +75,20 @@ describe('multiplayer netcode', () => {
     expect(moved).toBeGreaterThan(3);
     const auth = host.actors[1].s.pos;
     expect(guest.player.pos.distanceTo(auth)).toBeLessThan(0.15);
+  });
+
+  it('a heavy gun slows the guest the same on both phones: no corrections while running and turning', () => {
+    const p = pair(3);
+    for (const s of [p.host, p.guest]) { const w = s.actors[s === p.host ? 1 : 0].w; w.owned |= 1; w.gun[0] = GUN_IDS.anvil; w.slot = 0; }
+    let worst = 0;
+    const rec = (p.cs as any).reconcile.bind(p.cs);
+    (p.cs as any).reconcile = (ack: number, x: number, y: number, z: number, ...rest: any[]) => {
+      const o = (ack % 128) * 3, pr = (p.cs as any).predicted;
+      if (p.guest.tick > 120 && ack <= p.guest.tick) worst = Math.max(worst, Math.hypot(pr[o] - x, pr[o + 1] - y, pr[o + 2] - z));
+      rec(ack, x, y, z, ...rest);
+    };
+    for (let i = 0; i < 600; i++) p.tick({ moveX: Math.sin(i / 25) > 0 ? 1 : -1, moveY: Math.sin(i / 60) > 0.2 ? 1 : -1, yaw: Math.sin(i / 90) * 2 });
+    expect(worst).toBeLessThan(0.03);
   });
 
   it("guest sees the host where the host is (a little behind), and the host's state", () => {

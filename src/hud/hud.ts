@@ -279,6 +279,9 @@ export class Hud implements HudLike {
     };
   }
 
+  /** Switches the whole layout to one of the built-in ones (first-time setup). */
+  usePreset(i: number): void { this.apply(this.presetLayout(i)); this.changed(); }
+
   /** Writes the live layout into the active slot. */
   private storeActive(): void {
     this.tuning.hudSlots[this.tuning.hudOpts.activeLayout] = this.current();
