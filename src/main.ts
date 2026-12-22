@@ -1,3 +1,4 @@
+import { rectOf, updateViewport, vh } from './platform/viewport';
 import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
@@ -188,7 +189,7 @@ matchHud.shopPanel.onShow = (g) => shopGun.show(g, finishOf(g));
 matchHud.shopPanel.onFinish = (g, f) => { pickFinish(g, f); shopGun.show(g, f); vm.refreshFinish(); };
 function drawShopGun(dt: number): void {
   // the renderer works in backing-store pixels (pixel ratio 1, sized by hand), so scale the CSS box
-  const cv = gfx.renderer.domElement, rr = matchHud.shopPanel.view.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  const cv = gfx.renderer.domElement, rr = rectOf(matchHud.shopPanel.view), cr = rectOf(cv);
   const k = cv.height / Math.max(1, cr.height);
   shopGun.render(gfx.renderer, { x: (rr.left - cr.left) * k, y: (rr.top - cr.top) * k, w: rr.width * k, h: rr.height * k }, cv.height, dt);
 }
@@ -268,7 +269,7 @@ controls.onAction = (id) => {
   if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
 };
 
-const onResize = () => { applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); };
+const onResize = () => { updateViewport(); applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); };
 applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
 setInterval(() => { if (!hud.editing) radar.place(); }, 2000);
@@ -1036,7 +1037,7 @@ function frame(now: number): void {
     spec ? spec.name : '');
   const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.kind !== 'ladder' && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
-  const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (window.innerHeight / 2);
+  const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (vh() / 2);
   const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
   // the crosshair's lines sit at the edge of where shots can land, once that is wider than their gap
   hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85, dtSec);
@@ -1255,7 +1256,7 @@ async function openFriends(join?: string): Promise<void> {
 // with friends: the link's ping in a corner (guests: to the host; host: the slowest friend)
 const pingEl = document.createElement('div');
 pingEl.id = 'net-ping';
-pingEl.style.cssText = 'position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 2px);' +
+pingEl.style.cssText = 'position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:calc(var(--sa-t) + 2px);' +
   'font:600 10px/1 ui-monospace,Menlo,monospace;color:rgba(238,242,247,0.7);pointer-events:none;display:none;letter-spacing:0.05em';
 document.body.appendChild(pingEl);
 setInterval(() => {
@@ -1408,7 +1409,7 @@ function menuFrame(now: number): void {
   sky.update(gfx.camera.position, t);
   gfx.render(null);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
-  const cv = gfx.renderer.domElement, cr = cv.getBoundingClientRect();
+  const cv = gfx.renderer.domElement, cr = rectOf(cv);
   let lineY = -Infinity;
   for (let k = 0; k < 3; k++) {
     const a = menuSquad[k + 1];

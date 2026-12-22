@@ -1,3 +1,4 @@
+import { vh, vw } from '../platform/viewport';
 import {
   Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
@@ -129,7 +130,7 @@ export class GameRenderer {
 
   /** Call on resize / orientation change. Reallocates the render target. */
   resize(): void {
-    const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
     this.dpr = Math.min(window.devicePixelRatio || 1, this.tuning.render.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));

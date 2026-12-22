@@ -1,8 +1,9 @@
+import { rectOf, vh, vw, type GameRect } from '../platform/viewport';
 import type { MapDef } from '../sim/mapTypes';
 import { playRect, type SafeRect } from '../platform/device';
 
 const SR: SafeRect = { left: 0, top: 0, width: 1, height: 1 };
-const obs: DOMRect[] = [];
+const obs: GameRect[] = [];
 
 type Rect = readonly [number, number, number, number];
 
@@ -84,11 +85,11 @@ export class Radar {
    */
   place(): void {
     const size = this.el.offsetWidth || 78;
-    const s = playRect(SR), W = window.innerWidth, H = window.innerHeight;
+    const s = playRect(SR), W = vw(), H = vh();
     const gap = 12;
     obs.length = 0;
     document.querySelectorAll<HTMLElement>('.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {
-      const r = e.getBoundingClientRect();
+      const r = rectOf(e);
       if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden') obs.push(r);
     });
     // how much a spot would cover of the buttons and bars (with a gap kept round them)

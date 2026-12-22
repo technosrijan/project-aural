@@ -38,7 +38,7 @@ export function savedName(): string {
 
 const css = `
 .fr { position: fixed; inset: 0; z-index: 60; background: rgba(6, 9, 14, 0.94); color: var(--text, #eef2f7); font: 13px/1.35 -apple-system, system-ui, sans-serif;
-  padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 22px);
+  padding: calc(var(--sa-t) + 12px) calc(var(--sa-r) + 18px) calc(var(--sa-b) + 10px) calc(var(--sa-l) + 22px);
   display: flex; flex-direction: column; gap: 10px; overflow: auto; -webkit-overflow-scrolling: touch; }
 .fr * { box-sizing: border-box; }
 .fr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

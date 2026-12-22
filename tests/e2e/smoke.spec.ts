@@ -1314,3 +1314,44 @@ test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aime
   await page.screenshot({ path: 'test-results/screens/smoke-close.png' });
   expect(errors).toEqual([]);
 });
+
+test('phone held upright: the game turns to landscape, and touches, the stick and the buttons follow', async ({ page }) => {
+  test.setTimeout(240_000);
+  // an iPhone 15 upright: 393 x 852, the island at the top (59 px) and the home bar at the bottom (34 px)
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.addInitScript(() => { (window as any).__forceRotate = true; (window as any).__safe = [59, 0, 34, 0]; });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
+  expect(await page.evaluate(() => document.documentElement.classList.contains('rot'))).toBe(true);
+  const g = await page.evaluate(() => { const a = (window as any).__aural; return { w: a.gfx.width, h: a.gfx.height }; });
+  expect(g.w).toBeGreaterThan(g.h);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'test-results/screens/upright-lobby.png' });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 60000 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/screens/upright-match.png' });
+  // a thumb on the fire button, at the place on the glass where the turned button shows
+  const fire = await page.locator('.hud-fire').evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const touch = (type: string, x: number, y: number, id: number) => page.evaluate(([type, x, y, id]) => {
+    document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(type as string, { clientX: x as number, clientY: y as number, pointerId: id as number, pointerType: 'touch', bubbles: true, cancelable: true }));
+  }, [type, x, y, id]);
+  await touch('pointerdown', fire.x, fire.y, 7);
+  expect(await page.evaluate(() => (window as any).__aural.controls.fireHeld)).toBe(true);
+  await touch('pointerup', fire.x, fire.y, 7);
+  // a swipe across the middle of the game (down the glass, since the page is turned) turns the view, not tilts it
+  const sx = 200, sy = 430;
+  const view = () => page.evaluate(() => { const p = (window as any).__aural.sim.player; return { y: p.yaw, p: p.pitch }; });
+  await page.evaluate(() => (window as any).__aural.setView(0, 0));
+  await page.waitForTimeout(500);
+  const before = await view();
+  await touch('pointerdown', sx, sy, 8);
+  for (let i = 1; i <= 6; i++) await touch('pointermove', sx, sy + i * 12, 8);
+  await touch('pointerup', sx, sy + 72, 8);
+  await page.waitForTimeout(800);
+  const after = await view();
+  console.log('UPRIGHT look', JSON.stringify(before), JSON.stringify(after));
+  expect(Math.abs(after.y - before.y)).toBeGreaterThan(0.02);
+  expect(Math.abs(after.p - before.p)).toBeLessThan(Math.abs(after.y - before.y) * 0.3);
+  expect(errors).toEqual([]);
+});

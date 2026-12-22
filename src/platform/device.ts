@@ -1,3 +1,4 @@
+import { rotated, vh, vw } from './viewport';
 import type { Tuning } from '../config/tuning';
 
 export const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -48,8 +49,8 @@ export function safeRect(out: SafeRect): SafeRect {
   if (!probe) {
     probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-      'padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);' +
-      'padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);';
+      'padding-left:var(--sa-l);padding-right:var(--sa-r);' +
+      'padding-top:var(--sa-t);padding-bottom:var(--sa-b);';
     document.body.appendChild(probe);
   }
   const cs = getComputedStyle(probe);
@@ -58,8 +59,8 @@ export function safeRect(out: SafeRect): SafeRect {
   const l = f ? f[0] : parseFloat(cs.paddingLeft) || 0, r = f ? f[2] : parseFloat(cs.paddingRight) || 0;
   const t = f ? f[1] : parseFloat(cs.paddingTop) || 0, b = f ? f[3] : parseFloat(cs.paddingBottom) || 0;
   out.left = l; out.top = t;
-  out.width = Math.max(1, window.innerWidth - l - r);
-  out.height = Math.max(1, window.innerHeight - t - b);
+  out.width = Math.max(1, vw() - l - r);
+  out.height = Math.max(1, vh() - t - b);
   return out;
 }
 
@@ -71,14 +72,16 @@ export function safeRect(out: SafeRect): SafeRect {
  */
 export function playRect(out: SafeRect): SafeRect {
   safeRect(out);
-  const W = window.innerWidth, H = window.innerHeight;
+  const W = vw(), H = vh();
   let l = out.left, r = W - out.left - out.width;
   const t = out.top, b = H - out.top - out.height;
   // iOS's window.orientation is 90 when the phone is turned counterclockwise, which puts
   // the top of the phone (the island) on the left; -90 puts it on the right
   const wo = (window as any).orientation;
   const ang = typeof wo === 'number' ? (wo + 360) % 360 : orientationAngle();
-  if (Math.abs(l - r) < 2) {
+  // a turned page (phone upright, see viewport.ts): the island is on the left and the home bar on the right
+  if (rotated()) r = Math.min(r, 10);
+  else if (Math.abs(l - r) < 2) {
     if (ang === 90) r = Math.min(r, 8);
     else if (ang === 270) l = Math.min(l, 8);
   }
@@ -95,9 +98,9 @@ export function applyPlayInsets(): void {
   playRect(PR);
   const st = document.documentElement.style;
   st.setProperty('--pl', `${PR.left}px`);
-  st.setProperty('--pr', `${Math.max(0, window.innerWidth - PR.left - PR.width)}px`);
+  st.setProperty('--pr', `${Math.max(0, vw() - PR.left - PR.width)}px`);
   st.setProperty('--pt', `${PR.top}px`);
-  st.setProperty('--pb', `${Math.max(0, window.innerHeight - PR.top - PR.height)}px`);
+  st.setProperty('--pb', `${Math.max(0, vh() - PR.top - PR.height)}px`);
 }
 
 /** Current landscape orientation angle: 90 (home button / Dynamic Island on the left) or 270, or 0/180. */

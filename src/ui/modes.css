@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------- mode screens
    Gun picker on the death screen (Team Deathmatch, Deathmatch). Same ink-and-cut
    look as the armory, sized for thumbs. */
-.mu-pick { position: fixed; z-index: 6; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 13%); transform: translateX(-50%);
+.mu-pick { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--sa-b) + 13%); transform: translateX(-50%);
   display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; pointer-events: auto; color: var(--text, #fff);
   background: linear-gradient(160deg, rgba(8, 12, 19, 0.9), rgba(12, 17, 27, 0.82)); clip-path: var(--cut, none); }
 .mu-pick.on { display: flex; animation: ss-fade 0.25s var(--ease, ease) both; }
@@ -42,7 +42,7 @@
 .mu-ready { min-width: 140px; padding: 9px 18px; border: 0; font: 700 12px/1 var(--display, system-ui); letter-spacing: 0.3em; text-transform: uppercase;
   color: #121620; background: var(--gold, #ffc94a); clip-path: var(--cut-s, none); }
 .mu-ready:active { transform: scale(0.97); }
-@media (max-height: 360px) { .mu-card { width: 150px; padding: 9px 8px 8px; } .mu-card .m-ico { height: 30px; min-height: 30px; } }
+@media (max-height: 360px), (orientation: portrait) and (pointer: coarse) and (max-width: 360px) { .mu-card { width: 150px; padding: 9px 8px 8px; } .mu-card .m-ico { height: 30px; min-height: 30px; } }
 
 /* mode icons for the new cards (same 32 px tile as the others) */
 .ico-retake::before { left: 8px; top: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; }

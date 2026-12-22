@@ -1,6 +1,9 @@
 import { GyroResampler } from './gyroResample';
 import type { Tuning } from '../config/tuning';
 import { orientationAngle, pxPerCm } from '../platform/device';
+import { gameAngle, toGame, vw } from '../platform/viewport';
+
+const GP = { x: 0, y: 0 };
 import { gyroToLook } from './gyroMap';
 
 /** What a touch is doing for its whole life. Decided once, on pointerdown. */
@@ -212,9 +215,11 @@ export class Controls {
   private onDown = (e: PointerEvent): void => {
     e.preventDefault();
     this.pointerEvents++;
+    // the touch in game coordinates (the page may be turned, see viewport.ts)
+    const gp = toGame(e.clientX, e.clientY, GP), gx = gp.x, gy = gp.y;
     if (e.pointerType === 'mouse') {
       // desktop: click to lock the pointer, then mouse look like a PC game
-      if (this.hud.hitTest(e.clientX, e.clientY) === null && !this.hud.editing && !this.mouseLocked) {
+      if (this.hud.hitTest(gx, gy) === null && !this.hud.editing && !this.mouseLocked) {
         this.layer.requestPointerLock?.();
         return;
       }
@@ -222,10 +227,10 @@ export class Controls {
     const s = this.freeSlot();
     if (!s) return;
     s.id = e.pointerId;
-    s.lastX = e.clientX; s.lastY = e.clientY; s.lastT = e.timeStamp;
-    if (this.hud.editing) { s.role = Role.Edit; this.hud.editDown(e.pointerId, e.clientX, e.clientY); return; }
+    s.lastX = gx; s.lastY = gy; s.lastT = e.timeStamp;
+    if (this.hud.editing) { s.role = Role.Edit; this.hud.editDown(e.pointerId, gx, gy); return; }
 
-    const hit = this.hud.hitTest(e.clientX, e.clientY);
+    const hit = this.hud.hitTest(gx, gy);
     if (hit === 'fire' || hit === 'fireLeft') {
       s.role = Role.Fire; s.button = hit;
       this.hud.setPressed(hit, true);
@@ -238,7 +243,7 @@ export class Controls {
       else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       else if (hit === 'jump') { if (this.crouch) this.setMode('crouch', false); } // jump stands you up
       else this.onAction(hit);
-    } else if (!this.joyActive && this.joystickStarts(e.clientX, e.clientY)) {
+    } else if (!this.joyActive && this.joystickStarts(gx, gy)) {
       s.role = Role.Joystick;
       this.joyActive = true;
       // touching the stick again takes over from a hands-free sprint; pushing
@@ -246,14 +251,14 @@ export class Controls {
       this.cancelSprint();
       const home = this.hud.joystick();
       if (this.hud.joystickMode() === 'fixed') { this.joyBaseX = home.x; this.joyBaseY = home.y; }
-      else { this.joyBaseX = e.clientX; this.joyBaseY = e.clientY; }
+      else { this.joyBaseX = gx; this.joyBaseY = gy; }
       this.joyX = this.joyY = 0;
       this.joyBase.style.display = 'block';
       this.joyBase.style.opacity = String(Math.max(0.35, this.hud.joystickOpacity()));
       this.hud.setJoystickActive(true);
       this.placeJoystick();
       // a fixed stick reads the thumb's offset from the home centre straight away
-      if (this.hud.joystickMode() === 'fixed') this.moveJoystick(e.clientX, e.clientY);
+      if (this.hud.joystickMode() === 'fixed') this.moveJoystick(gx, gy);
     } else {
       s.role = Role.Look;
     }
@@ -265,7 +270,7 @@ export class Controls {
     if (!s) return;
     e.preventDefault();
     this.pointerEvents++;
-    const x = e.clientX, y = e.clientY;
+    const gp = toGame(e.clientX, e.clientY, GP), x = gp.x, y = gp.y;
     const dx = x - s.lastX, dy = y - s.lastY, dt = e.timeStamp - s.lastT;
     s.lastX = x; s.lastY = y; s.lastT = e.timeStamp;
     switch (s.role) {
@@ -339,7 +344,7 @@ export class Controls {
     const home = this.hud.joystick();
     if (this.hud.joystickMode() === 'fixed') return Math.hypot(x - home.x, y - home.y) <= home.r * 1.5;
     // floating: anywhere in the left zone, which always reaches past the stick's home
-    return x < Math.max(window.innerWidth * this.tuning.joystick.zoneWidth, home.x + home.r * 1.5);
+    return x < Math.max(vw() * this.tuning.joystick.zoneWidth, home.x + home.r * 1.5);
   }
 
   private joyRadius(): number { return this.hud.joystick().r; }
@@ -492,7 +497,7 @@ export class Controls {
     const g0 = this.tuning.gyro;
     let yawRate = 0, pitchRate = 0;
     if (!(g0.mode === 'off' || (g0.mode === 'ads' && !this.ads))) {
-      gyroToLook(orientationAngle(), a, b, this.gyroOut);
+      gyroToLook(gameAngle(orientationAngle()), a, b, this.gyroOut);
       yawRate = this.gyroOut.yaw; pitchRate = this.gyroOut.pitch;
       const dz = g0.deadzone;
       yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;

@@ -1,3 +1,4 @@
+import { rectOf, type GameRect } from '../platform/viewport';
 import { MAP } from '../sim/map';
 import { MAP_KEY, MAP_LIST, fetchMap, isFetched, prefetchMaps } from '../sim/mapList';
 import { MODE_INFO, modeMinutes, type StrikeLength } from '../sim/modes';
@@ -73,9 +74,9 @@ export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
 export function lobbyTab(): string | null { return live ? live.tab() : null; }
 
 /** Where the armory's turning gun goes (CSS px of the page), or null when the armory isn't showing. */
-export function lobbyGunRect(): DOMRect | null {
+export function lobbyGunRect(): GameRect | null {
   if (!live || live.tab() !== 'armory') return null;
-  const r = live.gunView.getBoundingClientRect();
+  const r = rectOf(live.gunView);
   return r.width > 8 ? r : null;
 }
 
