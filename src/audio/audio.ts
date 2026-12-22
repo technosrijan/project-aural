@@ -1,4 +1,5 @@
 import { CATALOG, type ReloadSfx } from '../arsenal/catalog';
+import { EVENT_SFX, type EventSfx } from './eventVoice';
 import { makeCrack, makeHandling, makeShot, type HandlingSfx } from './gunVoice';
 import { AMBIENCE_HZ, makeImpact, makeRoom, makeStep, makeWhiz, roomLevel, type SurfaceKind } from './worldVoice';
 
@@ -209,6 +210,12 @@ export class Audio {
 
   private worker: Worker | null = null;
   private loopAsked = false;
+  /** the sounds of a round (eventVoice.ts), filled in as the worker makes them */
+  private readonly events = new Map<EventSfx, AudioBuffer>();
+  private event(k: EventSfx, gain: number, pan = 0, rate = 1, delay = 0, wet = 0.2, cut = 0, front = 2): boolean {
+    const b = this.events.get(k); if (!b) return false;
+    this.play(b, gain, pan, rate, delay, wet, cut, front); return true;
+  }
   /** Builds the remaining guns' sounds in a worker, one gun at a time; nothing waits on it. */
   private prepNext(): void {
     const c = this.ctx;
@@ -223,13 +230,14 @@ export class Audio {
     this.loopAsked = true;
     try {
       this.worker ??= new Worker(new URL('./gunVoiceWorker.ts', import.meta.url), { type: 'module', name: 'gun-sounds' });
-    } catch { setTimeout(() => { if (id >= 0) this.prepareGun(id); this.prepNext(); }, 150); return; }
+    } catch { this.eventsHere(); setTimeout(() => { if (id >= 0) this.prepareGun(id); this.prepNext(); }, 150); return; }
     const toBuf = (chans: Float32Array[]): AudioBuffer => {
       const b = c.createBuffer(chans.length, chans[0].length, c.sampleRate);
       chans.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
       return b;
     };
-    this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] } | { loop: Float32Array[] }>) => {
+    this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] } | { loop: Float32Array[] } | { event: EventSfx; d: Float32Array[] }>) => {
+      if ('event' in e.data) { this.events.set(e.data.event, toBuf(e.data.d)); return; }
       if ('loop' in e.data) {
         const l = e.data.loop, b = c.createBuffer(2, l[0].length, AMBIENCE_HZ);
         l.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
@@ -240,8 +248,16 @@ export class Audio {
       }
       this.prepNext();
     };
-    this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.loopAsked = true; if (id >= 0) this.prepareGun(id); setTimeout(() => this.prepNext(), 150); };
+    this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.loopAsked = true; this.eventsHere(); if (id >= 0) this.prepareGun(id); setTimeout(() => this.prepNext(), 150); };
+    if (id < 0) this.worker.postMessage({ events: true, sampleRate: c.sampleRate });
     this.worker.postMessage(id < 0 ? { ambience: this.map } : { id, sound: CATALOG[id].sound, sampleRate: c.sampleRate });
+  }
+
+  /** Without a worker the round's sounds are made here, one every so often. */
+  private eventsHere(): void {
+    const k = (Object.keys(EVENT_SFX) as EventSfx[]).find((q) => !this.events.has(q)), c = this.ctx;
+    if (!k || !c) return;
+    this.events.set(k, EVENT_SFX[k](c)); setTimeout(() => this.eventsHere(), 120);
   }
 
   /** Your own shot. gun: gun id (arsenal/catalog.ts). */
@@ -286,7 +302,8 @@ export class Audio {
 
   /** Hit confirmation for your own shot. */
   hit(head: boolean): void { this.play(head ? this.headBuf : this.hitBuf, head ? 0.55 : 0.4); }
-  kill(): void { this.play(this.killBuf, 0.5); }
+  /** a kill of yours; each one in a streak a step higher */
+  kill(head = false, streak = 1): void { if (!this.event(head ? 'killHead' : 'kill', 0.62, 0, 1 + Math.min(4, streak - 1) * 0.06, 0, 0)) this.play(this.killBuf, 0.5); }
   dry(): void { this.play(this.handling.get('dry') ?? this.clickBuf, 0.6, 0, 1); }
   /** The gun's own reload sounds (magazine out and in, bolt, pump), timed to the reload. */
   reload(gun: number, seconds: number): void {
@@ -325,7 +342,7 @@ export class Audio {
     this.stepIdx = (this.stepIdx + 1) % 4;
     this.play((this.stepBufs[kind] ?? this.stepBufs[0])[this.stepIdx], g, dir.pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100, 0, 0.12, cut, dir.front);
   }
-  roundStart(): void { this.play(this.startBuf, 0.45); }
+  roundStart(): void { if (!this.event('start', 0.5, 0, 1, 0, 0)) this.play(this.startBuf, 0.45); }
   /** interface sounds: tap, select, confirm, a screen sweeping in */
   ui(kind: 'tap' | 'select' | 'confirm' | 'whoosh'): void {
     const u = this.uiVol;
@@ -339,8 +356,17 @@ export class Audio {
   heartbeat(gain: number): void { this.play(this.heartBuf, gain); }
   /** a kill streak callout: higher for each kill in the streak */
   streak(n: number): void { this.play(this.multiBuf, 0.35, 0, 1 + Math.min(4, n - 2) * 0.12); }
-  roundEnd(won: boolean): void { this.play(won ? this.winBuf : this.loseBuf, 0.5); }
+  roundEnd(won: boolean): void { if (!this.event(won ? 'win' : 'lose', 0.55, 0, 1, 0, 0)) this.play(won ? this.winBuf : this.loseBuf, 0.5); }
   buy(sell: boolean): void { this.play(this.buyBuf, 0.35, 0, sell ? 0.75 : 1); }
+  /** The charge's beep, from where it lies: heard across a site, faint beyond. */
+  beep(dist: number, dir: Dir, cut = 0): void { if (dist < 60) this.event('beep', 0.75 / (1 + dist / 7), dir.pan * 0.85, 1, dist / 343, 0.3, cut, dir.front); }
+  /** Someone's hands on the charge, arming it or taking it apart. */
+  work(off: boolean, dist: number, dir: Dir, cut = 0): void { if (dist < 32) this.event(off ? 'defuse' : 'plant', 0.7 / (1 + dist / 7), dir.pan * 0.8, 1, 0, 0.25, cut, dir.front); }
+  /** The charge is armed, or safe: everyone hears these. */
+  armed(): void { this.event('armed', 0.5); }
+  safe(): void { this.event('safe', 0.55); }
+  /** The blast: near it is all there is, across the map it arrives late and low. */
+  blast(dist: number, dir: Dir): void { if (!this.event('blast', 0.35 + 0.65 / (1 + dist / 25), dir.pan * 0.4, 1 - Math.min(0.12, dist / 600), dist / 343, 0.5, dist > 45 ? 2600 : 0, dir.front)) this.smokePop(0, 0); }
   /** Last ten seconds of the round. */
   clockTick(urgent: boolean): void { this.play(this.tickBuf, urgent ? 0.4 : 0.25, 0, urgent ? 1.3 : 1); }
   smokeThrow(pan = 0): void { this.play(this.whooshBuf, 0.5, pan, 1); }

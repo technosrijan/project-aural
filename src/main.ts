@@ -711,10 +711,10 @@ function handleEvents(now: number): void {
       const blast = who === victim; // the charge went off (or a fall)
       if (k && vi) combat.kill(now, fell ? 'Fall' : blast ? 'Charge' : k.name, vi.name, head, who === 0 || victim === 0, !blast && isAlly(k), isAlly(vi), blast ? -1 : k.w.current);
       if (who === 0 && !blast) {
-        if (!bench.running) audio.kill(); else bench.kills++;
         // kill streaks: within 4 s of each other, or all in one Strike round
         streak = now - streakAt < 4000 || (sim.match?.kind === 'strike' && streak > 0) ? streak + 1 : 1;
         streakAt = now;
+        if (!bench.running) audio.kill(head, streak); else bench.kills++;
         combat.callout(now, streak, head, vi?.name ?? '');
         if (streak >= 2 && !bench.running) audio.streak(streak);
       }
@@ -866,22 +866,20 @@ function onCharge(now: number, who: number, what: number, site: number): void {
   const siteName = site === 0 ? 'A' : site === 1 ? 'B' : '';
   if (what === ChargeState.Planted) {
     matchHud.showBanner(now, 'CHARGE PLANTED', `Site ${siteName} · ${m.rules.fuseS} s to the blast` + (you.team === Team.Defend ? ' · defuse it' : ''), mine ? 'go' : 'lost', 2200);
-    if (!bench.running) audio.clockTick(true);
+    if (!bench.running) audio.armed();
   } else if (what === ChargeState.Defused) {
-    if (!bench.running) audio.clockTick(false);
+    if (!bench.running) audio.safe();
   } else if (what === ChargeState.Detonated) {
     const ch = m.charge;
     chargeView.explode(now, ch.x, ch.y, ch.z);
     fx.blast(ch.x, ch.y, ch.z, now);
     feel.hurt();
-    if (!bench.running) { audio.smokePop(0, 0); audio.hurt(0); }
+    if (!bench.running) audio.blast(Math.hypot(ch.x - eye.x, ch.z - eye.z), dirOf(ch.x, ch.z));
   } else if (what === 9 && who === 0) {
     matchHud.showBanner(now, 'YOU HAVE THE CHARGE', 'Plant it on A or B', 'info', 1600);
   } else if (what === 10 || what === 11) {
-    if (!bench.running && who !== 0) {
-      const a = sim.actors[who];
-      if (a && Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z) < 30) audio.clockTick(false);
-    }
+    const a = who >= 0 ? sim.actors[who] : null;
+    if (a && !bench.running) audio.work(what === 11, who === 0 ? 0 : Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), dirOf(a.s.pos.x, a.s.pos.z), who === 0 ? 0 : cutOf(a.s.pos.x, a.s.pos.y + 0.6, a.s.pos.z));
   }
 }
 
@@ -1080,6 +1078,7 @@ function frame(now: number): void {
     const show = !!mt && !!ch && hasCharge(mt.kind) && (mt.phase !== Phase.Buy || mt.kind === 'retake') && (ch.state === ChargeState.Dropped || ch.state === ChargeState.Planted);
     fence.update(now, !!mt && mt.kind === 'duel', mt?.arena ?? [0, 0, 0, 0], eye.x, eye.y, eye.z, sim.world);
     chargeView.update(now, show, ch?.x ?? 0, ch?.y ?? 0, ch?.z ?? 0, ch && ch.state === ChargeState.Planted ? (ch.detonateAt - simT) / TICK_RATE : -1);
+    if (chargeView.beeped && ch && !bench.running) audio.beep(Math.hypot(ch.x - eye.x, ch.z - eye.z), dirOf(ch.x, ch.z), cutOf(ch.x, ch.y + 0.4, ch.z));
     dropView.update(now, sim.drops);
   }
   shadows.end();
@@ -1308,7 +1307,7 @@ function matchTick(now: number): void {
   });
   if (m && m.phase === Phase.Live) {
     const left = Math.ceil((m.phaseEnd - sim.tick) / TICK_RATE);
-    if (left !== lastClock) { lastClock = left; if ((left <= 10 || v.planted) && left > 0 && !bench.running) audio.clockTick(left <= 5); }
+    if (left !== lastClock) { lastClock = left; if (left <= 10 && left > 0 && !bench.running) audio.clockTick(left <= 5); }
   }
 }
 

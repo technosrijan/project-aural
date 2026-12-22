@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Mesh,
+  AdditiveBlending, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh,
   MeshBasicMaterial, RingGeometry, ShaderMaterial, SphereGeometry, TorusGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -17,8 +17,12 @@ export class ChargeView {
   private readonly ring: Mesh;
   private readonly mat: ShaderMaterial;
   private readonly ringMat: MeshBasicMaterial;
-  private readonly blastMat: MeshBasicMaterial;
+  private readonly blastMat: ShaderMaterial;
   private blastAt = -1;
+  private phase = 0;
+  private lastNow = 0;
+  /** true on the frame a planted charge beeps */
+  beeped = false;
 
   constructor() {
     const parts: BufferGeometry[] = [];
@@ -86,8 +90,19 @@ export class ChargeView {
     this.ring.position.y = 0.02;
     this.ring.renderOrder = 3;
     this.mesh.add(this.ring);
-    this.blastMat = new MeshBasicMaterial({ color: 0xffb070, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false });
-    this.blast = new Mesh(new SphereGeometry(1, 20, 12), this.blastMat);
+    // the shock front: a thin shell, bright only where you look along it, so it never paints over the picture
+    this.blastMat = new ShaderMaterial({
+      uniforms: { uA: { value: 0 } }, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
+      vertexShader: /* glsl */ `varying vec3 vN, vV; void main() { vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }`,
+      fragmentShader: /* glsl */ `
+        uniform float uA; varying vec3 vN, vV;
+        void main() {
+          float e = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+          gl_FragColor = vec4(vec3(1.5, 0.72, 0.3) * uA * (pow(e, 3.5) + 0.05), 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.blast = new Mesh(new SphereGeometry(1, 32, 18), this.blastMat);
     this.blast.name = 'blast';
     this.blast.visible = false;
   }
@@ -95,23 +110,27 @@ export class ChargeView {
   /** show: draw it at x,y,z. fuseLeft: seconds to the blast (planted), or -1. */
   update(now: number, show: boolean, x: number, y: number, z: number, fuseLeft: number): void {
     this.mesh.visible = show;
+    this.beeped = false;
     if (show) {
       this.mesh.position.set(x, y + 0.012, z);
       // a beep: the core flares and dies away, faster near the end
       const hz = fuseLeft < 0 ? 0.6 : fuseLeft < 5 ? 5 : fuseLeft < 15 ? 2.5 : 1.2;
-      const t = ((now / 1000) * hz) % 1, flare = Math.exp(-t * 3.2), planted = fuseLeft >= 0;
+      this.phase += Math.min(0.1, Math.max(0, (now - this.lastNow) / 1000)) * hz;
+      if (this.phase >= 1) { this.phase %= 1; this.beeped = fuseLeft >= 0; }
+      const t = this.phase, flare = Math.exp(-t * 3.2), planted = fuseLeft >= 0;
       const g = this.mat.uniforms.uGlow.value as Color;
       if (planted) g.setRGB(0.9 + 2.4 * flare, 0.1 + 0.42 * flare, 0.03 + 0.12 * flare); else g.setRGB(0.9 + 0.9 * flare, 0.42 + 0.45 * flare, 0.08 + 0.1 * flare);
       this.ring.visible = planted;
       if (planted) { this.ring.scale.setScalar(0.3 + 1.5 * (1 - (1 - t) * (1 - t))); this.ringMat.opacity = 0.7 * (1 - t); }
     }
+    this.lastNow = now;
     if (this.blastAt >= 0) {
       const t = (now - this.blastAt) / 900;
       if (t >= 1) { this.blastAt = -1; this.blast.visible = false; }
       else {
         const s = 2 + 12 * (1 - (1 - t) * (1 - t));
         this.blast.scale.setScalar(s);
-        this.blastMat.opacity = 0.85 * (1 - t);
+        this.blastMat.uniforms.uA.value = (1 - t) * (1 - t);
         this.blast.visible = true;
       }
     }

@@ -4,8 +4,8 @@ import type { BufferMaker } from './gunVoice';
  * The sounds of the place, generated like the guns (gunVoice.ts): the echo of each map, its
  * background, footsteps and bullet strikes by what they land on, and a bullet going past your ear.
  */
-type Buf = { getChannelData(ch: number): Float32Array; numberOfChannels: number; length: number };
-type Maker<B extends Buf> = BufferMaker & { createBuffer(n: number, l: number, sr: number): B };
+export type Buf = { getChannelData(ch: number): Float32Array; numberOfChannels: number; length: number };
+export type Maker<B extends Buf> = BufferMaker & { createBuffer(n: number, l: number, sr: number): B };
 /** the same numbers as render/effects.ts's Surface: stone, wood, metal, glass, soft ground */
 export type SurfaceKind = 0 | 1 | 2 | 3 | 4;
 
