@@ -331,6 +331,10 @@ function placeMenuSquad(): void {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]] as const) if (sim.world.raycast(stageO, stageD.set(dx, 0, dz), r) < r) return false;
     return true;
   };
+  // the low shop rows and halls drawn round the edge of some maps have no walls to bump into, so the
+  // rays above can't see them: keep the camera and the squad out of their footprints by the layout
+  const rises = MAP.geom?.layout?.rise ?? [];
+  const inRise = (x: number, z: number, pad: number) => rises.some((r) => x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad);
   type Spot = { x: number; y: number; z: number };
   let best: Spot[] | null = null, bestCost = Infinity;
   // the map's own view first; then the camera steps back, forward and sideways, and turns a little
@@ -343,6 +347,7 @@ function placeMenuSquad(): void {
       const cx = v[0] + rx * ox - fx * oz, cz = v[2] + rz * ox - fz * oz;
       // the camera itself stands in the open, reached from the map's view without passing a wall
       if ((ox || oz) && (!sim.lineClear(v[0], v[1], v[2], cx, v[1], cz) || !roomAt(cx, v[1], cz, 0.5))) continue;
+      if (inRise(cx, cz, 0.6)) continue;
       for (const ahead of [6.2, 5.8, 6.6, 7.0, 5.4, 7.5]) {
         for (const side of [0, -0.5, 0.5, -1.0, 1.0]) {
           const cost = base + Math.abs(ahead - 6.2) + Math.abs(side) * 1.4;
@@ -352,7 +357,7 @@ function placeMenuSquad(): void {
           for (const [sx, sa] of SPOTS) {
             const x = cx + fx * (ahead + sa) + rx * (side + sx), z = cz + fz * (ahead + sa) + rz * (side + sx);
             const y = floorAt(x, z, v[1] + 0.3);
-            if (!Number.isFinite(y) || (Number.isFinite(floor) && Math.abs(y - floor) > 0.08)) break;
+            if (!Number.isFinite(y) || (Number.isFinite(floor) && Math.abs(y - floor) > 0.08) || inRise(x, z, 0.8)) break;
             floor = Number.isFinite(floor) ? floor : y;
             got.push({ x, y, z });
           }
