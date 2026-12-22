@@ -33,7 +33,22 @@ for P,N,C,J,W,I in L:
     used=len(I);lods.append({'points':n,'corners':used});assert n<65536
     blob+=q.tobytes()+nn.tobytes()+c.tobytes()+J.astype('u1').tobytes()+w.astype('u1').tobytes()+I.astype('<u2').tobytes()
     if used%2: blob+=b'\0\0'
-head={'name':name,'bones':[{'n':a,'p':p,'t':[round(x,6) for x in t],'q':[round(x,6) for x in q]} for a,p,t,q in zip(rig['names'],rig['parent'],rig['T'],rig['Q'])],'root':np.array(rig['root']).T.reshape(-1).round(6).tolist(),
+# ---- its own movement: turns as 16-bit numbers, still bones once
+clips=[];pc=json.load(open('../../src/render/agentClips.json')) if __import__('os').path.exists('../../src/render/agentClips.json') else {}
+import os,re
+if os.path.exists(f'out/{name}.clips.npz'):
+    z=np.load(f'out/{name}.clips.npz');ix={n:i for i,n in enumerate(rig['names'])};low=re.compile('^(root|pelvis|thigh_|calf_|foot_|ball_)');made=sorted({k.split('|')[0] for k in z.files})
+    STAND={'idle':'Idle_Loop','walk':'Walk_Loop','jog':'Jog_Fwd_Loop','sprint':'Sprint_Loop'}
+    for c in made:
+        tr=[];d=0
+        for n,i in ix.items():
+            k=f'{c}|{n}|rotation'
+            if k+'|v' not in z.files or (c in STAND and not low.match(n)): continue
+            v=z[k+'|v'];d=max(d,float(z[k+'|t'][-1]));v=v if np.abs(v-v[0]).max()>.0015 else v[:1];tr.append([i,len(v),len(blob)]);blob+=np.round(v*32767).astype('<i2').tobytes()
+        v=z[f'{c}|pelvis|translation|v'].astype('<f4');o=len(blob);blob+=v.tobytes();e={'name':STAND.get(c,c),'dur':round(d,4),'turns':tr,'hips':[len(v),o]}
+        if e['name'] in pc: e['pace']=round(pc[e['name']]*float(z[f'{c}|stride'] if f'{c}|stride' in z.files else 1),3)
+        clips.append(e)
+head={'name':name,'clips':clips,'bones':[{'n':a,'p':p,'t':[round(x,6) for x in t],'q':[round(x,6) for x in q]} for a,p,t,q in zip(rig['names'],rig['parent'],rig['T'],rig['Q'])],'root':np.array(rig['root']).T.reshape(-1).round(6).tolist(),
  'bind':[np.linalg.inv(m).T.reshape(-1).round(6).tolist() for m in bind],'top':spec['top'],'lo':float(lo),'size':float(sc),'lods':lods}
 h=json.dumps(head,separators=(',',':')).encode();h+=b' '*(-len(h)%4)
 d=struct.pack('<I',len(h))+h+blob;open(out,'wb').write(gzip.compress(d,9,mtime=0));import os;print(out,len(d),'->',os.path.getsize(out),lods)

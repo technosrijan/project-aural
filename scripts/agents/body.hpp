@@ -32,7 +32,7 @@ struct Figure{Rig rig;vector<Part> parts;vector<Mesh> raw;vector<V> inside;vecto
       m.n.resize(m.p.size());m.c.resize(m.p.size());m.w.resize(m.p.size());
       par(m.p.size(),[&](int i){V p=m.p[i];V p0=p;for(int s=0;s<3;s++){V g=grad(q.f,p,.0008f);p=p-g*clampf(q.f(p),-q.cell,q.cell);}m.p[i]=p;V n=grad(q.f,p,.0012f);m.n[i]=q.bend?norm(q.bend(p,n)):n;Col a=q.paint(p,n);for(float t:{.04f,.12f,.3f,.6f,1.f}){if(a.z==zone[i])break;V x=mix(p,inside[i],t);a=q.paint(x,n);if(a.z!=zone[i])a=q.paint(x,grad(q.f,x,.0012f));}
         if(q.shade&&a.glow<=0){ // painted-in shade: how closed in the spot is, near and wide
-          float o=0,s=1;for(float e:{.008f,.02f,.045f,.085f}){o+=s*max(0.f,e-scene(p+n*(e+.0015f),k))/e;s*=.62f;}float ao=1-sat(o*.52f)*q.ao;
+          float o=0,s=1;for(float e:{.008f,.02f,.045f,.085f}){o+=s*max(0.f,e-scene(p+n*(e+.0015f),k))/e;s*=.62f;}float ao=1-sat(o*.52f)*q.ao*(q.aoAt?q.aoAt(p):1);
           // and edges that catch a brush: where the surface turns outward sharply
           float cv=0;for(V t:{norm(cross(n,V(.3f,1,.2f))),V()}){if(dot(t,t)<.5f)t=cross(n,norm(cross(n,V(.3f,1,.2f))));cv+=q.f(p+t*.006f)+q.f(p-t*.006f);}cv=sat(cv/.012f*1.6f);
           a=mix(Col(a.r*.36f,a.g*.35f,a.b*.43f,0,a.z),a,ao);a=mix(a,Col(min(1.f,a.r*1.45f+.035f),min(1.f,a.g*1.45f+.035f),min(1.f,a.b*1.42f+.035f)),cv*.55f*q.edge);}

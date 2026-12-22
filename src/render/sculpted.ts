@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, Group, Matrix4, QuaternionKeyframeTrack, Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack, type KeyframeTrack } from 'three';
 
 /**
  * Our own agents, sculpted in code (scripts/agents) and packed small: a skeleton with each agent's own
@@ -15,8 +15,10 @@ interface Head {
   top: number;
   lo: number; size: number;
   lods: { points: number; corners: number }[];
+  /** its own movement: per bone how many turns and where they start; hips: the pelvis's place, the same way; pace: ground speed it matches (m/s) */
+  clips: { name: string; dur: number; turns: [number, number, number][]; hips: [number, number]; pace?: number }[];
 }
-export interface Sculpted { template: Group; full: BufferGeometry; top: number; pelvis: number }
+export interface Sculpted { template: Group; full: BufferGeometry; top: number; pelvis: number; clips: AnimationClip[]; pace: Record<string, number> }
 
 export async function loadSculpted(url: string): Promise<Sculpted> {
   const res = await fetch(url);
@@ -27,6 +29,7 @@ export async function loadSculpted(url: string): Promise<Sculpted> {
 export function readSculpted(buf: ArrayBuffer): Sculpted {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Head;
   let o = 4 + n;
+  const data = o;
   const geos = head.lods.map(({ points, corners }) => {
     const g = new BufferGeometry(), p16 = new Uint16Array(buf, o, points * 4); o += points * 8;
     const pos = new Float32Array(points * 3);
@@ -53,7 +56,18 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
   template.add(arm, mesh);
   mesh.bind(new Skeleton(bones, head.bind.map((m) => new Matrix4().fromArray(m))), new Matrix4());
   const pel = head.bones.findIndex((b) => b.n === 'pelvis');
-  return { template, full: geos[0], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
+  const times = (k: number, dur: number) => Float32Array.from({ length: k }, (_, i) => (k > 1 ? (i / (k - 1)) * dur : 0)), pace: Record<string, number> = {};
+  const clips = (head.clips ?? []).map((c) => {
+    const tracks: KeyframeTrack[] = c.turns.map(([b, k, at]) => {
+      const q = new Int16Array(buf.slice(data + at, data + at + k * 8));
+      return new QuaternionKeyframeTrack(head.bones[b].n + '.quaternion', times(k, c.dur) as unknown as number[], Float32Array.from(q, (v) => v / 32767) as unknown as number[]);
+    });
+    const [k, at] = c.hips;
+    tracks.push(new VectorKeyframeTrack('pelvis.position', times(k, c.dur) as unknown as number[], new Float32Array(buf.slice(data + at, data + at + k * 12)) as unknown as number[]));
+    if (c.pace) pace[c.name] = c.pace;
+    return new AnimationClip(c.name, c.dur, tracks);
+  });
+  return { template, clips, pace, full: geos[0], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
 }
 
 const LINEAR = Uint16Array.from({ length: 256 }, (_, i) => Math.round(new Color().setRGB(i / 255, 0, 0, 'srgb').r * 65535));

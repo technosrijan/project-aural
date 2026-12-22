@@ -14,13 +14,14 @@ def M(t,q):
 def posed():
     q=Q.copy();t=T.copy()
     if pose!='bind':
-        clip,tm=pose.split(':');tm=float(tm);z=np.load('clips.npz')
+        clip,tm=pose.split(':');tm=float(tm);own=clip[0].islower();z=np.load(f'out/{name}.clips.npz' if own else 'clips.npz')
         for i,n in enumerate(names):
+            if 'tail_' in n: q[i]=Q[i]
             k=f'{clip}|{n}|rotation'
             if k+'|t' in z:
                 tt=z[k+'|t'];v=z[k+'|v'];j=min(len(tt)-1,np.searchsorted(tt,tm));q[i]=v[j]/np.linalg.norm(v[j])
             if n=='pelvis' and f'{clip}|{n}|translation|t' in z:
-                v=z[f'{clip}|{n}|translation|v'];tt=z[f'{clip}|{n}|translation|t'];t[i]=v[min(len(tt)-1,np.searchsorted(tt,tm))]*np.linalg.norm(T[i])/.9167
+                v=z[f'{clip}|{n}|translation|v'];tt=z[f'{clip}|{n}|translation|t'];t[i]=v[min(len(tt)-1,np.searchsorted(tt,tm))]*(1 if own else np.linalg.norm(T[i])/.9167)
     G=[]
     for i in range(len(names)): G.append((G[par[i]] if par[i]>=0 else np.eye(4))@M(t[i],q[i]))
     return np.array([root@g for g in G])
@@ -40,12 +41,12 @@ void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=-n;float d=dot(n,sd),lit=s
 vb=c.buffer(np.hstack([p,n,C]).astype('f4').tobytes());ib=c.buffer(I.astype('u4').tobytes());va=c.vertex_array(pr,[(vb,'3f 3f 4f','p','n','c')],ib)
 hd=G[names.index('Head')][:3,3];hand=G[names.index('hand_l')][:3,3];cen=np.array([0,.93,0])
 VV={'front':(cen,5.2,0,0,24),'q':(cen,5.2,.6,.02,24),'side':(cen,5.2,1.57,0,24),'back':(cen,5.2,3.14,0,24),'backq':(cen,5.2,2.5,.05,24),'low':(cen+[0,-.05,0],4.2,.35,-.12,28),
-'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'hand':(hand,1.0,.5,.2,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
+'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'hand':(hand,1.0,.5,.2,22),'torso':(np.array([0,1.25,0]),2.2,.45,.05,20),'torsof':(np.array([0,1.25,0]),2.2,0,.05,20),'torsob':(np.array([0,1.2,0]),2.2,2.7,.1,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
 def persp(f,a):
     t=1/np.tan(np.radians(f)/2);m=np.zeros((4,4));m[0,0]=t/a;m[1,1]=t;m[2,2]=-1.002;m[2,3]=-.1002;m[3,2]=-1;return m
 ims=[]
 for v in views.split(','):
-    at,dist,yaw,pit,f=VV[v];w=H if 'face' in v or 'bust' in v or v in('hand','feet') else int(H*.56);sz=(w*2,H*2)
+    at,dist,yaw,pit,f=VV[v];w=H if 'face' in v or 'bust' in v or v in('hand','feet','torso','torsof','torsob') else int(H*.56);sz=(w*2,H*2)
     e=at+dist*np.array([np.sin(yaw)*np.cos(pit),np.sin(pit),np.cos(yaw)*np.cos(pit)]);z=(e-at)/np.linalg.norm(e-at);x=np.cross([0,1,0],z);x/=np.linalg.norm(x);y=np.cross(z,x);Vm=np.eye(4);Vm[:3,:3]=[x,y,z];Vm[:3,3]=-Vm[:3,:3]@e
     fb=c.framebuffer([c.texture(sz,4)],c.depth_renderbuffer(sz));fb.use();fb.clear(.40,.44,.50,1);c.enable(moderngl.DEPTH_TEST);sd=np.array([np.sin(yaw-.75)*.75,.62,np.cos(yaw-.75)*.75]);sd/=np.linalg.norm(sd)
     pr['V'].write(Vm.T.astype('f4').tobytes());pr['Pj'].write(persp(f,w/H).T.astype('f4').tobytes());pr['sd'].value=tuple(sd);va.render()

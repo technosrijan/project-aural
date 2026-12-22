@@ -1,1 +1,48 @@
-{"vesper":{"body":"male","top":1.853,"stretch":{"calf":1.035,"foot":1.045,"spine_02":0.98,"spine_03":0.97,"neck_01":0.99,"Head":1.04}}}
+{
+ "vesper": {
+  "body": "male",
+  "top": 1.853,
+  "stretch": {
+   "calf": 1.035,
+   "foot": 1.045,
+   "spine_02": 0.98,
+   "spine_03": 0.97,
+   "neck_01": 0.99,
+   "Head": 1.04
+  },
+  "loose": {
+   "tail_l": {
+    "from": "pelvis",
+    "at": [
+     0.095,
+     1.055,
+     -0.11
+    ]
+   },
+   "tail_r": {
+    "from": "pelvis",
+    "at": [
+     -0.095,
+     1.055,
+     -0.11
+    ]
+   },
+   "tail_l2": {
+    "from": "tail_l",
+    "at": [
+     0.115,
+     0.8,
+     -0.165
+    ]
+   },
+   "tail_r2": {
+    "from": "tail_r",
+    "at": [
+     -0.115,
+     0.8,
+     -0.165
+    ]
+   }
+  }
+ }
+}

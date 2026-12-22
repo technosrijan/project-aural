@@ -47,6 +47,8 @@ export interface AgentLib {
   full: (BufferGeometry | null)[];
   /** per agent: clips with the pelvis height fitted to its legs */
   clips: Map<string, AnimationClip>[];
+  /** per agent: the ground speed each leg cycle matches (m/s) */
+  pace: Record<string, number>[];
   /** per agent: where the face is, for painting it (null: the face is modelled) */
   faces: (Vector4 | null)[];
   /** per agent: how the head sits when it looks straight ahead over a gun */
@@ -87,12 +89,14 @@ export async function loadAgents(): Promise<AgentLib> {
   const bodyClips = { male: fitted(pelvisOf(bodies.male)), female: fitted(pelvisOf(bodies.female)) };
   const bodyHeads = { male: levelHead(bodies.male, bodyClips.male), female: levelHead(bodies.female, bodyClips.female) };
 
-  const templates: Object3D[] = [], scales: number[] = [], faces: (Vector4 | null)[] = [], full: (BufferGeometry | null)[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [];
+  const templates: Object3D[] = [], scales: number[] = [], faces: (Vector4 | null)[] = [], full: (BufferGeometry | null)[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], pace: Record<string, number>[] = [];
   const made = await own;
   for (const [i, def] of AGENTS.entries()) {
     const s = made[i];
     if (s) {
       const c = fitted(s.pelvis);
+      for (const own of s.clips) c.set(own.name, own); // its own way of standing and running, over the pack's
+      pace.push({ ...CLIP_SPEED, ...s.pace });
       scales.push((BODY.headY + BODY.headRadius) / s.top); templates.push(s.template); full.push(s.full); faces.push(null); clips.push(c); heads.push(levelHead(s.template, c));
       continue;
     }
@@ -108,14 +112,14 @@ export async function loadAgents(): Promise<AgentLib> {
     const hb = mesh.skeleton.bones.findIndex((b) => b.name === 'Head'), hp0 = new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[hb]).invert());
     faces.push(new Vector4(hp0.x, hp0.y, hp0.z, MOUTH[def.body]));
     mesh.frustumCulled = false;
-    templates.push(src); full.push(null); clips.push(bodyClips[def.body]); heads.push(bodyHeads[def.body]);
+    templates.push(src); full.push(null); pace.push(CLIP_SPEED); clips.push(bodyClips[def.body]); heads.push(bodyHeads[def.body]);
   }
 
   const byKey = new Map<string, BufferGeometry>();
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, full, scales, faces, clips, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, full, scales, faces, clips, pace, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -259,7 +263,7 @@ function holdOf(key: string): Hold {
 const enum A {
   Idle, Walk, Jog, Sprint, Jump,
   AimN, Hit,
-  Death, Kneel, CrouchIdle, CrouchFwd,
+  Death, Kneel, CrouchIdle, CrouchFwd, Stage,
   N,
 }
 const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
@@ -268,6 +272,7 @@ const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
   [A.AimN, 'Pistol_Aim_Neutral', 'upper', true], [A.Hit, 'Hit_Chest', 'upper', false],
   [A.Death, 'Death01', 'full', false], [A.Kneel, 'Fixing_Kneeling', 'full', true],
   [A.CrouchIdle, 'Crouch_Idle_Loop', 'lower', true], [A.CrouchFwd, 'Crouch_Fwd_Loop', 'lower', true],
+  [A.Stage, 'lobby', 'full', true],
 ];
 
 function part(c: AnimationClip, which: 'lower' | 'upper' | 'full'): AnimationClip {
@@ -305,6 +310,9 @@ export class Agent {
   private mixed: Quaternion[] = [];
   private gunKind = -1;
   private dead = false;
+  /** it has something of its own to do in the lobby, with no gun in its hands */
+  private readonly staged: boolean;
+  private readonly loose: Loose[] = [];
   /** how hard the shot that ended it was: a heavier one drops it faster */
   weight = 1;
   private kick = 0;
@@ -341,7 +349,13 @@ export class Agent {
       if (!loop) a.paused = true;
       this.act[id] = a;
     }
+    this.staged = clips.has('lobby');
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
+    // coat tails and the like: bones that only this code moves
+    for (const side of ['l', 'r'] as const) {
+      const b = this.model.getObjectByName('tail_' + side) as Bone | undefined;
+      if (b) this.loose.push({ bone: b, tip: this.model.getObjectByName('tail_' + side + '2') as Bone, thigh: this.model.getObjectByName('thigh_' + side) as Bone, knee: this.model.getObjectByName('calf_' + side) as Bone, a: 0, v: 0, a2: 0, v2: 0, s: 0 });
+    }
     // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
     this.gunMat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
     this.gunAir = airOf(this.gunMat);
@@ -375,8 +389,9 @@ export class Agent {
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
   update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, step: number, hit: boolean): void {
     const T = this.T; T.fill(0);
-    const alive = a.alive;
-    if (!alive) {
+    const alive = a.alive, act = this.relaxed && this.staged;
+    if (act) T[A.Stage] = 1;
+    else if (!alive) {
       if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE * this.weight; d.paused = false; d.play(); this.dead = true; }
       T[A.Death] = 1;
     } else {
@@ -395,8 +410,8 @@ export class Agent {
           T[A.Idle] = Math.max(0, 1 - wWalk - wJog - wSpr) * up;
           T[A.Walk] = wWalk * up; T[A.Jog] = wJog * up; T[A.Sprint] = wSpr * up;
           T[A.CrouchIdle] = c * (1 - mv); T[A.CrouchFwd] = c * mv;
-          this.act[A.CrouchFwd].timeScale = dir * Math.max(0.6, Math.min(2, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)['Crouch_Fwd_Loop'] ?? 0.75)));
-          const pace = (clip: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, s / Math.max(0.1, (CLIP_SPEED as Record<string, number>)[clip] ?? 1)));
+          this.act[A.CrouchFwd].timeScale = dir * Math.max(0.6, Math.min(2, s / Math.max(0.1, this.lib.pace[this.agent]['Crouch_Fwd_Loop'] ?? 0.75)));
+          const pace = (clip: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, s / Math.max(0.1, this.lib.pace[this.agent][clip] ?? 1)));
           this.act[A.Walk].timeScale = dir * pace('Walk_Loop', 0.6, 2.2);
           this.act[A.Jog].timeScale = dir * pace('Jog_Fwd_Loop', 0.6, 1.4);
           this.act[A.Sprint].timeScale = dir * pace('Sprint_Loop', 0.7, 1.3);
@@ -424,11 +439,42 @@ export class Agent {
     for (let i = 0; i < this.held.length; i++) this.held[i].quaternion.copy(this.mixed[i]);
     this.mixer.update(dt);
     for (let i = 0; i < this.held.length; i++) this.mixed[i].copy(this.held[i].quaternion);
-    const want = alive && !a.acting ? 1 : 0;
+    this.gun.visible &&= !act;
+    const want = alive && !a.acting && !act ? 1 : 0;
     this.grip += (want - this.grip) * (alive ? ease : 1);
     if (this.grip > 0.01 && alive) this.hold(dt, a, speed, -legYaw);
+    if (this.loose.length) this.swing(dt, a, a.s.yaw + Math.PI + legYaw);
     this.kick *= Math.exp(-dt * 16);
   }
+
+  /**
+   * Coat tails: each hangs from the waist as a weight on two hinges. It trails behind a run, lifts in a
+   * drop, swings on after a stop, and a leg going back pushes it out of the way.
+   */
+  private swing(dt: number, a: Actor, yaw: number): void {
+    const h = Math.min(dt, 1 / 30), v = a.s.vel, sy = Math.sin(yaw), cy = Math.cos(yaw);
+    // speed ahead and to the left, in the hips' own frame
+    const ahead = v.x * sy + v.z * cy, left = v.x * cy - v.z * sy;
+    this.wave += dt * (2.2 + Math.abs(ahead) * 1.5);
+    F2.setFromAxisAngle(UP, yaw);
+    this.loose.forEach((l, i) => {
+      const drag = Math.max(-0.25, Math.min(0.95, ahead * 0.085)) + Math.max(-0.2, Math.min(0.6, -v.y * 0.07));
+      const flap = Math.min(1, Math.abs(ahead) / 6) * 0.07 * Math.sin(this.wave * 1.9 + i * 1.7);
+      l.v += ((drag + flap - l.a) * 70 - l.v * 7.5) * h; l.a += l.v * h;
+      // the leg it hangs over
+      l.thigh.updateWorldMatrix(true, false); place(l.knee);
+      SA.setFromMatrixPosition(l.knee.matrixWorld).sub(SB.setFromMatrixPosition(l.thigh.matrixWorld));
+      const back = Math.atan2(-(SA.x * sy + SA.z * cy), Math.max(0.05, -SA.y)), clear = Math.min(1.5, back + 0.05);
+      if (a.alive && l.a < clear) { l.a = clear; l.v = Math.max(l.v, 0); }
+      l.v2 += ((l.a * 1.12 + flap * 2 - l.v * 0.05 - l.a2) * 95 - l.v2 * 8) * h; l.a2 += l.v2 * h;
+      l.s += (Math.max(-0.35, Math.min(0.35, -left * 0.05)) - l.s) * Math.min(1, dt * 7);
+      worldQ(l.bone.parent!, q3);
+      q1.setFromAxisAngle(X, l.a).multiply(q2.setFromAxisAngle(Z, l.s)).premultiply(F2);
+      if (a.alive) l.bone.quaternion.copy(q3.invert().multiply(q1));
+      q2.setFromAxisAngle(X, Math.max(-0.5, Math.min(0.7, l.a2 - l.a))); l.tip.quaternion.copy(q2);
+    });
+  }
+  private wave = 0;
 
   /** 1 alive, down to 0 as life leaves: the outline and the suit's lights go out with it. */
   power(k: number): void {
@@ -561,6 +607,8 @@ export class Agent {
   }
 }
 
+interface Loose { bone: Bone; tip: Bone; thigh: Bone; knee: Bone; a: number; v: number; a2: number; v2: number; s: number }
+
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
 const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: -0.02, tilt: -0.16 };
@@ -590,6 +638,7 @@ const HAND_R = new Vector3(0.028, 0.085, 0.018), HAND_L = new Vector3(0.03, 0.08
 /** the gun as a child of the right hand */
 const GUN_IN_HAND = new Matrix4().compose(HAND_R, RIGHT_HAND.clone().invert(), new Vector3(1, 1, 1));
 
+const F2 = new Quaternion();
 const F = new Quaternion(), Q = new Quaternion(), old = new Quaternion(), qp = new Quaternion(), qn = new Quaternion(), qh = new Quaternion(), qGun = new Quaternion();
 const qBack = new Quaternion(), qPitch = new Quaternion(), qLean = new Quaternion(), qStep = new Quaternion(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion();
 const AX = new Vector3(), V0 = new Vector3(), V1 = new Vector3(), V2 = new Vector3(), at = new Vector3(), hp = new Vector3(), PO = new Vector3();

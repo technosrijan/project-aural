@@ -71,7 +71,7 @@ inline Col mix(Col a,Col b,float t){t=sat(t);return{mixf(a.r,b.r,t),mixf(a.g,b.g
 // ---- parts
 typedef function<float(V)> F; typedef function<Col(V,V)> P;
 struct W4{int j[4]={0,0,0,0};float w[4]={1,0,0,0};}; typedef function<W4(V)> WF;
-struct Part{string name;F f;P paint;WF w;V lo,hi;float cell=.006f;int tris=500;float ao=1;float edge=1;float hold=1; /* how much of the thinning it takes at the lower level of detail */ bool shade=true;bool twoSided=false;function<float(V)> keep;function<V(V,V)> bend;};
+struct Part{string name;F f;P paint;WF w;V lo,hi;float cell=.006f;int tris=500;float ao=1;float edge=1;float hold=1; /* how much of the thinning it takes at the lower level of detail */ bool shade=true;bool twoSided=false;function<float(V)> keep;function<float(V)> aoAt;function<V(V,V)> bend;};
 struct Mesh{vector<V> p,n;vector<Col> c;vector<W4> w;vector<uint32_t> i;vector<int> z;};
 inline V grad(const F&f,V p,float e=.0006f){return norm(V(f({p.x+e,p.y,p.z})-f({p.x-e,p.y,p.z}),f({p.x,p.y+e,p.z})-f({p.x,p.y-e,p.z}),f({p.x,p.y,p.z+e})-f({p.x,p.y,p.z-e})));}
 template<class T> void par(int n,T fn){int k=max(1u,std::thread::hardware_concurrency());vector<std::thread> t;for(int i=0;i<k;i++)t.emplace_back([&,i]{for(int q=i;q<n;q+=k)fn(q);});for(auto&x:t)x.join();}
