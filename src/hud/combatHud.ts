@@ -3,6 +3,7 @@
  * and the death screen. Plain DOM, written only when a value changes, moved with
  * transform and opacity so it never triggers layout in the frame loop.
  */
+import { reticleSvg } from './reticles';
 import { GUN_NAMES } from '../sim/weapons';
 
 export class CombatHud {
@@ -85,9 +86,9 @@ export class CombatHud {
     this.noticeEl = el('c-notice', this.root);
     // scope and sight overlays sit under the HUD's buttons, so the stick and fire stay in sight
     this.scopeEl = el('c-scope', document.body);
-    this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot"></i>';
+    this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot" data-aim="mid"></i>';
     this.sightEl = el('c-sight', document.body);
-    this.sightEl.innerHTML = '<b class="eye"></b><i class="ring"></i><i class="dot"></i><i class="chev"></i><i class="tick t1"></i><i class="tick t2"></i><i class="tick t3"></i>';
+    this.sightEl.innerHTML = '<b class="eye"></b>' + reticleSvg('holo') + reticleSvg('optic');
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);

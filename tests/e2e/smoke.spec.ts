@@ -799,6 +799,30 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
+/**
+ * The point each visible aiming mark tells the player to aim with, against the middle of the game's
+ * canvas, where the camera looks and the shot goes. A chevron aims with its top corner, a dot with its
+ * middle (data-aim, hud/reticles.ts). Turned mode rotates the page, so an element's top is then its right.
+ */
+async function expectAimAtShot(page: Page, what: string): Promise<void> {
+  const marks = await page.evaluate(() => {
+    const rot = document.documentElement.classList.contains('rot');
+    const c = (window as any).__aural.gfx.renderer.domElement.getBoundingClientRect();
+    const seen = [...document.querySelectorAll<Element>('[data-aim], #crosshair .xd')].filter((e) => {
+      for (let n: Element | null = e; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.5) return false; }
+      return true;
+    });
+    return seen.map((e) => {
+      const r = e.getBoundingClientRect(), tip = e.getAttribute('data-aim') === 'tip';
+      const x = tip && rot ? r.right : (r.left + r.right) / 2, y = tip && !rot ? r.top : (r.top + r.bottom) / 2;
+      return { mark: e.getAttribute('class') ?? '', dx: x - (c.left + c.right) / 2, dy: y - (c.top + c.bottom) / 2 };
+    });
+  });
+  console.log('AIM', what, JSON.stringify(marks));
+  expect(marks.length, what + ' shows an aiming mark').toBeGreaterThan(0);
+  for (const m of marks) { expect(Math.abs(m.dx), `${what} ${m.mark} sideways`).toBeLessThanOrEqual(0.75); expect(Math.abs(m.dy), `${what} ${m.mark} up or down`).toBeLessThanOrEqual(0.75); }
+}
+
 test('sights: every gun aimed in, start screen style review (screenshots of the sights)', async ({ page }) => {
   test.setTimeout(500_000);
   await page.goto('./?autostart');
@@ -816,6 +840,7 @@ test('sights: every gun aimed in, start screen style review (screenshots of the 
     await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
     await page.waitForTimeout(400);
     await page.screenshot({ path: `test-results/screens/sight-${g}.png` });
+    await expectAimAtShot(page, `gun ${g}`);
   }
   expect(errors).toEqual([]);
 });
@@ -1381,6 +1406,23 @@ test('phone held upright: the game turns to landscape, and touches, the stick an
   await touch('pointerdown', fire.x, fire.y, 7);
   expect(await page.evaluate(() => (window as any).__aural.controls.fireHeld)).toBe(true);
   await touch('pointerup', fire.x, fire.y, 7);
+  // the reticle still sits where the shot goes with the page turned: a magnified optic and a sniper scope
+  for (const name of ['Quill', 'Verdict', 'Longshot']) {
+    const g = await page.evaluate((n) => (window as any).__aural.sim.defs.findIndex((d: any) => d.name === n), name);
+    await page.evaluate((g) => {
+      const a = (window as any).__aural, p = a.sim.you;
+      a.controls.ads = false; p.godMode = true;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, g);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    await expectAimAtShot(page, `${name}, page turned`);
+    await page.screenshot({ path: `test-results/screens/upright-sight-${name}.png` });
+  }
+  await page.evaluate(() => { const a = (window as any).__aural; a.controls.ads = false; a.sim.you.w.slot = 1; });
+  await page.waitForFunction(() => (window as any).__aural.vm.adsWeight < 0.01, null, { timeout: 30000 });
   // a swipe across the middle of the game (down the glass, since the page is turned) turns the view, not tilts it
   const sx = 200, sy = 430;
   const view = () => page.evaluate(() => { const p = (window as any).__aural.sim.player; return { y: p.yaw, p: p.pitch }; });
