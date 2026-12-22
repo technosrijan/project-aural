@@ -1531,6 +1531,7 @@ function begin(c: MenuChoice): void {
   act: (on: boolean) => { matchHud.actHeld = on; },
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
+  onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,
   menuFrames: () => menuFrames,
   bootDone: () => !document.getElementById('boot'),
   bots: () => {
@@ -1602,9 +1603,9 @@ function menuFrame(now: number): void {
   menuWide += (wide - menuWide) * Math.min(1, (menuLast ? now - menuLast : 0) / 260);
   if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
     const dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 1.04 + 0.08 * menuWide + 0.28 * menuClose);
+    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 0.93 + 0.19 * Math.min(1, menuWide) + 0.39 * menuClose);
     pitch = Math.atan2(aimY - gfx.camera.position.y, d);
-    const hfov = portraitOn ? 12 : 47 + 6.5 * menuWide - 9 * menuClose;
+    const hfov = portraitOn ? 12 : 41.5 + 12 * Math.min(1, menuWide) + 6.5 * Math.max(0, menuWide - 1) - 3.5 * menuClose;
     fov = hfov - tuning.camera.hfov;
     // the front agent a little left of centre (the gap between the party seats and the match card); centred on the Agents tab
     // (with one friend, the pair sits in the middle of the gap)
@@ -1628,7 +1629,7 @@ function menuFrame(now: number): void {
   for (let k = 0; k < 3; k++) {
     const a = menuSquad[k + 1];
     platePts[k] = null;
-    if (!squad || !onStage(k + 1)) continue;
+    if (!squad || !onStage(k + 1) || !menuFriends.length) continue; // alone, nobody needs telling who that is
     plateV.set(a.s.pos.x, a.s.pos.y, a.s.pos.z).project(gfx.camera);
     if (plateV.z >= 1) continue;
     const y = cr.top + (1 - plateV.y) * 0.5 * cr.height;
