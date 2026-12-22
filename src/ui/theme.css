@@ -598,7 +598,7 @@ body.over-open .match { visibility: hidden; }
 .fs-holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .fs-holds button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px 9px; background: rgba(214, 232, 255, 0.06) !important; color: var(--text) !important;
   box-shadow: inset 0 0 0 1px var(--line); }
-.fs-holds button.on { background: rgba(63, 224, 200, 0.14) !important; box-shadow: inset 0 0 0 2px var(--ally); }
+.fs-holds button.on { background: rgba(63, 224, 200, 0.14) !important; color: var(--text) !important; box-shadow: inset 0 0 0 2px var(--ally); }
 .fs-holds b { font: 600 13px/1.2 var(--display); }
 .fs-holds small { font: 500 11px/1.25 -apple-system, system-ui, sans-serif; color: var(--mute); }
 .fs-phone { position: relative; display: block; width: 118px; max-width: 100%; aspect-ratio: 2; border-radius: 9px; background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 0 1.5px var(--line-hi); overflow: hidden; }

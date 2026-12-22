@@ -12,7 +12,7 @@ const GYRO: { v: Tuning['gyro']['mode']; name: string }[] = [{ v: 'off', name: '
 const HOLDS = [
   { id: '2t', name: 'Two thumbs', line: 'Easiest to start with' },
   { id: '3f', name: 'Three fingers', line: 'Left index finger fires' },
-  { id: '4f', name: 'Four fingers', line: 'Both index fingers, thumbs free' },
+  { id: '4f', name: 'Four fingers', line: 'Index fingers fire and aim' },
 ];
 
 export function needsFirstRun(): boolean {
