@@ -404,7 +404,7 @@ test('kill moment: a body shot, a headshot and the third of a streak, frame by f
     const down = await page.evaluate(([k, head]) => {
       const w = window as any, a = w.__aural, sim = a.sim, foe = sim.actors.filter((b: any) => b.squad !== sim.you.squad)[k as number], eyeY = sim.player.pos.y + 1.6;
       const z = 18 - 7.5, x = 0.25;
-      foe.s.pos.set(x, 0.1, z); foe.s.prevPos.copy(foe.s.pos); foe.s.vel.set(0, 0, 0); foe.s.yaw = foe.s.prevYaw = foe.cmd.yaw = Math.PI - 0.35; foe.hp = 20;
+      foe.s.pos.set(x, 0.1, z); foe.s.prevPos.copy(foe.s.pos); foe.s.vel.set(0, 0, 0); foe.s.yaw = foe.s.prevYaw = foe.cmd.yaw = Math.PI - 0.35; foe.hp = 20; foe.guardUntil = 0;
       sim.you.w.mag[0] = 25;
       const aim = () => a.setView(Math.atan2(-(x - sim.player.pos.x), -(z - sim.player.pos.z)), Math.atan2((head ? 1.66 : 1.22) + 0.1 - eyeY, 7.5));
       for (let i = 0; i < 40; i++) { aim(); w.__step(1000 / 60); }
