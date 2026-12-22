@@ -479,20 +479,21 @@ async function clearBots(page: Page) {
       k++;
     }
   });
-  for (let n = 0; n < 40; n++) {
-    const left = await page.evaluate(() => {
+  for (let n = 0; n < 120; n++) {
+    const { left, frame } = await page.evaluate(() => {
       const a = (window as any).__aural;
       const p = a.sim.player;
       const t = a.sim.actors.find((b: any, i: number) => i > 0 && b.alive && b.squad !== 0);
-      if (!t) { a.controls.fireHeld = false; return 0; }
+      if (!t) { a.controls.fireHeld = false; return { left: 0, frame: 0 }; }
       const dx = t.s.pos.x - p.pos.x, dy = t.s.pos.y - p.pos.y, dz = t.s.pos.z - p.pos.z;
-      a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
+      a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)) - 0.035); // the chest, from your eye
       a.sim.you.w.reserve[a.sim.you.w.slot] = 99; a.sim.you.w.mag[a.sim.you.w.slot] = 12; // a long reload here only slows the test
       a.controls.fireHeld = !a.controls.fireHeld || a.sim.you.w.slot === 0;
-      return a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive && b.squad !== 0).length;
+      return { left: a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive && b.squad !== 0).length, frame: a.stats.totalFrames };
     });
     if (left === 0) break;
-    await page.waitForTimeout(150);
+    // the trigger is read once a frame: hold each state for one, however slow this machine draws
+    await page.waitForFunction((f) => (window as any).__aural.stats.totalFrames > f + 1, frame);
   }
   await page.evaluate(() => { (window as any).__aural.controls.fireHeld = false; });
 }

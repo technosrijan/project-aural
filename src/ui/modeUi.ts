@@ -1,4 +1,6 @@
 import './modes.css';
+import { taken } from './spots';
+import { vh, vw } from '../platform/viewport';
 import { ITEM_OF_GUN, Item, gunOf, itemDef } from '../sim/match';
 import { gunMark } from './gunMark';
 import { GUN_IDS } from '../arsenal/catalog';
@@ -112,10 +114,24 @@ export class ModeUi {
   deathPicker(show: boolean, current: Item): void {
     if (show !== this.pickerOn) {
       this.pickerOn = show;
+      if (show) this.placePicker();
       this.picker.classList.toggle('on', show);
       document.body.classList.toggle('picking', show);
     }
     if (show && current !== this.picked) this.setPicked(current);
+  }
+
+  /** The guns sit between the stick and the right fire button, so a thumb resting there never picks one. */
+  private placePicker(): void {
+    const W = vw(), H = vh();
+    let lo = 0, hi = W;
+    for (const r of taken('.hud-joystick, .hud-fire, .hud-fireLeft')) {
+      if (r.bottom < H * 0.6) continue;
+      if ((r.left + r.right) / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
+    }
+    const n = Math.max(4, Math.min(6, Math.floor((hi - lo - 12 + 4) / 74))), w = n * 74 - 4;
+    const x = Math.max(lo + 6 + w / 2, Math.min(hi - 6 - w / 2, W / 2));
+    this.picker.style.setProperty('--n', String(n)); this.picker.style.setProperty('--x', `${Math.round(x)}px`);
   }
 
   private setPicked(id: Item): void {

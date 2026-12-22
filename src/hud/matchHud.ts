@@ -244,11 +244,11 @@ export class MatchHud {
   /** The scoreboard over the match for a few seconds (tap it to close). */
   showBoard(now: number, rows: ScoreRow[], ffa: boolean, title: string, sub = '', score: [number, number] | null = null): void {
     this.board.innerHTML = `<div class="m-board-card"><div class="m-board-head"><b>${title}</b><span>${sub}</span></div>${scoreTables(rows, ffa, score)}<small>Tap to close</small></div>`;
-    this.board.classList.add('on');
+    this.board.classList.add('on'); document.body.classList.add('board-open');
     this.boardUntil = now + 5000;
   }
 
-  hideBoard(): void { this.board.classList.remove('on'); this.boardUntil = 0; }
+  hideBoard(): void { this.board.classList.remove('on'); document.body.classList.remove('board-open'); this.boardUntil = 0; }
 
   hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
 

@@ -130,7 +130,7 @@ export function recordMatch(m: MatchResult): XpReport {
   const parts: [string, number][] = [['Match', 120]];
   if (m.won > 0) parts.push(['Victory', 220]);
   if (m.kills) parts.push([`${m.kills} kills`, m.kills * 20]);
-  if (m.heads) parts.push([`${m.heads} headshots`, m.heads * 10]);
+  if (m.heads) parts.push([`${m.heads} headshot${m.heads > 1 ? 's' : ''}`, m.heads * 10]);
   if (m.rounds && ROUND_KINDS.includes(m.kind)) parts.push([`${m.rounds} rounds`, m.rounds * 30]);
   if (m.mvp) parts.push(['MVP', 150]);
 

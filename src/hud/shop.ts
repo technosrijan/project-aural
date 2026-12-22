@@ -118,7 +118,7 @@ export class ShopPanel {
     if (isGunItem(id)) {
       const g = gunOf(id), spec = CATALOG[g], d = this.defs()[g] ?? spec.stats;
       this.info.innerHTML = `<div class="s-what"><b>${spec.name}</b><small>${CLASS_LABEL[spec.cls]} · ${d.mag} rounds</small></div><div class="s-stats">` +
-        gunStats(d, spec.mobility).map(([label, v, num]) => `<div class="s-stat"><span>${label}<em>${num}</em></span><i><s style="transform:scaleX(${v.toFixed(2)})"></s></i></div>`).join('') + '</div>';
+        gunStats(d, spec.mobility).map(([label, v, num]) => `<div class="s-stat"><span>${label}<em>${num.replace(' rpm', '')}</em></span><i><s style="transform:scaleX(${v.toFixed(2)})"></s></i></div>`).join('') + '</div>';
     } else {
       const text = id === Item.LightShield ? 'Soaks up part of every hit, 25 points.' : id === Item.HeavyShield ? 'Soaks up part of every hit, 50 points.' : 'Throw it to block sight for 15 seconds.';
       this.info.innerHTML = `<div class="s-what"><b>${it.name}</b><small>${text}</small></div>`;
