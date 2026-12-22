@@ -33,7 +33,9 @@ export class CombatHud {
   private readonly deathWatch: HTMLDivElement;
   private out = false;
   private watching = '';
-  private scoped = false;
+  private scopedOn = false;
+  /** the sniper scope is showing */
+  get scoped(): boolean { return this.scopedOn; }
 
   private hp = -1; private mag = -1; private res = -2; private slot = -1; private k = -1; private d = -1;
   private reloadShown = false;
@@ -149,10 +151,27 @@ export class CombatHud {
 
   /** The sniper scope: a dark ring with a fine reticle over the zoomed view. */
   scope(on: boolean): void {
-    if (on === this.scoped) return;
-    this.scoped = on;
+    if (on === this.scopedOn) return;
+    this.scopedOn = on;
     this.scopeEl.classList.toggle('on', on);
     document.body.classList.toggle('scoped', on);
+    // in quickly: the glass comes up from slightly large and clears in about a tenth of a second.
+    // Out is instant, so coming off the scope never costs a frame of view.
+    if (on && this.scopeEl.animate) {
+      this.scopeEl.animate([{ opacity: 0.2, transform: 'scale(1.14)' }, { opacity: 1, transform: 'scale(1)' }],
+        { duration: 110, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    }
+  }
+
+  /** A shot through the scope: the glass jumps up and back, and the reticle blooms for an instant. */
+  scopeKick(): void {
+    if (!this.scopedOn || !this.scopeEl.animate) return;
+    this.scopeEl.animate([
+      { transform: 'translateY(0) scale(1)' },
+      { transform: 'translateY(calc(-3.5 * var(--vh))) scale(1.08)', offset: 0.18 },
+      { transform: 'translateY(calc(0.6 * var(--vh))) scale(1.015)', offset: 0.6 },
+      { transform: 'translateY(0) scale(1)' },
+    ], { duration: 150, easing: 'ease-out' });
   }
 
   /** progress 0..1, or -1 when not reloading */

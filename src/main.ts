@@ -547,10 +547,16 @@ function handleEvents(now: number): void {
         shots++;
         if (!bench.running) audio.gun(ev.slot[e]); else bench.shots++;
         vm.fire(now);
-        feel.shot(ev.slot[e], controls.ads);
-        hud.crosshairKick(sim.gunDef(ev.slot[e]).zoom > 2 ? 10 : 5 + sim.gunDef(ev.slot[e]).recoilScale * 3);
+        const sdef = sim.gunDef(ev.slot[e]), sniper = CATALOG[ev.slot[e]]?.cls === 'sniper';
+        feel.shot(SHAKE_CLASS[CATALOG[ev.slot[e]]?.cls ?? 'rifle'] ?? 0, controls.ads);
+        hud.crosshairKick(sdef.zoom > 2 ? 10 : 5 + sdef.recoilScale * 3);
         flashI = 1.7; flashP.copy(eye).addScaledVector(fwd, 0.9); flashP.y -= 0.1;
-        if (sim.gunDef(ev.slot[e]).zoom > 2) controls.dropAds(tuning.hudOpts.rescope);
+        if (sniper && !bench.running) audio.bolt(ev.slot[e]);
+        if (sdef.zoom > 2) {
+          // the shot lands in the scope first: the reticle jumps and the view punches up, then
+          // the scope comes off for the bolt (instead of vanishing on the very frame you fired)
+          if (combat.scoped) { combat.scopeKick(); unscopeAt = now + 140; } else controls.dropAds(tuning.hudOpts.rescope);
+        }
         // tracer from roughly where the muzzle is on screen
         muzzle.copy(eye).addScaledVector(fwd, 0.7).addScaledVector(camRight, 0.13 * (1 - ads));
         muzzle.y -= 0.1 * (1 - ads) + 0.02;
@@ -829,6 +835,7 @@ function frame(now: number): void {
     pitch += (controls.lookPitch * slow + controls.gyroPitch) * DEG;
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0;
   }
+  scopeSway(stepMs / 1000);
   if (pitch > PITCH_LIMIT) pitch = PITCH_LIMIT; else if (pitch < -PITCH_LIMIT) pitch = -PITCH_LIMIT;
   if (yaw > Math.PI) yaw -= 2 * Math.PI; else if (yaw < -Math.PI) yaw += 2 * Math.PI;
 
@@ -1021,6 +1028,7 @@ function frame(now: number): void {
     // reload only lights up when a reload can happen
     hud.setDisabled('reload', w.reloadT <= 0 && (w.mag[w.slot] >= def.mag || (!bottomless && w.reserve[w.slot] <= 0)));
   }
+  if (unscopeAt > 0 && now >= unscopeAt) { unscopeAt = 0; controls.dropAds(tuning.hudOpts.rescope); }
   if (controls.rescopePending) {
     // back on the scope once the bolt is worked; a swap, reload, death or empty mag cancels it
     if (gdef.zoom <= 2 || !you.alive || w.reloadT > 0 || w.equipT > 0 || w.mag[w.slot] <= 0) controls.rescopePending = false;
@@ -1028,6 +1036,7 @@ function frame(now: number): void {
   }
   const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
   combat.scope(scoped);
+  scopedNow = scoped;
   // a holographic sight's ring, or a magnified optic's eyepiece (the gun gives way to it once aimed in)
   const sightKind = you.alive ? CATALOG[w.current]?.sight ?? 'iron' : 'iron';
   combat.sight(sightKind, vm.adsWeight);
@@ -1038,7 +1047,9 @@ function frame(now: number): void {
   const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.kind !== 'ladder' && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
   const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (vh() / 2);
-  const spreadPx = tuning.game.spreadCircle && you.alive ? conepx : 0;
+  // a sniper at the hip always shows where its shot can land: it's a gamble, and you should see the odds
+  const hipSniper = !scoped && CATALOG[w.current]?.cls === 'sniper' && w.equipT <= 0;
+  const spreadPx = (tuning.game.spreadCircle || hipSniper) && you.alive ? conepx : 0;
   // the crosshair's lines sit at the edge of where shots can land, once that is wider than their gap
   hud.setSpread((conepx - tuning.hudOpts.crosshairGap * tuning.hudOpts.crosshairSize) * 0.85, dtSec);
   flashI *= Math.exp(-38 * dtSec);
@@ -1217,6 +1228,36 @@ let menuGun = -1;
 let menuLast = 0;
 // aimed in through a magnified optic: the gun model isn't drawn
 let opticIn = false;
+/** per gun class, which camera shake set a shot uses (see CameraFeel) */
+const SHAKE_CLASS: Record<string, number> = { rifle: 0, sidearm: 1, smg: 2, shotgun: 3, sniper: 4, heavy: 0 };
+/** a scoped shot takes the scope off a moment later, so the kick reads through the glass */
+let unscopeAt = 0;
+let scopedNow = false;
+/** scope sway: degrees of aim offset applied now, time on the scope, and the wander's clock */
+let swayX = 0, swayY = 0, scopeHeld = 0;
+/**
+ * While scoped the aim drifts in a slow figure-8, like a held breath: a touch more on first
+ * coming up, settling the longer you hold, and three times as much on the move or in the air.
+ * It moves the real aim (what you see is where the shot goes), and the offset comes off when
+ * the scope does. It starts from zero, so a quick scope isn't thrown off.
+ */
+function scopeSway(dt: number): void {
+  if (!scopedNow || bench.running) {
+    if (swayX !== 0 || swayY !== 0) { yaw -= swayX * DEG; pitch -= swayY * DEG; swayX = swayY = 0; }
+    scopeHeld = 0;
+    return;
+  }
+  scopeHeld += dt;
+  const pl = sim.player;
+  const move = Math.min(1, Math.hypot(pl.vel.x, pl.vel.z) / tuning.movement.runSpeed);
+  const settle = 0.45 + 0.55 * Math.exp(-scopeHeld / 0.8);
+  const amp = 0.13 * settle * (1 + 2 * move) * (pl.grounded ? 1 : 2.5) * (1 - 0.35 * pl.crouch);
+  // ease in over the first quarter second so the scope opens steady
+  const t = scopeHeld, rise = Math.min(1, t / 0.25);
+  const nx = amp * rise * Math.sin(t * 1.7), ny = amp * rise * 0.55 * Math.sin(t * 3.4 + 0.6);
+  yaw += (nx - swayX) * DEG; pitch += (ny - swayY) * DEG;
+  swayX = nx; swayY = ny;
+}
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();

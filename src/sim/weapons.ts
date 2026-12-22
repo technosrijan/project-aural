@@ -105,13 +105,27 @@ export function moveFactor(speed: number, accurateBelow: number, runSpeed: numbe
 }
 
 /** Current spread (cone half-angle, degrees) for a weapon in a given state. */
-export function spreadFor(def: WeaponDef, bloom: number, speed: number, grounded: boolean, ads: boolean,
+export function spreadFor(def: WeaponDef, bloom: number, speed: number, grounded: boolean, ads: boolean | number,
   accurateBelow: number, runSpeed: number): number {
   const still = def.baseSpread + bloom;
   let moving = def.moveSpread * moveFactor(speed, accurateBelow, runSpeed);
   if (!grounded) moving += def.airSpread;
-  // aiming tightens the cone; it forgives movement less (a scope doesn't steady a running shooter)
-  return ads ? still * def.adsSpreadMult + moving * Math.max(def.adsSpreadMult, 0.6) : still + moving;
+  // aiming tightens the cone; it forgives movement less (a scope doesn't steady a running shooter).
+  // ads may be a weight (0..1) while a scope settles in: the cone narrows geometrically, so a
+  // half-settled scope is already far tighter than the hip, but a snap shot isn't a laser.
+  const w = typeof ads === 'number' ? (ads <= 0 ? 0 : ads >= 1 ? 1 : ads) : ads ? 1 : 0;
+  if (w === 0) return still + moving;
+  if (w === 1) return still * def.adsSpreadMult + moving * Math.max(def.adsSpreadMult, 0.6);
+  return still * Math.pow(def.adsSpreadMult, w) + moving * Math.pow(Math.max(def.adsSpreadMult, 0.6), w);
+}
+
+/** ticks a scope (zoom over 2) takes to settle to full accuracy, about 0.18 s at 60 Hz */
+export const SCOPE_SETTLE_TICKS = 11;
+
+/** How settled an aim is (0 hip .. 1 fully aimed). Iron sights and red dots are instant; scopes settle. */
+export function adsWeight(def: WeaponDef, ads: boolean, adsTicks: number): number {
+  if (!ads) return 0;
+  return def.zoom > 2 ? Math.min(1, adsTicks / SCOPE_SETTLE_TICKS) : 1;
 }
 
 export class WeaponState {

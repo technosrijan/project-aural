@@ -219,6 +219,12 @@ export class Audio {
     const list: [number, ReloadSfx][] = CATALOG[gun]?.sound.reload ?? [];
     for (const [at, kind] of list) this.play(this.handling.get(kind) ?? this.clackBuf, 0.6, 0.15, 0.97 + Math.random() * 0.06, Math.max(0, at * seconds));
   }
+  /** A bolt gun worked after a shot: back, then home, timed to the gun's bolt animation. */
+  bolt(gun: number): void {
+    if (!CATALOG[gun]) return;
+    this.play(this.handling.get('boltBack') ?? this.clackBuf, 0.55, 0.18, 0.98 + Math.random() * 0.04, 0.4);
+    this.play(this.handling.get('boltFwd') ?? this.clackBuf, 0.6, 0.18, 0.98 + Math.random() * 0.04, 0.6);
+  }
   swap(): void { this.play(this.handling.get('equip') ?? this.clackBuf, 0.45, 0.1, 1); }
   /** You were hit, pan toward the shooter. */
   hurt(pan: number): void { this.play(this.hurtBuf, 0.7, pan * 0.7, 1); }

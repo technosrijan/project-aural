@@ -8,7 +8,7 @@ import {
 } from './core';
 import { BODY, rayBody, Zone } from './body';
 import { CATALOG, GUN_IDS } from '../arsenal/catalog';
-import { GUN_KEYS, Gun, Slot, WeaponState, falloff, spreadFor, type WeaponDef } from './weapons';
+import { GUN_KEYS, Gun, Slot, WeaponState, adsWeight, falloff, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
 import { BotBrain, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
@@ -58,6 +58,8 @@ export class Actor {
   deaths = 0;
   godMode = false;
   ads = false;
+  /** ticks held aimed in a row (a scope settles over its first few) */
+  adsTicks = 0;
   /** weapon buttons last tick, for press edges */
   prevBtn = 0;
   lastShotTick = -999;
@@ -472,6 +474,7 @@ export class Sim {
       if (buying) this.keepInSpawn(a);
       else if (match && match.kind === 'duel') this.keepInArena(a, match);
       a.ads = (c.buttons & BTN_ADS) !== 0;
+      a.adsTicks = a.ads ? Math.min(a.adsTicks + 1, 600) : 0;
     }
     if (match && hasCharge(match.kind) && !buying) this.stepDrops(cmd);
     for (let i = 0; i < actors.length; i++) {
@@ -495,6 +498,7 @@ export class Sim {
     if (buying) this.keepInSpawn(a);
     else if (match && match.kind === 'duel') this.keepInArena(a, match);
     a.ads = (cmd.buttons & BTN_ADS) !== 0;
+    a.adsTicks = a.ads ? Math.min(a.adsTicks + 1, 600) : 0;
     this.stepWeapon(a, cmd, buying || a.acting);
     this.stepSmokes();
   }
@@ -1302,7 +1306,7 @@ export class Sim {
     }
     const sp = a.s;
     // crouched shots are steadier
-    w.spread = spreadFor(def, w.bloom, Math.hypot(sp.vel.x, sp.vel.z), sp.grounded, a.ads,
+    w.spread = spreadFor(def, w.bloom, Math.hypot(sp.vel.x, sp.vel.z), sp.grounded, adsWeight(def, a.ads, a.adsTicks),
       this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * sp.crouch);
   }
 
@@ -1316,7 +1320,7 @@ export class Sim {
   private fireShot(a: Actor, c: InputCommand, def: WeaponDef): void {
     const w = a.w, p = a.s;
     a.lastShotTick = this.tick;
-    const spread = spreadFor(def, w.bloom, Math.hypot(p.vel.x, p.vel.z), p.grounded, a.ads,
+    const spread = spreadFor(def, w.bloom, Math.hypot(p.vel.x, p.vel.z), p.grounded, adsWeight(def, a.ads, a.adsTicks),
       this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * p.crouch) * DEG;
     const pellets = def.pellets > 1 ? def.pellets : 1;
     for (let k = 0; k < pellets; k++) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EVF_HEAD, EVF_KILL, Ev, TICK_RATE, type Actor } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
-import { Slot, spreadFor } from '../../src/sim/weapons';
+import { SCOPE_SETTLE_TICKS, Slot, adsWeight, spreadFor, type WeaponDef } from '../../src/sim/weapons';
 import { Zone } from '../../src/sim/body';
 
 function setup(bots = 1, seed = 1) {
@@ -88,6 +88,18 @@ describe('weapons', () => {
     expect(run).toBeGreaterThan(walk);
     expect(air).toBeGreaterThan(run);
     expect(spreadFor(r, 0, m.runSpeed, true, true, m.accurateBelow, m.runSpeed)).toBeLessThan(run);
+  });
+
+  it('a scope settles: a snap shot is far tighter than the hip but not yet pinpoint; iron sights are instant', () => {
+    const { t } = setup(0);
+    const sn = t.weapons.sniper as WeaponDef, r = t.weapons.rifle as WeaponDef, m = t.movement;
+    const at = (w: number) => spreadFor(sn, 0, 0, true, w, m.accurateBelow, m.runSpeed);
+    const hip = at(0), half = at(adsWeight(sn, true, SCOPE_SETTLE_TICKS >> 1)), full = at(adsWeight(sn, true, SCOPE_SETTLE_TICKS));
+    expect(half).toBeLessThan(hip * 0.25);
+    expect(half).toBeGreaterThan(full * 2);
+    expect(full).toBeCloseTo(spreadFor(sn, 0, 0, true, true, m.accurateBelow, m.runSpeed), 9);
+    expect(adsWeight(r, true, 1)).toBe(1);
+    expect(adsWeight(sn, false, 99)).toBe(0);
   });
 
   it('recoil climbs in a fixed pattern, repeats exactly, and recovers when you stop', () => {
