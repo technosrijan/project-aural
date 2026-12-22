@@ -268,9 +268,8 @@ body.in-match #debug { top: calc(var(--sa-t) + 92px); }
   padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,0.4); opacity: 0; white-space: nowrap; }
 .m-hint.on { opacity: 1; }
 .m-veil { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: #7d8796; }
-.m-shield { position: fixed; z-index: 3; left: 50%; top: calc(var(--sa-t) + 34px); transform: translateX(-118px);
+.m-shield { position: absolute; right: calc(100% + 5px); top: 50%; transform: translateY(-50%); white-space: nowrap;
   pointer-events: none; font: 800 11px -apple-system, system-ui, sans-serif; color: #8fd8ff; text-shadow: 0 1px 2px #000; opacity: 0; }
-body.in-match .m-shield { top: calc(var(--sa-t) + 72px); }
 .m-shield.on { opacity: 1; }
 .m-smokes { display: none; }
 .hud-badge { position: absolute; right: -2px; top: -2px; min-width: 16px; height: 16px; border-radius: 8px; background: #3fd0c0; color: #062320;
