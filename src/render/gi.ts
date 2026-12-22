@@ -245,6 +245,9 @@ export class GiBaker {
       const nx = nor[v * 3], ny = nor[v * 3 + 1], nz = nor[v * 3 + 2], q = this.sample(pos[v * 3] + nx * 0.8, pos[v * 3 + 1] + ny * 0.8, pos[v * 3 + 2] + nz * 0.8, nx, ny, nz);
       for (let c = 0; c < 3; c++) L[v * 3 + c] = q[c];
     }
+    // and a floor under it all
+    const f = this.s.fill;
+    for (let v = from; v < to; v++) for (let c = 0; c < 3; c++) L[v * 3 + c] = Math.max(L[v * 3 + c], f[c] * 0.6);
     return L;
   }
 }
