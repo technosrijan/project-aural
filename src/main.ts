@@ -366,7 +366,7 @@ function placeMenuSquad(): void {
           if (camY > v[1] + 0.6 || camY < v[1] - 2.6) continue;
           // one floor all the way from near the camera to the squad: no step, ledge or table in front of them
           let flat = true;
-          for (const f of [0.35, 0.55, 0.75, 0.9]) {
+          for (const f of [0.12, 0.22, 0.35, 0.55, 0.75, 0.9]) {
             const x = cx + fx * ahead * f + rx * side, z = cz + fz * ahead * f + rz * side;
             const y = floorAt(x, z, floor + 1.2);
             if (!Number.isFinite(y) || Math.abs(y - floor) > 0.12) { flat = false; break; }
