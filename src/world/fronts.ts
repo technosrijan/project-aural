@@ -134,10 +134,10 @@ export function dressFront(kind: Kind, c: Ctx): void {
     }
     case 'bottega': {
       F.b(a, b, 0, 0.42, 0, 0.045, Mat.Stone, 1 | 4 | 16 | 32, false, 0.55);
-      const wood = pick(Mat.Shutter, Mat.Door, Mat.Plank);
+      const woods = [Mat.Shutter, Mat.Door, Mat.Plank], w0 = Math.floor(R() * 3);
       let aw = R() < 0.6;
       ground(c, { roles: ['shop', 'door', 'shop'], pitch: 3.4, shopW: 2.9, winW: 1, door: (s) => { F.door(s, 1.0, 2.15, { kind: 'panel', light: true, trimW: 0.14 }); if (R() < 0.7 && c.ok(s - 1.2, s + 1.2, 3.0, 4.3, 1.1)) { F.blade(s + 0.62, 3.05, c.name(), 0.66, 0.66); c.anchor('sign', s, 3.0); } return 1.0; },
-        shop: (s0, s1) => { F.shop(s0, s1, { frame: wood, base: wood, board: wood, name: c.name(), awning: aw && c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.6, 1.1) }); aw = !aw; }, win: (s) => F.win(s, 1.0, 0.9, 1.25, { trim: Mat.Frame, shutters: 'none', grille: 'bars' }) }, start);
+        shop: (s0, s1) => { const look = c.name(), wood = woods[(w0 + (look.turn ?? 0)) % 3]; F.shop(s0, s1, { frame: wood, base: wood, board: wood, name: look, awning: aw && c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.6, 1.1) }); aw = !aw; }, win: (s) => F.win(s, 1.0, 0.9, 1.25, { trim: Mat.Frame, shutters: 'none', grille: 'bars' }) }, start);
       if (two) upper(c, 4.1, 2.75, 1.35, 2.6, 0.5, (s, y, fl, i) => {
         F.win(s, y, 0.88, 1.35, { trim: Mat.Stone, trimW: 0.1, head: 'hood', shutters: (i + fl) % 3 === 1 ? 'one' : 'ajar', flowers: fl === 0 && i % 2 === 0 });
       });
@@ -181,7 +181,7 @@ export function dressFront(kind: Kind, c: Ctx): void {
     case 'store': {
       F.b(a, b, 0, 0.36, 0, 0.05, Mat.Stone, 1 | 4 | 16 | 32, false, 0.55);
       ground(c, { roles: ['shop', 'door', 'shop'], pitch: 3.3, shopW: 2.8, winW: 1, door: (s) => { F.door(s, 1.05, 2.1, { kind: 'panel', light: true, trim: Mat.Frame, trimW: 0.13 }); if (c.ok(s - 1.2, s + 1.2, 2.6, 3.7, 1.1)) { F.blade(s + 0.66, 3.05, c.name(), 0.7, 0.6); c.anchor('sign', s, 3.0); } return 1.1; },
-        shop: (s0, s1) => F.shop(s0, s1, { frame: Mat.Frame, base: Mat.Shutter, board: Mat.Shutter, name: c.name(), awning: c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.6, 1.1) }), win: (s) => F.win(s, 1.0, 0.9, 1.25, { trim: Mat.Frame, shutters: 'open' }) }, start);
+        shop: (s0, s1) => { const look = c.name(), t = look.turn ?? 0, m = [Mat.Shutter, Mat.Accent, Mat.Door][t % 3]; F.shop(s0, s1, { frame: Mat.Frame, base: m, board: m, name: look, awning: t % 2 === 0 && c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.6, 1.1) }); }, win: (s) => F.win(s, 1.0, 0.9, 1.25, { trim: Mat.Frame, shutters: 'open' }) }, start);
       if (two) upper(c, 4.15, 2.75, 1.3, 2.4, 0.45, (s, y, fl, i) => F.win(s, y, 0.9, 1.3, { arch: 0.2, trim: Mat.Frame, shutters: i % 2 ? 'ajar' : 'open', flowers: (i + fl) % 4 === 1 }));
       // a shaped parapet board along the eaves
       F.cornice(a, b, top - 0.4, 0.34, 0.26, Mat.Frame, 0.35);
@@ -232,7 +232,7 @@ export function dressFront(kind: Kind, c: Ctx): void {
     case 'stalls': {
       F.b(a, b, 0, 0.3, 0, 0.04, Mat.Stone, 1 | 4 | 16 | 32, false, 0.55);
       ground(c, { roles: ['stall', 'stall', 'door'], pitch: 3.3, shopW: 2.8, winW: 0.8, door: (s) => { F.door(s, 1.05, 2.05, { kind: 'plank', arch: 0.4, trimW: 0.16 }); return 1.1; },
-        shop: (s0, s1) => F.stall(s0, s1, { wood: Mat.Plank, name: c.name(), cloth: c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.3, 1.1) && R() < 0.75 }), win: (s) => F.win(s, 1.2, 0.7, 1.1, { trim: Mat.Frame, grille: 'lattice', depth: 0.2 }) }, start);
+        shop: (s0, s1) => { const look = c.name(), t = look.turn ?? 0; F.stall(s0, s1, { wood: [Mat.Plank, Mat.Door, Mat.Shutter][t % 3], name: look, cloth: t % 2 === 0 && c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.5, 1.1) }); }, win: (s) => F.win(s, 1.2, 0.7, 1.1, { trim: Mat.Frame, grille: 'lattice', depth: 0.2 }) }, start);
       if (two) upper(c, 4.25, 2.8, 1.3, 2.8, 0.9, (s, y, fl, i) => {
         if (i % 3 === (start + fl) % 3 && c.ok(s - 1.1, s + 1.1, y - 0.6, y + 1.9, 0.8)) F.bay(s - 0.8, s + 0.8, y - 0.35, y + 1.3, 0.55, { frame: Mat.Plank, base: Mat.Plank, roof: Mat.Shutter, lattice: true, rows: 1 });
         else F.win(s, y, 0.85, 1.25, { trim: Mat.Frame, head: 'lintel', depth: 0.2, shutters: R() < 0.4 ? 'ajar' : 'none' });
@@ -314,7 +314,7 @@ export function dressFront(kind: Kind, c: Ctx): void {
     }
     case 'arcade': {
       ground(c, { roles: ['shop', 'shop', 'door'], pitch: 3.2, shopW: 2.8, winW: 1.2, door: (s) => { F.door(s, 1.45, 2.2, { kind: 'glass', trim: Mat.Accent, trimW: 0.14 }); if (c.ok(s - 1.3, s + 1.3, 2.6, 4.6, 1.2)) { F.blade(s + 0.85, 3.4, c.name(), 0.85, 0.85); c.anchor('sign', s, 3.3); } return 1.6; },
-        shop: (s0, s1) => F.shop(s0, s1, { frame: Mat.Accent, base: Mat.Metal, board: Mat.Case, name: c.name(), boardH: 0.56, panes: 2, awning: false, canopy: R() < 0.5 && c.ok(s0 - 0.3, s1 + 0.3, 2.4, 3.3, 1.2) }), win: (s) => F.win(s, 0.9, 1.1, 1.4, { frame: Mat.Metal, depth: 0.2, rows: 1, sill: Mat.Metal }) }, start);
+        shop: (s0, s1) => { const look = c.name(), t = look.turn ?? 0; F.shop(s0, s1, { frame: [Mat.Accent, Mat.Metal, Mat.Shutter][t % 3], base: Mat.Metal, board: Mat.Case, name: look, boardH: 0.56, panes: 2, awning: false, canopy: t % 2 === 0 && c.ok(s0 - 0.3, s1 + 0.3, 2.4, 3.3, 1.2) }); }, win: (s) => F.win(s, 0.9, 1.1, 1.4, { frame: Mat.Metal, depth: 0.2, rows: 1, sill: Mat.Metal }) }, start);
       F.b(a, b, 3.22, 3.4, 0, 0.16, Mat.Metal, 1 | 16 | 32); F.b(a + 0.1, b - 0.1, 3.19, 3.22, 0.08, 0.13, Mat.Lamp, 1 | 16 | 32);
       if (two) upper(c, 4.15, 2.7, 1.35, 3.2, 0.7, (s, y, fl, i, _n, step) => {
         if ((i + start) % 4 === 3 && fl === 0 && c.ok(s - 1.2, s + 1.2, 3.5, Math.min(top - 0.6, 6.6), 0.3)) { const h = Math.min(top - 4.6, 2.2); F.b(s - 1.15, s + 1.15, 4.0, 4.1 + h, 0, 0.14, Mat.Metal); F.sign(s, 4.05 + h / 2, 2.1, h - 0.12, { ...c.name(), poster: true }, 0.155); c.anchor('banner', s, 4.7); }
