@@ -1366,6 +1366,8 @@ function scopeSway(dt: number): void {
   yaw += (nx - swayX) * DEG; pitch += (ny - swayY) * DEG;
   swayX = nx; swayY = ny;
 }
+/** the pictures for public/agents: right up to the front agent's face (tests) */
+let portraitOn = false;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();
@@ -1488,7 +1490,7 @@ function begin(c: MenuChoice): void {
   portrait: (r: number, g: number, b: number) => {
     gfx.scene.background = new Color().setRGB(r, g, b);
     for (const o of gfx.scene.children) if (o !== menuAgents.mesh && !(o as { isLight?: boolean }).isLight) o.visible = false;
-    menuShow[2] = menuShow[3] = false;
+    menuShow[2] = menuShow[3] = false; portraitOn = true;
     sky.mesh.scale.setScalar(0);
   },
   /** hold or release the plant/defuse button */
@@ -1562,9 +1564,9 @@ function menuFrame(now: number): void {
   let pitch = v[4], fov = 0, yaw = v[3];
   if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
     const dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-    const aimY = lead.s.pos.y + 0.98 + 0.3 * menuClose;
+    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 0.98 + 0.3 * menuClose);
     pitch = Math.atan2(aimY - gfx.camera.position.y, d);
-    const hfov = 60 - 22 * menuClose;
+    const hfov = portraitOn ? 12 : 60 - 22 * menuClose;
     fov = hfov - tuning.camera.hfov;
     // the front agent a little left of centre (the gap between the party seats and the match card); centred on the Agents tab
     const at = 0.487 + 0.013 * menuClose;

@@ -1,3 +1,4 @@
+import { faceNamed } from '../ui/faces';
 import { Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
 import { ShopPanel } from './shop';
@@ -205,9 +206,9 @@ export class MatchHud {
     const title = outcome > 0 ? 'Victory' : outcome < 0 ? 'Draw' : 'Defeat';
     const best = mvp(rows);
     const ag = best ? AGENTS.find((x) => x.name === best.agent) : undefined;
-    const art = ag ? `background:linear-gradient(150deg, ${hex(ag.pal.accent)}, ${hex(ag.pal.top)} 60%, ${hex(ag.pal.legs)});--glow:${hex(ag.pal.glow)}` : '';
+    const art = ag ? `background-image:url(${faceNamed(ag.name)});--glow:${hex(ag.pal.glow)}` : '';
     const mvpCard = best
-      ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><i class="m-mvp-art" style="${art}"><span>${(best.agent[0] ?? '?').toUpperCase()}</span></i>` +
+      ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><i class="m-mvp-art" style="${art}"></i>` +
         `<div class="m-mvp-who"><span class="m-mvp-tag">MVP</span><b>${best.name}</b><small>${best.agent}</small></div>` +
         `<div class="m-mvp-stats"><span><i>${best.kills}</i>Kills</span><span><i>${best.deaths}</i>Deaths</span></div></div>`
       : '';

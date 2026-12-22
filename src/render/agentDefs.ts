@@ -1,6 +1,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, TorusGeometry, Vector3,
 } from 'three';
+import { eyes } from './face';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -10,11 +11,11 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
  * feet at the origin, facing +z, metres.
  */
 
-export type Region = 'skin' | 'top' | 'sleeve' | 'forearm' | 'glove' | 'belt' | 'legs' | 'boots' | 'eye';
+export type Region = 'skin' | 'top' | 'sleeve' | 'forearm' | 'glove' | 'belt' | 'legs' | 'boots' | 'face';
 
 export interface AgentPalette {
   skin: number; top: number; sleeve: number; forearm: number; glove: number; belt: number; legs: number; boots: number;
-  hair: number; brow: number; accent: number; glow: number;
+  hair: number; brow: number; accent: number; glow: number; iris: number;
 }
 
 /** drape: hangs from the pelvis but follows each thigh the lower it is */
@@ -134,7 +135,7 @@ export const AGENTS: AgentDef[] = [
     name: 'Vesper', body: 'male', hair: ['Hair_SimpleParted', 'Eyebrows_Regular'],
     pal: {
       skin: 0xd1a07f, top: 0x3d6073, sleeve: 0x3d6073, forearm: 0x2c4655, glove: 0x2a2d33, belt: 0x23262b,
-      legs: 0x454b56, boots: 0x2a2b30, hair: 0x2a1c15, brow: 0x241812, accent: 0x9aa7b1, glow: 0x39f0dc,
+      legs: 0x454b56, boots: 0x2a2b30, hair: 0x2a1c15, brow: 0x241812, accent: 0x9aa7b1, glow: 0x39f0dc, iris: 0x5fb7c4,
     },
     gear(r, add) {
       const L = r.left;
@@ -171,7 +172,7 @@ export const AGENTS: AgentDef[] = [
     name: 'Kite', body: 'female', hair: ['Hair_Buns', 'Eyebrows_Female'],
     pal: {
       skin: 0xe6b999, top: 0x4c6070, sleeve: 0x4c6070, forearm: 0xd8cbb2, glove: 0x3a3430, belt: 0x6e4e34,
-      legs: 0x9a8264, boots: 0x4a382b, hair: 0x15110f, brow: 0x15110f, accent: 0xf07a32, glow: 0xff8a3d,
+      legs: 0x9a8264, boots: 0x4a382b, hair: 0x15110f, brow: 0x15110f, accent: 0xf07a32, glow: 0xff8a3d, iris: 0xa8682c,
     },
     gear(r, add) {
       const L = r.left;
@@ -180,12 +181,12 @@ export const AGENTS: AgentDef[] = [
       add({ geo: cyl(0.09, 0.08, 0.07, v(0, neck.y + 0.0, neck.z), undefined, 14, false, [1.05, 1, 1]), bone: 'neck_01', color: 0xf07a32 });
       add({ geo: rbox([0.06, 0.16, 0.025], v(-L * 0.07, chest.y + 0.05, chest.z - 0.11), [0.2, 0, 0]), bone: 'spine_03', color: 0xd9662a });
       // goggles up on the forehead
-      const gy = head.y + 0.175, gz = head.z + 0.06;
+      const gy = head.y + 0.196, gz = head.z + 0.092;
       add({ geo: cyl(0.03, 0.03, 0.022, v(L * 0.035, gy, gz), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0x2a2622 });
       add({ geo: cyl(0.03, 0.03, 0.022, v(-L * 0.035, gy, gz), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0x2a2622 });
-      add({ geo: cyl(0.024, 0.024, 0.006, v(L * 0.035, gy + 0.004, gz + 0.012), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0xff8a3d, glow: 1 });
-      add({ geo: cyl(0.024, 0.024, 0.006, v(-L * 0.035, gy + 0.004, gz + 0.012), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0xff8a3d, glow: 1 });
-      add({ geo: ring(0.092, 0.008, v(0, gy - 0.005, head.z - 0.005), [HALF - 0.35, 0, 0]), bone: 'Head', color: 0x2a2622 });
+      add({ geo: cyl(0.024, 0.024, 0.006, v(L * 0.035, gy + 0.004, gz + 0.012), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0xc85a1c, glow: 0.35 });
+      add({ geo: cyl(0.024, 0.024, 0.006, v(-L * 0.035, gy + 0.004, gz + 0.012), [HALF - 0.4, 0, 0]), bone: 'Head', color: 0xc85a1c, glow: 0.35 });
+      add({ geo: ring(0.108, 0.009, v(0, gy - 0.012, head.z - 0.008), [HALF - 0.12, 0, 0]), bone: 'Head', color: 0x2a2622 });
       // light chest harness with an orange stripe
       add({ geo: rbox([0.2, 0.05, 0.04], v(0, chest.y - 0.02, chest.z + 0.1)), bone: 'spine_03', color: 0x2a2622 });
       add({ geo: box([0.2, 0.008, 0.008], v(0, chest.y - 0.02, chest.z + 0.122)), bone: 'spine_03', color: 0xff8a3d, glow: 1 });
@@ -209,7 +210,7 @@ export const AGENTS: AgentDef[] = [
     name: 'Bramble', body: 'male', hair: ['Hair_Buzzed', 'Hair_Beard', 'Eyebrows_Regular'],
     pal: {
       skin: 0x9a6444, top: 0x5f6a46, sleeve: 0x5f6a46, forearm: 0x9a6444, glove: 0x3a3830, belt: 0x3a3830,
-      legs: 0x565a4a, boots: 0x2e2c26, hair: 0x141210, brow: 0x141210, accent: 0xa77b47, glow: 0xffb347,
+      legs: 0x565a4a, boots: 0x2e2c26, hair: 0x141210, brow: 0x141210, accent: 0xa77b47, glow: 0xffb347, iris: 0x8a5526,
     },
     gear(r, add) {
       const L = r.left;
@@ -249,7 +250,7 @@ export const AGENTS: AgentDef[] = [
     name: 'Lumen', body: 'female', hair: ['Hair_Long', 'Eyebrows_Female'],
     pal: {
       skin: 0xb98463, top: 0xe9e6df, sleeve: 0xe9e6df, forearm: 0xe9e6df, glove: 0xc9a24a, belt: 0xcfcac0,
-      legs: 0xd9d5cc, boots: 0x9c8a62, hair: 0xd6d8de, brow: 0x6c6a70, accent: 0xc9a24a, glow: 0xffd27a,
+      legs: 0xd9d5cc, boots: 0x9c8a62, hair: 0xd6d8de, brow: 0x6c6a70, accent: 0xc9a24a, glow: 0xffd27a, iris: 0xe2b04a,
     },
     gear(r, add) {
       const L = r.left;
@@ -278,17 +279,18 @@ export const AGENTS: AgentDef[] = [
   },
 ];
 
+/** Everything an agent wears, and the eyes they look out with. */
+export function gearOf(def: AgentDef, rig: Rig, add: (p: GearPart) => void): void {
+  def.gear(rig, add);
+  eyes(rig.at('Head'), def.body, def.pal.iris, add);
+}
+
 /** cloth hangs off the body: how far a region's skin is pushed out (metres), and how deep its folds are */
 export const CLOTH: Partial<Record<Region, [number, number]>> = { legs: [0.011, 0.006], sleeve: [0.009, 0.005], top: [0.006, 0.0025] };
 
 /** Which colour region a skin vertex is in, from its strongest bone and where it sits. */
-export function regionOf(bone: string, x: number, y: number, z: number, head: Vector3, left: number): Region {
-  if (bone === 'Head') {
-    // two dark eyes on the front of the face
-    const ey = head.y + 0.088, ex = Math.abs(x);
-    if (z > head.z + 0.075 && Math.abs(y - ey) < 0.011 && ex > 0.018 && ex < 0.048) return 'eye';
-    return 'skin';
-  }
+export function regionOf(bone: string, y: number): Region {
+  if (bone === 'Head') return 'face';
   if (bone === 'neck_01') return 'skin';
   if (bone.startsWith('spine') || bone.startsWith('clavicle')) return 'top';
   if (bone === 'pelvis') return y > 0.98 ? 'belt' : 'legs';
@@ -297,6 +299,5 @@ export function regionOf(bone: string, x: number, y: number, z: number, head: Ve
   if (bone.startsWith('hand') || /^(index|middle|ring|pinky|thumb)/.test(bone)) return 'glove';
   if (bone.startsWith('thigh') || bone.startsWith('calf')) return 'legs';
   if (bone.startsWith('foot') || bone.startsWith('ball')) return 'boots';
-  void left; void x;
   return 'top';
 }
