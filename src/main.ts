@@ -133,15 +133,13 @@ menuAgents.pin = (i) => {
   for (const g of menuOrder) if (g !== menuLead && k-- === 0) return g;
   return 0;
 };
-let agentLib: Parameters<typeof vm.setArms>[0] | null = null;
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
 void loadAgents().then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
-  agentLib = lib;
-  vm.setArms(lib, profile().agent);
   enemyAgents.warm(() => allyAgents.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera)));
   bots.mesh.visible = false; allyView.mesh.visible = false;
+  dropView.setGuns(lib.guns);
   agentsReady = true;
 }).catch((e) => console.warn('agents', e)).finally(() => { bootGot.agents = true; bootStep(); });
 const foeView = () => (agentsReady ? enemyAgents : bots);
@@ -169,6 +167,7 @@ const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning, gfx.renderer);
 // the sidearm and your chosen primary come down with the game; the rest once a match is under way
 vm.want(1);
+vm.setArms(profile().agent);
 const vmPass = { scene: vm.scene, camera: vm.camera };
 vm.warm(() => gfx.renderer.compile(vm.scene, vm.camera));
 
@@ -938,6 +937,7 @@ function frame(now: number): void {
   // the zoom eases in with the gun coming up, instead of jumping on the first frame
   gfx.updateProjection(vm.adsWeight, feel.fovAdd * (1 - 0.55 * vm.adsWeight), gdef.zoom);
   vm.setAspect(gfx.width / gfx.height);
+  vm.setSize(gfx.width, gfx.height);
   let dYaw = yaw - yaw0;
   if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
   const w = you.w;
@@ -1056,12 +1056,10 @@ function frame(now: number): void {
     else if (w.cooldown <= 0) controls.rescope();
   }
   const scoped = controls.ads && gdef.zoom > 2 && w.equipT <= 0 && w.reloadT <= 0 && you.alive;
-  combat.scope(scoped);
+  combat.scope(scoped, CATALOG[w.current]?.key === 'kestrel' ? 'light' : 'heavy');
   scopedNow = scoped;
-  // a holographic sight's ring, or a magnified optic's eyepiece (the gun gives way to it once aimed in)
-  const sightKind = you.alive ? CATALOG[w.current]?.sight ?? 'iron' : 'iron';
-  combat.sight(sightKind, vm.adsWeight);
-  opticIn = sightKind === 'optic' && vm.adsWeight > 0.93;
+  // aimed in through a sight with glass: the reticle is in the glass (render/sightGlass.ts), so the crosshair goes
+  combat.sighted(you.alive && tuning.feel.viewmodel && vm.hasGlass && vm.adsWeight > 0.6);
   combat.reloading(reloadP);
   combat.dead(!you.alive, killedBy, killedByHead, sim.match && isRoundMode(sim.match.kind) ? -1 : (you.respawnAt - sim.tick) / TICK_RATE,
     spec ? spec.name : '');
@@ -1096,7 +1094,7 @@ function frame(now: number): void {
   sky.update(gfx.camera.position, now / 1000);
   world.tick(now / 1000);
   gfx.vignette = 1;
-  gfx.render(tuning.feel.viewmodel && you.alive && !scoped && !opticIn ? vmPass : null);
+  gfx.render(tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
@@ -1240,7 +1238,7 @@ const menuHooks: MenuHooks = {
   settings: () => { panel.toggle(); },
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
   friends: () => { void openFriends(); },
-  agent: (i) => { menuLead = i; if (agentLib) vm.setArms(agentLib, i); },
+  agent: (i) => { menuLead = i; vm.setArms(i); },
   agentLook: (i) => { menuLead = i; },
   armory: (g, f) => { menuGun = g; shopGun.show(g, f); },
   finish: () => vm.refreshFinish(),
@@ -1248,8 +1246,6 @@ const menuHooks: MenuHooks = {
 // the armory tab's gun (-1: not showing)
 let menuGun = -1;
 let menuLast = 0;
-// aimed in through a magnified optic: the gun model isn't drawn
-let opticIn = false;
 /** per gun class, which camera shake set a shot uses (see CameraFeel) */
 const SHAKE_CLASS: Record<string, number> = { rifle: 0, sidearm: 1, smg: 2, shotgun: 3, sniper: 4, heavy: 0 };
 /** a scoped shot takes the scope off a moment later, so the kick reads through the glass */

@@ -1,17 +1,17 @@
 import {
   AdditiveBlending, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler,
-  Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator,
+  Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CATALOG } from '../arsenal/catalog';
-import { Action } from '../arsenal/models/types';
+import { Action } from '../arsenal/gunFacts';
 import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
 import { finishOf } from '../arsenal/finishPick';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
-import { FpArms } from './fpArms';
-import { characterMaterial } from './charMat';
-import type { AgentLib } from './agents';
+import { gunStudio } from './gunStudio';
+import { decalSheet } from './decalSheet';
+import { sightGlass, type SightGlass } from './sightGlass';
+import { FpHands } from './fpHands';
 import type { Tuning } from '../config/tuning';
 
 /** A star-shaped flash with a hot core, drawn once into a small canvas. */
@@ -73,7 +73,7 @@ const POSES: Pose[] = CATALOG.map((g) => ({
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; lhand: Object3D | null; rhand: Object3D | null; }
+interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; }
 
 export class ViewModel {
   readonly scene = new Scene();
@@ -83,6 +83,10 @@ export class ViewModel {
   /** guns by id, filled in as their files arrive (gunLibrary) */
   private readonly guns: (GunView | undefined)[] = [];
   private readonly mat: GunMaterial;
+  /** the marks on the guns' skin, and the glass in their sights */
+  private readonly decalMat: GunMaterial;
+  private readonly glass: SightGlass;
+  private readonly handMat: GunMaterial;
   private readonly renderer: WebGLRenderer;
   private compiled = false;
   private slot = 0;
@@ -106,6 +110,8 @@ export class ViewModel {
   private ejectPending = false;
   /** shots fired with a revolver in hand, so its cylinder keeps turning */
   private cylTurns = 1;
+  /** how far back a pump and the hand on it are (m) */
+  private pumpZ = 0;
   private seed = 7;
   // ejected shell casings, in view space
   private readonly shells: InstancedMesh;
@@ -131,38 +137,23 @@ export class ViewModel {
   private readonly hemi: HemisphereLight;
   private readonly sun: DirectionalLight;
   private shade = 1;
-  /** first-person arms, once the agents have loaded; until then the guns' own baked hands show */
-  private arms: FpArms | null = null;
-  private armsAgent = -1;
+  /** the player's own hands and forearms (fpHands.ts); until their file arrives the gun shows alone */
+  private readonly hands: FpHands;
   /** how far the support hand has gone to the magazine (0 on the handguard, 1 on the mag) */
   private takeW = 0;
 
-  /** Puts an agent's own arms on the guns: skinned hands that hold each gun by its grip points. */
-  setArms(lib: AgentLib, agent = 0): void {
-    if (this.arms && this.armsAgent === agent) return;
-    if (this.arms) {
-      // another agent picked in the menu: their sleeves and gloves instead
-      this.scene.remove(this.arms.root);
-      this.arms.mesh.geometry.dispose();
-      this.arms = null;
-    }
-    this.armsAgent = agent;
-    try {
-      this.arms = new FpArms(lib, agent, characterMaterial({ rim: 0.18, rimColor: 0xfff2dc, glow: 1.2 }));
-      this.scene.add(this.arms.root);
-      try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ }
-    } catch (e) { console.warn('arms', e); this.arms = null; }
-  }
-  get armsTriangles(): number { return this.arms?.triangles ?? 0; }
+  /** Gloves and sleeves in the colours of the agent you play. */
+  setArms(agent: number): void { this.hands.dress(agent); }
+  get armsTriangles(): number { return this.hands.ready ? this.hands.triangles : 0; }
 
   /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
   setShade(lit: boolean, dt: number): void {
     this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
     // in shade the sun only dims to a third: the arms and gun stay readable instead of turning to dark blobs
-    this.sun.intensity = 1.7 * Math.PI * (0.32 + 0.68 * this.shade);
+    this.sun.intensity = 1.45 * Math.PI * (0.32 + 0.68 * this.shade);
     // the muzzle flash lights the gun for a frame or two
     this.hemi.intensity = 0.45 * Math.PI * (1.15 + 0.1 * this.shade + this.flashGlow * 1.4);
-    this.mat.envMapIntensity = 0.55 + 0.3 * this.shade + this.flashGlow * 0.5;
+    this.mat.envMapIntensity = this.decalMat.envMapIntensity = this.handMat.envMapIntensity = 0.55 + 0.3 * this.shade + this.flashGlow * 0.5;
   }
 
   constructor(private readonly tuning: Tuning, renderer: WebGLRenderer) {
@@ -174,11 +165,15 @@ export class ViewModel {
     this.sun.position.set(-0.45, 1, 0.6);
     this.scene.add(this.sun);
 
-    const pm = new PMREMGenerator(renderer);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
+    const env = gunStudio(renderer);
     this.mat = gunMaterial(env);
+    this.decalMat = gunMaterial(env, decalSheet());
+    this.glass = sightGlass();
     this.renderer = renderer;
+    this.handMat = gunMaterial(env);
+    this.hands = new FpHands(this.handMat);
+    this.scene.add(this.hands.root);
+    void this.hands.load().then(() => { try { renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ } }).catch((e) => console.warn('hands', e));
     // the guns you start with arrive first; the rest come when needed (gunLibrary)
     this.want(0);
     this.gun.rotation.order = 'YXZ';
@@ -205,7 +200,7 @@ export class ViewModel {
   /** Everything this scene can ever draw, made visible for a moment so the shaders compile at load, not on the first shot. */
   warm(fn: () => void): void {
     for (const g of this.guns) if (g) g.group.visible = true;
-    if (this.arms) this.arms.root.visible = true;
+    this.hands.root.visible = true;
     this.flash.visible = true;
     this.shells.count = 1;
     fn();
@@ -223,7 +218,18 @@ export class ViewModel {
   /** True once the gun can be drawn. */
   has(id: number): boolean { return !!this.guns[id]; }
   /** The player picked another finish: repaint the gun in hand. */
-  refreshFinish(): void { this.mat.setFinish(this.slot, finishOf(this.slot)); }
+  refreshFinish(): void { this.paint(this.slot); }
+  /** True when the gun in hand draws its own reticle in its sight's glass. */
+  get glassKind(): string { return CATALOG[this.slot]?.sight ?? 'iron'; }
+  get hasGlass(): boolean { return !!this.guns[this.slot]?.model.parts.has('lens'); }
+
+  /** Everything on the gun in hand that depends on which gun it is and which finish it wears. */
+  private paint(id: number): void {
+    this.mat.setFinish(id, finishOf(id));
+    this.decalMat.setFinish(id, finishOf(id));
+    const s = CATALOG[id]?.sight;
+    if (s && s !== 'iron' && s !== 'scope') this.glass.set(s, CATALOG[id].reticle ?? 0xff3a28);
+  }
 
   private attach(model: GunAsset): void {
     if (this.guns[model.id]) return;
@@ -231,26 +237,30 @@ export class ViewModel {
     const mk = (name: string, pivot?: Vector3): Object3D | null => {
       const part = model.parts.get(name);
       if (!part) return null;
-      const { holder, mesh } = partMesh(part, this.mat);
+      const { holder, mesh } = partMesh(part, name === 'lens' ? this.glass : name === 'decal' ? this.decalMat : this.mat);
+      // marks go over the skin they lie on, the glass over everything seen through it
+      mesh.renderOrder = name === 'lens' ? 2 : name === 'decal' ? 1 : 0;
       // a part that turns (a bolt, a cylinder) turns about its pivot
       if (pivot) { mesh.position.sub(pivot); holder.position.copy(pivot); }
       group.add(holder);
       return holder;
     };
-    mk('body'); const rhand = mk('rhand');
+    mk('body'); mk('decal'); mk('lens');
     const mag = mk('mag');
     const action = mk('action', new Vector3(...model.pivot));
-    const lhand = mk('lhand');
     group.visible = model.id === this.slot;
     this.gun.add(group);
-    this.guns[model.id] = { group, model, mag, action, lhand, rhand };
-    if (model.id === this.slot) { this.mat.setFinish(model.id, finishOf(model.id)); this.flash.position.set(...model.muzzle); }
+    this.guns[model.id] = { group, model, mag, action };
+    if (model.id === this.slot) { this.paint(model.id); this.flash.position.set(...model.muzzle); }
     if (!this.compiled) {
       // the gun shader compiles with the first gun, not on the first frame it shows
       this.compiled = true;
       try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw instead */ }
     }
   }
+
+  /** The size of the picture (px), so reticles know where its middle is. */
+  setSize(w: number, h: number): void { this.glass.frame(w, h); }
 
   setAspect(aspect: number): void {
     if (this.camera.aspect !== aspect || this.camera.fov !== this.tuning.feel.viewmodelFov) {
@@ -351,7 +361,7 @@ export class ViewModel {
     a.position.set(pv[0], pv[1], pv[2] + z);
     a.rotation.z = roll;
     // the support hand rides a pump
-    if (g.model.action === Action.Pump && g.lhand) g.lhand.position.z += z;
+    this.pumpZ = g.model.action === Action.Pump ? z : 0;
   }
 
   /**
@@ -370,7 +380,7 @@ export class ViewModel {
       this.want(slot);
       for (let i = 0; i < this.guns.length; i++) { const v = this.guns[i]; if (v) v.group.visible = i === slot; }
       const now = this.guns[slot];
-      if (now) { this.flash.position.set(...now.model.muzzle); this.mat.setFinish(slot, finishOf(slot)); }
+      if (now) { this.flash.position.set(...now.model.muzzle); this.paint(slot); }
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
@@ -439,10 +449,6 @@ export class ViewModel {
       const late = smooth(0.0, 0.7, equip);
       hy -= 0.12 * late; hz += 0.06 * late;
     }
-    if (g.lhand) {
-      g.lhand.position.set(hx, hy, hz);
-    }
-
     // sway: the gun lags behind the view a little, then settles
     const sw = this.tuning.feel.viewmodelSway * (1 - a * 0.85);
     this.swayX += lookYaw * 0.5 * sw;
@@ -496,24 +502,15 @@ export class ViewModel {
     this.gun.position.copy(p);
     this.gun.rotation.set(r.x, r.y, r.z);
     this.flash.visible = now < this.flashUntil;
-    this.poseArms(g, hx, hy, hz);
+    this.poseArms(g, hx, hy, hz + this.pumpZ);
   }
 
-  /**
-   * Hands on the gun: the right hand around the pistol grip, the left under the handguard
-   * (or wrapped round the right hand on a pistol), both following the gun through every move.
-   * The support hand's reload offsets are the ones the baked hand used, so it goes to the
-   * magazine, follows it down and brings the new one up.
-   */
+  /** Hands on the gun by its grip points, following it through every move; the support hand's reload offsets take it to the magazine and back. */
   private poseArms(g: GunView, hx: number, hy: number, hz: number): void {
-    const arms = this.arms, pts = g.model.points;
-    const on = !!arms && !!pts?.gripR && !!pts?.gripL;
-    if (arms) arms.root.visible = on;
-    if (g.rhand) g.rhand.visible = !on;
-    if (g.lhand) g.lhand.visible = !on;
-    if (!on || !arms) return;
+    const pts = g.model.points;
+    if (!this.hands.ready || !pts?.gripR || !pts?.gripL) { this.hands.root.visible = false; return; }
     this.gun.updateMatrix();
-    arms.adsW = this.adsW;
-    arms.holdGun(this.gun.matrix, pts.gripR, pts.gripL, hx, hy, hz, this.takeW);
+    const pistol = CATALOG[this.slot].cls === 'sidearm';
+    this.hands.hold(this.gun.matrix, pts.gripR, pts.gripL, pistol || g.model.hold === 'wrap', pistol, hx, hy, hz, this.takeW);
   }
 }

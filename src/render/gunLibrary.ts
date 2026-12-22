@@ -1,19 +1,19 @@
-import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
+import { Group, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CATALOG } from '../arsenal/catalog';
-import type { Action } from '../arsenal/models/types';
-import type { V3 } from '../arsenal/kit';
+import FACTS from '../arsenal/guns.gen.json';
+import type { Action, V3 } from '../arsenal/gunFacts';
 
 /**
- * The baked first-person guns (public/guns/<key>.glb, made by scripts/bakeGuns.ts),
+ * The baked first-person guns (public/guns/<key>.glb, made in Blender by scripts/guns),
  * fetched when first needed rather than at startup: the game asks for the guns you
  * start with straight away and the rest in the background once a match is running,
  * and the service worker keeps them for offline play.
  */
 export interface GunAsset {
   id: number;
-  /** one geometry per moving part: body, rhand, lhand, mag, action */
+  /** one geometry per moving part: body, mag, action, plus the sight's glass (lens) and the marks on its skin (decal) */
   parts: Map<string, { geometry: BufferGeometry; position: V3; scale: V3 }>;
   sightY: number;
   muzzle: V3;
@@ -21,6 +21,8 @@ export interface GunAsset {
   action: Action;
   pivot: V3;
   grab?: V3;
+  /** how the left hand holds it: cupped under a handguard (when not set) or closed round a foregrip */
+  hold?: 'wrap';
   points: Record<string, number[]>;
 }
 
@@ -42,24 +44,23 @@ class GunLibrary {
     const spec = CATALOG[id];
     if (!spec) return Promise.reject(new Error('no gun ' + id));
     p = loader.loadAsync(`${base}guns/${spec.key}.glb`).then((gltf) => {
-      const ex = gltf.scene.userData as Omit<GunAsset, 'id' | 'parts'>;
       const parts = new Map<string, { geometry: BufferGeometry; position: V3; scale: V3 }>();
-      gltf.scene.traverse((o: Object3D) => {
+      gltf.scene.updateMatrixWorld(true);
+      // one named node per part; the file is quantized, so the mesh under it carries an offset and a scale
+      for (const node of gltf.scene.children) node.traverse((o: Object3D) => {
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
         const g = mesh.geometry;
-        // glTF custom attributes come in lower case with their underscore
-        const slot = g.getAttribute('_slot'), detail = g.getAttribute('_detail');
-        if (slot) { g.setAttribute('aSlot', slot); g.deleteAttribute('_slot'); }
-        if (detail) { g.setAttribute('aDetail', detail); g.deleteAttribute('_detail'); }
+        for (const [from, to] of [['color', 'aData'], ['uv', 'aSheet']]) {
+          const a = g.getAttribute(from);
+          if (a) { g.setAttribute(to, a); g.deleteAttribute(from); }
+        }
         (mesh.material as Material).dispose();
-        parts.set(mesh.name || o.name, {
-          geometry: g,
-          position: [mesh.position.x, mesh.position.y, mesh.position.z],
-          scale: [mesh.scale.x, mesh.scale.y, mesh.scale.z],
-        });
+        const p = new Vector3().setFromMatrixPosition(mesh.matrixWorld), k = new Vector3().setFromMatrixScale(mesh.matrixWorld);
+        parts.set(node.name, { geometry: g, position: [p.x, p.y, p.z], scale: [k.x, k.y, k.z] });
       });
-      const asset: GunAsset = { ...ex, id, parts };
+      const facts = (FACTS as unknown as Record<string, Omit<GunAsset, 'id' | 'parts'>>)[spec.key];
+      const asset: GunAsset = { ...facts, id, parts };
       this.ready.set(id, asset);
       this.pending.delete(id);
       return asset;

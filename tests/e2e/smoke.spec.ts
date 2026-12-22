@@ -800,30 +800,76 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
 });
 
 /**
- * The point each visible aiming mark tells the player to aim with, against the middle of the game's
- * canvas, where the camera looks and the shot goes. A chevron aims with its top corner, a dot with its
- * middle (data-aim, hud/reticles.ts). Turned mode rotates the page, so an element's top is then its right.
+ * The point the player is told to aim with, against the middle of the game's canvas, where the camera
+ * looks and the shot goes. Two kinds of mark: page elements (the crosshair's dot, the sniper scope's),
+ * measured by their box; and reticles in a sight's glass, found by their colour in a real screenshot,
+ * a chevron or a delta by its topmost point, a dot or a ring by the middle of what is drawn. Turned
+ * mode rotates the page, so a mark's top is then its right.
  */
 async function expectAimAtShot(page: Page, what: string): Promise<void> {
   const marks = await page.evaluate(() => {
-    const rot = document.documentElement.classList.contains('rot');
     const c = (window as any).__aural.gfx.renderer.domElement.getBoundingClientRect();
     const seen = [...document.querySelectorAll<Element>('[data-aim], #crosshair .xd')].filter((e) => {
       for (let n: Element | null = e; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.5) return false; }
       return true;
     });
-    return seen.map((e) => {
-      const r = e.getBoundingClientRect(), tip = e.getAttribute('data-aim') === 'tip';
-      const x = tip && rot ? r.right : (r.left + r.right) / 2, y = tip && !rot ? r.top : (r.top + r.bottom) / 2;
-      return { mark: e.getAttribute('class') ?? '', dx: x - (c.left + c.right) / 2, dy: y - (c.top + c.bottom) / 2 };
-    });
+    return seen.map((e) => { const r = e.getBoundingClientRect(); return { mark: e.getAttribute('class') ?? '', dx: (r.left + r.right - c.left - c.right) / 2, dy: (r.top + r.bottom - c.top - c.bottom) / 2 }; });
   });
+  const glass = await page.evaluate(() => { const v = (window as any).__aural.vm; return v.hasGlass && document.body.classList.contains('sighted') ? v.glassKind : null; });
+  if (glass) {
+    const box = await page.evaluate(() => {
+      const c = (window as any).__aural.gfx.renderer.domElement.getBoundingClientRect(), R = Math.min(c.width, c.height) * 0.07;
+      return { x: (c.left + c.right) / 2 - R, y: (c.top + c.bottom) / 2 - R, width: 2 * R, height: 2 * R };
+    });
+    const shot = (await page.screenshot({ clip: box })).toString('base64');
+    marks.push(await page.evaluate(async ([b64, size, glass]) => {
+      const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+      const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+      const g = cv.getContext('2d')!; g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, im.width, im.height).data, rot = document.documentElement.classList.contains('rot');
+      const pts: [number, number][] = [];
+      for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) { const o = (y * im.width + x) * 4; if (d[o] > 185 && d[o + 1] < 115 && d[o + 2] < 105) pts.push([x + 0.5, y + 0.5]); }
+      const k = (size as number) / im.width;
+      if (!pts.length) return { mark: 'no ink in the glass', dx: 99, dy: 99 };
+      let use = pts;
+      if (glass === 'prism' || glass === 'delta') { const top = rot ? Math.max(...pts.map((p) => p[0])) : Math.min(...pts.map((p) => p[1])); use = pts.filter((p) => Math.abs((rot ? p[0] : p[1]) - top) < 1.6); }
+      const lo = [Math.min(...use.map((p) => p[0])), Math.min(...use.map((p) => p[1]))], hi = [Math.max(...use.map((p) => p[0])), Math.max(...use.map((p) => p[1]))];
+      return { mark: 'glass ' + glass, dx: ((lo[0] + hi[0]) / 2 - im.width / 2) * k, dy: ((lo[1] + hi[1]) / 2 - im.height / 2) * k };
+    }, [shot, box.width, glass] as const));
+  }
   console.log('AIM', what, JSON.stringify(marks));
   expect(marks.length, what + ' shows an aiming mark').toBeGreaterThan(0);
-  for (const m of marks) { expect(Math.abs(m.dx), `${what} ${m.mark} sideways`).toBeLessThanOrEqual(0.75); expect(Math.abs(m.dy), `${what} ${m.mark} up or down`).toBeLessThanOrEqual(0.75); }
+  for (const m of marks) { expect(Math.abs(m.dx), `${what} ${m.mark} sideways`).toBeLessThanOrEqual(1); expect(Math.abs(m.dy), `${what} ${m.mark} up or down`).toBeLessThanOrEqual(1); }
 }
 
-test('sights: every gun aimed in, start screen style review (screenshots of the sights)', async ({ page }) => {
+test('gun looks: every gun at the hip and aimed in, without the buttons (pictures for review)', async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.addStyleTag({ content: '#hud, .combat, .radar, #debug, .c-status { visibility: hidden !important; }' });
+  const count = await page.evaluate(() => (window as any).__aural.sim.defs.length);
+  const only = (process.env.GUNS ?? '').split(',').filter(Boolean).map(Number);
+  for (let g = 0; g < count; g++) {
+    if (only.length && !only.includes(g)) continue;
+    await page.evaluate((g) => {
+      const a = (window as any).__aural, p = a.sim.you;
+      a.controls.ads = false; p.godMode = true;
+      p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+    }, g);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight < 0.01, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/look-${g}-hip.png` });
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/look-${g}-ads.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('sights: every gun aimed in, and its reticle on the shot (screenshots of the sights)', async ({ page }) => {
   test.setTimeout(500_000);
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

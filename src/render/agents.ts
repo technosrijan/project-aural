@@ -1,5 +1,5 @@
 import {
-  AnimationAction, AnimationClip, AnimationMixer, Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute,
+  AnimationAction, AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute,
   Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Vector3, type KeyframeTrack,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -50,9 +50,8 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 export async function loadAgents(): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
-  const [male, female, hair, anims] = await Promise.all(['male', 'female', 'hair', 'anims'].map((n) => loader.loadAsync(base + n + '.glb')));
-  // every gun's small third-person version (scripts/bakeGuns.ts); the old chunky shapes if it can't load
-  const tp = await loader.loadAsync(import.meta.env.BASE_URL + 'guns/third-person.glb').catch(() => null);
+  // and every gun's small third-person version (scripts/guns/bake.py)
+  const [male, female, hair, anims, tp] = await Promise.all([...['male', 'female', 'hair', 'anims'].map((n) => base + n), import.meta.env.BASE_URL + 'guns/third-person'].map((n) => loader.loadAsync(n + '.glb')));
   const bodies = { male: male.scene, female: female.scene };
 
   const hairGeo = new Map<string, BufferGeometry>();
@@ -90,24 +89,25 @@ export async function loadAgents(): Promise<AgentLib> {
   }
 
   const gunAt = { male: handToGun(bodies.male, clips.male), female: handToGun(bodies.female, clips.female) };
-  const chunky = [0, 1, 2, 3, 4].map(thirdPersonGun);
   const byKey = new Map<string, BufferGeometry>();
-  if (tp) {
-    tp.scene.updateMatrixWorld(true);
-    tp.scene.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(o.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
-  }
-  const KIND: Record<string, number> = { rifle: 0, heavy: 0, sidearm: 1, smg: 2, shotgun: 3, sniper: 4 };
-  const guns = CATALOG.map((g) => byKey.get(g.key) ?? chunky[KIND[g.cls] ?? 0]);
+  tp.scene.updateMatrixWorld(true);
+  for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
+  const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
   return { defs: AGENTS, templates, scales, clips, gunAt, guns };
 }
 
-/** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow renamed for the character shader. */
+/** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
 function floatGeometry(src: BufferGeometry, m: Matrix4): BufferGeometry {
   const g = new BufferGeometry();
   for (const [name, a] of Object.entries(src.attributes)) {
     const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
     for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(i, j);
-    g.setAttribute(name === '_glow' ? 'aGlow' : name, new Float32BufferAttribute(out, k));
+    if (name === 'color' && k === 4) {
+      // paint in rgb, how much it glows in alpha
+      const rgb = new Float32Array(n * 3), glow = new Float32Array(n);
+      for (let i = 0; i < n; i++) { rgb.set(out.subarray(i * 4, i * 4 + 3), i * 3); glow[i] = out[i * 4 + 3]; }
+      g.setAttribute('color', new Float32BufferAttribute(rgb, 3)); g.setAttribute('aGlow', new Float32BufferAttribute(glow, 1));
+    } else g.setAttribute(name, new Float32BufferAttribute(out, k));
   }
   if (src.index) g.setIndex(src.index.clone());
   g.applyMatrix4(m);
@@ -210,40 +210,6 @@ function handToGun(body: Object3D, clips: Map<string, AnimationClip>): Matrix4 {
   // grip slightly into the palm and forward of the wrist
   const want = new Matrix4().makeTranslation(p.x, p.y - 0.01, p.z + 0.02);
   return new Matrix4().copy(hw).invert().multiply(want);
-}
-
-/** A small, chunky gun for third person, pointing +z, grip at the origin. 0 rifle .. 4 sniper. */
-export function thirdPersonGun(kind: number): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, color: number, glow = 0) => {
-    const g = new BoxGeometry(sx, sy, sz);
-    g.translate(x, y, z);
-    g.deleteAttribute('uv');
-    const n = g.getAttribute('position').count, c = new Float32Array(n * 3), col = new Color(color);
-    for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
-    g.setAttribute('color', new Float32BufferAttribute(c, 3));
-    g.setAttribute('aGlow', new Float32BufferAttribute(new Float32Array(n).fill(glow), 1));
-    parts.push(g);
-  };
-  const body = 0x2b3038, dark = 0x17191c, tan = 0xa98f69;
-  const L = [0.55, 0.2, 0.42, 0.62, 0.78][kind] ?? 0.5;
-  if (kind === 1) {
-    add(0.03, 0.05, 0.2, 0, 0.06, 0.05, body);
-    add(0.028, 0.1, 0.04, 0, 0.0, -0.01, dark);
-    add(0.032, 0.012, 0.12, 0, 0.088, 0.06, 0xff8a3d, 1);
-  } else {
-    add(0.045, 0.07, L * 0.55, 0, 0.06, L * 0.12, kind === 2 ? 0x5a654d : body);
-    add(0.04, 0.06, L * 0.4, 0, 0.055, L * 0.5, kind === 0 ? tan : dark);
-    add(0.018, 0.018, L * 0.3, 0, 0.065, L * 0.82, dark);
-    add(0.04, 0.06, 0.2, 0, 0.045, -0.15, kind === 3 ? 0x6f4128 : tan);
-    add(0.03, 0.11, 0.04, 0, -0.01, -0.005, dark);
-    if (kind !== 3) add(0.03, 0.11, 0.05, 0, 0.0, 0.1, dark);
-    if (kind === 4) add(0.035, 0.035, 0.24, 0, 0.13, 0.12, dark);
-    add(0.006, 0.006, L * 0.4, 0.024, 0.07, L * 0.25, kind === 4 ? 0x39f0dc : 0x39f0dc, 1);
-  }
-  const g = mergeGeometries(parts, false)!;
-  for (const p of parts) p.dispose();
-  return g;
 }
 
 // ---------------------------------------------------------------- one agent on screen

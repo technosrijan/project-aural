@@ -141,6 +141,8 @@ export class Hud implements HudLike {
       el.classList.toggle('hidden-ctl', !it.visible);
       el.classList.toggle('selected', editing && this.selected === id);
       el.classList.remove('overlap');
+      // over the sniper scope's glass: thinned while scoped (style.css), so it doesn't hide what you look for
+      el.classList.toggle('on-glass', Math.hypot(cx - innerWidth / 2, cy - innerHeight / 2) - d / 2 < innerHeight * 0.44);
       if (editing) {
         // in the editor everything is grabbable, and small controls get a usable grab area
         this.hits.push({ id, x: cx, y: cy, r: Math.max(d / 2, 0.45 * ppc) });

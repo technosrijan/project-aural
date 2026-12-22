@@ -2,29 +2,26 @@ import {
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   RingGeometry,
 } from 'three';
-import { thirdPersonGun } from './agents';
 import type { Drops } from '../sim/drops';
 
 /**
- * Guns lying on the floor: the third-person model of each gun, a little bigger so it
- * reads at a distance, lying on its side and bobbing gently, with a soft gold ring
+ * Guns lying on the floor: the third-person model of each gun (they come with the agents,
+ * see setGuns), at its real size, lying on its side and bobbing gently, with a soft gold ring
  * under it. One draw per gun on the floor (there are only ever a handful) and one
  * for all the rings.
  */
 export class DropView {
   readonly group = new Group();
-  private readonly geos: BufferGeometry[];
+  private geos: BufferGeometry[] = [];
   private readonly meshes: Mesh[] = [];
   private readonly rings: InstancedMesh;
   private readonly ringMat: MeshBasicMaterial;
   private readonly m = new Matrix4();
 
   constructor(cap: number) {
-    // a fixed light from above and the side, baked into the colours (the material is unlit)
-    this.geos = [0, 1, 2, 3, 4].map((k) => shade(thirdPersonGun(k)));
     const mat = new MeshBasicMaterial({ vertexColors: true, fog: true });
     for (let i = 0; i < cap; i++) {
-      const mesh = new Mesh(this.geos[0], mat);
+      const mesh = new Mesh(new BufferGeometry(), mat);
       mesh.visible = false;
       mesh.scale.setScalar(1.35);
       mesh.name = 'drop';
@@ -41,15 +38,18 @@ export class DropView {
     this.group.add(this.rings);
   }
 
+  /** Every gun's third-person model, in catalog order. Lit by a fixed light from above and the side, baked into the colours (the material is unlit). */
+  setGuns(guns: BufferGeometry[]): void { this.geos = guns.map(shade); }
+
   update(now: number, d: Drops | null): void {
     let n = 0;
     const t = now / 1000;
     for (let i = 0; i < this.meshes.length; i++) {
       const mesh = this.meshes[i];
-      const on = !!d && i < d.cap && d.active[i] === 1;
+      const g = d ? this.geos[d.gun[i]] : undefined;
+      const on = !!d && !!g && i < d.cap && d.active[i] === 1;
       mesh.visible = on;
       if (!on) continue;
-      const g = this.geos[d.gun[i]] ?? this.geos[0];
       if (mesh.geometry !== g) mesh.geometry = g;
       const bob = 0.16 + Math.sin(t * 2.2 + i) * 0.04;
       mesh.position.set(d.x[i], d.y[i] + bob, d.z[i]);

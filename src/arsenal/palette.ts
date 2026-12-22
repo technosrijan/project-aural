@@ -6,13 +6,13 @@
  * every finish fits every gun.
  *
  * Slots 0..10 are the paintable ones (FINISH_SLOTS in catalog.ts, same order);
- * the rest are fixed: brass, shells, the gloves and sleeves.
+ * the rest are fixed: brass, shells, the gloves and sleeves, and the dark inside of a bore or a tube.
  */
 import { CATALOG, FINISH_SLOTS, type Finish, type FinishSlot } from './catalog';
 
 export const SLOT = {
   paintA: 0, paintB: 1, accent: 2, metal: 3, polymer: 4, grip: 5, glow: 6, lens: 7, steel: 8, wood: 9, dot: 10,
-  brass: 11, shellRed: 12, glove: 13, glovePad: 14, sleeve: 15, cuff: 16, sleeveGlow: 17, amber: 18,
+  brass: 11, shellRed: 12, glove: 13, glovePad: 14, sleeve: 15, cuff: 16, sleeveGlow: 17, amber: 18, void: 19,
 } as const;
 export type SlotName = keyof typeof SLOT;
 export const SLOT_COUNT = 20;
@@ -43,6 +43,7 @@ export const SLOT_DEFAULTS: SlotLook[] = (() => {
   set(SLOT.cuff, 0x21272f, 0.9, 0);
   set(SLOT.sleeveGlow, 0x3ff2df, 0.5, 0, 1);
   set(SLOT.amber, 0xffc85a, 0.5, 0, 1);
+  set(SLOT.void, 0x0a0b0d, 1);
   for (let i = 0; i < SLOT_COUNT; i++) t[i] ??= { color: 0xff00ff, rough: 0.5, metal: 0, glow: 0 };
   return t;
 })();

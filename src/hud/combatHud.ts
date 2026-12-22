@@ -3,7 +3,6 @@
  * and the death screen. Plain DOM, written only when a value changes, moved with
  * transform and opacity so it never triggers layout in the frame loop.
  */
-import { reticleSvg } from './reticles';
 import { GUN_NAMES } from '../sim/weapons';
 
 export class CombatHud {
@@ -86,9 +85,7 @@ export class CombatHud {
     this.noticeEl = el('c-notice', this.root);
     // scope and sight overlays sit under the HUD's buttons, so the stick and fire stay in sight
     this.scopeEl = el('c-scope', document.body);
-    this.scopeEl.innerHTML = '<b class="lens"></b><i class="h"></i><i class="v"></i><i class="pl"></i><i class="pr"></i><i class="pb"></i><i class="pt"></i><i class="dot" data-aim="mid"></i>';
-    this.sightEl = el('c-sight', document.body);
-    this.sightEl.innerHTML = '<b class="eye"></b>' + reticleSvg('holo') + reticleSvg('optic');
+    this.scopeEl.innerHTML = '<b class="tube"></b><b class="glass"></b>' + reticle('heavy') + reticle('light') + '<i class="dot" data-aim="mid"></i>';
     this.death = el('c-death', this.root);
     this.deathText = el('c-death-title', this.death);
     this.deathCount = el('c-death-count', this.death);
@@ -135,26 +132,19 @@ export class CombatHud {
     if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
   }
 
-  private sightEl!: HTMLElement;
-  private sightKind = '';
-  /**
-   * The reticle for an aimed-in gun whose optic draws one: a holographic ring with a dot over the glass,
-   * or a magnified optic's eyepiece with a chevron (the gun model gives way to it). w: how far aimed in.
-   */
-  sight(kind: string, w: number): void {
-    const k = kind === 'holo' || kind === 'optic' ? kind : '';
-    if (k !== this.sightKind) { this.sightKind = k; this.sightEl.className = 'c-sight' + (k ? ' ' + k : ''); }
-    // back to a gun without its own reticle: the crosshair has to come back too
-    if (!k) { document.body.classList.remove('sighted'); return; }
-    const o = k === 'optic' ? Math.max(0, Math.min(1, (w - 0.75) / 0.2)) : Math.max(0, Math.min(1, (w - 0.6) / 0.35));
-    this.sightEl.style.opacity = o.toFixed(3);
-    document.body.classList.toggle('sighted', o > 0.5);
+  private sightedOn = false;
+  /** Aimed in through a sight whose glass carries the reticle: the crosshair steps aside. */
+  sighted(on: boolean): void {
+    if (on === this.sightedOn) return;
+    this.sightedOn = on;
+    document.body.classList.toggle('sighted', on);
   }
 
-  /** The sniper scope: a dark ring with a fine reticle over the zoomed view. */
-  scope(on: boolean): void {
+  /** The sniper scope: the tube's ring around the glass, and the gun's own reticle over the zoomed view. */
+  scope(on: boolean, kind: 'heavy' | 'light' = 'heavy'): void {
     if (on === this.scopedOn) return;
     this.scopedOn = on;
+    this.scopeEl.dataset.kind = kind;
     this.scopeEl.classList.toggle('on', on);
     document.body.classList.toggle('scoped', on);
     // in quickly: the glass comes up from slightly large and clears in about a tenth of a second.
@@ -280,4 +270,38 @@ export class CombatHud {
       if (op > 0) this.spread.style.width = this.spread.style.height = `${(r * 2).toFixed(1)}px`;
     }
   }
+}
+
+/**
+ * A scope's reticle as line art, 100 units to the glass's radius. Every line is drawn twice:
+ * a thin pale edge under a dark core, so it reads on a white wall and in a dark doorway.
+ * heavy (Longshot): four posts tapering into a fine cross, a mark every tenth.
+ * light (Kestrel): an open middle, three thin posts, and a broken ring to frame a head.
+ */
+function reticle(kind: 'heavy' | 'light'): string {
+  const fine: string[] = [], post: string[] = [];
+  if (kind === 'heavy') {
+    fine.push('M-46 0H-3.2M3.2 0H46M0 -46V-3.2M0 3.2V46');
+    for (let i = 1; i <= 4; i++) {
+      const a = i * 10, l = i % 2 ? 1.6 : 2.6;
+      fine.push(`M${a} ${-l}V${l}M${-a} ${-l}V${l}M${-l} ${a}H${l}`);
+    }
+    // each post: a point at 46, full width from 56 out to the glass's edge
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const p = (r: number, w: number) => `${x * r - y * w} ${y * r + x * w}`;
+      const w = y === -1 ? 0.7 : 1.5;
+      post.push(`M${p(46, 0.25)}L${p(56, w)}L${p(99, w)}L${p(99, -w)}L${p(56, -w)}L${p(46, -0.25)}Z`);
+    }
+  } else {
+    fine.push('M-60 0H-9M9 0H60M0 9V60');
+    for (let i = 2; i <= 5; i++) fine.push(`M${-(4.4 - i * 0.6)} ${i * 10}H${4.4 - i * 0.6}`);
+    const arc = (a: number, b: number) => { const q = (t: number) => `${(9 * Math.cos(t)).toFixed(2)} ${(9 * Math.sin(t)).toFixed(2)}`; return `M${q(a)}A9 9 0 0 1 ${q(b)}`; };
+    for (let k = 0; k < 4; k++) fine.push(arc(k * Math.PI / 2 + 0.42, (k + 1) * Math.PI / 2 - 0.42));
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1]]) {
+      const p = (r: number, w: number) => `${x * r - y * w} ${y * r + x * w}`;
+      post.push(`M${p(60, 0.9)}L${p(99, 0.9)}L${p(99, -0.9)}L${p(60, -0.9)}Z`);
+    }
+  }
+  const f = fine.join(''), p = post.join('');
+  return `<svg class="ret ${kind}" viewBox="-100 -100 200 200"><path class="e" d="${f}"/><path class="e" d="${p}"/><path class="l" d="${f}"/><path class="p" d="${p}"/></svg>`;
 }

@@ -1,9 +1,11 @@
 import {
-  Box3, Color, DirectionalLight, Group, HemisphereLight, PMREMGenerator, PerspectiveCamera, Scene, Vector3, type WebGLRenderer,
+  Box3, Color, DirectionalLight, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, type WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { gunLibrary, partMesh } from './gunLibrary';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
+import { gunStudio } from './gunStudio';
+import { decalSheet } from './decalSheet';
+import { sightGlass, type SightGlass } from './sightGlass';
 
 /**
  * A gun turning slowly on a stand, for the armory (and later the inspect screen).
@@ -14,6 +16,8 @@ export class GunPreview {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(24, 2, 0.05, 10);
   private readonly mat: GunMaterial;
+  private readonly decalMat: GunMaterial;
+  private readonly glass: SightGlass = sightGlass();
   private readonly spin = new Group();
   private readonly holder = new Group();
   private gun = -1;
@@ -26,10 +30,10 @@ export class GunPreview {
   private readonly oldClear = new Color();
 
   constructor(renderer: WebGLRenderer) {
-    const pm = new PMREMGenerator(renderer);
-    this.mat = gunMaterial(pm.fromScene(new RoomEnvironment(), 0.04).texture);
-    pm.dispose();
-    this.mat.envMapIntensity = 1;
+    this.mat = gunMaterial(gunStudio(renderer));
+    this.decalMat = gunMaterial(gunStudio(renderer), decalSheet());
+    this.mat.envMapIntensity = this.decalMat.envMapIntensity = 1;
+    this.glass.frame(1, 1);
     this.scene.add(new HemisphereLight(0xdfe8f5, 0x3a3226, 2.1));
     const key = new DirectionalLight(0xfff2de, 4.4); key.position.set(-1, 1.4, 1.2); this.scene.add(key);
     const rim = new DirectionalLight(0x9fdcff, 2.2); rim.position.set(1.2, 0.6, -1.4); this.scene.add(rim);
@@ -45,14 +49,15 @@ export class GunPreview {
     void gunLibrary.load(gun).then((a) => {
       if (this.want !== gun) return;
       this.holder.clear();
-      for (const name of ['body', 'mag', 'action']) {
+      for (const name of ['body', 'mag', 'action', 'decal', 'lens']) {
         const p = a.parts.get(name);
         if (!p) continue;
-        const { holder, mesh } = partMesh(p, this.mat);
+        const { holder, mesh } = partMesh(p, name === 'lens' ? this.glass : name === 'decal' ? this.decalMat : this.mat);
+        mesh.renderOrder = name === 'lens' ? 2 : name === 'decal' ? 1 : 0;
         if (name === 'action') { mesh.position.x -= a.pivot[0]; mesh.position.y -= a.pivot[1]; mesh.position.z -= a.pivot[2]; holder.position.set(...a.pivot); }
         this.holder.add(holder);
       }
-      this.mat.setFinish(gun, finish);
+      this.mat.setFinish(gun, finish); this.decalMat.setFinish(gun, finish);
       // centre the gun on the stand and frame it by its length
       this.holder.position.set(0, 0, 0);
       this.holder.updateMatrixWorld(true);

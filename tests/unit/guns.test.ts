@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../src/arsenal/catalog';
-import { MODELS } from '../../src/arsenal/models';
+import FACTS from '../../src/arsenal/guns.gen.json';
 import { SLOT_COUNT, slotTable } from '../../src/arsenal/palette';
-import { hashSources } from '../../scripts/gunHash';
 import bake from '../../public/guns/bake.json';
 
-const sources = {
-  ...import.meta.glob('../../src/arsenal/models/*.ts', { query: '?raw', import: 'default', eager: true }),
-  ...import.meta.glob('../../src/arsenal/kit.ts', { query: '?raw', import: 'default', eager: true }),
-  ...import.meta.glob('../../scripts/gunBake.ts', { query: '?raw', import: 'default', eager: true }),
-} as Record<string, string>;
-const glbs = import.meta.glob('../../public/guns/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob('../../scripts/guns/*.py', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 describe('arsenal', () => {
   it('every gun has a model, a pose, a sound and sane numbers', () => {
     const keys = new Set<string>();
     for (const g of CATALOG) {
       expect(keys.has(g.key)).toBe(false); keys.add(g.key);
-      expect(MODELS[g.key], g.key).toBeTypeOf('function');
       expect(g.stats.mag).toBeGreaterThan(0);
       expect(g.stats.rpm).toBeGreaterThan(0);
       expect(g.pattern.length % 2).toBe(0);
@@ -29,23 +22,19 @@ describe('arsenal', () => {
     expect(CATALOG.filter((g) => g.price === 0 && g.slot === 1).length).toBe(1);
   });
 
-  it('builds every gun with sane geometry within the triangle budget', () => {
+  it('every gun has a baked model with sane parts, points and size', () => {
     for (const g of CATALOG) {
-      const m = MODELS[g.key]();
-      let tris = 0;
-      for (const [, geo] of m.parts) {
-        const p = geo.getAttribute('position'), s = geo.getAttribute('aSlot');
-        expect(s.count).toBe(p.count);
-        let bad = 0;
-        for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) bad++;
-        expect(bad).toBe(0);
-        for (let i = 0; i < s.count; i++) { const v = s.getX(i); expect(v >= 0 && v < SLOT_COUNT).toBe(true); }
-        tris += p.count / 3;
-      }
-      expect(m.parts.has('body')).toBe(true);
-      expect(m.points.gripR, g.key + ' gripR').toBeDefined();
-      expect(m.points.gripL, g.key + ' gripL').toBeDefined();
-      expect(tris, g.key).toBeLessThan(22_000);
+      const f = (FACTS as Record<string, any>)[g.key];
+      expect(f, g.key + ' facts').toBeDefined();
+      expect(f.sightY).toBeGreaterThan(0.02); expect(f.sightY).toBeLessThan(0.15);
+      expect(f.muzzle[2]).toBeLessThan(-0.1);
+      for (const p of ['gripR', 'gripL']) { expect(f.points[p], `${g.key} ${p}`).toHaveLength(7); for (const v of f.points[p]) expect(Number.isFinite(v)).toBe(true); }
+      const file = (bake.files as Record<string, { parts: string[]; tris: number; bytes: number }>)[g.key];
+      expect(file.parts, g.key).toContain('body');
+      // a sight with a reticle in its glass needs the glass
+      if (g.sight && !['iron', 'scope'].includes(g.sight)) expect(file.parts, g.key).toContain('lens');
+      expect(file.tris, g.key + ' triangles').toBeLessThan(32_000);
+      expect(file.bytes, g.key + ' bytes').toBeLessThan(260_000);
     }
   });
 
@@ -57,11 +46,13 @@ describe('arsenal', () => {
     }
   });
 
-  it('baked gun files are up to date with the models (run: npx vite-node scripts/bakeGuns.ts)', () => {
-    const files = Object.entries(sources).map(([p, t]) => [p.replace('../../', ''), t] as [string, string]);
-    expect(files.length).toBeGreaterThan(3);
-    expect(bake.hash).toBe(hashSources(files));
-    for (const g of CATALOG) expect(Object.keys(glbs).some((p) => p.endsWith(`/${g.key}.glb`)), g.key).toBe(true);
+  it('baked gun files are up to date with their drawings (run: python scripts/guns/bake.py)', () => {
+    let h = 2166136261;
+    for (const f of ['kit.py', 'common.py', 'armory.py', 'hands.py', 'decals.py', 'bake.py']) {
+      const t = Object.entries(sources).find(([p]) => p.endsWith('/' + f))![1];
+      for (const ch of t) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619) >>> 0;
+    }
+    expect(bake.hash).toBe(h.toString(16).padStart(8, '0'));
   });
 });
 

@@ -1,20 +1,160 @@
 {
- "hash": "ec8f1ccbcd51f487",
- "guns": [
-  "rifle",
-  "pistol",
-  "smg",
-  "shotgun",
-  "sniper",
-  "needle",
-  "flicker",
-  "warden",
-  "rattler",
-  "brawler",
-  "quill",
-  "verdict",
-  "saber",
-  "kestrel",
-  "anvil"
- ]
+ "hash": "d063596e",
+ "files": {
+  "rifle": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 26948,
+   "bytes": 175672
+  },
+  "pistol": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 11172,
+   "bytes": 75476
+  },
+  "smg": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 23216,
+   "bytes": 154156
+  },
+  "shotgun": {
+   "parts": [
+    "body",
+    "action",
+    "decal"
+   ],
+   "tris": 23766,
+   "bytes": 143648
+  },
+  "sniper": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 31821,
+   "bytes": 201204
+  },
+  "needle": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 13424,
+   "bytes": 86944
+  },
+  "flicker": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 11678,
+   "bytes": 82936
+  },
+  "warden": {
+   "parts": [
+    "body",
+    "action",
+    "decal"
+   ],
+   "tris": 11017,
+   "bytes": 74692
+  },
+  "rattler": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 15658,
+   "bytes": 107864
+  },
+  "brawler": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 22494,
+   "bytes": 147672
+  },
+  "quill": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 26384,
+   "bytes": 175088
+  },
+  "verdict": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 30808,
+   "bytes": 193892
+  },
+  "saber": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 29889,
+   "bytes": 184944
+  },
+  "kestrel": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal"
+   ],
+   "tris": 28343,
+   "bytes": 178208
+  },
+  "anvil": {
+   "parts": [
+    "body",
+    "mag",
+    "action",
+    "decal",
+    "lens"
+   ],
+   "tris": 28561,
+   "bytes": 184268
+  }
+ }
 }
