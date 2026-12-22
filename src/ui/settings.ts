@@ -452,6 +452,7 @@ export class SettingsScreen {
           { kind: 'slider', id: 'curve-min', adv: true, label: 'Curve lowest gain', desc: 'The most the curve can slow the slowest swipes.', paths: ['look.curveMinGain'], min: 0.2, max: 1, step: 0.01 },
           { kind: 'slider', id: 'curve-max', adv: true, label: 'Curve highest gain', desc: 'The most the curve can speed the fastest flicks.', paths: ['look.curveMaxGain'], min: 1, max: 4, step: 0.05 },
           { kind: 'slider', id: 'drag', adv: true, label: 'Aim while holding fire', desc: 'Swipe speed when you drag the fire button to aim, compared with a normal swipe.', paths: ['fire.dragMult'], min: 0.3, max: 2, step: 0.01, fmt: pct },
+          { kind: 'toggle', id: 'left-drag', adv: true, label: 'Aim with the left fire button', desc: 'Dragging on the left fire button turns your view, like the right one. Off, it only fires.', paths: ['fire.leftDrag'] },
           { kind: 'slider', id: 'mouse', adv: true, label: 'Mouse speed', desc: 'Degrees per pixel when playing with a mouse on a computer.', paths: ['look.mouseSens'], min: 0.01, max: 0.5, step: 0.005, fmt: (v) => v.toFixed(3) },
           { kind: 'head', id: 'c-adv-gyro', label: 'Gyroscope response', adv: true, paths: [] },
           { kind: 'slider', id: 'gyro-vert', adv: true, label: 'Gyro vertical speed', paths: ['gyro.verticalMult'], min: 0.2, max: 2, step: 0.01, fmt: pct },

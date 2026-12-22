@@ -79,6 +79,8 @@ export interface Tuning {
   fire: {
     /** sensitivity multiplier while dragging on the fire button */
     dragMult: number;
+    /** dragging on the left fire button aims too (off: it only fires, so the crosshair stays put) */
+    leftDrag: boolean;
     /** ms after a sprint ends before you can fire */
     sprintToFireMs: number;
   };
@@ -252,7 +254,7 @@ export function defaultTuning(): Tuning {
       invertY: false,
       mouseSens: 0.12,
     },
-    fire: { dragMult: 1, sprintToFireMs: 120 },
+    fire: { dragMult: 1, leftDrag: false, sprintToFireMs: 120 },
     joystick: { deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
     gyro: { mode: 'off', sensitivity: 1, adsMult: 0.75, scopeMult: 0.35, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
     aimAssist: { enabled: true, strength: 0.45, innerScale: 1.0, outerScale: 2.5, maxDistance: 45 },

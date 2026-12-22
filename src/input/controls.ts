@@ -276,7 +276,8 @@ export class Controls {
     s.lastX = x; s.lastY = y; s.lastT = e.timeStamp;
     switch (s.role) {
       case Role.Look: this.addLook(dx, dy, dt, 1); break;
-      case Role.Fire: this.addLook(dx, dy, dt, this.tuning.fire.dragMult); break;
+      // the right fire button aims as you drag it; the left one only fires unless the player asks
+      case Role.Fire: if (s.button !== 'fireLeft' || this.tuning.fire.leftDrag) this.addLook(dx, dy, dt, this.tuning.fire.dragMult); break;
       case Role.Joystick: this.moveJoystick(x, y); break;
       case Role.Edit: this.hud.editMove(e.pointerId, x, y); break;
       default: break;

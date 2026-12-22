@@ -1434,6 +1434,40 @@ test('first-person arms on a pistol, an SMG, a rifle and a shotgun, hip and aime
   expect(errors).toEqual([]);
 });
 
+test('left fire button only fires: dragging on it leaves the crosshair, the right one still aims', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 10, null, { timeout: 60000 });
+  await page.evaluate(() => { const a = (window as any).__aural; a.tuning.hud.fireLeft.visible = true; a.hud.layout(); a.setView(0, 0); });
+  await page.waitForTimeout(400);
+  const centre = (sel: string) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const touch = (type: string, x: number, y: number, id: number) => page.evaluate(([type, x, y, id]) => {
+    document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(type as string, { clientX: x as number, clientY: y as number, pointerId: id as number, pointerType: 'touch', bubbles: true, cancelable: true }));
+  }, [type, x, y, id]);
+  const view = () => page.evaluate(() => { const p = (window as any).__aural.sim.player; return { y: p.yaw, p: p.pitch }; });
+  const drag = async (sel: string, id: number) => {
+    const c = await centre(sel);
+    await touch('pointerdown', c.x, c.y, id);
+    for (let i = 1; i <= 6; i++) { await touch('pointermove', c.x + i * 12, c.y + i * 5, id); await page.waitForTimeout(30); }
+    expect(await page.evaluate(() => (window as any).__aural.controls.fireHeld)).toBe(true);
+    await touch('pointerup', c.x + 72, c.y + 30, id);
+    await page.waitForTimeout(300);
+  };
+  const a0 = await view();
+  await drag('.hud-fireLeft', 11);
+  const a1 = await view();
+  console.log('LEFT FIRE DRAG', JSON.stringify([a0, a1]));
+  expect(Math.abs(a1.y - a0.y)).toBeLessThan(0.002);
+  await drag('.hud-fire', 12);
+  const a2 = await view();
+  expect(Math.abs(a2.y - a1.y)).toBeGreaterThan(0.02);
+  // the player can turn it back on in Settings
+  await page.evaluate(() => { (window as any).__aural.tuning.fire.leftDrag = true; });
+  await drag('.hud-fireLeft', 13);
+  expect(Math.abs((await view()).y - a2.y)).toBeGreaterThan(0.02);
+});
+
 test('phone held upright asks to be turned; Play anyway turns the game; real landscape clears it', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 393, height: 852 });
