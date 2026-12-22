@@ -29,13 +29,12 @@ float skyV(float y) {
  */
 export class Sky {
   readonly mesh: Mesh;
-  private readonly mat: ShaderMaterial;
   /** resolves when the picture is in (false if it could not be had) */
   readonly ready: Promise<boolean>;
   readonly texture = new Texture();
 
   constructor() {
-    this.mat = new ShaderMaterial({
+    const mat = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
       depthTest: true,
@@ -67,7 +66,7 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     });
-    this.mesh = new Mesh(new SphereGeometry(100, 24, 12), this.mat);
+    this.mesh = new Mesh(new SphereGeometry(100, 24, 12), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1000;
     this.mesh.name = 'sky';
@@ -82,7 +81,7 @@ export class Sky {
       im.src = FILES[MAP.id]();
       await im.decode();
       t.image = im; t.needsUpdate = true;
-      this.mat.uniforms.uOn.value = 1;
+      mat.uniforms.uOn.value = 1;
       return true;
     })().catch((e) => { console.warn('sky', e); return false; });
   }
