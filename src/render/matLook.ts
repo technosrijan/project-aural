@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { MAP, Mat } from '../sim/map';
 import { L } from '../world/tex';
+import { townOf, wallLayers } from '../world/fronts';
 
 /**
  * Per material: sRGB tint, texture layer, the layer that shows through chipped paint
@@ -38,6 +39,12 @@ const MATS: Partial<Record<Mat, MatDef>> = {
   [Mat.Hazard]: { tint: 0xffffff, layer: L.Hazard, under: -1 },
 };
 export const N_MATS = 28;
+
+/** what each of the eight house paints lies on (-1: the map's own plaster or concrete), and how much that lifts the paint */
+export function wallLook(): { layer: number[]; lift: number[] } {
+  const K = MAP.look;
+  return MAP.geom ? wallLayers(townOf({ roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' })) : { layer: Array(8).fill(-1), lift: Array(8).fill(1) };
+}
 
 /** each painted layer's average colour (linear), for the light bake; from tex.ts's own pixels */
 export const LAYER_AVG: readonly (readonly number[])[] = [

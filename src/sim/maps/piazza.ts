@@ -13,7 +13,7 @@ const LOOK: MapDef['look'] = {
   palette: [[0.99, 0.93, 0.80], [0.97, 0.78, 0.48], [0.92, 0.61, 0.46], [0.97, 0.79, 0.72], [0.82, 0.87, 0.74], [0.99, 0.90, 0.62], [0.99, 0.83, 0.67], [0.88, 0.86, 0.81]],
   paletteMix: 0.78,
   // the twist: white and teal tech; cargo cases in white, lights and signs in teal
-  mats: { 20: 0xe8907a, 10: 0xd9826c, 8: 0xeee2c8, 19: 0xf6f1e8, 16: 0xd95a3c, 14: 0xb98a5c, 11: 0x7ff6ea, 22: 0xdfe4e6, 24: 0x4ff0e0 },
+  mats: { 20: 0xe8907a, 10: 0xd9826c, 8: 0xeee2c8, 19: 0xf6f1e8, 16: 0xd95a3c, 14: 0xb98a5c, 11: 0xffd08a, 22: 0xdfe4e6, 24: 0x4ff0e0 },
   floor: 'paving', inlay: 0x9aa4ad, cladding: 0xe6d6b8,
   // an unpaved lane down the B alley and a garden lot in lower A main, earth with grass in it
   ground: [[28, 4, 36, 30], [-38, 14, -26, 30]], groundTint: [0.86, 0.8, 0.72], groundGrass: 0.55,

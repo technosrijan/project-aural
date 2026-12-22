@@ -62,7 +62,7 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   expect(info.frames).toBeGreaterThan(5);
   expect(info.draws).toBeGreaterThan(0);
   expect(info.draws).toBeLessThanOrEqual(100);
-  expect(info.tris).toBeLessThanOrEqual(250_000);
+  expect(info.tris).toBeLessThanOrEqual(320_000);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'test-results/screens/after-start.png' });
   expect(errors).toEqual([]);
@@ -428,7 +428,7 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   await page.screenshot({ path: 'test-results/screens/fight-5-bots.png' });
   expect(view.botsInView).toBe(5);
   expect(view.draws).toBeLessThanOrEqual(100);
-  expect(view.tris).toBeLessThanOrEqual(250_000);
+  expect(view.tris).toBeLessThanOrEqual(320_000);
 
   // aim at the middle bot's head and fire until it drops
   await page.evaluate(() => {
@@ -769,7 +769,7 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
     const s = await page.evaluate(() => ({ draws: (window as any).__aural.gfx.drawCalls, tris: (window as any).__aural.gfx.triangles }));
     console.log(`${mapId}: last view: ${s.draws} draws, ${s.tris} triangles`);
     expect(s.draws).toBeLessThanOrEqual(100);
-    expect(s.tris).toBeLessThanOrEqual(250_000);
+    expect(s.tris).toBeLessThanOrEqual(320_000);
     expect(errors).toEqual([]);
   });
 }

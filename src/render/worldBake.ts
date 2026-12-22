@@ -1,4 +1,6 @@
 import type { Box } from '../sim/map';
+import type { Opening } from '../world/facade';
+import type { Parts } from '../world/rows';
 
 /**
  * Builds the static world as a vertex-lit mesh and bakes its lighting per vertex.
@@ -33,6 +35,10 @@ export interface BakeOptions {
   skipLight: boolean;
   /** leave out a box's top face (roofs of tall buildings nobody can see from the ground) */
   skipTop: (b: Box) => boolean;
+  /** doors and windows to cut out of the walls */
+  holes?: readonly Opening[];
+  /** blocks parted into houses: where along each side, and the paint of each part */
+  parts?: ReadonlyMap<Box, Parts>;
 }
 
 export const BAKE_DEFAULTS: BakeOptions = {
@@ -189,6 +195,8 @@ function hemisphere(n: number): Float32Array {
   return out;
 }
 
+const axisCuts = (p: Parts, axis: number) => (axis === 0 ? p.xs : p.zs);
+
 /** materials mapped with 0..1 per face instead of world-planar */
 export type UvMode = (mat: number) => 'world' | 'box';
 
@@ -198,6 +206,8 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
   const set = new BoxSet(boxes);
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], mat: number[] = [], idx: number[] = [], face: number[] = [];
 
+  const holesOf = new Map<Box, Opening[]>();
+  for (const q of o.holes ?? []) { const l = holesOf.get(q.box); if (l) l.push(q); else holesOf.set(q.box, [q]); }
   const loc = [0, 0, 0];
   const world = [0, 0, 0];
   for (let bi = 0; bi < boxes.length; bi++) {
@@ -248,17 +258,31 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
       const pm = open(p, -1, q) ? 0 : FARE, pp = open(p, 1, q) ? 0 : FARE, qm = open(q, -1, p) ? 0 : FARE, qp = open(q, 1, p) ? 0 : FARE;
 
       // big faces are cut into chunks so edge splits stay local to where boxes touch
-      const CH = 8;
+      const CH = 8, C0 = [b.cx, b.cy, b.cz];
+      const side = Math.abs(ny) < 0.5 && b.rx === 0, parts = side ? o.parts?.get(b) : undefined, along = a === 0 ? 2 : 0;
+      const holes = side ? (holesOf.get(b) ?? []).filter((q) => q.nx * nx + q.nz * nz > 0.9) : [];
       const chunks = (axis: number): number[] => {
-        const len = 2 * h[axis], n = Math.max(1, Math.ceil(len / CH - 1e-6));
-        const v: number[] = [];
-        for (let i = 0; i <= n; i++) v.push(-h[axis] + (len * i) / n);
+        // one chunk ends where one house does and the next begins
+        const cuts = parts && axis === along ? (axis === 0 ? parts.xs : parts.zs).map((x) => x - C0[axis]) : [-h[axis], h[axis]], v: number[] = [cuts[0]];
+        for (let k = 1; k < cuts.length; k++) { const len = cuts[k] - cuts[k - 1], n = Math.max(1, Math.ceil(len / CH - 1e-6)); for (let i = 1; i <= n; i++) v.push(i === n ? cuts[k] : cuts[k - 1] + (len * i) / n); }
         return v;
+      };
+      const toneAt = (l: number): number => {
+        if (!parts) return b.tone ?? 0;
+        const xs = axisCuts(parts, along), t = l + C0[along];
+        let k = 0; while (k < xs.length - 2 && t > xs[k + 1]) k++;
+        return along === 0 ? parts.tone[k][sg < 0 ? 0 : parts.zs.length - 2] : parts.tone[sg < 0 ? 0 : parts.xs.length - 2][k];
       };
       // world axis of each local axis (rotated boxes only rotate y/z, and use uniform cells)
       const vertical = (axis: number) => b.rx === 0 && axis === 1;
       const splits = (axis: number, lo: number, hi: number, other: number, olo: number, ohi: number): number[] => {
-        const v: number[] = [lo, hi];
+        const v: number[] = [lo, hi], must: number[] = [], touch: number[] = [];
+        // the edges of doors and windows come first; the even rows and columns only fill what they leave
+        for (const q of holes) {
+          const [e0, e1, f0, f1] = axis === 1 ? [q.y0, q.y1, q.a0, q.a1] : [q.a0, q.a1, q.y0, q.y1];
+          if (f1 <= C0[other] + olo + 1e-4 || f0 >= C0[other] + ohi - 1e-4) continue;
+          for (const e of [e0 - C0[axis], e1 - C0[axis]]) if (e > lo + 1e-3 && e < hi - 1e-3 && !must.some((m) => Math.abs(m - e) < 1e-3)) must.push(e);
+        }
         if (vertical(axis)) {
           const y0 = b.cy - h[1];
           for (const y of [0.3, 0.75, 1.4, 2.3, 3.4, 4.8, 6.4, 8, 10, 13, 16, 20, 25]) {
@@ -281,8 +305,15 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
             const A = set.aabb, ja = j * 6;
             if (A[ja + a] > plane + 0.02 || A[ja + 3 + a] < plane - 0.02) continue;
             if (A[ja + other] > c2 + ohi || A[ja + 3 + other] < c2 + olo) continue;
-            for (const e of [A[ja + axis] - cen, A[ja + 3 + axis] - cen]) if (e > lo + 0.05 && e < hi - 0.05) v.push(e);
+            for (const e of [A[ja + axis] - cen, A[ja + 3 + axis] - cen]) if (e > lo + 0.05 && e < hi - 0.05) (must.length ? touch : v).push(e);
           }
+        }
+        if (must.length) {
+          // where another block meets the wall a row has to run too, or a piece half behind it would be dropped whole
+          const out = [lo, hi, ...must], gap = 0.45;
+          for (const x of touch) if (out.every((m) => Math.abs(m - x) > 0.012)) out.push(x);
+          for (const x of v) if (out.every((m) => Math.abs(m - x) > gap)) out.push(x);
+          return out.sort((x, y) => x - y);
         }
         v.sort((x, y) => x - y);
         const out: number[] = [];
@@ -295,13 +326,13 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
       for (let ci = 0; ci < cp.length - 1; ci++) for (let cj = 0; cj < cq.length - 1; cj++) {
         const sp = splits(p, cp[ci], cp[ci + 1], q, cq[cj], cq[cj + 1]);
         const sq = splits(q, cq[cj], cq[cj + 1], p, cp[ci], cp[ci + 1]);
-        const base = pos.length / 3;
+        const base = pos.length / 3, tone = toneAt(((along === p ? cp[ci] + cp[ci + 1] : cq[cj] + cq[cj + 1])) / 2);
         for (let j = 0; j < sq.length; j++) for (let i = 0; i < sp.length; i++) {
           loc[a] = sg * h[a]; loc[p] = sp[i]; loc[q] = sq[j];
           toWorld(loc[0], loc[1], loc[2]);
           pos.push(world[0], world[1], world[2]);
           nor.push(nx, ny, nz);
-          mat.push(b.mat + 32 * (b.tone ?? 0));
+          mat.push(b.mat + 32 * tone);
           face.push(sp[i] + (pm - pp) / 2, sq[j] + (qm - qp) / 2, h[p] + (pm + pp) / 2, h[q] + (qm + qp) / 2);
           if (mode === 'box') {
             uv.push((sp[i] + h[p]) / (2 * h[p]), (sq[j] + h[q]) / (2 * h[q]));
@@ -329,6 +360,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
             loc[a] = sg * (h[a] + 0.01); loc[p] = (sp[i] + sp[i + 1]) / 2; loc[q] = (sq[j] + sq[j + 1]) / 2;
             toWorld(loc[0], loc[1], loc[2]);
             if (set.inside(world[0], world[1], world[2], 0.002)) continue;
+            if (holes.length) { const u = world[along], y = world[1]; if (holes.some((q) => u > q.a0 && u < q.a1 && y > q.y0 && y < q.y1)) continue; }
           }
           if (!flip) idx.push(v0, v1, v2, v0, v2, v3);
           else idx.push(v0, v2, v1, v0, v3, v2);

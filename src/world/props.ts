@@ -1,5 +1,8 @@
 import { MAP, Mat, type Box } from '../sim/map';
 import { Frame, Geo, type V3 } from './geo';
+import { townOf } from './fronts';
+import { posterFor } from './names';
+import type { SignPlate } from './signs';
 
 /**
  * Battens on the crates and tree trunks. The houses' own dressing (windows, doors,
@@ -9,7 +12,7 @@ import { Frame, Geo, type V3 } from './geo';
 /** a planter box's top, for foliage to fill */
 export interface Planter { f: Frame; s0: number; s1: number; y: number }
 
-export interface Props { geo: Geo; planters: Planter[] }
+export interface Props { geo: Geo; planters: Planter[]; plates: SignPlate[] }
 
 /** Two crates in three are drawn as cargo cases, picked by where they stand so it never changes (the monastery keeps its wooden chests). */
 export function isCase(b: Box): boolean {
@@ -26,7 +29,9 @@ export function isCoverWall(b: Box): boolean {
 export const coverTone = (b: Box): number => Math.floor((Math.abs(Math.sin(b.cx * 7.13 + b.cz * 3.71) * 9631.7) % 1) * MAP.look.palette.length);
 
 /** its frame: a plinth, a post at every corner, a coping along the top with a shadow gap under it, and a sunk panel on long faces */
-function coverWall(g: Geo, b: Box): void {
+function coverWall(g: Geo, b: Box, plates: SignPlate[]): void {
+  // four ways to dress one, so two that stand together don't match
+  const seed = Math.abs(Math.sin(b.cx * 3.91 + b.cz * 7.77) * 4713.3) % 1, kind = Math.floor(seed * 3.999), town = townOf({ ...MAP.look, harbour: MAP.look.backdrop === 'sea' });
   const hx = b.sx / 2, hz = b.sz / 2, y1 = b.sy, fest = !!MAP.look.festival, modern = !!MAP.look.modern;
   const post = fest ? Mat.Plank : modern ? Mat.Metal : Mat.Stone, cap = fest ? Mat.RoofTile : modern ? Mat.Metal : Mat.Stone;
   for (const [n, hs, hd] of [[[0, 0, 1], hx, hz], [[0, 0, -1], hx, hz], [[1, 0, 0], hz, hx], [[-1, 0, 0], hz, hx]] as [V3, number, number][]) {
@@ -45,6 +50,42 @@ function coverWall(g: Geo, b: Box): void {
     for (let i = 0; i < bays; i++) {
       const s0 = L0 + (span * i) / bays + (i ? 0.11 : 0), s1 = L0 + (span * (i + 1)) / bays - (i < k ? 0.11 : 0), w = s1 - s0;
       if (w < 0.35) continue;
+      const c = (s0 + s1) / 2, tall = top - 0.34;
+      if (kind === 1 && w > 0.8 && tall > 1.05 && (i + (n[0] + n[2] > 0 ? 0 : 1)) % 2 === 0) {
+        // a framed print, lit in the evening towns
+        const ph = Math.min(tall - 0.16, 1.45), pw2 = Math.min(w - 0.14, ph * 0.95) / 2, y = 0.34 + tall / 2, p = f.p(c, y, 0.055);
+        f.box(g, c - pw2 - 0.05, c + pw2 + 0.05, y - ph / 2 - 0.05, y + ph / 2 + 0.05, 0, 0.03, modern ? Mat.Metal : Mat.Plank, { skip: 1 });
+        const look = posterFor(town, (seed * 17.3 + i * 0.37 + (n[0] + 1) * 0.21 + n[2] * 0.11 + 1) % 1);
+        plates.push({ text: look.text, look, x: p[0], y: p[1], z: p[2], nx: n[0], nz: n[2], w: pw2 * 2, h: ph });
+        continue;
+      }
+      if (kind === 2 && !fest) {
+        if (modern) {
+          // a kiosk: a glass front on a low base, shelves lit behind it
+          f.box(g, s0, s1, 0.34, 0.62, 0, 0.03, Mat.Accent, { skip: 1 | 4 | 16 | 32 });
+          g.quad(f.p(s0, 0.62, 0.012), f.p(s1, 0.62, 0.012), f.p(s1, top, 0.012), f.p(s0, top, 0.012), f.dir(0, 0, 1), Mat.Window, [[0, 0], [1, 0], [1, 1], [0, 1]], 0.85);
+          const m = Math.max(1, Math.round(w / 0.9));
+          for (let j = 0; j <= m; j++) { const s = s0 + (w * j) / m; f.box(g, Math.max(s0, s - 0.02), Math.min(s1, s + 0.02), 0.62, top, 0.01, 0.045, Mat.Metal, { skip: 1 | 4 | 8 }); }
+        } else {
+          // courses of cut stone
+          const rows = Math.max(2, Math.round(tall / 0.36)), h = tall / rows;
+          for (let r = 0; r < rows; r++) for (let x = s0 - (r % 2 ? 0.36 : 0); x < s1; x += 0.72) { const a = Math.max(s0, x) + 0.01, e = Math.min(s1, x + 0.72) - 0.01; if (e - a > 0.06) f.box(g, a, e, 0.34 + r * h + 0.01, 0.34 + (r + 1) * h - 0.01, 0, 0.026, Mat.Stone, { skip: 1 }); }
+        }
+        continue;
+      }
+      if (kind === 3 && !fest) {
+        if (modern) {
+          // a steel roller shutter
+          for (let y = 0.36; y < top - 0.06; y += 0.13) f.box(g, s0, s1, y, Math.min(top, y + 0.085), 0, 0.03, Mat.Metal, { skip: 1 | 16 | 32 });
+          f.box(g, s0, s1, 0.34, 0.44, 0, 0.045, Mat.Hazard, { skip: 1 | 4 | 16 | 32, fit: false });
+        } else {
+          // tongue and groove boards with a brace across
+          const m = Math.max(2, Math.round(w / 0.2));
+          for (let j = 0; j < m; j++) f.box(g, s0 + (w * j) / m + 0.006, s0 + (w * (j + 1)) / m - 0.006, 0.34, top, 0, 0.02, Mat.Shutter, { skip: 1 | 4 | 8 });
+          for (const y of [0.52, top - 0.26]) f.box(g, s0, s1, y, y + 0.1, 0.02, 0.045, Mat.Shutter, { skip: 1 | 16 | 32 });
+        }
+        continue;
+      }
       if (fest) {
         // a lattice screen: upright battens and two rails over the paper
         const m = Math.max(2, Math.round(w / 0.42));
@@ -55,7 +96,7 @@ function coverWall(g: Geo, b: Box): void {
         // a service panel: a coloured kick band, a seam, and a louvre or a hatch
         f.box(g, s0, s1, 0.34, 0.6, 0, 0.018, Mat.Accent, { skip: 1 | 4 | 16 | 32 });
         f.box(g, s0, s1, mid - 0.012, mid + 0.012, 0, 0.012, Mat.Metal, { skip: 1 | 16 | 32 });
-        const c = (s0 + s1) / 2, hw = Math.min(0.42, w * 0.32);
+        const hw = Math.min(0.42, w * 0.32);
         if ((i + Math.round(b.cx * 3 + n[0] + n[2] * 2)) & 1) f.box(g, c - hw, c + hw, mid + 0.16, mid + 0.16 + hw * 0.9, 0, 0.03, Mat.Vent, { skip: 1, fit: true });
         else { f.box(g, c - hw, c + hw, mid + 0.1, mid + 0.1 + hw * 1.1, 0, 0.022, Mat.Metal, { skip: 1 }); f.box(g, c - hw + 0.05, c + hw - 0.05, mid + 0.15, mid + 0.05 + hw * 1.1, 0.022, 0.034, Mat.Case, { skip: 1 }); }
       } else {
@@ -69,10 +110,9 @@ function coverWall(g: Geo, b: Box): void {
   f.box(g, -hx - 0.065, hx + 0.065, y1 - 0.16, y1 + 0.03, -hz - 0.065, hz + 0.065, cap, {});
 }
 
-export function buildProps(boxes: readonly Box[]): Props {
-  const g = new Geo();
-  const planters: Planter[] = [];
-  for (const b of boxes) if (isCoverWall(b)) coverWall(g, b);
+export function buildProps(boxes: readonly Box[], g = new Geo()): Props {
+  const planters: Planter[] = [], plates: SignPlate[] = [];
+  for (const b of boxes) if (isCoverWall(b)) coverWall(g, b, plates);
   for (const b of boxes) {
     if (!isCase(b)) continue;
     // cargo case: dark corner guards on every vertical edge, a hazard band near the top, a rim round the lid
@@ -102,7 +142,7 @@ export function buildProps(boxes: readonly Box[]): Props {
       if (b.sy > 1.6) f.box(g, -hs + e, hs - e, (y0 + y1) / 2 - e / 2, (y0 + y1) / 2 + e / 2, -o, o, Mat.Plank, {});
     }
   }
-  return { geo: g, planters };
+  return { geo: g, planters, plates };
 }
 
 /** tree trunks from the foliage layout (x, z, r0, r1, height per tree): tapered hexagonal posts */

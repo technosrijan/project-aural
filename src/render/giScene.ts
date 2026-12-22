@@ -2,15 +2,23 @@ import { Color } from 'three';
 import { MAP, Mat, type Box } from '../sim/map';
 import { inRects } from '../sim/mapTypes';
 import type { GiScene, RGB } from './gi';
-import { LAYER_AVG, matLook } from './matLook';
+import { LAYER_AVG, matLook, wallLook } from './matLook';
+import type { Parts } from '../world/rows';
 import { worldBoxes } from './worldDef';
 import { L } from '../world/tex';
 import { LOOK } from './look';
 import { lanternPools } from './festivalMesh';
 
 /** What the light bake sees of a map: its boxes in their average colours, its sun and sky, and its lamps. */
-export function giScene(): GiScene {
-  const K = MAP.look, look = matLook();
+export function giScene(parts?: ReadonlyMap<Box, Parts>): GiScene {
+  const K = MAP.look, look = matLook(), walls = wallLook();
+  // which house of a block a point is on
+  const toneOf = (b: Box, x: number, z: number): number => {
+    const p = parts?.get(b);
+    if (!p) return b.tone ?? 0;
+    let i = 0, j = 0; while (i < p.xs.length - 2 && x > p.xs[i + 1]) i++; while (j < p.zs.length - 2 && z > p.zs[j + 1]) j++;
+    return p.tone[i][j];
+  };
   const mul = (a: readonly number[], b: readonly number[]): RGB => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
   const lin = (h: number): RGB => { const c = new Color(h); return [c.r, c.g, c.b]; };
   const zone = (x: number, z: number) => (z > K.attackZ ? K.walls.attack : z < K.defendZ ? K.walls.defend : x < K.aX ? K.walls.a : x > K.bX ? K.walls.b : K.walls.mid);
@@ -42,9 +50,9 @@ export function giScene(): GiScene {
     sky: (_x, y) => (y < 0 ? below : S[Math.min(64, Math.floor(y * 64))]),
     albedo: (b: Box, _nx, ny, _nz, x, y, z) => {
       if (b.mat === Mat.Wall) {
-        const zc = zone(x, z), p = K.palette[(b.tone ?? 0) % K.palette.length], m = K.paletteMix;
-        const c: RGB = [zc[0] + (p[0] - zc[0]) * m, zc[1] + (p[1] - zc[1]) * m, zc[2] + (p[2] - zc[2]) * m];
-        return mul(c, y < 0.6 && ny < 0.5 ? mul(lin(K.cladding), LAYER_AVG[L.StoneBase]) : LAYER_AVG[look.layer[Mat.Wall]]);
+        const tone = toneOf(b, x, z), zc = zone(x, z), p = K.palette[tone % K.palette.length], m = K.paletteMix, own = walls.layer[tone % 8], k = own < 0 ? 1 : walls.lift[tone % 8];
+        const c: RGB = [(zc[0] + (p[0] - zc[0]) * m) * k, (zc[1] + (p[1] - zc[1]) * m) * k, (zc[2] + (p[2] - zc[2]) * m) * k];
+        return mul(c, y < 0.6 && ny < 0.5 ? mul(lin(K.cladding), LAYER_AVG[L.StoneBase]) : LAYER_AVG[own < 0 ? look.layer[Mat.Wall] : own]);
       }
       if (b.mat === Mat.Floor && ny > 0.5) {
         const r = K.siteRectA, q = K.siteRectB;

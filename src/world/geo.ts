@@ -5,6 +5,9 @@
  */
 export type V3 = [number, number, number];
 
+/** Mat.Window (kept as a number so this file stays free of the maps) */
+const GLASS = 17;
+
 export class Geo {
   readonly pos: number[] = [];
   readonly nor: number[] = [];
@@ -16,16 +19,21 @@ export class Geo {
   /** first vertex of every quad (for joining up curved surfaces, see smoothFaces) */
   readonly quads: number[] = [];
   readonly idx: number[] = [];
+  /** level tops above this are left out: nobody on the map stands high enough to see them */
+  lid = Infinity;
 
   get triangles(): number { return this.idx.length / 3; }
 
   /** quad a b c d (in order around its edge); flips winding so it faces n */
   quad(a: V3, b: V3, c: V3, d: V3, n: V3, mat: number, uv: [number, number][], ao: number | number[] = 1): void {
+    if (n[1] > 0.99 && a[1] > this.lid) return;
     const base = this.pos.length / 3;
     const pts = [a, b, c, d];
     const hp = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2, hq = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / 2;
     this.quads.push(base);
     this.face.push(-hp, -hq, hp, hq, hp, -hq, hp, hq, hp, hq, hp, hq, -hp, hq, hp, hq);
+    // a pane of glass carries its own random number instead of a picture: the shader builds the room behind it from that
+    if ((mat & 31) === GLASS) { const h = Math.sin((a[0] + c[0]) * 12.9 + (a[1] + c[1]) * 78.2 + (a[2] + c[2]) * 37.7) * 43758.5, r = h - Math.floor(h); uv = [[r, 0], [r, 0], [r, 0], [r, 0]]; }
     for (let i = 0; i < 4; i++) {
       this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
       this.nor.push(n[0], n[1], n[2]);
@@ -105,27 +113,15 @@ export class Frame {
   }
 }
 
-/** append b's triangles to a */
-export function appendGeo(a: Geo, b: Geo): void {
-  const base = a.pos.length / 3;
-  for (const v of b.pos) a.pos.push(v);
-  for (const v of b.nor) a.nor.push(v);
-  for (const v of b.uv) a.uv.push(v);
-  for (const v of b.mat) a.mat.push(v);
-  for (const v of b.light) a.light.push(v);
-  for (const v of b.face) a.face.push(v);
-  for (const q of b.quads) a.quads.push(base + q);
-  for (const i of b.idx) a.idx.push(base + i);
-}
-
 /**
  * Quads that carry on into each other (the sides of a round tower, a dome) are not separate
  * faces: the side they share stops counting as an edge, so no edge wear is painted along it.
+ * from: the first quad to look at.
  */
-export function smoothFaces(g: Geo): void {
+export function smoothFaces(g: Geo, from = 0): void {
   const key = (v: number) => `${Math.round(g.pos[v * 3] * 50)},${Math.round(g.pos[v * 3 + 1] * 50)},${Math.round(g.pos[v * 3 + 2] * 50)}`;
   const sides = new Map<string, [number, number][]>();
-  for (const q of g.quads) for (let k = 0; k < 4; k++) {
+  for (let i = from; i < g.quads.length; i++) for (let q = g.quads[i], k = 0; k < 4; k++) {
     const a = key(q + k), b = key(q + (k + 1) % 4), id = a < b ? a + '|' + b : b + '|' + a;
     const l = sides.get(id); if (l) l.push([q, k]); else sides.set(id, [[q, k]]);
   }

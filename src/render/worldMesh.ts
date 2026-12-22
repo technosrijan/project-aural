@@ -1,7 +1,7 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Vector3, Vector4, type WebGLRenderer,
+  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, Mesh, ShaderMaterial, Sphere, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
-import { Mat } from '../sim/map';
+import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
 import { loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
 import { HI_LAYERS } from '../world/atlas';
@@ -13,12 +13,14 @@ import { buildFoliageMesh } from './foliageMesh';
 import { MAP } from '../sim/map';
 import { LOOK } from './look';
 import { applySettle } from '../world/coplanar';
+import { Skin } from '../world/skin';
+import type { Parts } from '../world/rows';
 import { SunShadow } from './sunShadow';
 import { bakeMap } from './worldDef';
 import { staticGeo } from './staticGeo';
 import { loadLight } from './light';
 import { enc } from './gi';
-import { N_MATS, matLook } from './matLook';
+import { N_MATS, matLook, wallLook } from './matLook';
 
 
 const vert = /* glsl */ `
@@ -137,6 +139,8 @@ varying vec4 vFace;
 flat varying int vMat;
 flat varying int vTone;
 uniform vec3 uPal[8];
+// what each house paint lies on: brick, stone, panels (-1: the map's own wall), and how much that lifts it
+uniform float uToneL[8], uToneK[8];
 
 const float LSCALE[${LAYER_COUNT}] = float[${LAYER_COUNT}](${LS});
 const float HIIDX[${LAYER_COUNT}] = float[${LAYER_COUNT}](${HI_IDX});
@@ -207,6 +211,45 @@ vec3 accentTint(vec3 p) {
   return ${v3(K.accents.mid)};
 }
 
+// the room behind a pane: a box with a back wall, sides, floor and ceiling, worked out from where the eye
+// looks through the glass, so it moves as a real room would. f: metres from the pane's middle, hs: its half sizes
+vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop) {
+  bool big = hs.x > 1.0;
+  vec2 R = hs + vec2(0.5, 0.3);
+  float D = shop ? 1.5 : 2.4, h2 = fract(h * 57.3), h3 = fract(h * 311.7);
+  float sx = rd.x < 0.0 ? -1.0 : 1.0, sy = rd.y < 0.0 ? -1.0 : 1.0;
+  float tz = D / max(-rd.z, 0.02), tx = (sx * R.x - f.x) / (sx * max(abs(rd.x), 1e-3)), ty = (sy * R.y - f.y) / (sy * max(abs(rd.y), 1e-3));
+  float t = min(tz, min(tx, ty)), deep = clamp(-rd.z * t / D, 0.0, 1.0);
+  vec2 q = f + rd.xy * t;
+  vec3 paint = mix(vec3(0.62, 0.52, 0.40), h2 > 0.5 ? vec3(0.36, 0.46, 0.46) : vec3(0.55, 0.36, 0.28), h3);
+  vec3 c = paint;
+  if (t == ty) c = rd.y < 0.0 ? vec3(0.30, 0.19, 0.11) : big ? mix(vec3(0.5), vec3(1.6, 1.5, 1.3), step(0.8, fract(q.x * 0.55 + h))) : paint * 1.15;
+  else if (t == tz) {
+    if (shop) {
+      // shelves of goods along the back
+      vec2 g = vec2(q.x * 7.0 + h * 9.0, (q.y + R.y) * 2.6), i = floor(g), k = g - i;
+      float r = hash12(i + h * 40.0);
+      vec3 goods = 0.3 + 0.55 * vec3(fract(r * 7.1), fract(r * 13.7), fract(r * 29.3));
+      c = mix(paint * 0.7, goods * paint * 1.7, step(k.y, 0.35 + r * 0.45) * step(0.1, k.x) * step(k.x, 0.9) * step(0.12, r));
+      c *= 1.0 - 0.45 * step(0.9, k.y);
+    } else if (!big) {
+      // a picture, or a doorway, on the far wall
+      vec2 e = abs(q - vec2((h2 - 0.5) * R.x, h3 > 0.5 ? 0.1 : -0.35 * R.y)) - (h3 > 0.5 ? vec2(0.26, 0.2) : vec2(0.32, 0.8 * R.y));
+      if (max(e.x, e.y) < 0.0) c = h3 > 0.5 ? (max(e.x, e.y) > -0.04 ? vec3(0.2, 0.13, 0.08) : vec3(0.35, 0.42, 0.5)) : vec3(0.13, 0.09, 0.07);
+    }
+  }
+  // daylight falls off away from the pane; a lamp hangs from the ceiling of the rooms that are lit
+  float glow = lamp / (0.55 + dot(q - vec2(0.0, R.y * 0.6), q - vec2(0.0, R.y * 0.6)) * 0.35);
+  c *= day * (0.5 - 0.36 * deep) * (t == ty && rd.y < 0.0 ? 1.5 : 1.0) + glow * vec3(3.0, 1.95, 1.05);
+  // curtains drawn back to the sides, or a blind part way down
+  if (!shop && !big && h3 < 0.62) {
+    float w = hs.x * (0.24 + 0.22 * h2) + 0.03 * sin(f.y * 5.0), x = hs.x - abs(f.x);
+    float fold = 0.82 + 0.18 * sin(x * 60.0);
+    if (x < w) c = mix(vec3(0.72, 0.68, 0.6), h2 > 0.6 ? vec3(0.62, 0.3, 0.22) : vec3(0.42, 0.52, 0.5), step(0.35, h2)) * fold * (day * 0.62 + lamp * vec3(0.55, 0.36, 0.2));
+  } else if (!shop && h3 > (big ? 0.7 : 0.86) && f.y > hs.y * (1.0 - 2.0 * h2 * 0.6)) c = vec3(0.74, 0.7, 0.6) * (0.9 + 0.1 * sin(f.y * 90.0)) * (day * 0.6 + lamp * vec3(0.6, 0.4, 0.22));
+  return c;
+}
+
 void main() {
   vec3 N = normalize(vN);
   int m = vMat;
@@ -219,6 +262,7 @@ void main() {
 
   // each house its own paint, leaning toward the area's colour so areas still read
   if (m == ${Mat.Wall}) tint = mix(zoneTint(vPos + N * 0.6), uPal[vTone], ${f1(K.paletteMix)});
+  if (m == ${Mat.Wall} && uToneL[vTone] >= 0.0) { layer = uToneL[vTone]; under = -1.0; tint *= uToneK[vTone]; }
   // site boxes and platforms: painted masonry in the site colour
   if (m == ${Mat.SiteA} || m == ${Mat.SiteB}) { layer = vertical ? ${L.Plaster}.0 : ${L.Flagstone}.0; under = vertical ? ${L.StoneBase}.0 : -1.0; }
   if (m == ${Mat.Shutter} || m == ${Mat.Awning}) tint = accentTint(vPos);
@@ -249,6 +293,8 @@ void main() {
   float viewD = length(vPos - cameraPosition);
   vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec4 t = tex(uv, layer, box);
+  // the painted brick is a strong red: on a whole house front it's quietened to a fired-clay brown
+  if (m == ${Mat.Wall} && layer == ${L.Brick}.0) { t.rgb = mix(vec3(dot(t.rgb, vec3(0.45, 0.45, 0.1))), t.rgb, 0.5); t.rgb = mix(vec3(0.225, 0.135, 0.105), t.rgb, 0.62); }
   if (m == ${Mat.Sign}) {
     // a lit sign: the glyphs glow in the sign's colour on a dark panel
     vec3 col = mix(vec3(0.05, 0.06, 0.07), tint * 2.2, t.r);
@@ -343,20 +389,32 @@ ${rugGlsl()}
     light += vec3(1.0, 0.72, 0.38) * uFlash.w * max(0.25, dot(N, fl * inversesqrt(fd + 1e-4))) / (1.0 + fd * 0.6);
   }
   vec3 col = albedo * light + tint * uGlow[m];
-${K.festival ? `  // lit windows: most rooms have a lamp on behind the glass
-  if (layer == ${L.Window}.0) {
-    vec2 wc = floor(vec2(dot(vPos.xz, vec2(0.37, 0.61)), vPos.y) / vec2(1.6, 2.4));
-    float on = step(0.28, hash12(wc + 3.1));
-    float g = smoothstep(0.2, 0.65, dot(t.rgb, vec3(0.33)));
-    col = mix(col, t.rgb * vec3(1.5, 0.95, 0.5) * (0.7 + 0.5 * hash12(wc)) + vec3(0.18, 0.08, 0.02), g * on);
-  }` : ''}
-
-  // glass takes a little of the sky it faces
-  if (layer == ${L.Window}.0) {
+  // windows and shopfronts: the room behind, and the sky on the glass
+  if (m == ${Mat.Window}) {
+    vec3 px = dFdx(vPos), py = dFdy(vPos);
+    vec2 fx = dFdx(vFace.xy), fy = dFdy(vFace.xy);
+    float det = fx.x * fy.y - fy.x * fx.y;
+    vec3 T = (px * fy.y - py * fx.y) * sign(det), B = (py * fx.x - px * fy.x) * sign(det);
+    T = normalize(T + 1e-9); B = normalize(B + 1e-9);
+    vec3 V = (vPos - cameraPosition) / viewD;
+    float h = vUv.x;
+    bool shop = vPos.y - B.y * vFace.y < 2.4 && vFace.z > 0.9;
+    vec3 rm = roomAt(vFace.xy, vFace.zw, vec3(dot(V, T), dot(V, B), -abs(dot(V, N))), h, (shop ? 1.0 : step(${K.festival ? '0.18' : K.modern ? '0.34' : '0.86'}, h)) * ${K.festival ? '0.85' : K.modern ? '0.7' : '0.24'}, ${K.festival ? '0.12' : K.modern ? '0.45' : '0.62'}, shop);
+    vec3 R = reflect(V, N);
+    float fr = ${K.festival || K.modern ? '0.10' : '0.20'} + 0.7 * pow(1.0 - max(0.0, dot(R, N)), 4.0);
+    // broad slanting streaks, the way sky lies on old glass
+    float st = smoothstep(0.35, 0.65, fract((vFace.x + vFace.y * 0.6) * 0.45 + h * 3.0)) * 0.12;
+    vec3 sky = mix(uHorizon, uZenith, smoothstep(-0.25, 0.45, R.y)) * (0.35 + 0.65 * min(1.0, dot(vGi, vec3(0.8))));
+    col = mix(rm * (0.55 + 0.45 * min(1.0, dot(vGi, vec3(0.9)))), sky, min(0.9, fr + st));
+    // the pane's own edge is dark where the frame shades it
+    vec2 ed = vFace.zw - abs(vFace.xy);
+    col *= 0.62 + 0.38 * smoothstep(0.0, 0.16, min(ed.x, ed.y));
+  } else if (layer == ${L.Window}.0) {
     vec3 R = reflect(normalize(vPos - cameraPosition), N);
-    float glass = box ? t.a : 0.0;
     float fr = 0.22 + 0.6 * pow(1.0 - max(0.0, dot(R, N)), 3.0);
-    col = mix(col, mix(uHorizon, uZenith, smoothstep(0.0, 0.6, R.y)) * (0.35 + 0.65 * min(1.0, dot(vGi, vec3(0.8)))), glass * fr);
+    ${K.festival || K.modern ? `vec2 wc = floor(vec2(dot(vPos.xz, vec2(0.37, 0.61)), vPos.y) / vec2(1.6, 2.4));
+    col = mix(col, t.rgb * vec3(1.5, 0.95, 0.5) * (0.7 + 0.5 * hash12(wc)) + vec3(0.18, 0.08, 0.02), smoothstep(0.2, 0.65, dot(t.rgb, vec3(0.33))) * step(0.4, hash12(wc + 3.1)));` : ''}
+    col = mix(col, mix(uHorizon, uZenith, smoothstep(0.0, 0.6, R.y)) * (0.35 + 0.65 * min(1.0, dot(vGi, vec3(0.8)))), t.a * fr);
   }
   // the grade: richer colour, and a little more bite between lit and shaded
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
@@ -375,15 +433,51 @@ export interface WorldMesh {
   textures: Promise<boolean>;
   /** start loading the sharp texture set (once play starts); safe to call again */
   sharpen(): void;
-  /** wind: seconds since start */
-  tick(t: number): void;
+  /** wind: seconds since start; and the eye, for leaving out what's too small to see from there */
+  tick(t: number, eye?: { position: { x: number; z: number }; fov: number }): void;
   /** a muzzle flash at (x, y, z) lighting the map; intensity 0 turns it off */
   flash(x: number, y: number, z: number, intensity: number): void;
   triangles: number;
+  /** what is drawn on the walls, for bullet marks; and how the blocks are parted into houses */
+  skin: Skin;
+  parts?: ReadonlyMap<Box, Parts>;
+}
+
+/** how the map is parted for drawing: squares this wide, metres */
+const PART = 28;
+/** pieces thinner than a couple of fingers are left out of the parts further off than this, metres (a scope brings them closer) */
+const FINE = 27;
+/** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
+function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[] } {
+  const pos = g.getAttribute('position').array as Float32Array, lists = new Map<number, number[]>();
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, x = (pos[a] + pos[b] + pos[c]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+    // the far skyline: one part to each side of the map
+    const far = Math.abs(x) > 48 || z < -80 || z > 60;
+    let key = far ? 1000 + (Math.abs(x) > 48 ? (x > 0 ? 1 : 2) : z > 0 ? 3 : 4) : Math.floor((x + 48) / PART) * 16 + Math.floor((z + 80) / PART);
+    if (t >= pieces && !far) {
+      const e = (i: number, j: number) => Math.hypot(pos[i] - pos[j], pos[i + 1] - pos[j + 1], pos[i + 2] - pos[j + 2]), p = e(a, b), q = e(b, c), r = e(c, a), h = (p + q + r) / 2, area = 2 * Math.sqrt(Math.max(0, h * (h - p) * (h - q) * (h - r)));
+      if (area < 0.03 || area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p)) < 0.066) key += 500;
+    }
+    const l = lists.get(key); if (l) l.push(t); else lists.set(key, [t]);
+  }
+  const fine: Mesh[] = [];
+  const all = [...lists].map(([key, l]) => {
+    const own = new Uint32Array(l.length * 3), q = new BufferGeometry(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), v = new Vector3();
+    l.forEach((t, k) => { for (let j = 0; j < 3; j++) { const i = own[k * 3 + j] = idx[t + j]; v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); lo.min(v); hi.max(v); } });
+    for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+    q.setIndex(new BufferAttribute(own, 1));
+    q.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
+    const m = new Mesh(q, mat);
+    m.matrixAutoUpdate = false; m.name = 'world';
+    if (key >= 500 && key < 1000) fine.push(m);
+    return m;
+  });
+  return { all, fine };
 }
 
 /**
- * The whole static map, its dressing and the skyline as one mesh: one draw call.
+ * The whole static map, its dressing and the skyline.
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
  */
@@ -403,13 +497,17 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     // until the light arrives: a plain sky
     const gi = new BufferAttribute(new Uint8Array(n * 4).fill(150), 4, true);
     g.setAttribute('aGi', gi);
-    g.setIndex(new BufferAttribute(Uint32Array.from(src.idx), 1));
-    g.computeBoundingSphere();
     return gi;
   };
-  const g = new BufferGeometry(), gp = new BufferGeometry();
-  const gi = attrs(g, { pos: w.position, nor: w.normal, uv: w.uv, mat: w.mat, face: w.face, idx: w.index });
-  const giP = attrs(gp, pg);
+  // the blocks and everything hung on them share one set of buffers; what's drawn is picked by which part of
+  // the map is in view (each part has its own list of triangles into the same buffers)
+  const nw = w.vertexCount, np = pg.mat.length;
+  const both = (a: ArrayLike<number>, b: ArrayLike<number>) => { const o = new Float32Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; };
+  const idx = new Uint32Array(w.index.length + pg.idx.length);
+  idx.set(w.index, 0);
+  for (let k = 0; k < pg.idx.length; k++) idx[w.index.length + k] = pg.idx[k] + nw;
+  const g = new BufferGeometry();
+  const gi = attrs(g, { pos: both(w.position, pg.pos), nor: both(w.normal, pg.nor), uv: both(w.uv, pg.uv), mat: both(w.mat, pg.mat), face: both(w.face, pg.face), idx });
 
   const { tint, layer, under, glow } = matLook();
   // until the painted textures arrive: one plain white layer
@@ -426,7 +524,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
       uLayer: { value: layer },
       uUnder: { value: under },
       uGlow: { value: glow },
-      uPal: { value: Array.from({ length: 8 }, (_, i) => { const c = K.palette[i % K.palette.length]; return new Color().setRGB(c[0], c[1], c[2]); }) },
+      uToneL: { value: wallLook().layer }, uToneK: { value: wallLook().lift }, uPal: { value: Array.from({ length: 8 }, (_, i) => { const c = K.palette[i % K.palette.length]; return new Color().setRGB(c[0], c[1], c[2]); }) },
       uSunDir: { value: new Vector3().copy(LOOK.sunDir) },
       uSun: { value: LOOK.sun },
       uSky: { value: LOOK.sky },
@@ -465,16 +563,10 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
       }, 1500);
     });
   };
-  const world = new Mesh(g, mat);
-  world.matrixAutoUpdate = false;
-  world.name = 'world';
-
-  const props = new Mesh(gp, mat);
-  props.matrixAutoUpdate = false;
-  props.name = 'props';
+  const { all: world, fine } = parted(g, idx, mat, w.index.length);
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
-  mesh.add(world, props, foliage.mesh);
+  mesh.add(...world, foliage.mesh);
   if (MAP.geom?.layout.flags?.length) mesh.add(K.festival ? buildLanternMesh(MAP.geom.layout.flags) : buildFlagMesh(MAP.geom.layout.flags));
   if (K.festival) {
     const tree = MAP.geom?.layout.landmarks?.find((m) => m.kind === 'sakura');
@@ -483,7 +575,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     if (tree) mesh.add(buildPetals(c[0], c[1], tree.h));
   }
   if (K.backdrop === 'sea') mesh.add(buildSeaMesh(K.light));
-  const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy);
+  const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy, K.festival ? 0.8 : K.modern ? 0.62 : 0);
   if (signs) mesh.add(signs);
   mesh.matrixAutoUpdate = false;
 
@@ -498,7 +590,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   u.uShadowOn.value = 1;
   // uniforms must be set first: the leaf depth pass reads uShadowM
   const drawShadow = () => {
-    try { shadow.render(renderer, [world, props], foliage); }
+    try { shadow.render(renderer, world, foliage); }
     catch (e) { console.error('sun shadow', e); u.uShadowOn.value = 0; }
   };
   drawShadow();
@@ -506,23 +598,29 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   // the light: worked out ahead and shipped with the map; if the file can't be had, a rough version is made here
   const t0 = performance.now();
   const baked = loadLight(MAP.id, w.vertexCount, pg.mat.length).then((l) => {
-    (gi.array as Uint8Array).set(l.world); (giP.array as Uint8Array).set(l.props);
-    gi.needsUpdate = giP.needsUpdate = true;
+    (gi.array as Uint8Array).set(l.world); (gi.array as Uint8Array).set(l.props, nw * 4);
+    gi.needsUpdate = true;
     // surfaces that shared a plane step a few millimetres apart, so none flickers
-    const at = g.getAttribute('position') as BufferAttribute, atP = gp.getAttribute('position') as BufferAttribute;
-    applySettle(l.settle, at.array as Float32Array, w.normal, 3, w.index, 0);
-    applySettle(l.settle, atP.array as Float32Array, pg.nor, 3, pg.idx, w.vertexCount);
-    at.needsUpdate = atP.needsUpdate = true;
+    const at = g.getAttribute('position') as BufferAttribute, p = at.array as Float32Array;
+    applySettle(l.settle, p.subarray(0, nw * 3), w.normal, 3, w.index, 0);
+    applySettle(l.settle, p.subarray(nw * 3), pg.nor, 3, pg.idx, nw);
+    at.needsUpdate = true;
     return performance.now() - t0;
   }).catch((e) => {
     console.warn('map light', e);
-    const b = bakeMap(), S2 = LOOK.sky, G = LOOK.ground, a = gi.array as Uint8Array, p = giP.array as Uint8Array;
+    const b = bakeMap({ holes: S.openings, parts: S.parts }), S2 = LOOK.sky, G = LOOK.ground, a = gi.array as Uint8Array;
     const put = (out: Uint8Array, v: number, ao: number, ny: number) => { const k = ny * 0.5 + 0.5; out[v * 4] = enc((G.r + (S2.r - G.r) * k) * ao); out[v * 4 + 1] = enc((G.g + (S2.g - G.g) * k) * ao); out[v * 4 + 2] = enc((G.b + (S2.b - G.b) * k) * ao); };
     for (let v = 0; v < b.vertexCount; v++) put(a, v, b.light[v * 2], b.normal[v * 3 + 1]);
-    for (let v = 0; v < pg.mat.length; v++) put(p, v, pg.light[v * 2], pg.nor[v * 3 + 1]);
-    gi.needsUpdate = giP.needsUpdate = true;
+    for (let v = 0; v < np; v++) put(a, nw + v, pg.light[v * 2], pg.nor[v * 3 + 1]);
+    gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, baked, textures, sharpen, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t: number) => { foliage.uTime.value = t; },
+  return { mesh, baked, textures, sharpen, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+    foliage.uTime.value = t;
+    if (!eye) return;
+    // a narrower view (a scope) sees as if from nearer
+    const reach = FINE * Math.max(1, 0.55 / Math.tan((eye.fov * Math.PI) / 360));
+    for (const m of fine) { const s = m.geometry.boundingSphere!; m.visible = Math.hypot(s.center.x - eye.position.x, s.center.z - eye.position.z) - s.radius < reach; }
+  },
     flash: (x: number, y: number, z: number, k: number) => { (mat.uniforms.uFlash.value as Vector4).set(x, y, z, k); } };
 }

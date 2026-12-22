@@ -37,7 +37,7 @@ import { AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
 import { lightState } from './render/light';
 import { Effects } from './render/effects';
-import { surfaceAt } from './render/surface';
+import { setSkin, stood, surfaceAt } from './render/surface';
 import { CombatHud } from './hud/combatHud';
 import { Controls } from './input/controls';
 import { Hud } from './hud/hud';
@@ -94,6 +94,7 @@ const gfx = new GameRenderer(canvas, tuning, !labWantsCopy() && !params.has('cop
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
+setSkin(world.skin, world.parts);
 gfx.scene.add(world.mesh);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
@@ -676,7 +677,7 @@ function handleEvents(now: number): void {
         fMarks++;
         const far = Math.hypot(bx - eye.x, by - eye.y, bz - eye.z);
         const surf = surfaceAt(sim.world, bx, by, bz, v[o + 6], v[o + 7], v[o + 8], hitColour);
-        fx.impact(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], surf, hitColour, far, IMPACT_SIZE[CATALOG[ev.slot[e]]?.cls ?? 'rifle'] ?? 1, now);
+        fx.impact(bx + v[o + 6] * stood.off, by + v[o + 7] * stood.off, bz + v[o + 8] * stood.off, v[o + 6], v[o + 7], v[o + 8], surf, hitColour, far, IMPACT_SIZE[CATALOG[ev.slot[e]]?.cls ?? 'rifle'] ?? 1, now);
         if (!bench.running) audio.impact(surf, far, dirOf(bx, bz), far > 6 ? cutOf(bx + v[o + 6] * 0.1, by + v[o + 7] * 0.1, bz + v[o + 8] * 0.1) : 0);
       } else if (tgt >= 0) {
         fHits++;
@@ -1175,7 +1176,7 @@ function frame(now: number): void {
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position);
-  world.tick(now / 1000);
+  world.tick(now / 1000, gfx.camera);
   gfx.vignette = 1;
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);

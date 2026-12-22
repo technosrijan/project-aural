@@ -9,6 +9,8 @@ import { Frame, type Geo } from './geo';
  */
 export interface SignPlate {
   text: string;
+  /** a shop's own sign: its colours, picture and shape (none: a callout plate in the map's colours) */
+  look?: SignLook;
   /** centre of the plate's face */
   x: number; y: number; z: number;
   /** the way the plate faces (out of its wall) */
@@ -16,10 +18,16 @@ export interface SignPlate {
   w: number; h: number;
 }
 
+/** how a shop sign is painted. icon: one of the pictures in render/signIcons.ts; square: a hanging sign, the picture over the name; poster: a big picture with the name along the foot */
+export interface SignLook { text: string; icon?: string; bg: number; fg: number; square?: boolean; poster?: boolean; /** widest it is drawn, metres */ w?: number }
+
+/** width over height of a name board that fits its words */
+export const boardAspect = (l: SignLook) => 0.7 + (l.icon ? 0.95 : 0) + [...l.text].length * 0.62;
+
 export const SIGN_H = 0.5;
 export const SIGN_Y = 3.02;
 /** how far the plate stands off its wall */
-export const SIGN_D = 0.09;
+export const SIGN_D = 0.2;
 
 const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -68,7 +76,7 @@ export function signBoxes(plates: readonly SignPlate[]): Box[] {
   return plates.map((p) => {
     const alongX = Math.abs(p.nz) > 0.5;
     const sx = alongX ? p.w + 0.6 : 0.6, sz = alongX ? 0.6 : p.w + 0.6;
-    return { cx: p.x - p.nx * 0.05, cy: p.y, cz: p.z - p.nz * 0.05, sx, sy: p.h + 0.4, sz, rx: 0, mat: Mat.Sign, collide: false };
+    return { cx: p.x - p.nx * 0.05, cy: p.y, cz: p.z - p.nz * 0.05, sx, sy: p.h + 0.1, sz, rx: 0, mat: Mat.Sign, collide: false };
   });
 }
 

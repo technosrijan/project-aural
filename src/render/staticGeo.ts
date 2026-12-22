@@ -3,7 +3,7 @@ import { addTrunks, buildProps } from '../world/props';
 import { buildTownKit } from '../world/townKit';
 import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
-import { appendGeo, smoothFaces } from '../world/geo';
+import { Geo, smoothFaces } from '../world/geo';
 import { buildFoliage, greatCherry } from '../world/foliage';
 import { bakeMap } from './worldDef';
 
@@ -14,15 +14,18 @@ import { bakeMap } from './worldDef';
  */
 export function staticGeo() {
   const K = MAP.look;
-  const world = bakeMap({ skipLight: true });
-  const props = buildProps(MAP_BOXES).geo;
-  const plates = MAP.geom ? placeCallouts(MAP.geom) : [];
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival }, signBoxes(plates)) : null;
+  const callouts = MAP.geom ? placeCallouts(MAP.geom) : [];
+  const props = new Geo();
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' }, signBoxes(callouts), props) : null;
+  // curved things (columns, trunks, landmarks) are joined up below; the houses' own pieces are all flat
+  const flat = props.quads.length, prints = buildProps(MAP_BOXES, props).plates;
+  // the walls, with the holes for doors and windows cut out and each house in its own paint
+  const world = bakeMap({ skipLight: true, holes: kit?.openings, parts: kit?.parts });
+  const plates = [...callouts, ...prints, ...(kit?.plates ?? [])];
   const foliage = buildFoliage(K.foliage ?? (K.roofs === 'flat' && !K.monastery ? 'palm' : 'olive'), kit?.foliage);
   addTrunks(props, foliage.trunks);
   for (const m of MAP.geom?.layout.landmarks ?? []) if (m.kind === 'sakura') greatCherry(foliage.geo, (m.r[0] + m.r[2]) / 2, (m.r[1] + m.r[3]) / 2, m.h);
-  if (kit) appendGeo(props, kit.geo);
-  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, props); signBrackets(plates, props); }
-  smoothFaces(props);
-  return { world, props, foliage, plates };
+  if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, props, plates); signBrackets(callouts, props); }
+  smoothFaces(props, flat);
+  return { world, props, foliage, plates, openings: kit?.openings ?? [], parts: kit?.parts };
 }

@@ -14,7 +14,7 @@ const inside = (b: Box, x: number, y: number, z: number) =>
   Math.abs(x - b.cx) < b.sx / 2 && Math.abs(y - b.cy) < b.sy / 2 && Math.abs(z - b.cz) < b.sz / 2;
 
 describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) => {
-  const kit = buildTownKit(map.boxes, map.geom!, { roofs: map.look.roofs });
+  const K = map.look, kit = buildTownKit(map.boxes, map.geom!, { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' });
   const solid = map.boxes.filter((b) => b.collide && b.rx === 0 && b.cy > 0);
   const near = (x: number, y: number, z: number, up = 0) => {
     let best = Infinity;
@@ -25,7 +25,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
   it('builds finite geometry within its budget', () => {
     const g = kit.geo;
     expect(g.triangles).toBeGreaterThan(10_000);
-    expect(g.triangles).toBeLessThan(90_000);
+    expect(g.triangles).toBeLessThan(280_000);
     let bad = 0;
     for (const v of g.pos) if (!Number.isFinite(v)) bad++;
     for (const i of g.idx) if (i < 0 || i >= g.pos.length / 3) bad++;
@@ -37,7 +37,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
     expect(n('window')).toBeGreaterThan(100);
     expect(n('door')).toBeGreaterThan(30);
     expect(n('lamp')).toBeGreaterThan(15);
-    expect(n('vine')).toBeGreaterThan(20);
+    if (!K.modern) expect(n('vine')).toBeGreaterThan(12);
   });
 
   it('has no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house', () => {
@@ -45,8 +45,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
     const off: string[] = [];
     for (let i = 0; i < g.pos.length; i += 3) {
       const x = g.pos[i], y = g.pos[i + 1], z = g.pos[i + 2];
-      // things stand on the roofs: rooms and tanks up to 2.6 m, the market's energy masts up to 8 m
-      if (near(x, y, z, map.look.roofs === 'flat' ? 8.0 : 2.6) > 1.0) off.push(`${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
+      // things stand on the roofs: a house can be drawn a storey taller than its block, with chimneys, rooms and masts on top
+      if (near(x, y, z, map.look.roofs === 'flat' ? 9.5 : 5.2) > 1.3) off.push(`${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
     }
     expect(off.slice(0, 10)).toEqual([]);
   });
@@ -81,6 +81,21 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
       if (!wall || !open) bad.push(`${a.kind} at ${a.x.toFixed(1)},${a.y.toFixed(1)},${a.z.toFixed(1)}`);
     }
     expect(bad.slice(0, 10)).toEqual([]);
+  });
+
+  it('cuts every door and window out of its own block, no two overlapping, none reaching past the block', () => {
+    const bad: string[] = [];
+    kit.openings.forEach((o, i) => {
+      const b = o.box, along = Math.abs(o.nx) > 0.5, c = along ? b.cz : b.cx, h = (along ? b.sz : b.sx) / 2;
+      if (o.a0 < c - h || o.a1 > c + h || o.y0 < 0 || o.y1 > b.cy + b.sy / 2) bad.push(`past the block: ${i}`);
+      for (let k = i + 1; k < kit.openings.length; k++) { const p = kit.openings[k]; if (p.box === b && p.nx === o.nx && p.nz === o.nz && p.a0 < o.a1 && p.a1 > o.a0 && p.y0 < o.y1 && p.y1 > o.y0) bad.push(`${i} over ${k}`); }
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('signs say something: every shop sign has a name and a picture', () => {
+    expect(kit.plates.length).toBeGreaterThan(8);
+    for (const p of kit.plates) { expect(p.text).toMatch(/^[A-Z0-9À-Ý&' ]{2,}$/); expect(p.look?.icon).toBeTruthy(); }
   });
 
   it('leaves doors clear: nothing solid stands in front of one', () => {

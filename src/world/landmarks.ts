@@ -3,6 +3,8 @@ import type { Layout, LandmarkDef } from '../sim/layouts';
 import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, lighthouseRadius, stupaTiers } from '../sim/fromLayout';
 import { bellPosts, toriiPosts } from '../sim/layouts';
 import { Frame, Geo, type V3 } from './geo';
+import { POSTERS } from './names';
+import type { SignPlate } from './signs';
 
 /**
  * The hand-made pieces a map is remembered by: a clock tower, a fountain, a parked
@@ -24,14 +26,14 @@ const faces = (x0: number, z0: number, x1: number, z1: number) => {
   return [mk(cx, z0, [0, 0, -1], lx), mk(cx, z1, [0, 0, 1], lx), mk(x0, cz, [-1, 0, 0], lz), mk(x1, cz, [1, 0, 0], lz)];
 };
 
-export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo()): { geo: Geo; anchors: LandmarkAnchor[] } {
+export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo(), plates: SignPlate[] = []): { geo: Geo; anchors: LandmarkAnchor[] } {
   const anchors: LandmarkAnchor[] = [];
   for (const m of L.landmarks ?? []) {
     if (m.kind === 'clocktower') clockTower(g, m, style);
     else if (m.kind === 'fountain') fountain(g, m);
-    else if (m.kind === 'tram') tram(g, m, L);
+    else if (m.kind === 'tram') tram(g, m, L, plates);
     else if (m.kind === 'boat') boat(g, m);
-    else if (m.kind === 'billboard') billboard(g, m);
+    else if (m.kind === 'billboard') billboard(g, m, plates);
     else if (m.kind === 'stupa') stupa(g, m);
     else if (m.kind === 'bellhouse') bellHouse(g, m);
     else if (m.kind === 'wheels') prayerWheels(g, m);
@@ -162,7 +164,7 @@ function fountain(g: Geo, m: LandmarkDef): void {
 
 // ---------------------------------------------------------------- tram
 
-function tram(g: Geo, m: LandmarkDef, L: Layout): void {
+function tram(g: Geo, m: LandmarkDef, L: Layout, plates: SignPlate[]): void {
   const [x0, z0, x1, z1] = m.r, H = m.h, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   // it runs along its long side; s below is along the track, d across it
   const alongX = x1 - x0 >= z1 - z0;
@@ -188,7 +190,8 @@ function tram(g: Geo, m: LandmarkDef, L: Layout): void {
     if (end) {
       // the driver's window, a lit route board and two headlamps
       g.quad(f.p(a + 0.25, 1.75, 0.03), f.p(b - 0.25, 1.75, 0.03), f.p(b - 0.25, 2.45, 0.03), f.p(a + 0.25, 2.45, 0.03), f.dir(0, 0, 1), Mat.Window, [[1, 0], [0, 0], [0, 1], [1, 1]], 0.85);
-      f.box(g, a + 0.5, b - 0.5, 2.6, 2.88, 0.03, 0.06, Mat.Sign, { skip: 1, fit: true });
+      f.box(g, a + 0.4, b - 0.4, 2.56, 2.92, 0.03, 0.05, Mat.Metal, { skip: 1 });
+      { const p = f.p(0, 2.74, 0.075); plates.push({ text: '7 HARBOUR', look: { text: '7 HARBOUR', icon: 'train', bg: 0x15181c, fg: 0xffc04a }, x: p[0], y: p[1], z: p[2], nx: f.n[0], nz: f.n[2], w: Math.min(len - 0.9, 0.3 * 7.2), h: 0.3 }); }
       for (const s of [a + 0.4, b - 0.65]) f.box(g, s, s + 0.25, 0.75, 0.95, 0.025, 0.07, Mat.Lamp, { skip: 1 });
     } else {
       // windows between pillars, and doors along the side
@@ -260,15 +263,14 @@ function boat(g: Geo, m: LandmarkDef): void {
 // ---------------------------------------------------------------- billboard
 
 /** a big lit board high on two steel legs: a frame, the glowing panel on both faces, a catwalk and lamps */
-function billboard(g: Geo, m: LandmarkDef): void {
+function billboard(g: Geo, m: LandmarkDef, plates: SignPlate[]): void {
   const [x0, z0, x1, z1] = m.r, H = m.h, y0 = H - 3.6;
   const alongX = x1 - x0 >= z1 - z0;
   const F = alongX ? new Frame([(x0 + x1) / 2, 0, (z0 + z1) / 2], [1, 0, 0], [0, 0, 1]) : new Frame([(x0 + x1) / 2, 0, (z0 + z1) / 2], [0, 0, 1], [1, 0, 0]);
   const hl = (alongX ? x1 - x0 : z1 - z0) / 2, hd = (alongX ? z1 - z0 : x1 - x0) / 2;
   // the glowing faces, just proud of the board's box
   for (const sg of [-1, 1]) {
-    const d = sg * (hd + 0.02);
-    F.box(g, -hl + 0.25, hl - 0.25, y0 + 0.25, H - 0.25, Math.min(d, sg * hd), Math.max(d, sg * hd), Mat.Sign, { fit: true });
+    { const p = F.p(0, (y0 + H) / 2, sg * (hd + 0.045)), look = POSTERS[sg > 0 ? 0 : 3]; plates.push({ text: look.text, look, x: p[0], y: p[1], z: p[2], nx: F.n[0] * sg, nz: F.n[2] * sg, w: hl * 2 - 0.4, h: H - y0 - 0.4 }); }
     // a catwalk under each face with a rail and lamps leaning in
     F.box(g, -hl, hl, y0 - 0.12, y0, sg > 0 ? hd : -hd - 0.8, sg > 0 ? hd + 0.8 : -hd, Mat.Vent, {});
     F.box(g, -hl, hl, y0 + 0.9, y0 + 0.95, sg > 0 ? hd + 0.75 : -hd - 0.8, sg > 0 ? hd + 0.8 : -hd - 0.75, Mat.Metal, {});
