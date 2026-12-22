@@ -222,6 +222,8 @@ export interface Tuning {
     heartbeat: boolean;
     /** the map's background sound during a match */
     ambient: boolean;
+    /** a light tick under the finger for taps on menus and buttons, where the phone allows it */
+    tapFeel: boolean;
     /** sounds placed all round your head, for headphones */
     around: boolean;
   };
@@ -290,7 +292,7 @@ export function defaultTuning(): Tuning {
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
     debug: { overlay: false },
-    audio: { master: 1, ui: 1, heartbeat: true, ambient: true, around: false },
+    audio: { master: 1, ui: 1, heartbeat: true, ambient: true, tapFeel: true, around: false },
     input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed' },
     prefs: { advanced: false },
   };

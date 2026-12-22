@@ -51,6 +51,7 @@ import { Pacer } from './game/pacer';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
 import { showIntro } from './ui/intro';
@@ -212,6 +213,7 @@ const stats = new FrameStats();
 const overlay = new DebugOverlay(stats);
 overlay.setVisible(tuning.debug.overlay);
 const audio = new Audio();
+const uiSound = (k: Parameters<Audio['ui']>[0]): void => { audio.ui(k); if (tuning.audio.tapFeel) tapTick(); };
 audio.setMap(MAP.id);
 function audioSettings(): void {
   const a = tuning.audio;
@@ -237,7 +239,7 @@ const panel = new SettingsScreen(tuning, {
   inPractice: () => started && !menuOpen && !sim.match && !net,
   respawn: () => { if (!sim.match) sim.respawn(); },
   toMenu: () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); },
-  sound: (k) => audio.ui(k),
+  sound: (k) => uiSound(k),
 });
 // one-tick button presses (reload, swap, ability) and a buy waiting for the next sim tick
 let pendingButtons = 0;
@@ -291,7 +293,7 @@ controls.onAction = (id) => {
 const onResize = () => { updateViewport(); applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); combat.placeFeed(); };
 applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
-setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } }, 2000);
+setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(started && !menuOpen); }, 2000);
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
@@ -1324,7 +1326,7 @@ document.addEventListener('visibilitychange', () => {
 
 // the menu's sounds start on its first tap (that tap is also what lets iOS play audio)
 const menuHooks: MenuHooks = {
-  sfx: (k) => { audio.unlock(); audio.ui(k); },
+  sfx: (k) => { audio.unlock(); uiSound(k); },
   settings: () => { panel.toggle(); },
   controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
   friends: () => { void openFriends(); },
@@ -1385,7 +1387,7 @@ async function openFriends(join?: string): Promise<void> {
     const mod = await import('./net/lobbyUi');
     friends = new mod.FriendsScreen({
       sim, mapId: MAP.id, mapName: MAP.name,
-      sfx: (k) => audio.ui(k),
+      sfx: (k) => uiSound(k),
       hostStart: (cfg) => hostNetMatch(cfg),
       guestStart: (kind) => {
         enterPlay();
@@ -1536,7 +1538,7 @@ if (params.get('bench') === 'lab' || labResumes()) {
 if (!params.has('bench') && !labResumes() && !params.has('autostart') && needsFirstRun()) {
   firstRun(tuning, {
     preset: (i) => hud.usePreset(i), requestGyro: () => void controls.requestGyro(),
-    save: () => saveTuningSoon(tuning), sfx: (k) => { audio.unlock(); audio.ui(k); },
+    save: () => saveTuningSoon(tuning), sfx: (k) => { audio.unlock(); uiSound(k); },
   });
 }
 

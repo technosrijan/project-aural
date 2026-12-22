@@ -150,7 +150,7 @@ export class CombatHud {
     if (reserve !== this.res) { this.res = reserve; this.ammoRes.textContent = reserve < 0 ? '∞' : String(reserve); }
     if (out !== this.out) { this.out = out; this.ammoEl.classList.toggle('out', out); }
     if (slot !== this.slot) { this.slot = slot; this.gunName.style.setProperty('--g', String(slot)); this.gunName.title = GUN_NAMES[slot] ?? ''; }
-    if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `K ${kills}  D ${deaths}`; }
+    if (kills !== this.k || deaths !== this.d) { this.k = kills; this.d = deaths; this.score.textContent = `${kills} ${kills === 1 ? 'kill' : 'kills'} · ${deaths} ${deaths === 1 ? 'death' : 'deaths'}`; }
   }
 
   private sightedOn = false;

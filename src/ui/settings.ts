@@ -503,6 +503,7 @@ export class SettingsScreen {
           { kind: 'slider', id: 'ui', label: 'Menu sounds', desc: 'Taps and selections in menus and the shop.', paths: ['audio.ui'], min: 0, max: 1, step: 0.01, fmt: pct, after: audio },
           { kind: 'toggle', id: 'around', label: '3D sound for headphones', desc: 'Places steps and shots in front of, behind and beside you. Leave it off for the phone’s own speakers.', paths: ['audio.around'], after: audio },
           { kind: 'toggle', id: 'ambient', label: 'Map background sound', desc: 'Wind, sea, birds or the crowd, quietly behind the match.', paths: ['audio.ambient'], after: audio },
+          { kind: 'toggle', id: 'tap-feel', label: 'Feel your taps', desc: 'A light tick under your finger when you tap a menu. Works where the iPhone allows it, with System Haptics on.', paths: ['audio.tapFeel'] },
           { kind: 'toggle', id: 'steps', label: 'Footsteps', desc: 'Your own and other players’ steps. Enemy footsteps tell you where they are.', paths: ['feel.footsteps'] },
           { kind: 'toggle', id: 'heart', label: 'Low health heartbeat', desc: 'A heartbeat when your health drops low.', paths: ['audio.heartbeat'] },
         ],
