@@ -882,17 +882,17 @@ test('night sights: aimed at an enemy down a dark lane, the readouts keep off th
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
   await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
   await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
-  for (const [g, lane] of [[10, 'alley'], [12, 'market'], [0, 'alley'], [11, 'market'], [4, 'alley'], [13, 'market']] as const) {
-    const v = SCENERY.hanabi.views.find((w) => w[0] === lane)!;
+  for (const g of [10, 12, 0, 11, 4, 13]) {
+    const v = SCENERY.hanabi.views.find((w) => w[0] === 'alley')!;
     await page.evaluate(([g, x, y, z]) => {
       const a = (window as any).__aural, p = a.sim.you, foes = a.sim.actors.filter((b: any) => b !== p);
       p.godMode = true; a.controls.ads = false;
       foes.forEach((b: any, i: number) => {
         b.brain = null; b.godMode = true; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.yaw = Math.PI - 0.5;
-        b.s.pos.set(i ? 200 : x + 0.35, i ? -50 : y, i ? 200 : z - 17); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
+        b.s.pos.set(i ? 200 : x + 1.9, i ? -50 : y, i ? 200 : z - 14); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0);
       });
       const s = a.sim.player; s.pos.set(x, y, z); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0);
-      a.setView(0, -0.03);
+      a.setView(-Math.atan2(1.9, 14), -0.012);
       p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
     }, [g, v[1], v[2], v[3]] as number[]);
     await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });

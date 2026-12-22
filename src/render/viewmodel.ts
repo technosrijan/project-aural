@@ -9,6 +9,7 @@ import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
 import { finishOf } from '../arsenal/finishPick';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
+import { LOOK } from './look';
 import { decalSheet } from './decalSheet';
 import { sightGlass, type SightGlass } from './sightGlass';
 import { FpHands } from './fpHands';
@@ -146,14 +147,17 @@ export class ViewModel {
   setArms(agent: number): void { this.hands.dress(agent); }
   get armsTriangles(): number { return this.hands.ready ? this.hands.triangles : 0; }
 
+  /** how bright the map is, 1 at noon and about 0.7 on festival night, so a white gun doesn't glow in the dark */
+  private readonly mood: number;
+
   /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
   setShade(lit: boolean, dt: number): void {
     this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
     // in shade the sun only dims to a third: the arms and gun stay readable instead of turning to dark blobs
-    this.sun.intensity = 1.45 * Math.PI * (0.32 + 0.68 * this.shade);
+    this.sun.intensity = this.mood * 1.45 * Math.PI * (0.32 + 0.68 * this.shade);
     // the muzzle flash lights the gun for a frame or two
-    this.hemi.intensity = 0.45 * Math.PI * (1.15 + 0.1 * this.shade + this.flashGlow * 1.4);
-    this.mat.envMapIntensity = this.decalMat.envMapIntensity = this.handMat.envMapIntensity = 0.55 + 0.3 * this.shade + this.flashGlow * 0.5;
+    this.hemi.intensity = 0.45 * Math.PI * (this.mood * (1.15 + 0.1 * this.shade) + this.flashGlow * 1.4);
+    this.mat.envMapIntensity = this.decalMat.envMapIntensity = this.handMat.envMapIntensity = this.mood * (0.55 + 0.3 * this.shade) + this.flashGlow * 0.5;
   }
 
   constructor(private readonly tuning: Tuning, renderer: WebGLRenderer) {
@@ -161,7 +165,10 @@ export class ViewModel {
     // the world's sun and sky (look.ts), dimmed by setShade() when you stand in shadow
     this.hemi = new HemisphereLight(0xc5dcf2, 0xb59c7c, 0.45 * Math.PI);
     this.scene.add(this.hemi);
-    this.sun = new DirectionalLight(0xfff0d8, 1.7 * Math.PI);
+    const s = LOOK.sun, lum = 0.21 * s.r + 0.72 * s.g + 0.07 * s.b;
+    this.mood = Math.min(1, 0.5 + 0.5 * lum);
+    // warm white, leaning toward the map's own sun or moon
+    this.sun = new DirectionalLight(new Color(0xfff0d8).lerp(new Color(s.r, s.g, s.b).multiplyScalar(1 / Math.max(s.r, s.g, s.b)), 0.35), 1.7 * Math.PI);
     this.sun.position.set(-0.45, 1, 0.6);
     this.scene.add(this.sun);
 

@@ -88,7 +88,7 @@ export class Radar {
     const s = playRect(SR), W = vw(), H = vh();
     const gap = 12;
     obs.length = 0;
-    document.querySelectorAll<HTMLElement>('.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {
+    document.querySelectorAll<HTMLElement>(document.body.classList.contains('scoped') ? '.hud-btn, .m-bar, .c-feed' : '.hud-btn, .m-bar, .c-status, .c-feed').forEach((e) => {
       const r = rectOf(e);
       if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden') obs.push(r);
     });
@@ -121,6 +121,8 @@ export class Radar {
     const l = `${Math.round(bx)}px`, t = `${Math.round(by)}px`;
     if (this.el.style.left !== l) this.el.style.left = l;
     if (this.el.style.top !== t) this.el.style.top = t;
+    // a layout that leaves it no room beside the sniper scope: it fades while scoped (style.css)
+    this.el.classList.toggle('on-glass', Math.hypot(bx + size / 2 - W / 2, by + size / 2 - H / 2) - size / 2 < H * 0.455);
   }
 
   show(on: boolean): void {
