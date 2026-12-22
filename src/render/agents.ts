@@ -495,6 +495,9 @@ export class Agent {
   private grip = 1;
   private sinceShot = 9;
   private run = 0;
+  private cast = 0;
+  private thrown = 0;
+  private smokeOut = false;
   private raise = 0;
   private t = 0;
   private stride = 0;
@@ -517,8 +520,14 @@ export class Agent {
     this.stride += speed * dt * 2.1;
     const rel = a.w.reloadT > 0 && a.w.reloadTotal > 0 ? 1 - a.w.reloadT / a.w.reloadTotal : -1;
     const tip = rel >= 0 ? smooth(rel, 0, 0.16) * (1 - smooth(rel, 0.84, 1)) : 0;
-    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : this.relaxed ? CARRY : RUN, this.relaxed ? 1 : this.run);
-    const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : this.run * 0.8)), lean = a.s.lean;
+    // the smoke: the gun drops to one side while the free hand readies it and lets go, each agent with a gesture of its own
+    if (this.smokeOut && !a.abilityOut) this.thrown = 1;
+    this.smokeOut = a.abilityOut;
+    this.cast += ((a.abilityOut || this.thrown > 0.25 ? 1 : 0) - this.cast) * Math.min(1, dt * 14);
+    this.thrown = Math.max(0, this.thrown - dt / 0.42);
+    const low = this.relaxed ? 1 : Math.max(this.run, this.cast * 0.8);
+    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : this.relaxed ? CARRY : RUN, low);
+    const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : low * 0.8)), lean = a.s.lean;
     // breathing, the step, and the shot's push into the shoulder
     const sway = Math.min(1, speed / 6), bx = Math.sin(this.stride) * 0.008 * sway, by = Math.sin(this.t * 1.7) * 0.003 + Math.abs(Math.cos(this.stride)) * 0.008 * sway;
 
@@ -579,6 +588,13 @@ export class Agent {
     if (!g.pistol) hp.y -= 0.03;
     hp.multiplyScalar(sc).applyQuaternion(qGun).add(at);
     PO.set(0.5 + this.run * 0.2, -1, 0).applyQuaternion(F);
+    if (this.cast > 0.01) {
+      const c = CASTS[this.agent % CASTS.length], go = this.thrown > 0 ? smooth(1 - this.thrown, 0, 0.3) : 0;
+      V2.lerpVectors(c.ready, c.go, go).multiplyScalar(sc).applyQuaternion(q1.setFromAxisAngle(X, -a.s.pitch * 0.6)).applyQuaternion(F).add(N);
+      hp.lerp(V2, this.cast);
+      qh.slerp(q2.copy(c.readyTurn).slerp(c.goTurn, go).premultiply(F), this.cast);
+      PO.lerp(V2.set(0.9, -0.7, -0.4).applyQuaternion(F), this.cast);
+    }
     this.arm(clL, uaL, laL, haL, hp, qh, PO);
   }
 
@@ -629,6 +645,22 @@ function handTurn(y: Vector3, z: Vector3): Quaternion {
   const Y = y.clone().normalize(), Xx = Y.clone().cross(z).normalize(), Zz = Xx.clone().cross(Y);
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(Xx, Y, Zz));
 }
+/** how each agent throws a smoke with the free hand: where the wrist is from the base of the neck, ready and letting go, and how the hand is turned */
+interface Cast { ready: Vector3; go: Vector3; readyTurn: Quaternion; goTurn: Quaternion }
+const cast = (r: number[], rf: number[], rt: number[], g: number[], gf: number[], gt: number[]): Cast => ({
+  ready: new Vector3(...r as [number, number, number]), go: new Vector3(...g as [number, number, number]),
+  readyTurn: handTurn(new Vector3(...rf as [number, number, number]), new Vector3(...rt as [number, number, number])), goTurn: handTurn(new Vector3(...gf as [number, number, number]), new Vector3(...gt as [number, number, number])),
+});
+const CASTS: Cast[] = [
+  // Vesper: two fingers raised for quiet, then the hand sweeps the quiet outward
+  cast([0.07, 0.03, 0.33], [-0.15, 1, 0.1], [-0.75, 0.05, -0.5], [0.2, 0.02, 0.56], [0.25, 0.3, 1], [-0.3, 1, -0.2]),
+  // Kite: wound up behind the ear and pitched overhand
+  cast([0.36, 0.26, -0.06], [0.1, 1, -0.5], [-0.8, 0.2, 0.4], [0.02, -0.02, 0.58], [-0.1, -0.35, 1], [-0.9, 0.3, 0.1]),
+  // Bramble: a slow underarm bowl
+  cast([0.4, -0.5, -0.14], [0.15, -0.9, -0.35], [0.3, 0.2, 1], [0.13, -0.05, 0.52], [0, 0.5, 1], [0.9, 0.3, -0.1]),
+  // Lumen: held out on an open palm, and lifted away
+  cast([0.12, -0.2, 0.42], [-0.15, 0.1, 1], [0.95, 0.1, 0.1], [0.24, 0.2, 0.46], [0.1, 0.75, 0.7], [0.95, -0.1, 0]),
+];
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 const RIGHT_HAND = handTurn(new Vector3(0.18, -0.1, 1), new Vector3(0, 1, 0.25));
 const LEFT_HAND = handTurn(new Vector3(-0.55, 0.12, 0.8), new Vector3(0.8, 0.25, 0.5));
