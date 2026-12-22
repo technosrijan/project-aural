@@ -129,8 +129,8 @@ export class MatchHud {
     this.buyBtn.textContent = 'BUY';
     this.buyBtn.addEventListener('click', (e) => { e.preventDefault(); this.setShop(true); });
 
-    // sits just left of the health panel, clear of the line about the charge
-    this.shieldEl = el('m-shield', document.querySelector<HTMLElement>('.c-status') ?? document.body);
+    // in the health panel, after the bar, clear of the line about the charge
+    this.shieldEl = el('m-shield', document.querySelector<HTMLElement>('.c-hp') ?? document.body);
     this.smokeEl = el('m-smokes', document.body);
 
     this.objEl = el('m-obj', this.root);
