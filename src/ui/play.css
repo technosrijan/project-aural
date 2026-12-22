@@ -107,9 +107,9 @@ body.in-match .c-score { display: none; }
 .hud-badge u { width: 9px; height: 4px; background: var(--ally); box-shadow: 0 0 0 1px rgba(4, 7, 12, 0.5); }
 .hud-ability .hud-icon { transform: translateY(7%); }
 /* swap shows the gun it brings up */
-.hud-swap > .gm { --h: 15px; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.86); display: none; pointer-events: none; }
+.hud-swap > .gm { --h: 15px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.9); display: none; pointer-events: none; }
 .hud-swap.has-gun > .gm { display: block; }
-.hud-swap.has-gun > .hud-icon svg { width: 24%; height: 24%; transform: translateY(100%); opacity: 0.8; }
+.hud-swap.has-gun > .hud-icon { visibility: hidden; }
 .hud-swap.pressed > .gm { filter: invert(1) brightness(0.3); }
 /* tools: no frame, so they never read as part of the fight */
 .hud-settings, .hud-debug { background: none; opacity: 0.8; }

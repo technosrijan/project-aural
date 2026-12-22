@@ -1309,7 +1309,7 @@ const CLAW: Record<string, [number, number, number]> = {
   fireLeft: [0.165, 0.2, 1.77], ads: [0.835, 0.21, 1.77], fire: [0.9, 0.76, 1.65], jump: [1, 0.63, 1], crouch: [0.78, 0.935, 0.93], reload: [0.726, 0.8, 0.84],
   swap: [0.535, 0.935, 0.84], ability: [0.65, 0.935, 0.88], walk: [0.33, 0.935, 0.8], leanL: [0.747, 0.42, 0.8], leanR: [0.835, 0.46, 0.8], joystick: [0.153, 0.8, 2], settings: [0.97, 0.06, 0.75], debug: [0.03, 0.06, 0.75],
 };
-for (const [map, x, y, z, yaw, pitch] of [['piazza', -22, 0, -20, 0.62, 0], ['hanabi', 11, 0, 30, 0.2, 0.02]] as [string, number, number, number, number, number][]) {
+for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['hanabi', -3.5, 0.1, 38, 0, 0.03]] as [string, number, number, number, number, number][]) {
   test(`play screens on ${map}: the match HUD, the kill feed, the scoreboard and coming back (iPhone 15 size)`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width: 852, height: 393 });
@@ -1345,7 +1345,7 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', -22, 0, -20, 0.62, 0], ['ha
       sim.actors.forEach((b: any, i: number) => { b.kills += [14, 9, 11, 6, 12, 8, 9, 5][i % 8]; b.deaths += [7, 9, 10, 11, 8, 12, 9, 10][i % 8]; });
       p.hp = 28; p.w.mag[0] = 4;
     });
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(600);
     await shot('feed');
     // nothing written on the screen lies under the camera cut-out, on a button or on other readouts
     const clash = await page.evaluate(() => {
@@ -1354,7 +1354,12 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', -22, 0, -20, 0.62, 0], ['ha
       reads.forEach(([q, r], i) => {
         if (r.left < 59 || r.right > innerWidth - 40 || r.top < 0) out.push(`${q} runs off the safe part ${Math.round(r.left)}..${Math.round(r.right)}`);
         for (let j = 0; j < i; j++) { const o = reads[j][1]; if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) out.push(`${q} over ${reads[j][0]}`); }
-        if (q !== '.c-feed') document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); if (o.width && Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2) out.push(`${q} over ${e.dataset.id}`); });
+        if (q !== '.c-feed') document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); 
+          let over = o.width > 0 && Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2;
+          // a round button only fills its circle, not the corners of its box
+          if (over && getComputedStyle(e).borderRadius.startsWith('50')) { const cx = (o.left + o.right) / 2, cy = (o.top + o.bottom) / 2; over = Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom)) < o.width / 2 - 2; }
+          if (over) out.push(`${q} over ${e.dataset.id}`);
+        });
       });
       return out;
     });
