@@ -155,19 +155,14 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 
 /* ============================================================================ hit markers */
 /* four tapered strokes on the diagonals; gold for a head, red and bigger for a kill, each with a short pop */
-.c-marker::before, .c-marker::after { display: none !important; }
-.c-marker { width: 0; height: 0; margin: 0; }
 .c-marker i { position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 9px; background: #fff; transform-origin: 50% 0;
   clip-path: polygon(35% 0, 65% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)); }
 .c-marker i:nth-child(1) { transform: rotate(45deg) translateY(6px); }
 .c-marker i:nth-child(2) { transform: rotate(135deg) translateY(6px); }
 .c-marker i:nth-child(3) { transform: rotate(225deg) translateY(6px); }
 .c-marker i:nth-child(4) { transform: rotate(315deg) translateY(6px); }
-.c-marker.on { animation: hm-pop 0.16s var(--ease) both; }
 .c-marker.head i { background: var(--gold); }
 .c-marker.kill i { background: var(--enemy); height: 12px; width: 4px; left: -2px; }
-.c-marker.kill.on { animation: hm-pop 0.3s var(--ease) both; }
-@keyframes hm-pop { from { transform: scale(1.6); } to { transform: scale(1); } }
 
 /* ============================================================================ main menu, the lobby look
    Three columns: modes on the left, the squad standing in the clear middle, options on the right.
