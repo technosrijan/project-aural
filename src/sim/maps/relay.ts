@@ -18,7 +18,7 @@ const LOOK: MapDef['look'] = {
   mats: { 8: 0xc4c8d0, 9: 0x2f6fd8, 10: 0x5c6272, 11: 0xff6ad5, 16: 0xff4f9a, 19: 0xe6e9ee, 20: 0x8a90a0, 12: 0x8c94ac, 22: 0x2b3440, 24: 0x5ff6ff, 14: 0x8a7a6a },
   floor: 'concrete', inlay: 0x8a96a8, cladding: 0x767f98,
   ground: [], groundTint: [1, 1, 1], groundGrass: 0,
-  menuView: [0, 2.3, 31, 0, 0.05],
+  menuView: [26, 2.2, -44, 2.09, 0.1],
   rugs: [],
   wallUnder: 'none',
   roofs: 'flat',
