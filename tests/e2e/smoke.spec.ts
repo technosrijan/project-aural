@@ -1038,6 +1038,7 @@ test('portraits: each agent alone, from the lobby (pictures for public/agents)',
   for (let i = 0; i < 4; i++) {
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
     await page.waitForTimeout(900);
+    await page.screenshot({ path: `test-results/screens/agent-${i}.png` });
     await page.evaluate((c) => { (window as any).__aural.portrait(c[0], c[1], c[2]); for (const e of document.querySelectorAll<HTMLElement>('body > *:not(#game)')) if (!e.querySelector('canvas')) e.style.opacity = '0'; }, BG[i]);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/screens/portrait-${i}.png` });

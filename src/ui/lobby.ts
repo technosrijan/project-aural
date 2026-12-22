@@ -19,10 +19,10 @@ import { finishOf, pickFinish } from '../arsenal/finishPick';
  */
 
 const ROLES = [
-  { role: 'Entry', line: 'First through the door. Vesper reads a room in a heartbeat and never waits for the count.' },
-  { role: 'Scout', line: 'Rooftops, ledges, the angles nobody checks. Kite sees the round before it happens.' },
-  { role: 'Anchor', line: 'Plants on a site and dares you to come. Patient, heavy and very hard to move.' },
-  { role: 'Support', line: 'Keeps the squad moving: smokes the gap, calls the turn, covers the plant.' },
+  { role: 'Entry', line: 'First through the door. Vesper listens to a room, goes quiet, and is through it before the count.' },
+  { role: 'Scout', line: 'A courier off the rooftops. Kite knows every ledge, and sees the round before it happens.' },
+  { role: 'Anchor', line: 'A siege gardener. Bramble plants himself on a site and is very hard to pull out.' },
+  { role: 'Support', line: 'The lamplighter. Lumen finds the way through, and brings everyone along it.' },
 ];
 const CLS: Record<GunClass, string> = { sidearm: 'Sidearm', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Rifle', sniper: 'Sniper', heavy: 'Heavy' };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
