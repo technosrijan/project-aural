@@ -130,10 +130,10 @@ html.portrait:not(.rot) .rotate-overlay { display: flex; animation: ro-in 0.25s 
 .ro-glow { position: absolute; inset: 9px 5px; border-radius: 6px; background: linear-gradient(160deg, rgba(255, 90, 70, 0.5), rgba(255, 90, 70, 0.05)); opacity: 0; animation: ro-glow 2.4s infinite; }
 @keyframes ro-tip { 0%, 22% { transform: rotate(0); } 48%, 82% { transform: rotate(90deg); } 100% { transform: rotate(0); } }
 @keyframes ro-glow { 0%, 40% { opacity: 0; } 52%, 80% { opacity: 1; } 95%, 100% { opacity: 0; } }
-.rotate-overlay h2 { margin: 0 0 10px; font-weight: 700; font-size: 19px; letter-spacing: 0.14em; text-transform: uppercase; }
+.rotate-overlay h2 { margin: 0 0 10px; font-weight: 700; font-size: 19px; letter-spacing: 0.052em; text-transform: uppercase; }
 .rotate-overlay p { margin: 0; max-width: 290px; font: 500 13.5px/1.45 -apple-system, system-ui, sans-serif; color: rgba(238, 242, 247, 0.62); }
 .ro-anyway { margin-top: 34px; padding: 10px 22px; border-radius: 999px; border: 1px solid rgba(238, 242, 247, 0.22); background: rgba(238, 242, 247, 0.05);
-  color: rgba(238, 242, 247, 0.8); font: 600 12px/1 var(--display, 'Chakra Petch', system-ui, sans-serif); letter-spacing: 0.16em; text-transform: uppercase; }
+  color: rgba(238, 242, 247, 0.8); font: 600 12px/1 var(--display, 'Chakra Petch', system-ui, sans-serif); letter-spacing: 0.054em; text-transform: uppercase; }
 .ro-anyway:active { background: rgba(238, 242, 247, 0.14); }
 /* aimed: the sight carries the aim, with a crisp red dot over it so the point of aim is never in doubt */
 #crosshair.ads.ads::before { left: calc(50% - 2.5px); top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%;
