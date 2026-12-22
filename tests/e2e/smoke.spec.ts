@@ -1310,6 +1310,7 @@ const CLAW: Record<string, [number, number, number]> = {
   fireLeft: [0.154, 0.195, 1.77], ads: [0.781, 0.202, 1.72], fire: [0.843, 0.727, 1.61], jump: [0.966, 0.607, 1.00], crouch: [0.730, 0.900, 0.91],
   reload: [0.679, 0.769, 0.81], swap: [0.500, 0.900, 0.87], ability: [0.610, 0.900, 0.87], walk: [0.310, 0.900, 0.77], leanL: [0.699, 0.404, 0.74],
   leanR: [0.781, 0.446, 0.74], joystick: [0.144, 0.768, 1.91], settings: [0.970, 0.061, 0.72], debug: [0.030, 0.061, 0.72],
+};
 for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['hanabi', -3.5, 0.1, 38, 0, 0.03]] as [string, number, number, number, number, number][]) {
   test(`play screens on ${map}: the match HUD, the kill feed, the scoreboard and coming back (iPhone 15 size)`, async ({ page }) => {
     test.setTimeout(240_000);
