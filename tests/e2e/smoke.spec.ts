@@ -369,6 +369,61 @@ test('fixed joystick: starts only on its home and reads from the centre', async 
   await pointer(page, 'pointerup', 52, home.x, home.y - home.r * 0.8);
 });
 
+// Time is stepped by hand here, a sixtieth of a second at a time, so the pictures show what a phone at full speed
+// shows even though CI draws a few frames a second.
+test('kill moment: a body shot, a headshot and the third of a streak, frame by frame (pictures for review)', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => {
+    const w = window as any, raf = window.requestAnimationFrame.bind(window), real = performance.now.bind(performance);
+    let q: FrameRequestCallback[] = [], hand = 0;
+    window.requestAnimationFrame = (f) => (hand ? (q.push(f), 1) : raf(f));
+    performance.now = () => hand || real();
+    w.__byHand = () => { hand = real(); };
+    w.__step = (ms: number) => {
+      hand += ms;
+      for (const a of document.getAnimations()) { const k = a as any; if (k.__t === undefined) { k.__t = hand - ms; a.pause(); } a.currentTime = hand - k.__t; const end = a.effect?.getComputedTiming().endTime as number; if (hand - k.__t >= end) a.finish(); }
+      const run = q; q = []; for (const f of run) f(hand);
+    };
+  });
+  await page.goto('./?autostart=match&mode=tdm&size=4&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim, p = sim.player;
+    sim.you.godMode = true; a.sim.match.rules.respawnS = 60;
+    p.pos.set(0, 0.1, 18); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(0, 0);
+    sim.actors.forEach((b: any, i: number) => { if (b === sim.you) return; b.brain = null; b.cmd.buttons = 0; b.cmd.moveX = b.cmd.moveY = 0; b.s.vel.set(0, 0, 0); b.s.pos.set(30, 0.1, 30 + i); b.s.prevPos.copy(b.s.pos); });
+  });
+  await page.waitForTimeout(600);
+  await page.evaluate(() => (window as any).__byHand());
+  await page.waitForTimeout(400);
+  const kills = [['body', false], ['head', true], ['third', true]] as const;
+  for (let k = 0; k < kills.length; k++) {
+    const [name, head] = kills[k];
+    const down = await page.evaluate(([k, head]) => {
+      const w = window as any, a = w.__aural, sim = a.sim, foe = sim.actors.filter((b: any) => b.squad !== sim.you.squad)[k as number], eyeY = sim.player.pos.y + 1.6;
+      const z = 18 - 7.5, x = 0.25;
+      foe.s.pos.set(x, 0.1, z); foe.s.prevPos.copy(foe.s.pos); foe.s.vel.set(0, 0, 0); foe.s.yaw = foe.s.prevYaw = foe.cmd.yaw = Math.PI - 0.35; foe.hp = 20;
+      sim.you.w.mag[0] = 25;
+      const aim = () => a.setView(Math.atan2(-(x - sim.player.pos.x), -(z - sim.player.pos.z)), Math.atan2((head ? 1.66 : 1.22) + 0.1 - eyeY, 7.5));
+      for (let i = 0; i < 40; i++) { aim(); w.__step(1000 / 60); }
+      aim(); a.controls.fireHeld = true;
+      let n = 0; while (foe.alive && n++ < 12) w.__step(1000 / 60);
+      a.controls.fireHeld = false;
+      return { alive: foe.alive, frames: n };
+    }, [k, head] as const);
+    console.log('KILL', name, JSON.stringify(down));
+    expect(down.alive).toBe(false);
+    let at = 0;
+    for (const f of [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 28, 36, 48, 62, 66]) {
+      await page.evaluate((n) => { for (let i = 0; i < n; i++) (window as any).__step(1000 / 60); }, f - at); at = f;
+      await page.screenshot({ path: `test-results/screens/kill-${name}-${String(f).padStart(2, '0')}.png` });
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 test('falls: shot from the front, both sides and behind, each goes down its own way (screenshots for review)', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
@@ -1379,7 +1434,7 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
         parts.push({ n, b, l: o.left - g, t: o.top - g, r: o.right + g, m: o.bottom + g, round: getComputedStyle(e).borderTopLeftRadius === '50%' ? o.width / 2 + g : 0 });
       };
       document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { if (getComputedStyle(e).visibility !== 'hidden') add(e.dataset.id!, e, true); });
-      for (const s of ['.radar', '.c-feed', '.m-bar', '.c-hp', '.c-ammo', '.m-obj', '.m-phase', '.c-callout', '.c-notice', '.c-reload', '.m-act']) add(s, q(s), false);
+      for (const s of ['.radar', '.c-feed', '.m-bar', '.c-hp', '.c-ammo', '.m-obj', '.m-phase', '.c-callout', '.c-mark', '.c-notice', '.c-reload', '.m-act']) add(s, q(s), false);
       const gap = (p: typeof parts[0], o: typeof parts[0]) => {
         const dx = Math.max(p.l + p.round - (o.r - o.round), o.l + o.round - (p.r - p.round)), dy = Math.max(p.t + p.round - (o.m - o.round), o.t + o.round - (p.m - p.round));
         return (dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy)) - p.round - o.round;

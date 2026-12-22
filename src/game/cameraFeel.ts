@@ -77,6 +77,8 @@ export class CameraFeel {
     this.shakeA = Math.min(0.022, this.shakeA + (0.008 + 0.01 * heavy) * k);
     this.punch = Math.min(4.5, this.punch + 1.5 * heavy * k);
   }
+  /** Your shot brought someone down: the view leans in for a tenth of a second. */
+  kill(head: boolean): void { this.punch = Math.min(4.5, this.punch + (head ? 1.7 : 1.15) * this.tuning.feel.shake); }
   private sprintW = 0;
   private landSound = 0;
 

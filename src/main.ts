@@ -694,10 +694,12 @@ function handleEvents(now: number): void {
           hits++; if (head) heads++;
           if ((ev.flags[e] & EVF_SHIELD) && !bench.running) audio.shield();
           const kill = (ev.flags[e] & EVF_KILL) !== 0;
-          combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers);
-          if (!bench.running) audio.hit(head);
+          combat.hitMarker(now, kill ? 2 : head ? 1 : 0, ev.dmg[e], tuning.game.damageNumbers, head);
+          // a kill has its own sound: the plain hit under it would only blur the knock
+          if (!bench.running && !(kill && tgt < DUMMY_BASE)) audio.hit(head);
+          if (kill) feel.kill(head);
           if (tgt >= DUMMY_BASE) dummies.flash(tgt - DUMMY_BASE, now);
-          else { (isFoe(sim.actors[tgt]) ? foeView() : allyViewNow()).flash(tgt, now, head); dealt.set(tgt, kill ? 0 : (dealt.get(tgt) ?? 0) + ev.dmg[e]); }
+          else { (isFoe(sim.actors[tgt]) ? foeView() : allyViewNow()).flash(tgt, now, head, kill); dealt.set(tgt, kill ? 0 : (dealt.get(tgt) ?? 0) + ev.dmg[e]); }
         }
         if (tgt === 0) {
           const a = sim.actors[who];
@@ -730,7 +732,7 @@ function handleEvents(now: number): void {
         streakAt = now;
         if (!bench.running) audio.kill(head, streak); else bench.kills++;
         combat.callout(now, streak, head, vi?.name ?? '');
-        if (streak >= 2 && !bench.running) audio.streak(streak);
+        if (tuning.audio.tapFeel && !bench.running) tapTick();
       }
       if (victim === 0) {
         combat.killedBy({ killer: fell ? 'a fall' : blast ? 'the blast' : k ? k.name : '?', agent: blast || !k ? '' : AGENTS[(isAlly(k) ? allyAgents : enemyAgents).agentOf(k.index, k.look)].name, gun: blast || !k ? -1 : k.w.current, head,

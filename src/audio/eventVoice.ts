@@ -77,9 +77,34 @@ export const makeBlast = <B extends Buf>(c: Maker<B>): B => {
   });
 };
 
-/** A kill: a short heavy knock with a clear glass note on top; a headshot's rings a fifth higher and longer. */
-export const makeKill = <B extends Buf>(c: Maker<B>, head: boolean): B => make(c, head ? 0.6 : 0.42, 23, 0.8, (t, n) =>
-  n * 0.45 * Math.exp(-t / 0.0025) + push(t, 104, 0.06) * 0.95 + glass(t - 0.006, D * (head ? 6 : 4), head ? 0.13 : 0.09) * 0.62 + glass(t - 0.05, D * (head ? 8 : 5), head ? 0.17 : 0.1) * 0.42);
+/**
+ * A kill in two beats, set to the picture (hud/killMark.ts): a hard knock with a crack on it the instant the
+ * shot lands, then at 66 ms the cut, a thin blade of air. A headshot adds struck metal over the knock and
+ * splinters after the cut. The note that says which kill of a streak it is comes separately (makeNote).
+ */
+export const makeKill = <B extends Buf>(c: Maker<B>, head: boolean): B => {
+  let l1 = 0, l2 = 0, b1 = 0, b2 = 0, gr = 0, gv = 0;
+  const sr = c.sampleRate, r = rng(head ? 59 : 61);
+  return make(c, head ? 0.6 : 0.42, 23, 0.85, (t, n) => {
+    l1 += (n - l1) * 0.5; l2 += (n - l2) * 0.09;
+    const crack = (n - l1) * 0.9 * Math.exp(-t / 0.0035) + l2 * 2.6 * Math.exp(-t / 0.022);   // skin of the knock
+    const knock = push(t, 138, 0.055) * 1.15 + push(t, 276, 0.03) * 0.5;
+    // the cut: noise through a band that slides up as it passes
+    const u = t - 0.062, w = Math.min(0.9, 0.22 + Math.max(0, u) * 6);
+    b1 += w * (n - b1 - b2 * 0.9); b2 += w * b1;
+    const blade = u > 0 ? b1 * 0.75 * Math.min(1, u / 0.012) * Math.exp(-u / 0.036) : 0;
+    let v = crack + knock + blade;
+    if (head) {
+      for (const [hz, a, d] of [[2349, 0.5, 0.05], [3322, 0.34, 0.07], [4978, 0.26, 0.045], [7040, 0.16, 0.03]]) v += Math.sin(TAU * hz * t) * a * Math.exp(-t / d) * Math.min(1, t / 0.0008);
+      if (--gr <= 0) { gv = u > 0 && Math.abs(r()) > 0.45 ? r() : 0; gr = Math.floor(sr * (0.0025 + 0.018 * Math.abs(r()) * (1 + u * 4))); }
+      v += (n - l1) * Math.abs(gv) * 0.5 * Math.exp(-Math.max(0, u) / 0.12);
+    }
+    return Math.tanh(v * 1.5);
+  });
+};
+/** The note of a kill: struck glass over a short breath of the same pitch. Played higher for each kill in a streak. */
+export const makeNote = <B extends Buf>(c: Maker<B>): B => make(c, 0.75, 29, 0.7, (t) =>
+  glass(t, D * 2, 0.2) * 0.9 + glass(t - 0.004, D * 4, 0.11) * 0.4 + pad(t, D * 2, 0.02, 0.16) * 0.5 + pad(t, D, 0.03, 0.12) * 0.35);
 
 /** Round stings. start: a drum and an open fifth. win: climbing to the bright third. lose: sinking onto the minor. */
 export const makeSting = <B extends Buf>(c: Maker<B>, kind: 'start' | 'win' | 'lose'): B => {
@@ -95,10 +120,10 @@ export const makeSting = <B extends Buf>(c: Maker<B>, kind: 'start' | 'win' | 'l
   });
 };
 
-export type EventSfx = 'beep' | 'plant' | 'defuse' | 'armed' | 'safe' | 'blast' | 'kill' | 'killHead' | 'start' | 'win' | 'lose';
+export type EventSfx = 'beep' | 'plant' | 'defuse' | 'armed' | 'safe' | 'blast' | 'kill' | 'killHead' | 'note' | 'start' | 'win' | 'lose';
 /** every sound here by name, the ones a round needs first at the front */
 export const EVENT_SFX: Record<EventSfx, <B extends Buf>(c: Maker<B>) => B> = {
-  start: (c) => makeSting(c, 'start'), kill: (c) => makeKill(c, false), killHead: (c) => makeKill(c, true),
+  start: (c) => makeSting(c, 'start'), kill: (c) => makeKill(c, false), killHead: (c) => makeKill(c, true), note: makeNote,
   plant: (c) => makeWork(c, false), defuse: (c) => makeWork(c, true), beep: makeBeep, armed: (c) => makeArmed(c, false), safe: (c) => makeArmed(c, true),
   win: (c) => makeSting(c, 'win'), lose: (c) => makeSting(c, 'lose'), blast: makeBlast,
 };

@@ -156,6 +156,7 @@ html.portrait:not(.rot) .rotate-overlay { display: flex; animation: ro-in 0.25s 
 .c-marker.head::before, .c-marker.head::after { background: linear-gradient(#ffd166 0 32%, transparent 32% 68%, #ffd166 68%); }
 .c-marker.kill { width: 34px; height: 34px; margin: -17px 0 0 -17px; }
 .c-marker.kill::before, .c-marker.kill::after { background: linear-gradient(#ff4a3a 0 34%, transparent 34% 66%, #ff4a3a 66%); width: 3px; }
+.c-marker.gold::before, .c-marker.gold::after { background: linear-gradient(#ffc94a 0 34%, transparent 34% 66%, #ffc94a 66%); }
 .c-arrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
 .c-arrow::before { content: ""; position: absolute; left: -22px; top: -118px; width: 44px; height: 16px; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   border-top: 5px solid rgba(255,60,50,0.95); filter: drop-shadow(0 0 2px rgba(0,0,0,0.6)); }

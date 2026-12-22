@@ -310,6 +310,17 @@ export class Effects {
       B.add({ x, y, z, vx: (dx * fwd + this.r11() * 0.8) * sp, vy: (dy * fwd + this.r11() * 0.7 + 0.45) * sp, vz: (dz * fwd + this.r11() * 0.8) * sp, life: 0.24 + this.r01() * 0.24, s0: (0.013 + 0.008 * this.r01()) * far, s1: 0.004,
         cell: Cell.Streak, r: c[0], g: c[1], b: c[2], a: 0.95, fall: 11, trail: 0.03, glow: hot }, now);
     }
+    if (kill) {
+      // the last hit rings: light, a wave opening round it, and splinters carried on by the shot. All of it is
+      // gone in a third of a second, so it never hides whoever comes next
+      B.add({ x, y, z, life: 0.13, s0: 0.5 * far, s1: 0.95 * far, cell: Cell.Glow, r: 1.6, g: head ? 1.05 : 0.5, b: head ? 0.4 : 0.42, a: 0.95, glow: 1 }, now);
+      for (let k = 0; k < (head ? 2 : 1); k++) B.add({ x, y, z, life: 0.24 + k * 0.1, s0: 0.1 * far, s1: (0.85 + k * 0.45) * far, cell: Cell.Ring, r: head ? 1.5 : 1.35, g: head ? 0.85 : 0.2, b: head ? 0.2 : 0.18, a: 0.9 - k * 0.35, glow: 0.8 }, now);
+      for (let k = 0; k < (head ? 14 : 9); k++) {
+        const sp = 2.6 + this.r01() * 4.2;
+        B.add({ x, y, z, vx: (dx * 0.8 + this.r11() * 0.75) * sp, vy: (dy * 0.6 + this.r11() * 0.6 + 0.4) * sp, vz: (dz * 0.8 + this.r11() * 0.75) * sp, life: 0.2 + this.r01() * 0.2, s0: (0.022 + 0.02 * this.r01()) * far, s1: 0.004,
+          cell: k % 2 ? Cell.ChipA : Cell.ChipB, turn: this.r01() * 6.3, r: 1.5, g: head ? 0.95 : 0.4, b: head ? 0.3 : 0.32, a: 1, drag: 2.5, fall: 7, glow: 0.9 }, now);
+      }
+    }
     if (!shield || kill) B.add({ x, y, z, vx: dx * 0.8, vy: 0.2, vz: dz * 0.8, life: 0.4, s0: 0.05 * far, s1: 0.24 * far, cell: Cell.PuffB, turn: this.r01() * 6.3, r: 0.42, g: 0.03, b: 0.03, a: 0.42, drag: 4 }, now);
   }
 

@@ -3,6 +3,7 @@
  * and the death screen. Plain DOM, written only when a value changes, moved with
  * transform and opacity so it never triggers layout in the frame loop.
  */
+import { KillMark } from './killMark';
 import { GUN_NAMES } from '../sim/weapons';
 import { gunMark } from '../ui/gunMark';
 import { faceNamed } from '../ui/faces';
@@ -69,6 +70,10 @@ export class CombatHud {
   private readonly feedMine = [false, false, false, false];
   private readonly feedAt = [0, 0, 0, 0];
 
+  readonly mark = new KillMark();
+  /** the crosshair itself, which bites on a hit and jumps on a kill */
+  private readonly cross = document.getElementById('crosshair');
+
   constructor() {
     const el = (cls: string, parent: HTMLElement, tag = 'div') => {
       const e = document.createElement(tag) as HTMLDivElement;
@@ -100,6 +105,7 @@ export class CombatHud {
     for (let i = 0; i < 4; i++) this.feedRows.push(el('c-feed-row gone', this.feed));
     this.calloutEl = el('c-callout', this.root);
     this.noticeEl = el('c-notice', this.root);
+    this.root.appendChild(this.mark.el);
     // scope and sight overlays sit under the HUD's buttons, so the stick and fire stay in sight
     this.scopeEl = el('c-scope', document.body);
     this.scopeEl.innerHTML = '<b class="tube"></b><b class="glass"></b>' + reticle('heavy') + reticle('light') + '<i class="dot" data-aim="mid"></i>';
@@ -125,11 +131,12 @@ export class CombatHud {
   callout(now: number, streak: number, head: boolean, victim = ''): void {
     const names = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Ace'];
     const name = streak >= 2 ? names[Math.min(5, streak)] : head ? 'Headshot' : 'Eliminated';
-    this.calloutEl.innerHTML = `<span class="c-co-pips">${`<i${head ? ' class="head"' : ''}></i>`.repeat(Math.min(5, Math.max(1, streak)))}</span><b>${name}</b><small>${clean(victim)}</small>`;
-    this.calloutEl.className = 'c-callout';
-    void this.calloutEl.offsetWidth; // restart the pop
-    this.calloutEl.className = 'c-callout on' + (streak >= 2 ? ' streak' : '');
-    this.calloutUntil = now + (streak >= 2 ? 1800 : 1100);
+    this.mark.hit(now, head, streak);
+    this.calloutEl.innerHTML = `<b>${name}</b><small>${clean(victim)}</small>`;
+    this.calloutEl.className = 'c-callout on' + (streak >= 2 || head ? ' streak' : '');
+    // the words follow the cut, not the flash
+    this.calloutEl.animate?.([{ opacity: 0, transform: 'translate(-50%, -5px)' }, { opacity: 0, transform: 'translate(-50%, -5px)', offset: 0.35 }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 210, easing: 'ease-out' });
+    this.calloutUntil = now + (streak >= 2 ? 1500 : 1080);
   }
 
   setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
@@ -195,10 +202,12 @@ export class CombatHud {
   }
 
   /** Your shot hit something. kind: 0 body, 1 head, 2 kill */
-  hitMarker(now: number, kind: number, dmg: number, showDmg: boolean): void {
-    this.marker.className = 'c-marker';
-    void this.marker.offsetWidth; // restart the pop
-    this.marker.className = 'c-marker on ' + (kind === 2 ? 'kill' : kind === 1 ? 'head' : '');
+  hitMarker(now: number, kind: number, dmg: number, showDmg: boolean, head = kind === 1): void {
+    const kill = kind === 2, e = 'cubic-bezier(0.2, 0.9, 0.3, 1)';
+    this.marker.animate?.(kill ? [{ scale: '0.5' }, { scale: '1.5', offset: 0.2 }, { scale: '1' }, { scale: '1.12', opacity: 0 }] : [{ scale: kind === 1 ? '1.7' : '1.45' }, { scale: '1' }], { duration: kill ? 330 : 90, easing: e });
+    // the crosshair answers too: a short bite on a hit; on a kill it opens wide and closes again, out of the mark's way
+    this.cross?.animate?.(kill ? [{ scale: '1.9', opacity: 0.1 }, { scale: '1', opacity: 1 }] : [{ scale: '0.78' }, { scale: '1' }], { duration: kill ? 260 : 80, easing: e });
+    this.marker.className = 'c-marker on ' + (kill ? (head ? 'kill gold' : 'kill') : kind === 1 ? 'head' : '');
     this.markerUntil = now + (kind === 2 ? 320 : 160);
     if (showDmg) {
       this.dmgText.textContent = String(dmg);
@@ -297,6 +306,7 @@ export class CombatHud {
    * spread circle in CSS px (0 hides it, easing out).
    */
   update(now: number, yaw: number, px: number, pz: number, spreadPx: number): void {
+    this.mark.update(now);
     if (this.calloutUntil && now > this.calloutUntil) { this.calloutUntil = 0; this.calloutEl.classList.remove('on'); }
     if (this.noticeUntil && now > this.noticeUntil) { this.noticeUntil = 0; this.noticeEl.classList.remove('on'); }
     for (let i = 0; i < 4; i++) {

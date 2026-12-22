@@ -51,6 +51,8 @@ export class Audio {
   private verb: ConvolverNode | null = null;
   private verbSend: GainNode | null = null;
   private master: GainNode | null = null;
+  /** everything but a kill goes through here, so that a kill can push the rest down for a tenth of a second */
+  private bus: GainNode | null = null;
   private vol = 1;
   private uiVol = 1;
   private map = 'piazza';
@@ -72,7 +74,7 @@ export class Audio {
   private startAmbient(): void {
     const c = this.ctx;
     if (!c || !this.loop || !this.master || this.ambient) return;
-    this.ambient = c.createGain(); this.ambient.gain.value = 0; this.ambient.connect(this.master);
+    this.ambient = c.createGain(); this.ambient.gain.value = 0; this.ambient.connect(this.bus!);
     // the loop twice, at two speeds, so it never lines up the same way
     for (const [rate, gain] of [[1, 1], [0.81, 0.6]]) {
       const s = c.createBufferSource(), g = c.createGain();
@@ -106,6 +108,7 @@ export class Audio {
       comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
       comp.attack.value = 0.002; comp.release.value = 0.12;
       this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.bus = this.ctx.createGain(); this.bus.connect(this.master);
       // the map's own echo, which shots and hits are sent into
       this.verb = this.ctx.createConvolver();
       this.verb.buffer = makeRoom(this.ctx, this.map);
@@ -164,13 +167,14 @@ export class Audio {
     if (!c || !this.shotBuf || !this.master) return;
     const s = c.createBufferSource();
     s.buffer = this.shotBuf;
-    s.connect(this.master);
+    s.connect(this.bus!);
     s.start();
   }
 
   private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
-    if (!c || !buf || !this.master) return;
+    if (!c || !buf || !this.master || !this.bus) return;
+    const to = this.over ? this.master : this.bus;
     const s = c.createBufferSource();
     s.buffer = buf;
     s.playbackRate.value = rate;
@@ -186,12 +190,12 @@ export class Audio {
       const p = c.createPanner();
       p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.refDistance = 1; p.rolloffFactor = 0;
       p.positionX.value = pan; p.positionY.value = 0; p.positionZ.value = -front;
-      g.connect(p); p.connect(this.master);
+      g.connect(p); p.connect(to);
     } else if (pan !== 0 && c.createStereoPanner) {
       const p = c.createStereoPanner();
       p.pan.value = pan;
-      g.connect(p); p.connect(this.master);
-    } else g.connect(this.master);
+      g.connect(p); p.connect(to);
+    } else g.connect(to);
     if (verb > 0 && this.verbSend) {
       const v = c.createGain(); v.gain.value = verb;
       g.connect(v); v.connect(this.verbSend);
@@ -302,8 +306,24 @@ export class Audio {
 
   /** Hit confirmation for your own shot. */
   hit(head: boolean): void { this.play(head ? this.headBuf : this.hitBuf, head ? 0.55 : 0.4); }
-  /** a kill of yours; each one in a streak a step higher */
-  kill(head = false, streak = 1): void { if (!this.event(head ? 'killHead' : 'kill', 0.62, 0, 1 + Math.min(4, streak - 1) * 0.06, 0, 0)) this.play(this.killBuf, 0.5); }
+  /**
+   * A kill of yours, in time with its mark: the knock and the cut, then a note, one step up a five-note scale for each
+   * kill of a streak, with the note below it from the third on, and the whole run at the fifth. Everything
+   * else drops back for a moment so it lands in the clear.
+   */
+  kill(head = false, streak = 1): void {
+    const c = this.ctx, bus = this.bus; if (!c || !bus) return;
+    const g = bus.gain, t = c.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(0.42, t + 0.02, 0.008); g.setTargetAtTime(1, t + 0.15, 0.08);
+    this.over = true;
+    if (!this.event(head ? 'killHead' : 'kill', 0.8, 0, 1, 0, 0.12)) this.play(this.killBuf, 0.5);
+    const n = Math.max(1, Math.min(5, streak)), step = [1, 1.125, 1.25, 1.5, 2];
+    if (n === 5) for (let k = 0; k < 5; k++) this.event('note', 0.34 + k * 0.05, 0, step[k], 0.06 + k * 0.055, 0.3);
+    else { this.event('note', 0.5, 0, step[n - 1], 0.066, 0.25); if (n >= 3) this.event('note', 0.3, 0, step[n - 3], 0.066, 0.25); }
+    if (head) this.event('note', 0.22, 0, step[n - 1] * 1.5, 0.1, 0.3);
+    this.over = false;
+  }
+  private over = false;
   dry(): void { this.play(this.handling.get('dry') ?? this.clickBuf, 0.6, 0, 1); }
   /** The gun's own reload sounds (magazine out and in, bolt, pump), timed to the reload. */
   reload(gun: number, seconds: number): void {
@@ -331,7 +351,7 @@ export class Audio {
     const g = c.createGain();
     // your own steps stay under everyone else's: theirs are the ones that tell you something
     g.gain.value = 0.36 * loud;
-    s.connect(g); g.connect(this.master);
+    s.connect(g); g.connect(this.bus!);
     s.start();
   }
 

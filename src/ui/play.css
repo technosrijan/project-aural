@@ -161,21 +161,19 @@ body.in-match .c-score { display: none; }
 @keyframes feed-in { from { opacity: 0; transform: translateX(14px); } }
 
 /* ---------------------------------------------------------------- under the crosshair: a kill, a reload, a word */
-.c-callout { position: absolute; left: 50%; top: calc(50% + 58px); transform: translateX(-50%); display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; gap: 3px 7px; opacity: 0; white-space: nowrap; }
-.c-callout.on { animation: co-pop 0.2s var(--ease) both; }
-.c-callout b { font: 700 14px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
-.c-callout small { font: 700 11px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #ff8f97; }
-.c-callout.streak b { color: var(--gold); font-size: 16px; }
-.c-co-pips { grid-column: 1 / 3; display: flex; justify-content: center; gap: 3px; }
-.c-co-pips i { width: 13px; height: 13px; background: var(--enemy); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.c-co-pips i.head { background: var(--gold); }
+.c-mark { position: absolute; left: calc(50% - 48px); top: calc(50% + 32px); width: 96px; height: 96px; visibility: hidden; }
+.c-callout { position: absolute; left: 50%; top: calc(50% + 115px); transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 7px; opacity: 0; white-space: nowrap; }
+.c-callout.on { opacity: 1; }
+.c-callout b { font: 700 12.5px/1 var(--display); letter-spacing: 0.03em; }
+.c-callout small { font: 600 11px/1 var(--display); color: #ff9ba2; }
+.c-callout.streak b { color: var(--gold); }
 .c-dmg { position: absolute; left: calc(50% + 18px); top: calc(50% - 30px); font: 700 15px/1 var(--display); opacity: 0; }
 .c-dmg.on { opacity: 1; } .c-dmg.head { color: var(--gold); }
 .c-reload { position: absolute; left: 50%; top: calc(50% + 32px); transform: translateX(-50%); font: 600 10px/1 var(--display); letter-spacing: 0.12em; opacity: 0; text-align: center; }
 .c-reload.on { opacity: 1; }
 .c-reload-bar { width: 84px; height: 4px; margin-top: 4px; background: rgba(4, 7, 12, 0.6); }
 .c-reload-fill { height: 100%; background: var(--gold); transform-origin: 0 50%; transform: scaleX(0); }
-.c-notice { position: absolute; left: 50%; top: calc(50% + 96px); transform: translateX(-50%); padding: 6px 14px; white-space: nowrap; background: var(--ink-a); font: 600 11px/1 var(--display); letter-spacing: 0.04em; opacity: 0; transition: opacity 0.3s; }
+.c-notice { position: absolute; left: 50%; top: calc(50% - 98px); transform: translateX(-50%); padding: 6px 14px; white-space: nowrap; background: var(--ink-a); font: 600 11px/1 var(--display); letter-spacing: 0.04em; opacity: 0; transition: opacity 0.3s; }
 .c-notice.on { opacity: 1; }
 .c-notice.warn { background: rgba(120, 14, 26, 0.82); }
 
@@ -210,7 +208,7 @@ body.in-match .c-score { display: none; }
 .c-death-watch b { color: #6ff3de; }
 .c-death-watch small { font: 500 10px/1 var(--display); color: rgba(236, 244, 255, 0.72); }
 /* while you're down the fight's readouts step back; the controls stay where the thumbs are */
-body.dead .c-hp, body.dead .c-ammo, body.dead .c-reload, body.dead .c-callout, body.dead .c-notice, body.dead .m-hint { visibility: hidden; }
+body.dead .c-hp, body.dead .c-ammo, body.dead .c-reload, body.dead .c-callout, body.dead .c-mark, body.dead .c-notice, body.dead .m-hint { visibility: hidden; }
 body.dead-card .m-obj, body.dead-card .m-phase, body.dead-card .c-feed, .m-banner.on ~ .m-obj { opacity: 0; }
 .c-death-card { transition: opacity 0.3s; }
 .c-death.spectate.read .c-death-card { opacity: 0; }

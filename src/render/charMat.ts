@@ -46,11 +46,14 @@ export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMate
     m.userData.air = air;
   }
   const rimColor = new Color(opts.rimColor);
+  // both can be turned down while it's on screen: a fallen agent's outline and lights go out
+  const rim = { value: opts.rim }, glow = { value: opts.glow };
+  m.userData.rim = rim; m.userData.glow = glow;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uRim = { value: opts.rim };
+    sh.uniforms.uRim = rim;
     sh.uniforms.uRimColor = { value: rimColor };
     if (opts.face) sh.uniforms.uFace = { value: opts.face };
-    sh.uniforms.uGlowK = { value: opts.glow };
+    sh.uniforms.uGlowK = glow;
     if (opts.air) { sh.uniforms.uAir = { value: air.light }; sh.uniforms.uSunK = air.sun; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>

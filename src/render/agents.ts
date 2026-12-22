@@ -293,6 +293,8 @@ export class Agent {
   private mixed: Quaternion[] = [];
   private gunKind = -1;
   private dead = false;
+  /** how hard the shot that ended it was: a heavier one drops it faster */
+  weight = 1;
   private kick = 0;
 
   constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number) {
@@ -363,7 +365,7 @@ export class Agent {
     const T = this.T; T.fill(0);
     const alive = a.alive;
     if (!alive) {
-      if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE; d.paused = false; d.play(); this.dead = true; }
+      if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE * this.weight; d.paused = false; d.play(); this.dead = true; }
       T[A.Death] = 1;
     } else {
       if (this.dead) { this.dead = false; this.act[A.Death].paused = true; }
@@ -415,6 +417,18 @@ export class Agent {
     if (this.grip > 0.01 && alive) this.hold(dt, a, speed, -legYaw);
     this.kick *= Math.exp(-dt * 16);
   }
+
+  /** 1 alive, down to 0 as life leaves: the outline and the suit's lights go out with it. */
+  power(k: number): void {
+    if (k === this.powered) return;
+    this.powered = k;
+    for (const m of [this.mat, this.gunMat]) {
+      const u = m.userData as { rim: { value: number }; glow: { value: number }; r0?: number; g0?: number };
+      u.r0 ??= u.rim.value; u.g0 ??= u.glow.value;
+      u.rim.value = u.r0 * k; u.glow.value = u.g0 * k;
+    }
+  }
+  private powered = 1;
 
   shot(): void { this.kick = Math.min(1.4, this.kick + 1); this.sinceShot = 0; }
 
@@ -580,6 +594,8 @@ function mixIn(to: Quaternion, q: Quaternion, k: number): void { if (k > 0.995) 
 export type SunTest = (x: number, y: number, z: number) => boolean;
 
 const WHITE = new Color(1, 1, 1);
+/** the colour drained out of someone who is down, so nobody shoots at them twice */
+const SPENT = new Color(0.56, 0.58, 0.64);
 const FLASH = new Color(2.2, 0.7, 0.6);
 const HEADFLASH = new Color(2.4, 2.0, 0.8);
 
@@ -632,9 +648,9 @@ export class AgentView {
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
-  flash(actor: number, now: number, head: boolean): void {
+  flash(actor: number, now: number, head: boolean, kill = false): void {
     if (actor < 0 || actor >= MAXA) return;
-    this.flashUntil[actor] = now + 90;
+    this.flashUntil[actor] = now + (kill ? 130 : 90);
     this.flashHead[actor] = head ? 1 : 0;
     this.hitPending[actor] = 1;
   }
@@ -662,7 +678,10 @@ export class AgentView {
       let off = face - yaw; off = Math.atan2(Math.sin(off), Math.cos(off));
       const front = Math.cos(off);
       turn = Math.max(-1.25, Math.min(1.25, off)) * Math.min(1, 1 + front);
-      const push = 0.3 * Math.max(0.2, front);
+      // the heavier the shot, the further it throws them and the faster they go down
+      const cls = CATALOG[by.w.current]?.cls, heavy = cls === 'sniper' || cls === 'shotgun' ? 2.1 : this.flashHead[i] ? 1.5 : 1;
+      const ag = this.agents[i]; if (ag) ag.weight = 0.94 + 0.16 * heavy;
+      const push = 0.3 * heavy * Math.max(0.2, front);
       sx += dx * push; sz += dz * push;
     }
     const far = Math.hypot(sx, sz);
@@ -757,6 +776,8 @@ export class AgentView {
       }
       const fl = now < this.flashUntil[i];
       ag.mat.color.copy(fl ? (this.flashHead[i] ? HEADFLASH : FLASH) : WHITE);
+      if (!a.alive && !fl) ag.mat.color.lerp(SPENT, Math.min(1, deathT / 0.35));
+      ag.power(a.alive ? 1 : Math.max(0, 1 - deathT / 0.22));
       if (this.relaxed) ag.light(x, y + 1.1, z, 1, this.lamps); else ag.light(x, y + 1.1, z, this.shade[i]);
       if (sink < 0.3) {
         // a fallen body's shadow lies under the body, not where it stood
