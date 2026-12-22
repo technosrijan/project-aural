@@ -129,9 +129,10 @@ export class ModeUi {
       if (r.bottom < H * 0.6) continue;
       if ((r.left + r.right) / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
     }
-    const n = Math.max(4, Math.min(6, Math.floor((hi - lo - 12 + 4) / 74))), w = n * 74 - 4;
+    // two rows of six where that fits, a little narrower if need be
+    const six = Math.min(70, Math.floor((hi - lo - 8) / 6) - 4), n = six >= 60 ? 6 : Math.max(4, Math.floor((hi - lo - 8) / 74)), t = six >= 60 ? six : 70, w = n * (t + 4) - 4;
     const x = Math.max(lo + 6 + w / 2, Math.min(hi - 6 - w / 2, W / 2));
-    this.picker.style.setProperty('--n', String(n)); this.picker.style.setProperty('--x', `${Math.round(x)}px`);
+    this.picker.style.setProperty('--n', String(n)); this.picker.style.setProperty('--w', `${t}px`); this.picker.style.setProperty('--x', `${Math.round(x)}px`);
   }
 
   private setPicked(id: Item): void {

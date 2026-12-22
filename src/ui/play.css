@@ -215,7 +215,7 @@ body.picking .hud-fire, body.picking .hud-fireLeft, body.picking .hud-joystick {
 .mu-pick { position: fixed; z-index: 6; left: var(--x, 50%); bottom: calc(var(--pb, var(--sa-b)) + 10px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 7px; pointer-events: auto; color: #fff; }
 .mu-pick.on { display: flex; animation: ss-fade 0.14s both; }
 .mu-pick-title { font: 600 11px/1 var(--display); letter-spacing: 0.04em; text-shadow: var(--shade); }
-.mu-pick-row { display: grid; grid-template-columns: repeat(var(--n, 6), 70px); gap: 4px; justify-content: center; }
+.mu-pick-row { display: grid; grid-template-columns: repeat(var(--n, 6), var(--w, 70px)); gap: 4px; justify-content: center; }
 .mu-gun { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 54px; padding: 0; border: 0; border-radius: 0; color: #fff; background: rgba(9, 13, 20, 0.86); clip-path: var(--cut-s); font-family: var(--display); }
 .mu-gun .gm { --h: 17px; }
 .mu-gun b { font: 600 10.5px/1 var(--display); letter-spacing: 0.02em; }
