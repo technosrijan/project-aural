@@ -82,7 +82,7 @@ export class ChargeView {
     this.mesh.name = 'charge';
     this.mesh.visible = false;
     this.ringMat = new MeshBasicMaterial({ color: 0xff7a3c, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false });
-    this.ring = new Mesh(new RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), this.ringMat);
+    this.ring = new Mesh(new RingGeometry(0.95, 1, 48).rotateX(-Math.PI / 2), this.ringMat);
     this.ring.position.y = 0.02;
     this.ring.renderOrder = 3;
     this.mesh.add(this.ring);
