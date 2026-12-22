@@ -17,7 +17,7 @@ export class GunPreview {
   readonly camera = new PerspectiveCamera(24, 2, 0.05, 10);
   private readonly mat: GunMaterial;
   private readonly decalMat: GunMaterial;
-  private readonly glass: SightGlass = sightGlass();
+  private readonly glass: SightGlass = sightGlass(false);
   private readonly spin = new Group();
   private readonly holder = new Group();
   private gun = -1;
@@ -33,7 +33,6 @@ export class GunPreview {
     this.mat = gunMaterial(gunStudio(renderer));
     this.decalMat = gunMaterial(gunStudio(renderer), decalSheet());
     this.mat.envMapIntensity = this.decalMat.envMapIntensity = 1;
-    this.glass.frame(1, 1);
     this.scene.add(new HemisphereLight(0xdfe8f5, 0x3a3226, 2.1));
     const key = new DirectionalLight(0xfff2de, 4.4); key.position.set(-1, 1.4, 1.2); this.scene.add(key);
     const rim = new DirectionalLight(0x9fdcff, 2.2); rim.position.set(1.2, 0.6, -1.4); this.scene.add(rim);

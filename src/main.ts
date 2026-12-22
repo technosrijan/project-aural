@@ -1021,7 +1021,6 @@ function frame(now: number): void {
   // the zoom eases in with the gun coming up, instead of jumping on the first frame
   gfx.updateProjection(vm.adsWeight, feel.fovAdd * (1 - 0.55 * vm.adsWeight), gdef.zoom);
   vm.setAspect(gfx.width / gfx.height);
-  vm.setSize(gfx.width, gfx.height);
   let dYaw = yaw - yaw0;
   if (dYaw > Math.PI) dYaw -= 2 * Math.PI; else if (dYaw < -Math.PI) dYaw += 2 * Math.PI;
   const w = you.w;

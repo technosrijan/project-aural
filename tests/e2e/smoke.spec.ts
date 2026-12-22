@@ -1030,6 +1030,55 @@ test('sights: every gun aimed in, and its reticle on the shot (screenshots of th
     await page.waitForTimeout(400);
     await page.screenshot({ path: `test-results/screens/sight-${g}.png` });
     await expectAimAtShot(page, `gun ${g}`);
+    // a phone under load draws fewer pixels: the mark must not move when it does
+    await page.evaluate(() => { const r = (window as any).__aural.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; });
+    await page.waitForFunction(() => { const x = (window as any).__aural.gfx; return x.renderer.domElement.width < x.width * 0.85; });
+    await page.waitForTimeout(250);
+    await expectAimAtShot(page, `gun ${g} at 80% resolution`);
+    await page.evaluate(() => { (window as any).__aural.tuning.render.renderScale = 1; });
+    await page.waitForFunction(() => { const x = (window as any).__aural.gfx; return x.renderer.domElement.width === x.width; });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('sights after dying: the mark is on the shot in every new life, however the last one ended', async ({ page }) => {
+  test.setTimeout(500_000);
+  await page.goto('./?autostart=match&mode=tdm&size=1');
+  await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 10 && (window as any).__aural.match()?.left > 60, null, { timeout: 90000 });
+  const guns: number[] = await page.evaluate(() => (window as any).__aural.sim.defs.map((d: any, i: number) => i));
+  // how each life ends: aimed, firing, leaning, crouched, reloading, mid-swap, another gun picked while dead
+  const ends = ['aimed', 'firing', 'leaning', 'crouched', 'reloading', 'swapping', 'new gun picked', 'aimed and firing at 90% resolution'];
+  for (let i = 0; i < ends.length * 2; i++) {
+    const how = ends[i % ends.length], g = guns[(i * 7 + 2) % guns.length], next = guns[(i * 5 + 1) % guns.length];
+    await page.evaluate(([how, g, i]) => {
+      const a = (window as any).__aural, p = a.sim.you, r = a.tuning.render;
+      r.dynamicResolution = false; r.renderScale = (how as string).includes('90%') ? 0.9 : [1, 0.9][(i as number) & 1];
+      a.sim.match.phaseEnd = a.sim.tick + 1e6; p.godMode = true; p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
+      a.controls.ads = /aimed|firing|leaning|new gun/.test(how as string); a.controls.fireHeld = /firing/.test(how as string);
+    }, [how, g, i] as const);
+    await page.waitForFunction((g) => (window as any).__aural.vm.has(g), g, { timeout: 20000 });
+    await page.waitForTimeout(350);
+    await page.evaluate(([how, next]) => {
+      const a = (window as any).__aural, p = a.sim.you;
+      if (how === 'leaning') a.controls.leanR = true;
+      if (how === 'crouched') a.controls.crouch = true;
+      if (how === 'reloading') { p.w.mag[0] = 1; p.w.reloadTotal = 2; p.w.reloadT = 1.1; }
+      if (how === 'swapping') { p.w.equipTotal = 0.6; p.w.equipT = 0.35; }
+      p.godMode = false;
+      const foe = a.sim.actors.find((x: any) => x !== p && x.squad !== p.squad);
+      a.sim.kill(p, foe, false);
+      if (how === 'new gun picked') p.nextGun = next;
+    }, [how, next] as const);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const a = (window as any).__aural; a.controls.ads = a.controls.fireHeld = a.controls.crouch = a.controls.leanR = false; });
+    await page.waitForFunction(() => (window as any).__aural.sim.you.alive, null, { timeout: 60000 });
+    await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; });
+    await page.waitForFunction(() => { const a = (window as any).__aural; return a.vm.has(a.sim.you.w.current) && a.sim.you.w.equipT <= 0; }, null, { timeout: 30000 });
+    await page.evaluate(() => { (window as any).__aural.controls.ads = true; });
+    await page.waitForFunction(() => (window as any).__aural.vm.adsWeight > 0.99, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/after-death-${i}.png` });
+    await expectAimAtShot(page, `life after: ${how}`);
   }
   expect(errors).toEqual([]);
 });

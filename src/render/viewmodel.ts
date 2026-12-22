@@ -252,9 +252,6 @@ export class ViewModel {
     }
   }
 
-  /** The size of the picture (px), so reticles know where its middle is. */
-  setSize(w: number, h: number): void { this.glass.frame(w, h); }
-
   setAspect(aspect: number): void {
     if (this.camera.aspect !== aspect || this.camera.fov !== this.tuning.feel.viewmodelFov) {
       this.camera.aspect = aspect;
