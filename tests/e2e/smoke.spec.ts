@@ -803,7 +803,7 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
  * The point the player is told to aim with, against the middle of the game's canvas, where the camera
  * looks and the shot goes. Two kinds of mark: page elements (the crosshair's dot, the sniper scope's),
  * measured by their box; and reticles in a sight's glass, found by their colour in a real screenshot,
- * a chevron or a delta by its topmost point, a dot or a ring by the middle of what is drawn. Turned
+ * a chevron or a delta by its topmost point (not the arc around it), a dot or a ring by the middle of what is drawn. Turned
  * mode rotates the page, so a mark's top is then its right.
  */
 async function expectAimAtShot(page: Page, what: string): Promise<void> {
@@ -837,7 +837,7 @@ async function expectAimAtShot(page: Page, what: string): Promise<void> {
       const k = (size as number) / im.width;
       if (!pts.length) return { mark: 'no ink in the glass', dx: 99, dy: 99 };
       let use = pts;
-      if (glass === 'prism' || glass === 'delta') { const top = rot ? Math.max(...pts.map((p) => p[0])) : Math.min(...pts.map((p) => p[1])); use = pts.filter((p) => Math.abs((rot ? p[0] : p[1]) - top) < 1.6); }
+      if (glass === 'prism' || glass === 'delta') { const mid = pts.filter((p) => Math.abs((rot ? p[1] : p[0]) - im.width / 2) < im.width * 0.2), top = rot ? Math.max(...mid.map((p) => p[0])) : Math.min(...mid.map((p) => p[1])); use = mid.filter((p) => Math.abs((rot ? p[0] : p[1]) - top) < 1.6); }
       const lo = [Math.min(...use.map((p) => p[0])), Math.min(...use.map((p) => p[1]))], hi = [Math.max(...use.map((p) => p[0])), Math.max(...use.map((p) => p[1]))];
       return { mark: 'glass ' + glass, dx: (lo[0] + hi[0]) / 2 * k - (mx as number), dy: (lo[1] + hi[1]) / 2 * k - (my as number) };
     }, [shot, box.width, glass, box.mx, box.my] as const));
