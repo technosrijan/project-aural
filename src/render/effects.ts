@@ -203,6 +203,8 @@ export class Effects {
   readonly bits = new Pool();
   readonly meshes = [this.holes.mesh, this.bits.mesh];
   private seed = 3;
+  /** is this point in the sun? (set by the game) */
+  sunny: (x: number, y: number, z: number) => boolean = () => false;
   /** 0..1 */
   private r01(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   /** -1..1 */
@@ -218,7 +220,9 @@ export class Effects {
       const X = nx >= 0 ? air[c] : air[3 + c], Y = ny >= 0 ? air[6 + c] : air[9 + c], Zz = nz >= 0 ? air[12 + c] : air[15 + c], up = air[6 + c];
       return (X * nx * nx + Y * ny * ny + Zz * nz * nz) * 0.7 + up * 0.3;
     };
-    return here.setRGB(at(0), at(1), at(2)).lerp(LOOK.sky, 0.15);
+    here.setRGB(at(0), at(1), at(2)).lerp(LOOK.sky, 0.15);
+    if (this.sunny(x + nx * 0.2, y + ny * 0.2, z + nz * 0.2)) { const s = LOOK.sun, k = 0.35 + 0.35 * Math.max(0, nx * LOOK.sunDir.x + ny * LOOK.sunDir.y + nz * LOOK.sunDir.z); here.r += s.r * k; here.g += s.g * k; here.b += s.b * k; }
+    return here;
   }
 
   /** A bullet's path: a short bright line racing from the muzzle to where it lands. */
@@ -274,7 +278,7 @@ export class Effects {
     }
     // dust thrown straight off the wall, then hanging
     const soft = kind === Surface.Soft ? 1.7 : kind === Surface.Wood ? 0.6 : 1;
-    const dr = tint.r * 0.5 + L.r * 0.4, dg = tint.g * 0.5 + L.g * 0.38, db = tint.b * 0.5 + L.b * 0.35;
+    const dr = tint.r * 0.75 + L.r * 0.26, dg = tint.g * 0.75 + L.g * 0.24, db = tint.b * 0.75 + L.b * 0.21;
     for (let k = 0; k < (near ? 3 : 1); k++) {
       const sp = (k === 0 ? 2.6 : 1.1) * (0.7 + 0.6 * this.r01());
       B.add({ x: x + nx * 0.04, y: y + ny * 0.04, z: z + nz * 0.04, vx: (nx + this.r11() * 0.35) * sp, vy: (ny + this.r11() * 0.35) * sp + 0.25, vz: (nz + this.r11() * 0.35) * sp, life: 0.4 + 0.35 * this.r01(), s0: 0.04 * soft, s1: (0.16 + 0.12 * this.r01()) * soft * big,
@@ -297,14 +301,14 @@ export class Effects {
   body(x: number, y: number, z: number, dx: number, dy: number, dz: number, head: boolean, shield: boolean, kill: boolean, dist: number, now: number): void {
     const B = this.bits, far = 1 + Math.max(0, dist - 15) * 0.02;
     // red for a hit, gold for the head, pale blue while the shield takes it: the same three colours the hit marker uses
-    const c = shield && !kill ? [0.25, 0.85, 1.25] : head ? [1.7, 0.95, 0.28] : [1.35, 0.16, 0.1];
-    B.add({ x, y, z, vx: -dx * 0.6, vy: -dy * 0.6, vz: -dz * 0.6, life: head || kill ? 0.16 : 0.11, s0: 0.07 * far, s1: (head || kill ? 0.3 : 0.17) * far, cell: head ? Cell.FlashC : Cell.Splash, turn: this.r01() * 6.3, r: c[0], g: c[1], b: c[2], a: 0.95, glow: head || shield ? 1 : 0.35 }, now);
-    if (head || (shield && !kill)) B.add({ x, y, z, life: 0.2, s0: 0.05 * far, s1: 0.34 * far, cell: Cell.Ring, r: c[0], g: c[1], b: c[2], a: 0.75, glow: 1 }, now);
+    const c = shield && !kill ? [0.06, 0.5, 1.0] : head ? [1.3, 0.55, 0.05] : [0.8, 0.02, 0.02], hot = head || (shield && !kill) ? 0.45 : 0;
+    B.add({ x, y, z, vx: -dx * 0.6, vy: -dy * 0.6, vz: -dz * 0.6, life: head || kill ? 0.16 : 0.11, s0: 0.07 * far, s1: (head || kill ? 0.3 : 0.17) * far, cell: head ? Cell.FlashC : Cell.Splash, turn: this.r01() * 6.3, r: c[0], g: c[1], b: c[2], a: 0.95, glow: hot }, now);
+    if (head || (shield && !kill)) B.add({ x, y, z, life: 0.2, s0: 0.05 * far, s1: 0.34 * far, cell: Cell.Ring, r: c[0], g: c[1], b: c[2], a: 0.85, glow: hot }, now);
     const n = kill ? 9 : head ? 6 : 4;
     for (let k = 0; k < n; k++) {
       const sp = 1.6 + this.r01() * 3.2, fwd = k % 3 === 0 ? 0.9 : -0.7;
       B.add({ x, y, z, vx: (dx * fwd + this.r11() * 0.8) * sp, vy: (dy * fwd + this.r11() * 0.7 + 0.45) * sp, vz: (dz * fwd + this.r11() * 0.8) * sp, life: 0.24 + this.r01() * 0.24, s0: (0.013 + 0.008 * this.r01()) * far, s1: 0.004,
-        cell: Cell.Streak, r: c[0], g: c[1], b: c[2], a: 0.95, fall: 11, trail: 0.03, glow: head || shield ? 1 : 0.25 }, now);
+        cell: Cell.Streak, r: c[0], g: c[1], b: c[2], a: 0.95, fall: 11, trail: 0.03, glow: hot }, now);
     }
     if (!shield || kill) B.add({ x, y, z, vx: dx * 0.8, vy: 0.2, vz: dz * 0.8, life: 0.4, s0: 0.05 * far, s1: 0.24 * far, cell: Cell.PuffB, turn: this.r01() * 6.3, r: 0.42, g: 0.03, b: 0.03, a: 0.42, drag: 4 }, now);
   }
@@ -315,7 +319,7 @@ export class Effects {
     B.add({ x, y: y + 1, z, life: 0.35, s0: 3, s1: 9, cell: Cell.Glow, r: 1.6, g: 0.8, b: 0.3, glow: 1 }, now);
     B.add({ x, y: y + 0.6, z, life: 0.6, s0: 1, s1: 13, cell: Cell.Ring, r: 1.2, g: 0.7, b: 0.35, a: 0.8, glow: 1 }, now);
     for (let k = 0; k < 26; k++) {
-      const a = this.r01() * 6.283, sp = 3 + 8 * this.r01(), up = 1 + 6 * this.r01();
+      const a = k * 2.4 + this.r01(), sp = 3 + 8 * this.r01(), up = 1 + 6 * this.r01();
       if (k < 12) B.add({ x, y: y + 0.6, z, vx: Math.cos(a) * sp, vy: up, vz: Math.sin(a) * sp, life: 0.3 + 0.35 * this.r01(), s0: 0.7, s1: 2.1, cell: (Cell.PuffA + k % 3) as Cell, turn: a, r: 1.7, g: 0.62 + 0.3 * this.r01(), b: 0.14, a: 0.95, drag: 4, glow: 0.75 }, now);
       B.add({ x, y: y + 0.8, z, vx: Math.cos(a) * sp * 0.8, vy: up, vz: Math.sin(a) * sp * 0.8, life: 1.6 + this.r01(), s0: 0.6, s1: 2.6 + this.r01(), cell: (Cell.PuffA + k % 3) as Cell, turn: a, r: 0.13, g: 0.115, b: 0.105, a: 0.62, drag: 2.4, fall: -0.6 }, now);
     }

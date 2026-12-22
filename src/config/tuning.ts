@@ -220,6 +220,10 @@ export interface Tuning {
     ui: number;
     /** heartbeat at low health */
     heartbeat: boolean;
+    /** the map's background sound during a match */
+    ambient: boolean;
+    /** sounds placed all round your head, for headphones */
+    around: boolean;
   };
   /** how the aim, crouch and peek buttons behave: tap flips, hold is on while held, mixed does both */
   input: {
@@ -286,7 +290,7 @@ export function defaultTuning(): Tuning {
     hudOpts: structuredClone(HUD_OPTS_DEFAULTS),
     hudSlots: [null, null, null],
     debug: { overlay: false },
-    audio: { master: 1, ui: 1, heartbeat: true },
+    audio: { master: 1, ui: 1, heartbeat: true, ambient: true, around: false },
     input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed' },
     prefs: { advanced: false },
   };

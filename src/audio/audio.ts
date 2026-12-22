@@ -1,5 +1,9 @@
 import { CATALOG, type ReloadSfx } from '../arsenal/catalog';
 import { makeCrack, makeHandling, makeShot, type HandlingSfx } from './gunVoice';
+import { AMBIENCE_HZ, makeImpact, makeRoom, makeStep, makeWhiz, roomLevel, type SurfaceKind } from './worldVoice';
+
+/** Where a sound comes from as you face: pan -1 (left) .. 1 (right), front -1 (behind you) .. 1 (ahead). */
+export interface Dir { pan: number; front: number }
 
 /**
  * Raw Web Audio. iOS only lets audio start inside a tap, so unlock() runs from
@@ -16,7 +20,11 @@ export class Audio {
   private clickBuf: AudioBuffer | null = null;
   private clackBuf: AudioBuffer | null = null;
   private hurtBuf: AudioBuffer | null = null;
-  private stepBufs: AudioBuffer[] = [];
+  /** four takes of a footstep per kind of ground, and three of a bullet strike per kind of surface */
+  private stepBufs: AudioBuffer[][] = [];
+  private hitWorld: AudioBuffer[][] = [];
+  private whizBufs: AudioBuffer[] = [];
+  private strikes = 0; private strikesAt = 0;
   private startBuf: AudioBuffer | null = null;
   private winBuf: AudioBuffer | null = null;
   private loseBuf: AudioBuffer | null = null;
@@ -44,6 +52,34 @@ export class Audio {
   private master: GainNode | null = null;
   private vol = 1;
   private uiVol = 1;
+  private map = 'piazza';
+  private loop: AudioBuffer | null = null;
+  private ambient: GainNode | null = null;
+  private ambientOn = true; private ambientPlay = false;
+  /** true: sounds are placed all round your head (for headphones); false: just left and right */
+  private around = false;
+  /** Background sound of the map, and whether sounds are placed round your head (Settings > Audio). */
+  setWorld(ambient: boolean, around: boolean): void { this.ambientOn = ambient; this.around = around; this.fadeAmbient(); }
+  /** The map being played: its own echo and background. Before unlock() is fine. */
+  setMap(map: string): void { this.map = map; }
+  /** The background plays in a match and stays out of the menus. */
+  setPlaying(on: boolean): void { if (on === this.ambientPlay) return; this.ambientPlay = on; this.fadeAmbient(); }
+  private fadeAmbient(): void {
+    const c = this.ctx, g = this.ambient;
+    if (c && g) g.gain.setTargetAtTime(this.ambientOn && this.ambientPlay ? 0.5 : 0, c.currentTime, 0.7);
+  }
+  private startAmbient(): void {
+    const c = this.ctx;
+    if (!c || !this.loop || !this.master || this.ambient) return;
+    this.ambient = c.createGain(); this.ambient.gain.value = 0; this.ambient.connect(this.master);
+    // the loop twice, at two speeds, so it never lines up the same way
+    for (const [rate, gain] of [[1, 1], [0.81, 0.6]]) {
+      const s = c.createBufferSource(), g = c.createGain();
+      s.buffer = this.loop; s.loop = true; s.playbackRate.value = rate; g.gain.value = gain;
+      s.connect(g); g.connect(this.ambient); s.start(0, rate === 1 ? 0 : 5);
+    }
+    this.fadeAmbient();
+  }
   /** Master and interface volume, 0..1 each (Settings > Audio). */
   setVolumes(master: number, ui: number): void {
     this.vol = Math.max(0, Math.min(1, master)); this.uiVol = Math.max(0, Math.min(1, ui));
@@ -69,11 +105,11 @@ export class Audio {
       comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
       comp.attack.value = 0.002; comp.release.value = 0.12;
       this.master.connect(comp); comp.connect(this.ctx.destination);
-      // a short stone-courtyard reverb that your own shots are sent into
+      // the map's own echo, which shots and hits are sent into
       this.verb = this.ctx.createConvolver();
-      this.verb.buffer = this.makeRoom(this.ctx);
+      this.verb.buffer = makeRoom(this.ctx, this.map);
       this.verbSend = this.ctx.createGain();
-      this.verbSend.gain.value = 0.32;
+      this.verbSend.gain.value = 0.34 * roomLevel(this.map);
       this.verbSend.connect(this.verb); this.verb.connect(this.master);
       // the guns you start with now; the rest a gun at a time in the background
       this.prepareGun(0); this.prepareGun(1);
@@ -90,7 +126,11 @@ export class Audio {
       this.clickBuf = this.makeClick(this.ctx, 0.025, 4000, 3);
       this.clackBuf = this.makeClick(this.ctx, 0.06, 1400, 11);
       this.hurtBuf = this.makeGun(this.ctx, 0.18, 0.06, 55, 0.9, 17);
-      for (let i = 0; i < 4; i++) this.stepBufs.push(this.makeStep(this.ctx, 1234 + i * 77));
+      for (let k = 0; k < 5; k++) {
+        this.stepBufs.push([0, 1, 2, 3].map((i) => makeStep(this.ctx!, k as SurfaceKind, 1234 + i * 77 + k * 13)));
+        this.hitWorld.push([0, 1, 2].map((i) => makeImpact(this.ctx!, k as SurfaceKind, 55 + i * 31 + k * 7)));
+      }
+      this.whizBufs = [0, 1, 2].map((i) => makeWhiz(this.ctx!, 71 + i * 19));
       this.startBuf = this.makeChord(this.ctx, [392, 523.25, 659.25], 0.11, 0.5);
       this.winBuf = this.makeChord(this.ctx, [523.25, 659.25, 783.99, 1046.5], 0.12, 0.9);
       this.loseBuf = this.makeChord(this.ctx, [392, 311.13, 261.63], 0.16, 0.9);
@@ -127,7 +167,7 @@ export class Audio {
     s.start();
   }
 
-  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0): void {
+  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
     if (!c || !buf || !this.master) return;
     const s = c.createBufferSource();
@@ -140,7 +180,13 @@ export class Audio {
       f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 0.4;
       s.connect(f); f.connect(g);
     } else s.connect(g);
-    if (pan !== 0 && c.createStereoPanner) {
+    if (front <= 1 && this.around && c.createPanner) {
+      // round your head: the browser's own model of how a head and ears colour a sound by where it is
+      const p = c.createPanner();
+      p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.refDistance = 1; p.rolloffFactor = 0;
+      p.positionX.value = pan; p.positionY.value = 0; p.positionZ.value = -front;
+      g.connect(p); p.connect(this.master);
+    } else if (pan !== 0 && c.createStereoPanner) {
       const p = c.createStereoPanner();
       p.pan.value = pan;
       g.connect(p); p.connect(this.master);
@@ -162,29 +208,40 @@ export class Audio {
   }
 
   private worker: Worker | null = null;
+  private loopAsked = false;
   /** Builds the remaining guns' sounds in a worker, one gun at a time; nothing waits on it. */
   private prepNext(): void {
     const c = this.ctx;
-    const id = this.prepQueue.shift();
-    if (id === undefined || !c) { this.worker?.terminate(); this.worker = null; return; }
-    if (this.gunTakes[id]) { this.prepNext(); return; }
+    // the map's background first, then the guns
+    let id = -1;
+    if (this.loopAsked) {
+      const q = this.prepQueue.shift();
+      if (q === undefined || !c) { this.worker?.terminate(); this.worker = null; return; }
+      if (this.gunTakes[q]) { this.prepNext(); return; }
+      id = q;
+    } else if (!c) return;
+    this.loopAsked = true;
     try {
       this.worker ??= new Worker(new URL('./gunVoiceWorker.ts', import.meta.url), { type: 'module', name: 'gun-sounds' });
-    } catch { setTimeout(() => { this.prepareGun(id); this.prepNext(); }, 150); return; }
+    } catch { setTimeout(() => { if (id >= 0) this.prepareGun(id); this.prepNext(); }, 150); return; }
     const toBuf = (chans: Float32Array[]): AudioBuffer => {
       const b = c.createBuffer(chans.length, chans[0].length, c.sampleRate);
       chans.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
       return b;
     };
-    this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] }>) => {
-      if (!this.gunTakes[e.data.id]) {
+    this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] } | { loop: Float32Array[] }>) => {
+      if ('loop' in e.data) {
+        const l = e.data.loop, b = c.createBuffer(2, l[0].length, AMBIENCE_HZ);
+        l.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
+        this.loop = b; this.startAmbient();
+      } else if (!this.gunTakes[e.data.id]) {
         this.gunTakes[e.data.id] = e.data.near.map(toBuf);
         this.farTakes[e.data.id] = toBuf(e.data.far);
       }
       this.prepNext();
     };
-    this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.prepareGun(id); setTimeout(() => this.prepNext(), 150); };
-    this.worker.postMessage({ id, sound: CATALOG[id].sound, sampleRate: c.sampleRate });
+    this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.loopAsked = true; if (id >= 0) this.prepareGun(id); setTimeout(() => this.prepNext(), 150); };
+    this.worker.postMessage(id < 0 ? { ambience: this.map } : { id, sound: CATALOG[id].sound, sampleRate: c.sampleRate });
   }
 
   /** Your own shot. gun: gun id (arsenal/catalog.ts). */
@@ -205,14 +262,27 @@ export class Audio {
    * further out the boom arrives late (sound travels 343 m/s) and, for supersonic guns,
    * the bullet's crack comes first.
    */
-  gunAt(gun: number, dist: number, pan: number, cut = 0): void {
+  gunAt(gun: number, dist: number, dir: Dir, cut = 0): void {
+    const { pan, front } = dir;
     const spec = CATALOG[gun], snd = spec?.sound;
     const quiet = snd?.quiet ? 0.45 : 1;
     const near = 1 / (1 + dist / 10);
-    if (dist < 25) this.play(this.gunTakes[gun]?.[0] ?? null, 0.9 * near * quiet, pan * 0.8, 0.9, 0, 0, cut);
-    if (snd && snd.crack > 0 && !snd.quiet && dist > 12) this.play(this.crackBuf, Math.min(0.5, 0.2 + dist / 150), pan * 0.5, 1);
-    this.play(this.farTakes[gun] ?? null, Math.min(0.65, 0.25 + dist / 110) * quiet, pan * 0.6, 1, dist > 12 ? dist / 343 : 0, 0, cut);
+    if (dist < 25) this.play(this.gunTakes[gun]?.[0] ?? null, 0.9 * near * quiet, pan * 0.8, 0.94, 0, 0.5, cut, front);
+    if (snd && snd.crack > 0 && !snd.quiet && dist > 12) this.play(this.crackBuf, Math.min(0.5, 0.2 + dist / 150), pan * 0.5, 1, 0, 0.3, cut, front);
+    this.play(this.farTakes[gun] ?? null, Math.min(0.65, 0.25 + dist / 110) * quiet, pan * 0.6, 1, dist > 12 ? dist / 343 : 0, 0.4, cut, front);
   }
+
+  /** A bullet striking the world. A few a tenth of a second at most, so a shotgun is one crunch and not eight. */
+  impact(kind: SurfaceKind, dist: number, dir: Dir, cut = 0): void {
+    const c = this.ctx;
+    if (!c || dist > 40) return;
+    if (c.currentTime - this.strikesAt > 0.1) { this.strikesAt = c.currentTime; this.strikes = 0; }
+    if (++this.strikes > 3) return;
+    const set = this.hitWorld[kind] ?? this.hitWorld[0];
+    this.play(set?.[Math.floor(Math.random() * 3)] ?? null, 0.5 / (1 + dist / 5), dir.pan * 0.8, 0.9 + Math.random() * 0.22, dist / 343, 0.35, cut, dir.front);
+  }
+  /** An enemy bullet passing you by `miss` metres, on the side it went. */
+  whiz(miss: number, dir: Dir): void { this.play(this.whizBufs[Math.floor(Math.random() * this.whizBufs.length)] ?? null, 0.6 * (1 - miss / 2.6), dir.pan, 0.9 + Math.random() * 0.25, 0, 0.2, 0, dir.front); }
 
   /** Hit confirmation for your own shot. */
   hit(head: boolean): void { this.play(head ? this.headBuf : this.hitBuf, head ? 0.55 : 0.4); }
@@ -233,13 +303,13 @@ export class Audio {
   /** You were hit, pan toward the shooter. */
   hurt(pan: number): void { this.play(this.hurtBuf, 0.7, pan * 0.7, 1); }
 
-  /** Footstep at loudness 0..1 (walk is quiet, sprint is loud). Four generated variations, rotated. */
-  step(loud: number): void {
+  /** Footstep at loudness 0..1 (walk is quiet, sprint is loud) on this kind of ground. Four takes, rotated. */
+  step(loud: number, kind: SurfaceKind = 0): void {
     const c = this.ctx;
     if (!c || !this.master || this.stepBufs.length === 0 || loud <= 0) return;
     const s = c.createBufferSource();
-    s.buffer = this.stepBufs[this.stepIdx];
-    this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
+    s.buffer = (this.stepBufs[kind] ?? this.stepBufs[0])[this.stepIdx];
+    this.stepIdx = (this.stepIdx + 1) % 4;
     s.playbackRate.value = 0.92 + ((this.stepIdx * 37) % 17) / 100;
     const g = c.createGain();
     // your own steps stay under everyone else's: theirs are the ones that tell you something
@@ -249,11 +319,11 @@ export class Audio {
   }
 
   /** Someone else's footstep, dist in metres, pan -1..1, cut: muffling (Hz). Heard out to about 22 m; teammates' are softer. */
-  stepAt(dist: number, pan: number, loud: number, cut = 0, mate = false): void {
+  stepAt(dist: number, dir: Dir, loud: number, cut = 0, mate = false, kind: SurfaceKind = 0): void {
     if (dist > 22 || this.stepBufs.length === 0) return;
     const g = loud * (mate ? 0.45 : 1.1) * (1 - dist / 26) / (1 + dist / 8);
-    this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
-    this.play(this.stepBufs[this.stepIdx], g, pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100, 0, 0, cut);
+    this.stepIdx = (this.stepIdx + 1) % 4;
+    this.play((this.stepBufs[kind] ?? this.stepBufs[0])[this.stepIdx], g, dir.pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100, 0, 0.12, cut, dir.front);
   }
   roundStart(): void { this.play(this.startBuf, 0.45); }
   /** interface sounds: tap, select, confirm, a screen sweeping in */
@@ -326,24 +396,6 @@ export class Audio {
     return buf;
   }
 
-  /** A soft scuff: low-passed noise with a fast attack and a short thud underneath. */
-  private makeStep(c: AudioContext, seed: number): AudioBuffer {
-    const len = Math.floor(c.sampleRate * 0.11);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    let lp = 0, lp2 = 0;
-    for (let i = 0; i < len; i++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      const n = (seed / 4294967296) * 2 - 1;
-      lp += (n - lp) * 0.22; lp2 += (lp - lp2) * 0.3;
-      const t = i / c.sampleRate;
-      const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.028);
-      const thud = Math.sin(t * 2 * Math.PI * 70) * Math.exp(-t / 0.02);
-      d[i] = (lp2 * 1.6 + thud * 0.5) * env;
-    }
-    return buf;
-  }
-
   /** A gunshot: noise through a low-pass with a body thump. dur and decay in s. */
   private makeGun(c: AudioContext, dur: number, decay: number, thumpHz: number, bright: number, seed: number): AudioBuffer {
     const len = Math.floor(c.sampleRate * dur);
@@ -392,30 +444,6 @@ export class Audio {
       const t = i / c.sampleRate;
       const ring = Math.sin(t * 2 * Math.PI * hz) * 0.6;
       d[i] = (hp * 0.6 + ring) * Math.exp(-t / (dur * 0.25));
-    }
-    return buf;
-  }
-
-  /** A small stone courtyard: dense early reflections, then a bright tail that darkens as it dies. */
-  private makeRoom(c: AudioContext): AudioBuffer {
-    const sr = c.sampleRate, len = Math.floor(sr * 0.9);
-    const buf = c.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      let sd = 4242 + ch * 101, lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / sr;
-        sd = (sd * 1664525 + 1013904223) >>> 0;
-        const n = (sd / 4294967296) * 2 - 1;
-        // the tail loses its top end over time, like air and plaster soaking it up
-        const k = 0.6 * Math.exp(-t / 0.25) + 0.08;
-        lp += (n - lp) * k;
-        const pre = t < 0.012 ? 0 : 1;
-        d[i] = lp * pre * Math.exp(-t / 0.22) * 0.5;
-      }
-      // a few discrete wall slaps
-      const taps = ch === 0 ? [0.017, 0.031, 0.052, 0.079] : [0.021, 0.036, 0.047, 0.088];
-      taps.forEach((tp, j) => { const i = Math.floor(tp * sr); if (i < len) d[i] += 0.55 / (j + 1); });
     }
     return buf;
   }

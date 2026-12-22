@@ -1,8 +1,10 @@
 import {
-  CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute,
+  Color, CylinderGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, RingGeometry,
-  ShaderMaterial, Vector3,
+  RGBAFormat, RepeatWrapping, LinearFilter, LinearMipmapLinearFilter, ShaderMaterial, Vector3,
 } from 'three';
+import { cloudNoise } from './fxSheet';
+import { LOOK } from './look';
 import { SMOKE_LIFT, type Smokes } from '../sim/smoke';
 
 const VERT = /* glsl */ `
@@ -48,39 +50,42 @@ varying vec3 vW;
 varying float vFade;
 varying float vSeed;
 varying float vLump;
-uniform vec3 uColor;
-uniform vec3 uShade;
+uniform sampler2D uCloud;
+uniform vec3 uTint, uSun, uSky, uGround, uSunDir;
 uniform float uTime;
 
+#ifdef FADING
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float i = q.x + q.y * 4.0;
   // 4x4 ordered dither thresholds
   return mod(i * 7.0 + floor(i / 4.0) * 5.0, 16.0) / 16.0;
 }
-
-float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
-float vnoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+#endif
 
 void main() {
+  #ifdef FADING
   // fading out: dither away pixels instead of blending, so the smoke stays opaque and needs no sorting
   if (bayer(gl_FragCoord.xy) > vFade) discard;
+  #endif
   vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-  float sun = clamp(dot(n, normalize(vec3(-0.45, 1.0, 0.3))) * 0.5 + 0.5, 0.0, 1.0);
-  // billowing: soft mottling over the surface, lighter on top, a pale rim where the puff turns away
-  float mott = vnoise(vW * 1.3 + vec3(0.0, -uTime * 0.12, vSeed * 9.0)) * 0.6 + vnoise(vW * 3.1 - vec3(uTime * 0.05)) * 0.4;
+  // billows: a painted cloud picture laid on from the side and from above, sliding slowly upward
+  vec4 a = texture2D(uCloud, vec2(vW.x + vW.z, vW.y - uTime * 0.16) * 0.21 + vSeed * 3.0);
+  vec4 b = texture2D(uCloud, vW.xz * 0.21 + vec2(uTime * 0.02, vSeed * 5.0));
+  float up = n.y * n.y;
+  vec4 m = mix(a, b, up);
+  // the picture's own slopes turn the light, so each billow has a lit and a shaded side
+  vec2 s = (m.ba - 0.5) * 2.6;
+  vec3 side = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-4));
+  vec3 l = normalize(n - side * s.x - vec3(0.0, 1.0 - up, 0.0) * s.y - vec3(0.0, 0.0, up) * s.y);
+  float sun = clamp(dot(l, uSunDir) * 0.62 + 0.38, 0.0, 1.0);
   float rim = 1.0 - abs(dot(n, normalize(cameraPosition - vW)));
-  float up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-  float body = (0.74 + 0.26 * vLump) * (0.86 + 0.24 * mott) * (0.9 + 0.14 * up);
-  vec3 c = mix(uShade, uColor, sun) * body;
-  c = mix(c, uColor * 1.12, smoothstep(0.55, 1.0, rim) * 0.45);
+  vec3 light = mix(uGround, uSky, l.y * 0.5 + 0.5) + uSun * sun * sun;
+  // creases between the billows sit darker, thin edges glow a little
+  vec3 c = uTint * light * (0.5 + 0.62 * m.r + 0.12 * (m.g - 0.5)) * (0.86 + 0.22 * vLump);
+  c += uTint * (uSky + uSun * 0.3) * smoothstep(0.62, 1.0, rim) * 0.16;
   // from inside, everything is the same flat grey
-  if (!gl_FrontFacing) c = uShade * 1.05;
+  if (!gl_FrontFacing) c = uTint * (uSky * 0.6 + uGround * 0.5 + uSun * 0.16);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }
@@ -106,20 +111,27 @@ export class SmokeView {
   private readonly balls: InstancedMesh;
   private readonly attr: InstancedBufferAttribute;
   private readonly cans: InstancedMesh;
+  /** solid, and thinning out: the second throws pixels away, which costs the phone its shortcuts, so it's only used while something fades */
   private readonly mat: ShaderMaterial;
+  private readonly fading: ShaderMaterial;
   private readonly marker: Group;
   private readonly area: Mesh;
 
-  constructor(private readonly smokes: Smokes, color = 0xb2bac6) {
-    const geo = new IcosahedronGeometry(1, 2);
+  constructor(private readonly smokes: Smokes, color = 0xdfe4ea) {
+    const geo = new IcosahedronGeometry(1, 3);
     this.attr = new InstancedBufferAttribute(new Float32Array(smokes.cap * PUFFS.length * 2), 2);
     this.attr.setUsage(DynamicDrawUsage);
     geo.setAttribute('aSmoke', this.attr);
-    const c = new MeshBasicMaterial({ color }).color;
-    this.mat = new ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, side: DoubleSide,
-      uniforms: { uTime: { value: 0 }, uColor: { value: c.clone() }, uShade: { value: c.clone().multiplyScalar(0.62) } },
-    });
+    const cloud = new DataTexture(cloudNoise(), 128, 128, RGBAFormat);
+    cloud.wrapS = cloud.wrapT = RepeatWrapping; cloud.magFilter = LinearFilter; cloud.minFilter = LinearMipmapLinearFilter; cloud.generateMipmaps = true; cloud.needsUpdate = true;
+    // the smoke stands in the map's own light, but never so dark that a figure in front of it is lost
+    const lift = (c: Color, k: number, least: number) => { const o = c.clone().multiplyScalar(k), m = Math.max(o.r, o.g, o.b); return m < least ? o.multiplyScalar(least / Math.max(1e-3, m)) : o; };
+    const uniforms = {
+      uTime: { value: 0 }, uCloud: { value: cloud }, uTint: { value: new Color(color) }, uSunDir: { value: LOOK.sunDir },
+      uSun: { value: lift(LOOK.sun, 0.42, 0.1) }, uSky: { value: lift(LOOK.sky, 0.95, 0.3) }, uGround: { value: lift(LOOK.ground, 0.8, 0.16) },
+    };
+    const make = (defines: Record<string, string>) => new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: DoubleSide, defines, uniforms });
+    this.mat = make({}); this.fading = make({ FADING: '' });
     this.balls = new InstancedMesh(geo, this.mat, smokes.cap * PUFFS.length);
     this.balls.instanceMatrix.setUsage(DynamicDrawUsage);
     this.balls.frustumCulled = false;
@@ -152,7 +164,8 @@ export class SmokeView {
   /** Makes everything visible for one compile at load, then hides it again. */
   warm(fn: () => void): void {
     this.balls.count = 1; this.cans.count = 1; this.marker.visible = true;
-    fn();
+    this.balls.material = this.fading; fn();
+    this.balls.material = this.mat; fn();
     this.balls.count = 0; this.cans.count = 0; this.marker.visible = false;
   }
 
@@ -163,7 +176,7 @@ export class SmokeView {
   update(t: number, now: number, eye: Vector3): number {
     const sm = this.smokes, d = sm.def;
     this.mat.uniforms.uTime.value = now / 1000;
-    let n = 0, c = 0, veil = 0;
+    let n = 0, c = 0, veil = 0, thin = false;
     const arr = this.attr.array as Float32Array;
     for (let i = 0; i < sm.cap; i++) {
       if (sm.endTick[i] < t) continue;
@@ -178,6 +191,7 @@ export class SmokeView {
       const r = d.radius * s;
       pv.set(sm.x[i], sm.y[i] + SMOKE_LIFT, sm.z[i]);
       const op = sm.opacity(i, t);
+      if (op < 1) thin = true;
       // a cluster of puffs, turned a little per smoke, so the cloud has a lumpy outline instead of one ball
       const turn = i * 1.7;
       for (let k = 0; k < PUFFS.length; k++) {
@@ -193,6 +207,7 @@ export class SmokeView {
       if (depth > 0) veil = Math.max(veil, Math.min(1, depth * 2.2) * op);
     }
     this.balls.count = n;
+    this.balls.material = thin ? this.fading : this.mat;
     this.cans.count = c;
     if (n) { this.balls.instanceMatrix.needsUpdate = true; this.attr.needsUpdate = true; }
     if (c) this.cans.instanceMatrix.needsUpdate = true;

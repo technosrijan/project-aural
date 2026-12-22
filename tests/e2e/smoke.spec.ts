@@ -908,6 +908,16 @@ test('effects: bullets into every kind of surface, hits, flashes and the blast (
   });
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/screens/fx-blast.png' });
+  // two smokes: one up, one thinning out
+  await page.evaluate(() => {
+    const a = (window as any).__aural, p = a.sim.player, sm = a.sim.smokes;
+    p.pos.set(0, 0.1, 47); p.prevPos.copy(p.pos); a.setView(Math.PI, 0);
+    for (let i = 1; i <= 5; i++) { const b = a.sim.actors[i]; b.s.pos.z = b.s.prevPos.z = 53; }
+    sm.cast(1, a.sim.tick, p.pos.x, p.pos.y + 1.5, p.pos.z, p.pos.x + 1.5, p.pos.y, p.pos.z + 13);
+  });
+  await page.waitForFunction(() => { const a = (window as any).__aural, s = a.sim.smokes; for (let i = 0; i < s.cap; i++) if (s.size(i, a.sim.tick) > 0.95) return true; return false; }, null, { timeout: 120000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/screens/fx-smoke.png' });
   // and a real spray, everything live
   await page.evaluate(() => { const a = (window as any).__aural; a.fx.bits.hold = 0; a.controls.fireHeld = true; });
   await page.waitForTimeout(700);

@@ -164,6 +164,7 @@ const fx = new Effects();
 const IMPACT_SIZE: Partial<Record<string, number>> = { sniper: 1.6, shotgun: 0.75, sidearm: 0.85, smg: 0.85, heavy: 1.15 };
 const shotD = new Vector3(), hitColour = new Color();
 let sprayHeat = 0, sprayAt = 0;
+fx.sunny = sunTest;
 for (const m of fx.meshes) gfx.scene.add(m);
 const smokeView = new SmokeView(sim.smokes);
 gfx.scene.add(smokeView.group);
@@ -207,14 +208,20 @@ const stats = new FrameStats();
 const overlay = new DebugOverlay(stats);
 overlay.setVisible(tuning.debug.overlay);
 const audio = new Audio();
+audio.setMap(MAP.id);
+function audioSettings(): void {
+  const a = tuning.audio;
+  audio.setVolumes(a.master, a.ui);
+  audio.setWorld(a.ambient !== false, !!a.around);
+}
 const bench = new Benchmark();
 const drs = new ResolutionController();
 
-audio.setVolumes(tuning.audio.master, tuning.audio.ui);
+audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => gfx.resize(),
-  audioChanged: () => audio.setVolumes(tuning.audio.master, tuning.audio.ui),
+  audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the main menu, the layout editor opens over the practice range (as the menu's Controls button does)
   editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
@@ -562,6 +569,14 @@ function showBenchResult(r: object): void {
   document.body.appendChild(m);
 }
 
+/** Which way a world point is from you, as you face. One object, reused: read it at once. */
+const dirHere = { pan: 0, front: 1 };
+function dirOf(x: number, z: number): typeof dirHere {
+  const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz) || 1;
+  dirHere.pan = (dx * camRight.x + dz * camRight.z) / d;
+  dirHere.front = (dx * camRight.z - dz * camRight.x) / d;
+  return dirHere;
+}
 /** Left/right position of a world point relative to where you look, -1..1. */
 function panOf(x: number, z: number): number {
   toPoint.set(x - eye.x, 0, z - eye.z);
@@ -641,11 +656,17 @@ function handleEvents(now: number): void {
           shotD.set(bx - v[o], by - v[o + 1], bz - v[o + 2]).normalize();
           if (!pellet) fx.muzzle(muzzle.x, muzzle.y, muzzle.z, shotD.x, shotD.y, shotD.z, Math.min(1.5, g?.pose.flashSize ?? 1), quiet, now);
           if (!quiet) fx.tracer(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          // an enemy bullet that just missed: you hear it go past, on its own side
+          if (!bench.running && sim.you.alive && ev.target[e] !== 0 && isFoe(a)) {
+            const L = Math.hypot(bx - v[o], by - v[o + 1], bz - v[o + 2]), t = Math.max(0, Math.min(L, (eye.x - v[o]) * shotD.x + (eye.y - v[o + 1]) * shotD.y + (eye.z - v[o + 2]) * shotD.z));
+            const px = v[o] + shotD.x * t, py = v[o + 1] + shotD.y * t, pz = v[o + 2] + shotD.z * t, miss = Math.hypot(px - eye.x, py - eye.y, pz - eye.z);
+            if (t > 4 && t < L - 0.05 && miss < 2.2) audio.whiz(miss, dirOf(px, pz));
+          }
           if (g?.cls === 'sniper') fx.beam(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 0.9, 0.6, 0.4);
           // a bot's flash lights its surroundings too, if it's near and brighter than what's lit now
           const fd = Math.hypot(muzzle.x - eye.x, muzzle.z - eye.z);
           if (fd < 35 && flashI < 0.9) { flashI = 1.1; flashP.copy(muzzle); }
-          if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]), cutOf(v[o], v[o + 1], v[o + 2]));
+          if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), dirOf(v[o], v[o + 2]), cutOf(v[o], v[o + 1], v[o + 2]));
         }
       }
       const tgt = ev.target[e];
@@ -654,6 +675,7 @@ function handleEvents(now: number): void {
         const far = Math.hypot(bx - eye.x, by - eye.y, bz - eye.z);
         const surf = surfaceAt(sim.world, bx, by, bz, v[o + 6], v[o + 7], v[o + 8], hitColour);
         fx.impact(bx, by, bz, v[o + 6], v[o + 7], v[o + 8], surf, hitColour, far, IMPACT_SIZE[CATALOG[ev.slot[e]]?.cls ?? 'rifle'] ?? 1, now);
+        if (!bench.running) audio.impact(surf, far, dirOf(bx, bz), far > 6 ? cutOf(bx + v[o + 6] * 0.1, by + v[o + 7] * 0.1, bz + v[o + 8] * 0.1) : 0);
       } else if (tgt >= 0) {
         fHits++;
         const head = (ev.flags[e] & EVF_HEAD) !== 0;
@@ -878,6 +900,7 @@ function frame(now: number): void {
   const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
+  audio.setPlaying(!inMenu && !bench.running);
   if (inMenu) { menuFrame(now); return; }
   const cpu0 = performance.now();
   // even steps in time with the screen, drawing as close to the newest tick as it can (see Pacer)
@@ -970,7 +993,7 @@ function frame(now: number): void {
   const speedH = Math.hypot(p.vel.x, p.vel.z);
   const lateral = p.vel.x * Math.cos(yaw) - p.vel.z * Math.sin(yaw);
   feel.update(dtSec, speedH, p.grounded, p.sprinting, controls.ads, lateral);
-  if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame);
+  if (feel.stepThisFrame > 0 && tuning.feel.footsteps) audio.step(feel.stepThisFrame, groundAt(p.pos.x, p.pos.y, p.pos.z));
   camRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
   const spec = spectateTarget(alpha);
   if (spec) {
@@ -1182,6 +1205,10 @@ function frame(now: number): void {
   }
 }
 
+/** What kind of ground is under these feet (for the sound of a step). */
+const groundC = new Color();
+const groundAt = (x: number, y: number, z: number) => surfaceAt(sim.world, x, y, z, 0, 1, 0, groundC);
+
 /** Footsteps of running enemies, by distance and side. Walking is silent, like in a tactical shooter. */
 function enemySteps(dt: number): void {
   if (bench.running) return;
@@ -1193,7 +1220,7 @@ function enemySteps(dt: number): void {
     stepDist[i] += sp * dt;
     if (stepDist[i] >= 1.9) {
       stepDist[i] = 0;
-      audio.stepAt(Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), panOf(a.s.pos.x, a.s.pos.z), Math.min(1, sp / 5), cutOf(a.s.pos.x, a.s.pos.y + 0.6, a.s.pos.z), isAlly(a));
+      audio.stepAt(Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), dirOf(a.s.pos.x, a.s.pos.z), Math.min(1, sp / 5), cutOf(a.s.pos.x, a.s.pos.y + 0.6, a.s.pos.z), isAlly(a), groundAt(a.s.pos.x, a.s.pos.y, a.s.pos.z));
     }
   }
 }
