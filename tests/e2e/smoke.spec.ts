@@ -27,8 +27,9 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   // the loading screen steps aside once the map and agents are in
   await page.waitForFunction(() => (window as any).__aural.bootDone(), null, { timeout: 20000 });
   await page.waitForTimeout(800);
-  // alone, one person stands there: you
-  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.lb-plate')].filter((e) => e.style.opacity !== '0').length), { timeout: 20000 }).toBe(1);
+  // alone, one person stands there, you, and needs no name plate
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.lb-plate')].filter((e) => e.style.opacity !== '0').length), { timeout: 20000 }).toBe(0);
+  expect(await page.evaluate(() => (window as any).__aural.onStage())).toBe(1);
   await expect(page.locator('.lb-together')).toHaveCount(1);
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'test-results/screens/start-screen.png' });
