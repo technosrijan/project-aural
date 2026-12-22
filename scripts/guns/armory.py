@@ -362,7 +362,7 @@ def warden():
 def hornet():
     """Hornet: the all-round SMG. A rounded moss shell drawn down to a short nose, a vertical foregrip, a tube red dot, a wire-thin folding stock."""
     g = Gun('smg')
-    SY, HW = 0.0800, 0.0245
+    SY, HW = 0.0830, 0.0245
     shell = [(-0.112, -0.022, .004), (0.150, -0.024, .010), (0.236, -0.018, .010), (0.262, 0.000, .008), (0.258, 0.020, .008), (0.226, 0.036, .016), (-0.080, 0.040, .012), (-0.114, 0.026, .010)]
     side = [(0.128, -0.006, .003), (0.206, -0.006, .003), (0.218, 0.008, .003), (0.140, 0.008, .003)]
     g.slab(shell, 2 * HW, 'paintA', bevel=0.0024, seg=3, facets=edges(HW, 0.040, -0.024, 0.011, 0.007) + [((HW, 0.196, 0), (1, 0.20, 0))],
@@ -384,10 +384,10 @@ def hornet():
     # rail and tube sight
     g.rail(-0.012, 0.176, 0.0475, 0.0205, 'polymer', 1.2)
     g.slab([(-0.092, 0.037), (-0.016, 0.037), (-0.018, 0.0440, .003), (-0.084, 0.0430, .004)], 0.021, 'paintB', 1.1, bevel=0.0016, facets=edges(0.0105, 0.044, 0, 0.004, 0))
-    foot(g, 0.004, 0.040, 0.0475, SY - 0.0165, 0.024, 'polymer', 1.1)
-    ring_sight(g, SY, 0.000, 0.046, 0.0160, 0.0190, 1.22, 'polymer', 1.2)
-    turret(g, (0, 0.017, SY + 0.0175), (0, 0.017, SY + 0.0255), 0.0062, 'polymer', 'accent'); turret(g, (0.0175, 0.017, SY), (0.0265, 0.017, SY), 0.0062, 'polymer', 'accent')
-    lens(g, SY, 0.003, 0.0163)
+    foot(g, 0.002, 0.034, 0.0475, SY - 0.0208, 0.022, 'polymer', 1.1)
+    ring_sight(g, SY, 0.000, 0.037, 0.0176, 0.0197, 1.27, 'polymer', 1.2, wide=1.33)
+    turret(g, (0, 0.018, SY + 0.0222), (0, 0.018, SY + 0.0295), 0.0062, 'polymer', 'accent'); turret(g, (0.0222, 0.018, SY), (0.0305, 0.018, SY), 0.0062, 'polymer', 'accent')
+    lens(g, SY, 0.003, 0.0179)
     grip(g, -0.032, -0.042, h=0.094, rake=0.30, w=0.030)
     trigger(g, -0.026, -0.044, guard=0.060, drop=0.031)
     # folding stock: hinge, two struts, a slim shoulder plate

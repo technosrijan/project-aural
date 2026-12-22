@@ -1,5 +1,5 @@
 {
- "hash": "4bbf6ef7",
+ "hash": "ca70e0e1",
  "files": {
   "rifle": {
    "parts": [
@@ -30,8 +30,8 @@
     "decal",
     "lens"
    ],
-   "tris": 23216,
-   "bytes": 154156
+   "tris": 22678,
+   "bytes": 150580
   },
   "shotgun": {
    "parts": [
