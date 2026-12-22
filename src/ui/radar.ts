@@ -78,7 +78,7 @@ export class Radar {
   /** Finds a free spot inside the safe area, clear of the player's buttons, the score strip and the kill feed. */
   place(): void {
     const size = this.el.offsetWidth || 78, W = vw(), H = vh();
-    const { x, y } = freeSpot(size, size, 'left', 52, taken(document.body.classList.contains('scoped') ? '.hud-btn, .m-bar' : '.hud-btn, .m-bar, .c-status'));
+    const { x, y } = freeSpot(size, size, 'left', 52, taken(document.body.classList.contains('scoped') ? '.hud-btn, .m-bar' : '.hud-btn, .m-bar, .c-status'), 12, true);
     const l = `${Math.round(x)}px`, t = `${Math.round(y)}px`;
     if (this.el.style.left !== l) this.el.style.left = l;
     if (this.el.style.top !== t) this.el.style.top = t;

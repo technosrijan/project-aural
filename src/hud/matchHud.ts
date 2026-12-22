@@ -268,7 +268,7 @@ export class MatchHud {
 
   /** Beside the right thumb, clear of the player's own buttons wherever those are. */
   private placeAct(): void {
-    const { x, y } = freeNear(128, 50, vw() * 0.74, vh() * 0.56, taken('.hud-btn'));
+    const { x, y } = freeNear(128, 50, vw() * 0.74, vh() * 0.56, taken('.hud-btn, .c-feed'));
     this.actBtn.style.left = `${Math.round(x)}px`; this.actBtn.style.top = `${Math.round(y)}px`;
   }
 

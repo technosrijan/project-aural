@@ -1311,6 +1311,55 @@ const CLAW: Record<string, [number, number, number]> = {
   reload: [0.679, 0.769, 0.81], swap: [0.500, 0.900, 0.87], ability: [0.610, 0.900, 0.87], walk: [0.310, 0.900, 0.77], leanL: [0.699, 0.404, 0.74],
   leanR: [0.781, 0.446, 0.74], joystick: [0.144, 0.768, 1.91], settings: [0.970, 0.061, 0.72], debug: [0.030, 0.061, 0.72],
 };
+// every pair of things a match can put on the screen, in his own layout and in each built-in one
+test('nothing touches in a match: every pair of buttons and readouts keeps clear (iPhone 15 size)', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
+  await page.goto('./?autostart=match&mode=tdm&size=4&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  for (const layout of ['his', 0, 1, 2, 3] as (string | number)[]) {
+    const r = await page.evaluate(([claw, layout]) => {
+      const a = (window as any).__aural, q = (s: string) => document.querySelector<HTMLElement>(s)!;
+      if (layout === 'his') for (const [id, [x, y, size]] of Object.entries(claw as Record<string, number[]>)) Object.assign(a.tuning.hud[id], { x, y, size, visible: true });
+      else if (!a.hud.usePreset || !a.hud.presetCount || (layout as number) >= a.hud.presetCount) return null; else a.hud.usePreset(layout);
+      a.hud.layout();
+      const now = performance.now();
+      // the longest of everything: four kills with long names, the objective line, a phase, a streak, a notice, the plant button
+      for (let i = 0; i < 4; i++) a.combatHud.kill(now, 'Kestrel the Third', 'Montgomery Jones', true, i === 0, false, true, 7);
+      a.combatHud.callout(now, 5, true, 'Kestrel'); a.combatHud.notice(now, 'Out of ammo: pick up a gun');
+      q('.m-obj').textContent = 'Charge down on A · defuse it'; q('.m-phase').textContent = 'Team deathmatch · first to 50';
+      a.radar.place(); a.combatHud.placeFeed(); a.matchHud.setAct(0, 0); a.matchHud.setAct(3, 0, 'Longshot');
+      const parts: { n: string; b: boolean; l: number; t: number; r: number; m: number; round: number }[] = [];
+      const add = (n: string, e: HTMLElement, b: boolean) => {
+        const o = e.getBoundingClientRect(); if (o.width <= 0 || getComputedStyle(e).display === 'none') return;
+        const g = n === 'fire' || n === 'fireLeft' ? 6 : 0;
+        parts.push({ n, b, l: o.left - g, t: o.top - g, r: o.right + g, m: o.bottom + g, round: getComputedStyle(e).borderTopLeftRadius === '50%' ? o.width / 2 + g : 0 });
+      };
+      document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { if (getComputedStyle(e).visibility !== 'hidden') add(e.dataset.id!, e, true); });
+      for (const s of ['.radar', '.c-feed', '.m-bar', '.c-hp', '.c-ammo', '.m-obj', '.m-phase', '.c-callout', '.c-notice', '.c-reload', '.m-act']) add(s, q(s), false);
+      const gap = (p: typeof parts[0], o: typeof parts[0]) => {
+        const dx = Math.max(p.l + p.round - (o.r - o.round), o.l + o.round - (p.r - p.round)), dy = Math.max(p.t + p.round - (o.m - o.round), o.t + o.round - (p.m - p.round));
+        return (dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy)) - p.round - o.round;
+      };
+      const strip = ['.m-bar', '.c-hp', '.c-ammo'], out: string[] = [], near: string[] = [];
+      parts.forEach((p, i) => parts.slice(0, i).forEach((o) => {
+        if (p.b && o.b) return; // where the buttons sit is the player's own choice
+        if (strip.includes(p.n) && strip.includes(o.n)) return; // one strip, side by side
+        const g = gap(p, o);
+        if (g < 3) out.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`); else if (g < 8) near.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`);
+      }));
+      return { out, near, feed: q('.c-feed').dataset.n };
+    }, [CLAW, layout] as const);
+    if (!r) continue;
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `test-results/screens/clear-${layout}.png` });
+    console.log(`layout ${layout}: feed rows ${r.feed}, close ${JSON.stringify(r.near)}`);
+    expect.soft(r.out, `layout ${layout}`).toEqual([]);
+    if (layout === 'his') expect.soft(r.near.filter((n) => /radar|feed/.test(n))).toEqual([]);
+  }
+});
+
 for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['hanabi', -3.5, 0.1, 38, 0, 0.03]] as [string, number, number, number, number, number][]) {
   test(`play screens on ${map}: the match HUD, the kill feed, the scoreboard and coming back (iPhone 15 size)`, async ({ page }) => {
     test.setTimeout(240_000);
@@ -1371,7 +1420,7 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
       reads.forEach(([q, r], i) => {
         if (r.left < 59 || r.right > innerWidth - 8 || r.top < 0) out.push(`${q} runs off the safe part ${Math.round(r.left)}..${Math.round(r.right)}`);
         for (let j = 0; j < i; j++) { const o = reads[j][1]; if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) out.push(`${q} over ${reads[j][0]}`); }
-        if (q !== '.c-feed') document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); 
+        document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); 
           let over = o.width > 0 && Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2;
           // a round button only fills its circle, not the corners of its box
           if (over && getComputedStyle(e).borderRadius.startsWith('50')) { const cx = (o.left + o.right) / 2, cy = (o.top + o.bottom) / 2; over = Math.hypot(Math.max(r.left - cx, 0, cx - r.right), Math.max(r.top - cy, 0, cy - r.bottom)) < o.width / 2 - 2; }

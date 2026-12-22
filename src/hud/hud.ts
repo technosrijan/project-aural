@@ -288,6 +288,8 @@ export class Hud implements HudLike {
     };
   }
 
+  get presetCount(): number { return PRESETS.length; }
+
   /** Switches the whole layout to one of the built-in ones (first-time setup). */
   usePreset(i: number): void { this.apply(this.presetLayout(i)); this.changed(); }
 

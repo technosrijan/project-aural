@@ -229,10 +229,19 @@ export class CombatHud {
 
   /** The feed keeps to the right, off the player's buttons wherever they are. Checked now and then, not per frame. */
   placeFeed(): void {
-    const { x, y } = freeSpot(FEED_W, FEED_H, 'right', 46, taken('.hud-btn, .m-bar, .c-status'), 6);
-    const r = `${Math.round(x + FEED_W)}px`, t = `${Math.round(y)}px`;
-    if (this.feed.style.left !== r) this.feed.style.left = r;
-    if (this.feed.style.top !== t) this.feed.style.top = t;
+    // the widest and tallest that keeps clear of every button; long names are cut short to fit
+    const obs = taken('.hud-btn, .m-bar, .c-status');
+    let w = 0, n = 0, at = { x: 0, y: 0, room: -Infinity };
+    for (const [fw, rows] of FEEDS) {
+      const p = freeSpot(fw, rows * 22 - 2, 'right', 46, obs, 8);
+      if (p.room > at.room) { at = p; w = fw; n = rows; }
+      if (p.room >= 8) break;
+    }
+    const r = `${Math.round(at.x + w)}px`, t = `${Math.round(at.y)}px`, m = `${w}px`, st = this.feed.style;
+    if (st.left !== r) st.left = r;
+    if (st.top !== t) st.top = t;
+    if (st.maxWidth !== m) st.maxWidth = m;
+    if (this.feed.dataset.n !== String(n)) this.feed.dataset.n = String(n);
   }
 
   /** How you went down, for the death screen: called with the kill itself. */
@@ -330,7 +339,8 @@ export class CombatHud {
 
 const clean = (n: string): string => n.replace(/[<>&]/g, '');
 /** the room the feed takes with all four rows showing (px) */
-const FEED_W = 150, FEED_H = 88;
+/** the kill feed's sizes (px wide, rows), best first */
+const FEEDS: readonly (readonly [number, number])[] = [[156, 4], [156, 3], [132, 4], [132, 3], [156, 2], [132, 2], [112, 3], [112, 2]];
 
 /**
  * A scope's reticle as line art, 100 units to the glass's radius. Every line is drawn twice:
