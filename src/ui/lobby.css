@@ -53,7 +53,7 @@
 .lb-daily { position: absolute; left: var(--l); top: calc(var(--t) + 58px); width: 222px; padding: 2px 0 0 12px; border-left: 2px solid var(--gold);
   animation: lb-left 0.5s 0.05s var(--ease) both; }
 /* a soft dark wash under the words, so they read over a sunlit wall */
-.lb-daily::before { content: ''; position: absolute; z-index: -1; left: 0; top: -12px; bottom: -14px; right: -46px; background: linear-gradient(90deg, rgba(6, 9, 14, 0.62), rgba(6, 9, 14, 0.5) 62%, transparent); }
+.lb-daily::before { content: ''; position: absolute; z-index: -1; left: 0; top: -12px; bottom: -14px; right: -14px; background: linear-gradient(90deg, rgba(8, 12, 18, 0.78), rgba(8, 12, 18, 0.58)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
 .lb-daily-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .lb-daily-head span { font: 700 11px/1 var(--display); letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); }
 .lb-daily-head b { font: 700 11px/1 var(--display); color: var(--text); }
@@ -109,8 +109,8 @@
 .lb-change { --h: 40; position: relative; height: 70px; display: flex; align-items: center; gap: 11px; padding: 0 12px; text-align: left; overflow: hidden;
   background: #0b1018; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); transition: transform 0.16s var(--ease); }
 .lb-change:active { transform: scale(0.97); }
-.lb-change::before { content: ''; position: absolute; inset: 0; z-index: 0; background: var(--map-img, none) center 40% / cover; opacity: 0.55; }
-.lb-change::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, hsla(var(--h), 70%, 14%, 0.95) 0, hsla(var(--h), 60%, 12%, 0.7) 55%, rgba(6, 9, 14, 0.2)); }
+.lb-change::before { content: ''; position: absolute; inset: 0; z-index: 0; background: var(--map-img, none) center 40% / cover; opacity: 0.95; }
+.lb-change::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, hsla(var(--h), 70%, 13%, 0.96) 0, hsla(var(--h), 60%, 12%, 0.82) 48%, rgba(6, 9, 14, 0.12)); }
 .lb-change > span { position: relative; z-index: 1; }
 .lb-change-emb { flex: none; width: 40px; height: 40px; display: grid; place-items: center; color: hsl(var(--h), 90%, 66%); filter: drop-shadow(0 0 8px hsla(var(--h), 90%, 60%, 0.6)); }
 .lb-change-emb svg { width: 34px; height: 34px; }
@@ -145,7 +145,7 @@
 .lb-agent small { font: 600 8.5px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--mute); }
 .lb-agent.on { transform: translateX(8px); background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 30%, rgba(10, 14, 21, 0.9)), rgba(10, 14, 21, 0.7));
   box-shadow: inset 3px 0 0 var(--ac), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.lb-agent.mine::after { content: 'You'; position: absolute; right: 9px; top: 8px; font: 700 7.5px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase;
+.lb-agent.mine::after { content: 'You'; position: absolute; right: 12px; bottom: 9px; font: 700 7.5px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase;
   color: #1b1405; background: var(--gold); padding: 3px 4px; }
 .lb-agent-info { position: absolute; right: var(--r); bottom: calc(var(--b) + 4px); width: min(300px, calc(36 * var(--vw))); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .lb-agent-info.swap > * { animation: lb-right 0.4s var(--ease) both; }
