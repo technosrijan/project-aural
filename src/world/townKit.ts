@@ -4,7 +4,7 @@ import { Frame, Geo, smoothFaces, type V3 } from './geo';
 import { FoliageGeo, FTint, rng, fillPlanters } from './foliage';
 import { L } from './tex';
 import type { Planter } from './props';
-import { Face, type Opening } from './facade';
+import { Face, hangRug, type Opening } from './facade';
 import { dressFront, townOf, type Town } from './fronts';
 import { buildRows, type Parts, type Unit } from './rows';
 import { namer, posterFor, POSTERS } from './names';
@@ -132,7 +132,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       const cornerA = sd.endA && a <= -sd.len / 2 + 0.01, cornerB = sd.endB && b >= sd.len / 2 - 0.01;
       anchor('skirting', sd, (a + b) / 2, 0.2);
       F.cornerA = cornerA ? a : NaN; F.cornerB = cornerB ? b : NaN;
-      dressFront(u.kind, { F, a, b, top, cut: u.h, cornerA, cornerB, name: () => name(u.kind),
+      dressFront(u.kind, { F, a, b, top, cut: u.h, cornerA, cornerB, name: () => { const p = f.p((a + b) / 2, 0, 0); return name(u.kind, p[0], p[2]); },
         ok: (s0, s1, y0, y1, d) => clear(sd, s0, s1, y0, y1, 0.02, d), anchor: (k, s, y) => anchor(k, sd, s, y) });
 
       // what gathers on a front over the years, wherever it leaves room: a lamp, a rain pipe, a cooler, a rug out to air
@@ -155,7 +155,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
         if (q < (modern ? 0.7 : 0.45)) {
           const w = modern ? 0.62 : 0.5, h = modern ? 0.72 : 0.55;
           F.b(s - w - 0.06, s + w + 0.06, y - h - 0.06, y + h + 0.06, 0, 0.035, modern ? Mat.Metal : Mat.Plank);
-          F.sign(s, y, w * 2, h * 2, posterFor(town, R()), 0.06);
+          const p = f.p(s, 0, 0); F.sign(s, y, w * 2, h * 2, town === 'transit' && R() < 0.3 ? posterFor(town, R()) : { ...name(u.kind, p[0], p[2]), poster: true }, 0.06);
         } else if (flat && !modern) F.niche(s, 1.0, 1.75, 0.45, toned(Mat.Wall, u.tone), Mat.Stone);
         else { const wd = fest ? Mat.Plank : modern ? Mat.Metal : Mat.Frame; F.win(s, 1.15, fest ? 1.3 : 0.9, 1.05, { frame: wd, trim: wd, trimW: 0.11, cols: fest ? 3 : 2, rows: 2, grille: fest ? 'slats' : modern ? 'none' : 'bars', sill: fest ? Mat.Plank : Mat.Stone }); anchor('window', sd, s, 1.6); }
         F.take(s - 1.5, s + 1.5, 0.8, 2.5);
@@ -314,11 +314,12 @@ function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number, modern:
   }
 }
 
-/** a rug hung over a sill to air, flat on the wall */
+/** a carpet hung out on a brass rod, knobs at its ends */
 function rug(g: Geo, f: Frame, s: number, y: number, R: () => number): void {
-  const w = 0.9 + R() * 0.4, h = 1.3 + R() * 0.4;
-  g.quad(f.p(s - w / 2, y - h, 0.03), f.p(s + w / 2, y - h, 0.03), f.p(s + w / 2, y, 0.05), f.p(s - w / 2, y, 0.05), f.dir(0, 0.05, 1), Mat.Awning,
-    [[0, 0], [w * 1.5, 0], [w * 1.5, h], [0, h]], [0.8, 0.8, 1, 1]);
+  const w = 1.0 + R() * 0.35;
+  f.box(g, s - w / 2 - 0.12, s + w / 2 + 0.12, y - 0.02, y + 0.02, 0.05, 0.09, Mat.Frame, {});
+  for (const e of [-1, 1]) f.box(g, s + e * (w / 2 + 0.14) - 0.035, s + e * (w / 2 + 0.14) + 0.035, y - 0.045, y + 0.045, 0.02, 0.105, Mat.Frame, { skip: 1 });
+  hangRug(g, f, s, y - 0.01, w, 1.35 + R() * 0.25, 0.06, [Mat.Awning, Mat.Door, Mat.Shutter][Math.floor(R() * 2.99)], R);
 }
 
 /** a wall lantern: back plate, iron arm, and a small glass box in an iron cage with a cap */

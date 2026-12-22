@@ -19,7 +19,7 @@ export interface SignPlate {
 }
 
 /** how a shop sign is painted. icon: one of the pictures in render/signIcons.ts; square: a hanging sign, the picture over the name; poster: a big picture with the name along the foot */
-export interface SignLook { text: string; icon?: string; bg: number; fg: number; square?: boolean; poster?: boolean; /** widest it is drawn, metres */ w?: number }
+export interface SignLook { text: string; icon?: string; bg: number; fg: number; square?: boolean; poster?: boolean; /** widest it is drawn, metres */ w?: number; /** how many shops came before it: neighbours are built differently by it */ turn?: number }
 
 /** width over height of a name board that fits its words */
 export const boardAspect = (l: SignLook) => 0.7 + (l.icon ? 0.95 : 0) + [...l.text].length * 0.62;

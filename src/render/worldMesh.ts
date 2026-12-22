@@ -215,6 +215,9 @@ vec3 accentTint(vec3 p) {
 // looks through the glass, so it moves as a real room would. f: metres from the pane's middle, hs: its half sizes
 vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop) {
   bool big = hs.x > 1.0;
+  // what a shop sells (facade.ts): 0 shelves, 1 a café, 2 a few things on show, 3 heaps and flowers
+  int kind = shop ? int(h * 4.0) : -1;
+  if (shop) h = fract(h * 4.0);
   vec2 R = hs + vec2(0.5, 0.3);
   float D = shop ? 1.5 : 2.4, h2 = fract(h * 57.3), h3 = fract(h * 311.7);
   float sx = rd.x < 0.0 ? -1.0 : 1.0, sy = rd.y < 0.0 ? -1.0 : 1.0;
@@ -225,7 +228,17 @@ vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop)
   vec3 c = paint;
   if (t == ty) c = rd.y < 0.0 ? vec3(0.30, 0.19, 0.11) : big ? mix(vec3(0.5), vec3(1.6, 1.5, 1.3), step(0.8, fract(q.x * 0.55 + h))) : paint * 1.15;
   else if (t == tz) {
-    if (shop) {
+    if (kind == 1) {
+      // panelled to waist height, a chalked menu, and bottles on one high shelf
+      c = q.y < -R.y * 0.1 ? paint * (0.42 + 0.1 * step(0.1, fract(q.x * 3.0))) : paint * 1.1;
+      vec2 e = abs(q - vec2((h2 - 0.5) * R.x, R.y * 0.3)) - vec2(0.42, 0.26);
+      float inb = max(e.x, e.y);
+      if (inb < 0.0) c = inb > -0.04 ? vec3(0.3, 0.18, 0.1) : mix(vec3(0.05, 0.07, 0.06), vec3(0.75), step(0.62, fract((q.y + 0.03) * 9.0)) * step(0.35, hash12(floor(vec2(q.x * 16.0, q.y * 9.0)))) * step(-0.36, e.x));
+    } else if (kind == 2) {
+      // a plain wall, washed with light from above, a panel of colour on it
+      vec3 tone = 0.35 + 0.5 * vec3(fract(h2 * 5.1), fract(h2 * 9.7), fract(h2 * 3.3));
+      c = mix(paint * 1.25, tone, step(abs(fract(q.x * 0.5 + h3) - 0.5), 0.16)) * (0.75 + 0.5 * smoothstep(-R.y, R.y, q.y));
+    } else if (shop) {
       // shelves of goods along the back
       vec2 g = vec2(q.x * 7.0 + h * 9.0, (q.y + R.y) * 2.6), i = floor(g), k = g - i;
       float r = hash12(i + h * 40.0);
@@ -236,6 +249,39 @@ vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop)
       // a picture, or a doorway, on the far wall
       vec2 e = abs(q - vec2((h2 - 0.5) * R.x, h3 > 0.5 ? 0.1 : -0.35 * R.y)) - (h3 > 0.5 ? vec2(0.26, 0.2) : vec2(0.32, 0.8 * R.y));
       if (max(e.x, e.y) < 0.0) c = h3 > 0.5 ? (max(e.x, e.y) > -0.04 ? vec3(0.2, 0.13, 0.08) : vec3(0.35, 0.42, 0.5)) : vec3(0.13, 0.09, 0.07);
+    }
+  }
+  // and what stands further forward in it
+  if (kind > 0) {
+    float dm = kind == 3 ? 0.35 : 0.7, tm = dm / max(-rd.z, 0.02);
+    vec2 p = f + rd.xy * tm;
+    float fl = p.y + hs.y + 0.12; // above the shop's floor line, roughly
+    if (tm < t && abs(p.x) < R.x) {
+      if (kind == 1) {
+        // round tables with chairs, and shaded lamps over them
+        float cx = floor(p.x / 1.15) + 0.5, x = p.x - cx * 1.15;
+        if (abs(fl - 0.55) < 0.03 && abs(x) < 0.32 || abs(x) < 0.03 && fl < 0.55) { c = vec3(0.24, 0.13, 0.07); q = p; deep = 0.4; }
+        else if (abs(abs(x) - 0.46) < 0.025 && fl < 0.85 || abs(abs(x) - 0.40) < 0.08 && abs(fl - 0.38) < 0.03) { c = vec3(0.16, 0.09, 0.06); q = p; deep = 0.4; }
+        float ly = p.y - R.y * 0.52;
+        if (abs(x) < 0.012 && ly > 0.0) c = vec3(0.03);
+        if (ly < 0.0 && ly > -0.17 && abs(x) < 0.05 - ly * 0.75) return vec3(1.7, 1.05, 0.5) * (0.55 + 0.45 * lamp) * (0.75 - ly * 2.0);
+      } else if (kind == 2) {
+        // plinths of different heights, one thing on each
+        float w = 0.72, i = floor(p.x / w), x = p.x - (i + 0.5) * w, r = hash12(vec2(i, h * 31.0)), top = 0.3 + 0.35 * r;
+        vec3 tone = 0.2 + 0.75 * vec3(fract(r * 5.7), fract(r * 11.3), fract(r * 23.9));
+        if (abs(x) < 0.19 && fl < top) { c = vec3(0.82, 0.78, 0.7) * (abs(x) > 0.17 ? 0.7 : 1.0); q = p; deep = 0.3; }
+        else {
+          float y = fl - top;
+          float o = r < 0.33 ? length(vec2(x, y - 0.17)) - 0.16 : r < 0.66 ? max(abs(x) - 0.13, abs(y - 0.2) - 0.2) : max(abs(x) - 0.05 - 0.09 * smoothstep(0.0, 0.36, y), abs(y - 0.18) - 0.18);
+          if (o < 0.0) { c = tone * (o > -0.025 ? 0.65 : 1.0) * (0.8 + 0.5 * smoothstep(-0.1, 0.1, x + y - 0.15)); q = p; deep = 0.25; }
+        }
+      } else {
+        // tiers of crates, each heaped with one colour
+        float k = clamp(floor(fl / 0.3), 0.0, 2.0), y = fl - k * 0.3, w = 0.36, i = floor(p.x / w + k * 0.5), x = p.x / w + k * 0.5 - i - 0.5, r = hash12(vec2(i, k + h * 17.0));
+        float heap = 0.12 + 0.13 * sqrt(max(0.0, 1.0 - 5.0 * x * x)) + 0.02 * sin(p.x * 90.0);
+        vec3 fruit = r < 0.25 ? vec3(0.85, 0.26, 0.14) : r < 0.5 ? vec3(0.92, 0.66, 0.16) : r < 0.75 ? vec3(0.42, 0.6, 0.2) : vec3(0.82, 0.42, 0.55);
+        if (fl < 0.86 && y < heap) { c = y < 0.11 ? vec3(0.42, 0.27, 0.15) * (abs(x) > 0.46 ? 0.5 : 1.0) : fruit * (0.65 + 0.5 * hash12(floor(p * 26.0))); q = p; deep = 0.12; }
+      }
     }
   }
   // daylight falls off away from the pane; a lamp hangs from the ceiling of the rooms that are lit
@@ -398,7 +444,7 @@ ${rugGlsl()}
     T = normalize(T + 1e-9); B = normalize(B + 1e-9);
     vec3 V = (vPos - cameraPosition) / viewD;
     float h = vUv.x;
-    bool shop = vPos.y - B.y * vFace.y < 2.4 && vFace.z > 0.9;
+    bool shop = vUv.y > 0.5;
     vec3 rm = roomAt(vFace.xy, vFace.zw, vec3(dot(V, T), dot(V, B), -abs(dot(V, N))), h, (shop ? 1.0 : step(${K.festival ? '0.18' : K.modern ? '0.34' : '0.86'}, h)) * ${K.festival ? '0.85' : K.modern ? '0.7' : '0.24'}, ${K.festival ? '0.12' : K.modern ? '0.45' : '0.62'}, shop);
     vec3 R = reflect(V, N);
     float fr = ${K.festival || K.modern ? '0.10' : '0.20'} + 0.7 * pow(1.0 - max(0.0, dot(R, N)), 4.0);

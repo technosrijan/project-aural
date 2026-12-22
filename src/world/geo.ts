@@ -22,6 +22,9 @@ export class Geo {
   /** level tops above this are left out: nobody on the map stands high enough to see them */
   lid = Infinity;
 
+  /** what the shop behind the next pane sells (0..3, see facade.ts), or -1 for an ordinary room */
+  pane = -1;
+
   get triangles(): number { return this.idx.length / 3; }
 
   /** quad a b c d (in order around its edge); flips winding so it faces n */
@@ -33,7 +36,7 @@ export class Geo {
     this.quads.push(base);
     this.face.push(-hp, -hq, hp, hq, hp, -hq, hp, hq, hp, hq, hp, hq, -hp, hq, hp, hq);
     // a pane of glass carries its own random number instead of a picture: the shader builds the room behind it from that
-    if ((mat & 31) === GLASS) { const h = Math.sin((a[0] + c[0]) * 12.9 + (a[1] + c[1]) * 78.2 + (a[2] + c[2]) * 37.7) * 43758.5, r = h - Math.floor(h); uv = [[r, 0], [r, 0], [r, 0], [r, 0]]; }
+    if ((mat & 31) === GLASS) { const h = Math.sin((a[0] + c[0]) * 12.9 + (a[1] + c[1]) * 78.2 + (a[2] + c[2]) * 37.7) * 43758.5, r = this.pane < 0 ? h - Math.floor(h) : (this.pane + 0.02 + 0.96 * (h - Math.floor(h))) / 4, s = this.pane < 0 ? 0 : 1; uv = [[r, s], [r, s], [r, s], [r, s]]; }
     for (let i = 0; i < 4; i++) {
       this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
       this.nor.push(n[0], n[1], n[2]);

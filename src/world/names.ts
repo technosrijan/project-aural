@@ -1,4 +1,4 @@
-import type { SignLook } from './signs';
+import type { SignLook, SignPlate } from './signs';
 import type { Kind, Town } from './fronts';
 
 /** The shops of each town: what they sell is written on the sign, with a picture of it. All invented. */
@@ -8,7 +8,7 @@ const SHOPS: Record<Town, SignLook[]> = {
   harbour: [n('BOAT HIRE', 'boat', 0x1f5f7a), n('FISH MARKET', 'fish', 0x2c7f78), n('ICE CREAM', 'cone', 0xfbeed6, 0xd4503c), n('DIVE SHOP', 'wave', 0x173f5f), n('CAFÉ SOL', 'cup', 0xe2a03a, 0x3a2412), n('ROPE & SAIL', 'anchor', 0x24435a), n('BAKERY', 'bread', 0xf0dcb2, 0x7a4320), n('FRUIT', 'flower', 0x4d8a3f), n('MAPS', 'compass', 0x7a3b2c), n('BIKES', 'wheel', 0xd9573a)],
   market: [n('SPICES', 'bowl', 0xb8482a), n('TEA HOUSE', 'pot', 0x23594f), n('CARPETS', 'rug', 0x7d2436), n('BRASS', 'lamp', 0x3a2b1c, 0xf0bd55), n('POTTERY', 'vase', 0xe8d3a8, 0x8a3d22), n('SILK', 'scissors', 0x31447a), n('DATES', 'palm', 0x5d6b2a), n('PERFUME', 'flask', 0x5a3466), n('LAMPS', 'lamp', 0x1f4256, 0xffd98a), n('BOOKS', 'book', 0x6a4322), n('BREAD', 'bread', 0xd99a44, 0x3a2010)],
   transit: [n('NOODLES', 'noodles', 0xc92f3f, 0xfff2dc), n('24H MARKET', 'clock', 0x0f8f7e, 0xf2fff8), n('COFFEE', 'cup', 0x3a2a4a, 0xffcf8a), n('ARCADE', 'pad', 0x2430a8, 0x8ff4ff), n('LAUNDRY', 'drum', 0x1d6fb8, 0xf2fbff), n('PHARMACY', 'cross', 0x0d7a4d, 0xeafff2), n('HOTEL', 'bed', 0x7a1f6a, 0xffd9f2), n('RECORDS', 'disc', 0x1a1c26, 0xff8f5a), n('BIKE FIX', 'wheel', 0xe07a1f, 0x20140a), n('PHONES', 'phone', 0x1c2f52, 0x9fe8ff), n('DUMPLINGS', 'bowl', 0xf0b43a, 0x5a1a18)],
-  monastery: [n('TEA HOUSE', 'pot', 0x6e2420, 0xf3cf7a), n('GUEST HOUSE', 'bed', 0x24405f, 0xf4e6c4), n('LIBRARY', 'book', 0x5a2a1c, 0xf3cf7a), n('WOOL', 'yarn', 0x2f5a46, 0xf6ead0), n('PRAYER HALL', 'bell', 0x7a2a1f, 0xf6d27c), n('BUTTER LAMPS', 'lamp', 0x3a2620, 0xf6c25a)],
+  monastery: [n('TEA HOUSE', 'pot', 0x6e2420, 0xf3cf7a), n('GUEST HOUSE', 'bed', 0x24405f, 0xf4e6c4), n('LIBRARY', 'book', 0x5a2a1c, 0xf3cf7a), n('WOOL', 'yarn', 0x2f5a46, 0xf6ead0), n('PRAYER HALL', 'bell', 0x7a2a1f, 0xf6d27c), n('BUTTER LAMPS', 'lamp', 0x3a2620, 0xf6c25a), n('MOMOS', 'bowl', 0x9a4a24, 0xfbe9c4), n('INCENSE', 'flask', 0x4a2a4e, 0xf0d8a0), n('HERBS', 'flower', 0x3f5a2c, 0xf4ecc8), n('MAPS', 'compass', 0x274a55, 0xf3dca0), n('BARLEY BREAD', 'bread', 0xb98438, 0x3a2010)],
   festival: [n('RAMEN', 'noodles', 0xb8302a, 0xfff0d8), n('SAKE', 'flask', 0x223a5c, 0xf4ecd8), n('TEA', 'pot', 0x2f5a3c, 0xf4ecd8), n('DANGO', 'dango', 0xf4e6cc, 0xa8323a), n('KIMONO', 'fan', 0x5a2b5c, 0xffe2ea), n('MASKS', 'mask', 0x2a2024, 0xf2b84a), n('SWEETS', 'cone', 0xe88aa0, 0x5a1a2a), n('GRILL', 'fish', 0x3a2018, 0xffb45a), n('LANTERNS', 'lamp', 0xc8542a, 0xfff0c8), n('TOYS', 'pad', 0x2c6a78, 0xfdf0d0)],
 };
 const SPECIAL: Partial<Record<Kind, SignLook[]>> = {
@@ -21,11 +21,37 @@ export const POSTERS: SignLook[] = [
   { text: 'NIGHT LINE', icon: 'train', bg: 0x1b1c5a, fg: 0xffc46a, poster: true }, { text: 'KITE AIR', icon: 'kite', bg: 0xe8603a, fg: 0xfff4e2, poster: true },
   { text: 'LUMEN', icon: 'sun', bg: 0xf0b63a, fg: 0x3a1a3a, poster: true }, { text: 'BRAMBLE SODA', icon: 'can', bg: 0x1f7a56, fg: 0xf4ffe6, poster: true }, { text: 'VESPER FM', icon: 'disc', bg: 0x5a1f7a, fg: 0xffd2f0, poster: true },
 ];
-/** each street gets the next name along, so the same shop doesn't stand twice in one place */
-export function namer(town: Town): (kind: Kind) => SignLook {
-  const at = new Map<string, number>();
-  return (kind) => { const list = SPECIAL[kind] ?? SHOPS[town], k = SPECIAL[kind] ? kind : 'shop', i = at.get(k) ?? 0; at.set(k, i + 1); return list[(i * (list.length > 7 ? 5 : 1) + Math.floor(i / list.length)) % list.length]; };
+/** each street gets the next name along, passing over any already on a sign within a few houses of it */
+export function namer(town: Town): (kind: Kind, x: number, z: number) => SignLook {
+  const at = new Map<string, number>(), put: { text: string; x: number; z: number }[] = [];
+  let turn = 0;
+  return (kind, x, z) => {
+    const list = SPECIAL[kind] ?? SHOPS[town], k = SPECIAL[kind] ? kind : 'shop', i0 = at.get(k) ?? 0, step = list.length > 7 ? 5 : 1;
+    let best = list[0], far = -1, i = i0;
+    for (let n = 0; n < list.length; n++) {
+      const j = i0 + n, l = list[(j * step + Math.floor(j / list.length)) % list.length], d = Math.min(99, ...put.map((q) => (q.text === l.text ? Math.hypot(q.x - x, q.z - z) : 99)));
+      if (d > far) { far = d; best = l; i = j; }
+      if (far > 18) break;
+    }
+    at.set(k, i + 1); put.push({ text: best.text, x, z });
+    return { ...best, turn: turn++ };
+  };
 }
 
 /** a printed poster for the side of a kiosk or a cover wall: what the shops here sell, or the transit district's own adverts */
 export const posterFor = (town: Town, r: number): SignLook => { const l = town === 'transit' ? [...POSTERS, ...SHOPS.transit] : SHOPS[town]; return { ...l[Math.floor(r * l.length * 0.9999)], poster: true }; };
+
+/** the same print shouldn't hang twice in one view: a poster near another sign for the same thing gets the town's least-seen one there instead */
+export function spreadPosters(plates: SignPlate[], town: Town): void {
+  const pool = town === 'transit' ? [...POSTERS, ...SHOPS.transit] : SHOPS[town], done = plates.filter((p) => p.look && !p.look.poster);
+  for (const p of plates) {
+    if (!p.look?.poster) continue;
+    const near = (text: string) => { let d = 99; for (const q of done) if (q.text === text) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)); return d; };
+    if (near(p.text) < 16) {
+      let best = p.look, far = near(p.text);
+      for (const l of pool) { const d = near(l.text); if (d > far) { far = d; best = l; } }
+      p.look = { ...best, poster: true }; p.text = best.text;
+    }
+    done.push(p);
+  }
+}

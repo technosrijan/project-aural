@@ -33,6 +33,28 @@ export interface WinOpts {
   grille?: 'none' | 'bars' | 'lattice' | 'slats';
 }
 
+/** what a shop's room holds, by the picture on its sign: 0 shelves, 1 a café with lamps and tables, 2 a few things on show, 3 heaps and flowers */
+const CAFE = ['cup', 'fork', 'glass', 'bowl', 'noodles', 'pot', 'bed', 'dango'], SHOW = ['scissors', 'wheel', 'phone', 'disc', 'fan', 'rug', 'pad', 'drum', 'compass', 'boat', 'spanner', 'mask', 'wave'], HEAP = ['flower', 'cone', 'fish', 'palm', 'bread', 'cheese'];
+const tradeOf = (icon: string | undefined, R: Rnd): number => (!icon ? Math.floor(R() * 2.99) : CAFE.includes(icon) ? 1 : SHOW.includes(icon) ? 2 : HEAP.includes(icon) ? 3 : 0);
+/** and what a market stall lays out */
+const stallOf = (icon: string | undefined): 'rugs' | 'lamps' | 'heaps' | 'pots' | 'cloth' | 'books' | 'jars' => (icon === 'rug' || icon === 'yarn' ? 'rugs' : icon === 'lamp' ? 'lamps' : icon === 'vase' || icon === 'pot' ? 'pots' : icon === 'scissors' || icon === 'fan' ? 'cloth' : icon === 'book' ? 'books'
+  : icon && ['bowl', 'palm', 'bread', 'cheese', 'flower', 'fish', 'cone', 'dango'].includes(icon) ? 'heaps' : 'jars');
+
+/** a carpet hanging from its top edge: field, two borders, a line of diamonds and a fringe */
+export function hangRug(g: Geo, f: Frame, s: number, top: number, w: number, h: number, d: number, field: number, R: Rnd): void {
+  const s0 = s - w / 2, y0 = top - h, cols = [Mat.Frame, Mat.Accent, Mat.Shutter, Mat.Awning, Mat.Door].filter((m) => m !== field), a = cols[Math.floor(R() * 3.99)], b = cols.filter((m) => m !== a)[Math.floor(R() * 2.99)];
+  const q = (x0: number, x1: number, ya: number, yb: number, e: number, m: number) => g.quad(f.p(x0, ya, d + e), f.p(x1, ya, d + e), f.p(x1, yb, d + e), f.p(x0, yb, d + e), f.dir(0, 0, 1), m, [[x0, ya * 0.5], [x1, ya * 0.5], [x1, yb * 0.5], [x0, yb * 0.5]], [0.85, 0.85, 1, 1]);
+  f.box(g, s0, s0 + w, y0, top, d, d + 0.012, a, { skip: 1 });
+  const e1 = Math.min(0.07, w * 0.1), e2 = e1 * 1.7;
+  q(s0 + e1, s0 + w - e1, y0 + e1, top - e1, 0.016, b); q(s0 + e2, s0 + w - e2, y0 + e2, top - e2, 0.02, field);
+  const n = Math.max(1, Math.round((h - 2 * e2) / (w * 0.62))), dh = (h - 2 * e2) / n;
+  for (let k = 0; k < n; k++) {
+    const y = y0 + e2 + dh * (k + 0.5);
+    for (const [r, e, m] of [[0.42, 0.024, a], [0.24, 0.028, b], [0.1, 0.032, a]] as const) { const rx = (w - 2 * e2) * r, ry = dh * r; g.quad(f.p(s, y - ry, d + e), f.p(s + rx, y, d + e), f.p(s, y + ry, d + e), f.p(s - rx, y, d + e), f.dir(0, 0, 1), m, [[s, y], [s + rx, y], [s, y + ry], [s - rx, y]]); }
+  }
+  for (let x = s0 + 0.02; x < s0 + w - 0.02; x += 0.06) q(x, x + 0.022, y0 - 0.07, y0, 0.006, Mat.Frame);
+}
+
 export class Face {
   constructor(readonly g: Geo, readonly f: Frame, readonly box: Box, readonly wall: number,
     readonly openings: Opening[], readonly plates: SignPlate[], readonly planters: Planter[], readonly R: Rnd) {}
@@ -217,40 +239,91 @@ export class Face {
     if (o.hood && top + 0.25 > 2.35) { const y = top + 0.32; this.b(s0 - tw - 0.2, s1 + tw + 0.2, y, y + 0.09, 0, 0.5, trim, 1); for (const x of [s0 - tw, s1 + tw - 0.12]) { this.b(x, x + 0.12, y - 0.16, y, 0, 0.3, trim); this.b(x, x + 0.12, y - 0.3, y - 0.16, 0, 0.14, trim); } }
   }
 
-  /** a shopfront: big panes over a panelled base, thin columns between, a name board across the top */
-  shop(s0: number, s1: number, o: { frame: number; base: number; board: number; name: SignLook | null; panes?: number; awning?: boolean; canopy?: boolean; boardH?: number }): void {
-    const D = 0.18, y0 = 0.5, y1 = 2.32, w = s1 - s0, n = o.panes ?? Math.max(2, Math.round(w / 0.95)), bh = o.boardH ?? 0.42;
+  /**
+   * A shopfront with a name board across the top, in three makes, so shops side by side differ:
+   * big panes over a panelled base; a glazed door at one end; small panes over a taller base.
+   * What stands behind the glass goes with what the sign says.
+   */
+  shop(s0: number, s1: number, o: { frame: number; base: number; board: number; name: SignLook | null; panes?: number; awning?: boolean; canopy?: boolean; boardH?: number; make?: number }): void {
+    const make = (o.make ?? o.name?.turn ?? Math.floor(this.R() * 3)) % 3, D = 0.18, y0 = make === 2 ? 0.72 : 0.5, y1 = 2.32, bh = o.boardH ?? 0.42, wd = s1 - s0;
     this.hole(s0, s1, 0.005, y1, D, Mat.Window, o.frame, o.base);
-    this.flat(s0, s1, y0, y1, -D + 0.012, Mat.Window, 0.85, true);
-    this.b(s0, s1, 0.005, y0, -D, -0.05, o.base, 1 | 4 | 16 | 32, false, 0.6);
-    this.b(s0, s1, y0, y0 + 0.05, -D, -0.02, o.frame, 1 | 16 | 32);
+    // the door's bay, at the end nearer the middle of the street front for every other shop
+    const dw = make === 1 && wd > 2.2 ? 0.92 : 0, left = ((o.name?.turn ?? 0) >> 1) % 2 === 0, a = s0 + (dw && left ? dw : 0), b = s1 - (dw && !left ? dw : 0), w = b - a;
+    const n = make === 2 ? Math.max(3, Math.round(w / 0.62)) : o.panes ? Math.max(1, o.panes - (dw ? 1 : 0)) : Math.max(dw ? 1 : 2, Math.round(w / 0.95));
+    this.g.pane = tradeOf(o.name?.icon, this.R);
+    this.flat(a, b, y0, y1, -D + 0.012, Mat.Window, 0.85, true);
+    if (dw) this.flat(left ? s0 : b, left ? a : s1, 0.02, y1, -D + 0.012, Mat.Window, 0.85, true);
+    this.g.pane = -1;
+    this.b(a, b, 0.005, y0, -D, -0.05, o.base, 1 | 4 | 16 | 32, false, 0.6);
+    this.b(a, b, y0, y0 + 0.05, -D, -0.02, o.frame, 1 | 16 | 32);
     for (let k = 0; k <= n; k++) {
-      const x = s0 + (w * k) / n, e = k === 0 || k === n ? 0.05 : 0.03;
+      const x = a + (w * k) / n, end = k === 0 || k === n, e = end ? 0.05 : make === 2 ? 0.018 : 0.03;
       this.b(x - (k === 0 ? 0 : e), x + (k === n ? 0 : e), y0, y1, -D + 0.012, -D + 0.075, o.frame, 1 | 4 | 8);
-      if (k < n) this.b(x + 0.12, x + w / n - 0.12, 0.12, y0 - 0.1, -0.05, -0.03, o.frame, 1);
+      if (k < n && (make !== 2 || k % 2 === 0)) this.b(x + 0.12, Math.min(b - 0.12, x + (w / n) * (make === 2 ? 2 : 1) - 0.12), 0.12, y0 - 0.1, -0.05, -0.03, o.frame, 1);
     }
-    this.b(s0, s1, y1 - 0.42, y1 - 0.38, -D + 0.012, -D + 0.06, o.frame, 1 | 16 | 32);
+    if (make === 2) for (const y of [1.12, 1.52, 1.92]) this.b(a, b, y - 0.016, y + 0.016, -D + 0.012, -D + 0.05, o.frame, 1 | 16 | 32);
+    else this.b(a, b, y1 - 0.42, y1 - 0.38, -D + 0.012, -D + 0.06, o.frame, 1 | 16 | 32);
+    if (dw) {
+      const x0 = left ? s0 : b, x1 = left ? a : s1, hx = left ? x1 - 0.13 : x0 + 0.13;
+      this.rim(x0 + 0.05, x1 - 0.05, 0.02, 2.06, 0.09, -D + 0.012, -D + 0.07, o.frame);
+      this.b(x0 + 0.14, x1 - 0.14, 0.11, 0.42, -D + 0.012, -D + 0.055, o.base, 1); this.b(x0, x1, 2.06, 2.13, -D + 0.012, -D + 0.075, o.frame, 1 | 16 | 32);
+      this.b(hx - 0.02, hx + 0.02, 0.92, 1.3, -D + 0.07, -D + 0.11, Mat.Lamp, 1); this.b(x0, x1, 0.005, 0.05, -D, 0.05, Mat.Stone, 1);
+    }
     // pilasters and the name board
     this.b(s0 - 0.16, s0, 0, y1 + bh + 0.06, 0, 0.075, o.frame, 1 | 4); this.b(s1, s1 + 0.16, 0, y1 + bh + 0.06, 0, 0.075, o.frame, 1 | 4);
     this.b(s0, s1, y1, y1 + bh, 0, 0.06, o.board, 1 | 16 | 32);
     this.b(s0 - 0.2, s1 + 0.2, y1 + bh, y1 + bh + 0.09, 0, 0.14, o.frame, 1);
-    if (o.name) this.sign((s0 + s1) / 2, y1 + bh / 2 + 0.005, Math.min(w - 0.1, o.name.w ?? 9), bh - 0.08, o.name, 0.075);
-    if (o.awning) this.awning(s0 - 0.12, s1 + 0.12, y1 + bh + 0.62, 0.95, 0.5);
-    if (o.canopy) { const y = y1 + bh + 0.14; this.b(s0 - 0.2, s1 + 0.2, y, y + 0.1, 0, 1.0, o.frame, 1); this.b(s0 - 0.18, s1 + 0.18, y - 0.015, y, 0.72, 0.8, Mat.Lamp, 1 | 8); }
+    if (o.name) this.sign((s0 + s1) / 2, y1 + bh / 2 + 0.005, Math.min(wd - 0.1, o.name.w ?? 9), bh - 0.08, o.name, 0.075);
+    if (o.awning) this.awning(s0 - 0.12, s1 + 0.12, y1 + bh + 0.7, 0.95, 0.46);
+    if (o.canopy && !this.arms.some((s) => s > s0 - 1 && s < s1 + 1)) { this.cloths.push([s0 - 0.2, s1 + 0.2]); const y = y1 + bh + 0.14; this.b(s0 - 0.2, s1 + 0.2, y, y + 0.1, 0, 1.0, o.frame, 1); this.b(s0 - 0.18, s1 + 0.18, y - 0.015, y, 0.72, 0.8, Mat.Lamp, 1 | 8); }
   }
 
-  /** a stall front: the whole width open to a dark, shelved room, a wooden counter below */
+  /** a stall front: the whole width open to a dark room, a wooden counter below, and the goods its sign names */
   stall(s0: number, s1: number, o: { wood: number; name: SignLook | null; cloth?: boolean }): void {
-    const D = 0.22, y0 = 0.95, y1 = 2.3;
+    const goods = stallOf(o.name?.icon), turn = o.name?.turn ?? 0, D = 0.22, y0 = goods === 'rugs' ? 0.55 : [0.95, 0.82, 1.04][turn % 3], y1 = 2.3, w = s1 - s0, R = this.R, back = -D + 0.03;
     this.hole(s0, s1, 0.005, y1, D, Mat.Window, o.wood, o.wood);
+    this.g.pane = tradeOf(o.name?.icon, R);
     this.flat(s0, s1, y0, y1, -D + 0.012, Mat.Window, 0.8, true);
+    this.g.pane = -1;
     this.b(s0, s1, 0.005, y0, -D, -0.03, o.wood, 1 | 4 | 16 | 32, false, 0.6); this.b(s0, s1, y0, y0 + 0.07, -D, 0.07, o.wood, 1 | 16 | 32);
-    for (let x = s0 + 0.3; x < s1 - 0.2; x += 0.55) this.b(x, x + 0.36, 0.2, y0 - 0.16, -0.03, -0.008, o.wood, 1);
-    for (const y of [1.5, 1.9]) this.b(s0 + 0.03, s1 - 0.03, y, y + 0.03, -D + 0.012, -0.1, o.wood, 1 | 16 | 32);
-    // jars and folded cloth on the shelves
-    for (const y of [y0 + 0.07, 1.53, 1.93]) for (let x = s0 + 0.12; x < s1 - 0.25; x += 0.16 + this.R() * 0.2) { if (this.R() < 0.25) continue; const w = 0.09 + this.R() * 0.08, h = 0.1 + this.R() * 0.16; this.b(x, x + w, y, y + h, -D + 0.03, -D + 0.03 + w * 0.8, [Mat.Awning, Mat.Shutter, Mat.Frame, Mat.Lamp, Mat.Door][Math.floor(this.R() * 4.99)], 1 | 4); }
+    const c0 = y0 + 0.07;
+    // the counter's front: planks, a cross brace, or a cloth over it
+    if (turn % 3 === 0) for (let x = s0 + 0.3; x < s1 - 0.2; x += 0.55) this.b(x, x + 0.36, 0.2, y0 - 0.16, -0.03, -0.008, o.wood, 1);
+    else if (turn % 3 === 1) { const m = Math.max(3, Math.round(w / 0.34)); for (let k = 0; k < m; k++) this.b(s0 + (w * k) / m, s0 + (w * (k + 1)) / m, y0 - 0.34 - (k % 2) * 0.07, y0, -0.03, -0.004 - (k % 2) * 0.008, k % 2 ? Mat.Frame : Mat.Awning, 1); }
+    else for (const y of [0.2, y0 - 0.2]) this.b(s0 + 0.1, s1 - 0.1, y, y + 0.09, -0.03, -0.005, o.wood, 1);
+    const dye = () => [Mat.Awning, Mat.Shutter, Mat.Frame, Mat.Accent, Mat.Door][Math.floor(R() * 4.99)];
+    const shelf = (y: number) => this.b(s0 + 0.03, s1 - 0.03, y, y + 0.03, -D + 0.012, -0.1, o.wood, 1 | 16 | 32);
+    const jars = (y: number, room: number) => { for (let x = s0 + 0.12; x < s1 - 0.25; x += 0.16 + R() * 0.2) { if (R() < 0.25) continue; const q = 0.09 + R() * 0.08, h = Math.min(room, 0.1 + R() * 0.16); this.b(x, x + q, y, y + h, back, back + q * 0.8, dye(), 1 | 4); } };
+    const pots = (y: number, room: number) => { for (let x = s0 + 0.16; x < s1 - 0.3; x += 0.26 + R() * 0.16) { const r = 0.07 + R() * 0.05, h = Math.min(room, 0.2 + R() * 0.14), m = R() < 0.6 ? Mat.Awning : dye(); this.b(x + r * 0.4, x + r * 1.6, y, y + h * 0.2, back + 0.02, back + r * 1.5, m, 1 | 4); this.b(x, x + 2 * r, y + h * 0.2, y + h * 0.66, back, back + r * 1.7, m, 1); this.b(x + r * 0.6, x + r * 1.4, y + h * 0.66, y + h * 0.9, back + 0.02, back + r * 1.3, m, 1 | 8); this.b(x + r * 0.4, x + r * 1.6, y + h * 0.9, y + h, back + 0.02, back + r * 1.45, m, 1); } };
+    if (goods === 'rugs') {
+      // carpets hung side by side from a rail, and a few rolled up on the bench
+      this.b(s0 + 0.04, s1 - 0.04, 2.2, 2.24, -0.13, -0.09, Mat.Metal, 1 | 16 | 32);
+      for (let x = s0 + 0.1; x < s1 - 0.4;) { const q = Math.min(s1 - 0.08 - x, 0.5 + R() * 0.32), y = 0.84 + R() * 0.4; hangRug(this.g, this.f, x + q / 2, 2.21, q, 2.21 - y, -0.09, dye(), R); x += q + 0.05; }
+      for (let x = s0 + 0.15, k = 0; k < 4 && x < s1 - 0.7; k++, x += 0.6) this.b(x, x + 0.5, c0, c0 + 0.13, -0.17, -0.04, dye(), 1);
+    } else if (goods === 'lamps') {
+      this.b(s0 + 0.04, s1 - 0.04, 2.2, 2.23, -0.12, -0.09, Mat.Metal, 1 | 16 | 32);
+      for (let x = s0 + 0.2; x < s1 - 0.15; x += 0.24 + R() * 0.14) { const y = 1.55 + R() * 0.4, r = 0.055 + R() * 0.035; this.b(x - 0.006, x + 0.006, y + r * 2.4, 2.2, -0.11, -0.1, Mat.Metal, 1 | 4 | 8); this.b(x - r * 0.6, x + r * 0.6, y + r * 2, y + r * 2.5, -0.105 - r * 0.6, -0.105 + r * 0.6, Mat.Frame); this.b(x - r, x + r, y, y + r * 2, -0.105 - r, -0.105 + r, Mat.Lamp, 0); }
+      for (let x = s0 + 0.16; x < s1 - 0.2; x += 0.3 + R() * 0.16) { const r = 0.06 + R() * 0.03; this.b(x, x + r * 2, c0, c0 + 0.05, back, back + r * 2, Mat.Frame, 1 | 4); this.b(x + r * 0.35, x + r * 1.65, c0 + 0.05, c0 + 0.05 + r * 2.4, back + r * 0.35, back + r * 1.65, R() < 0.5 ? Mat.Lamp : Mat.Frame, 1); this.b(x + r * 0.7, x + r * 1.3, c0 + 0.05 + r * 2.4, c0 + 0.13 + r * 2.4, back + r * 0.7, back + r * 1.3, Mat.Frame, 1); }
+    } else if (goods === 'heaps') {
+      // open crates along the counter, heaped up, under one shelf of jars
+      const m = Math.max(3, Math.round(w / 0.52));
+      for (let k = 0; k < m; k++) {
+        const x = s0 + 0.06 + ((w - 0.12) * k) / m, q = (w - 0.12) / m - 0.05, col = [Mat.Awning, Mat.Lamp, Mat.Accent, Mat.Door, Mat.Frame, Mat.Shutter][(k + turn) % 6];
+        this.b(x, x + q, c0, c0 + 0.12, -0.19, 0.05, Mat.Plank, 1 | 4); this.b(x + 0.03, x + q - 0.03, c0 + 0.12, c0 + 0.17, -0.18, 0.03, col, 1 | 4); this.b(x + q * 0.16, x + q * 0.84, c0 + 0.17, c0 + 0.23, -0.17, -0.01, col, 1 | 4); this.b(x + q * 0.32, x + q * 0.68, c0 + 0.23, c0 + 0.28, -0.15, -0.05, col, 1 | 4);
+      }
+      shelf(1.78); jars(1.81, 0.34);
+    } else if (goods === 'pots') { shelf(1.6); pots(c0, 1.56 - c0); pots(1.63, 0.5); }
+    else if (goods === 'cloth') {
+      // bolts and folded stacks, and lengths hanging at the ends
+      shelf(1.42); shelf(1.8);
+      for (const y of [c0, 1.45, 1.83]) for (let x = s0 + 0.12; x < s1 - 0.36; x += 0.34) { const m = 2 + Math.floor(R() * 2.9); for (let k = 0; k < m; k++) this.b(x + R() * 0.02, x + 0.28, y + k * 0.068, y + k * 0.068 + 0.06, back, back + 0.13, dye(), 1 | 4); }
+      for (const [x, q] of [[s0 + 0.05, 0.2], [s1 - 0.25, 0.2]] as const) this.b(x, x + q, y0 + 0.2, 2.24, -0.05, -0.035, dye(), 1);
+    } else if (goods === 'books') {
+      for (const y of [1.42, 1.78]) shelf(y);
+      for (const y of [c0, 1.45, 1.81]) for (let x = s0 + 0.08; x < s1 - 0.12;) { const q = 0.035 + R() * 0.035; if (R() < 0.94) this.b(x, x + q, y, y + 0.17 + R() * 0.12, back, back + 0.1, dye(), 1 | 4); x += q + 0.004; }
+    } else { for (const y of [1.5, 1.9]) shelf(y); for (const y of [c0, 1.53, 1.93]) jars(y, 0.33); }
     this.rim(s0 - 0.14, s1 + 0.14, 0, y1 + 0.14, 0.14, 0, 0.07, o.wood, false);
-    if (o.cloth) this.awning(s0 - 0.1, s1 + 0.1, 3.1, 1.0, 0.55);
+    if (o.cloth) this.awning(s0 - 0.1, s1 + 0.1, 3.42, 0.95, 0.46);
     if (o.name) this.sign((s0 + s1) / 2, 2.62, Math.min(s1 - s0, 2.4), 0.36, o.name, 0.06);
   }
 
@@ -277,7 +350,13 @@ export class Face {
 
   // ---------------------------------------------------------------- what hangs above head height
 
+  /** what hangs out over the street so far: cloths, and signs on arms, which keep out of each other's way */
+  private readonly cloths: [number, number][] = [];
+  private readonly arms: number[] = [];
+
   awning(s0: number, s1: number, y: number, out: number, drop: number): void {
+    if (this.arms.some((s) => s > s0 - 0.9 && s < s1 + 0.9)) return;
+    this.cloths.push([s0, s1]);
     this.take(s0, s1, y - drop - 0.3, y + 0.05);
     const { f, g } = this, a1 = y - drop, n = f.dir(0, out, drop), k = Math.max(1, Math.round((s1 - s0) / 0.9)), uv: [number, number][] = [[0, 1], [k, 1], [k, 0], [0, 0]];
     g.quad(f.p(s0, y, 0.02), f.p(s1, y, 0.02), f.p(s1, a1, out), f.p(s0, a1, out), n, Mat.Awning, uv);
@@ -372,6 +451,8 @@ export class Face {
   }
   /** a sign hung out over the street on an iron arm, painted on both sides; only up high */
   blade(s: number, y: number, look: SignLook, w = 0.7, h = 0.7): void {
+    if (this.cloths.some((q) => s > q[0] - 0.9 && s < q[1] + 0.9)) return;
+    this.arms.push(s);
     this.take(s - 0.3, s + 0.3, y - h / 2, y + h / 2 + 0.25);
     const { f } = this, c = 0.18 + w / 2, t = f.t;
     this.b(s - 0.02, s + 0.02, y + h / 2 + 0.05, y + h / 2 + 0.09, 0, 0.24 + w, Mat.Metal, 1); this.b(s - 0.06, s + 0.06, y + h / 2 - 0.08, y + h / 2 + 0.22, 0, 0.025, Mat.Metal, 1);

@@ -5,6 +5,8 @@ import { buildLandmarks } from '../world/landmarks';
 import { placeCallouts, signBoxes, signBrackets } from '../world/signs';
 import { Geo, smoothFaces } from '../world/geo';
 import { buildFoliage, greatCherry } from '../world/foliage';
+import { townOf } from '../world/fronts';
+import { spreadPosters } from '../world/names';
 import { bakeMap } from './worldDef';
 
 /**
@@ -15,8 +17,8 @@ import { bakeMap } from './worldDef';
 export function staticGeo() {
   const K = MAP.look;
   const callouts = MAP.geom ? placeCallouts(MAP.geom) : [];
-  const props = new Geo();
-  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' }, signBoxes(callouts), props) : null;
+  const props = new Geo(), town = { roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea' };
+  const kit = MAP.geom ? buildTownKit(MAP_BOXES, MAP.geom, town, signBoxes(callouts), props) : null;
   // curved things (columns, trunks, landmarks) are joined up below; the houses' own pieces are all flat
   const flat = props.quads.length, prints = buildProps(MAP_BOXES, props).plates;
   // the walls, with the holes for doors and windows cut out and each house in its own paint
@@ -27,5 +29,6 @@ export function staticGeo() {
   for (const m of MAP.geom?.layout.landmarks ?? []) if (m.kind === 'sakura') greatCherry(foliage.geo, (m.r[0] + m.r[2]) / 2, (m.r[1] + m.r[3]) / 2, m.h);
   if (MAP.geom) { buildLandmarks(MAP.geom.layout, { roofs: K.roofs, backdrop: K.backdrop }, props, plates); signBrackets(callouts, props); }
   smoothFaces(props, flat);
+  spreadPosters(plates, townOf(town));
   return { world, props, foliage, plates, openings: kit?.openings ?? [], parts: kit?.parts };
 }

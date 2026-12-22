@@ -95,6 +95,9 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
 
   it('signs say something: every shop sign has a name and a picture', () => {
     expect(kit.plates.length).toBeGreaterThan(8);
+    // no two shops with the same name side by side
+    const shops = kit.plates.filter((p) => p.look && !p.look.poster && !p.look.square);
+    for (const p of shops) for (const q of shops) if (p !== q && p.text === q.text) expect(Math.hypot(p.x - q.x, p.z - q.z), p.text).toBeGreaterThan(6);
     for (const p of kit.plates) { expect(p.text).toMatch(/^[A-Z0-9À-Ý&' ]{2,}$/); expect(p.look?.icon).toBeTruthy(); }
   });
 
