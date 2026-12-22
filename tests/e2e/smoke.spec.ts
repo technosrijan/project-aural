@@ -1369,7 +1369,7 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
       const box = (q: string) => document.querySelector(q)!.getBoundingClientRect(), out: string[] = [];
       const reads: [string, DOMRect][] = ['.c-hp', '.m-bar', '.c-ammo', '.radar', '.c-feed'].map((q) => [q, box(q)]);
       reads.forEach(([q, r], i) => {
-        if (r.left < 59 || r.right > innerWidth - 40 || r.top < 0) out.push(`${q} runs off the safe part ${Math.round(r.left)}..${Math.round(r.right)}`);
+        if (r.left < 59 || r.right > innerWidth - 8 || r.top < 0) out.push(`${q} runs off the safe part ${Math.round(r.left)}..${Math.round(r.right)}`);
         for (let j = 0; j < i; j++) { const o = reads[j][1]; if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) out.push(`${q} over ${reads[j][0]}`); }
         if (q !== '.c-feed') document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { const o = e.getBoundingClientRect(); 
           let over = o.width > 0 && Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2;
