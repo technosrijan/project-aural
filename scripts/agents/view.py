@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""view.py <agent> <out.jpg> <clip:time|bind> view[,view]: the sculpted agent, posed, under the game's own kind of light. views: front q side back face faceq faces hand"""
+import sys,json,struct,numpy as np,moderngl
+from PIL import Image
+name,out,pose,views=sys.argv[1:5];H=int(sys.argv[5]) if len(sys.argv)>5 else 900
+b=open(f'out/{name}.bin','rb').read();nv,ni=struct.unpack('<II',b[:8]);o=8
+def take(t,n,k):
+    global o
+    a=np.frombuffer(b,t,n*k,o).reshape(n,k);o+=a.nbytes;return a
+P=take('<f4',nv,3);N=take('<f4',nv,3);C=take('<f4',nv,4);raw=take('<u4',nv,8);J=raw[:,:4].astype('i4');W=raw[:,4:].copy().view('<f4');I=take('<u4',ni,1)
+rig=json.load(open(f'out/{name}.rig.json'));names=rig['names'];par=rig['parent'];T=np.array(rig['T']);Q=np.array(rig['Q']);root=np.array(rig['root']);bind=np.load(f'out/{name}.bind.npy')
+def M(t,q):
+    x,y,z,w=q;m=np.eye(4);m[:3,:3]=[[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]];m[:3,3]=t;return m
+def posed():
+    q=Q.copy();t=T.copy()
+    if pose!='bind':
+        clip,tm=pose.split(':');tm=float(tm);z=np.load('clips.npz')
+        for i,n in enumerate(names):
+            k=f'{clip}|{n}|rotation'
+            if k+'|t' in z:
+                tt=z[k+'|t'];v=z[k+'|v'];j=min(len(tt)-1,np.searchsorted(tt,tm));q[i]=v[j]/np.linalg.norm(v[j])
+            if n=='pelvis' and f'{clip}|{n}|translation|t' in z:
+                v=z[f'{clip}|{n}|translation|v'];tt=z[f'{clip}|{n}|translation|t'];t[i]=v[min(len(tt)-1,np.searchsorted(tt,tm))]*np.linalg.norm(T[i])/.9167
+    G=[]
+    for i in range(len(names)): G.append((G[par[i]] if par[i]>=0 else np.eye(4))@M(t[i],q[i]))
+    return np.array([root@g for g in G])
+G=posed();S=np.array([g@np.linalg.inv(x) for g,x in zip(G,bind)])
+h=np.c_[P,np.ones(nv)];p=np.zeros((nv,3));n=np.zeros((nv,3))
+for k in range(4):
+    m=S[J[:,k]];p+=W[:,k:k+1]*np.einsum('nij,nj->ni',m,h)[:,:3];n+=W[:,k:k+1]*np.einsum('nij,nj->ni',m[:,:3,:3],N)
+n/=np.linalg.norm(n,axis=1,keepdims=True)
+c=moderngl.create_standalone_context(backend='egl',libgl='libGLESv2.so.2',libegl='libEGL.so.1',require=430)
+pr=c.program(vertex_shader='''#version 300 es
+in vec3 p;in vec3 n;in vec4 c;uniform mat4 V,Pj;out vec3 vn,vp;out vec4 vc;void main(){vec4 q=V*vec4(p,1.);vn=n;vp=q.xyz;vc=c;gl_Position=Pj*q;}''',fragment_shader='''#version 300 es
+precision highp float;in vec3 vn,vp;in vec4 vc;uniform mat4 V;uniform vec3 sd;out vec4 o;
+vec3 tm(vec3 c){float x=min(c.r,min(c.g,c.b)),f=x<0.08?x-6.25*x*x:0.04;c-=f;float p=max(c.r,max(c.g,c.b));if(p<0.76)return c;float d=.24,np=1.-d*d/(p+d-.76);c*=np/p;return mix(c,vec3(np),1.-1./(.15*(p-np)+1.));}
+void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=-n;float d=dot(n,sd),lit=smoothstep(-.02,.16,d)*.82+clamp(d,0.,1.)*.18;vec3 amb=mix(vec3(.30,.29,.30),vec3(.46,.55,.72),n.y*.5+.5)+vec3(.10,.08,.05)*max(0.,n.z);
+ vec3 a=vc.rgb;vec3 l=a*(lit*vec3(1.55,1.38,1.12)*.8+amb*.85);vec3 e=(V*vec4(n,0.)).xyz;l*=.9+.16*clamp(n.y,0.,1.);float rim=1.-clamp(dot(e,normalize(-vp)),0.,1.);l+=vec3(1.,.95,.86)*smoothstep(.52,.8,rim)*.12;
+ l=mix(l,a*1.7,max(vc.a,0.));l=tm(l);o=vec4(mix(pow(l,vec3(.41666))*1.055-.055,l*12.92,vec3(lessThanEqual(l,vec3(.0031308)))),1.);}''')
+vb=c.buffer(np.hstack([p,n,C]).astype('f4').tobytes());ib=c.buffer(I.astype('u4').tobytes());va=c.vertex_array(pr,[(vb,'3f 3f 4f','p','n','c')],ib)
+hd=G[names.index('Head')][:3,3];hand=G[names.index('hand_l')][:3,3];cen=np.array([0,.93,0])
+VV={'front':(cen,5.2,0,0,24),'q':(cen,5.2,.6,.02,24),'side':(cen,5.2,1.57,0,24),'back':(cen,5.2,3.14,0,24),'backq':(cen,5.2,2.5,.05,24),'low':(cen+[0,-.05,0],4.2,.35,-.12,28),
+'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'hand':(hand,1.0,.5,.2,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
+def persp(f,a):
+    t=1/np.tan(np.radians(f)/2);m=np.zeros((4,4));m[0,0]=t/a;m[1,1]=t;m[2,2]=-1.002;m[2,3]=-.1002;m[3,2]=-1;return m
+ims=[]
+for v in views.split(','):
+    at,dist,yaw,pit,f=VV[v];w=H if 'face' in v or 'bust' in v or v in('hand','feet') else int(H*.56);sz=(w*2,H*2)
+    e=at+dist*np.array([np.sin(yaw)*np.cos(pit),np.sin(pit),np.cos(yaw)*np.cos(pit)]);z=(e-at)/np.linalg.norm(e-at);x=np.cross([0,1,0],z);x/=np.linalg.norm(x);y=np.cross(z,x);Vm=np.eye(4);Vm[:3,:3]=[x,y,z];Vm[:3,3]=-Vm[:3,:3]@e
+    fb=c.framebuffer([c.texture(sz,4)],c.depth_renderbuffer(sz));fb.use();fb.clear(.40,.44,.50,1);c.enable(moderngl.DEPTH_TEST);sd=np.array([np.sin(yaw-.75)*.75,.62,np.cos(yaw-.75)*.75]);sd/=np.linalg.norm(sd)
+    pr['V'].write(Vm.T.astype('f4').tobytes());pr['Pj'].write(persp(f,w/H).T.astype('f4').tobytes());pr['sd'].value=tuple(sd);va.render()
+    ims.append(Image.frombytes('RGBA',sz,fb.read(components=4)).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB').resize((w,H),Image.LANCZOS))
+W2=sum(i.width for i in ims);im=Image.new('RGB',(W2,H));x=0
+for i in ims: im.paste(i,(x,0));x+=i.width
+im.save(out,quality=92)
