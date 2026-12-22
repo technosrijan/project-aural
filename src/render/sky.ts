@@ -43,7 +43,9 @@ export class Sky {
         uOn: { value: 0 },
         uZenith: { value: LOOK.zenith },
         uHorizon: { value: LOOK.horizon },
+        uMoon: { value: LOOK.sunDir },
       },
+      defines: MAP.id === 'hanabi' ? { MOON: 1 } : {},
       vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main() {
@@ -54,13 +56,21 @@ export class Sky {
       fragmentShader: /* glsl */ `
         uniform sampler2D uSkyTex;
         uniform float uOn;
-        uniform vec3 uZenith, uHorizon;
+        uniform vec3 uZenith, uHorizon, uMoon;
         varying vec3 vDir;
         ${SKY_V}
         void main() {
           vec3 d = normalize(vDir);
           vec3 col = uOn > 0.5 ? textureLod(uSkyTex, vec2(atan(d.x, d.z) * 0.15915494, skyV(d.y)), 0.0).rgb * 1.25
             : mix(uHorizon, uZenith, pow(max(d.y, 0.0), 0.55));
+          #ifdef MOON
+          // the picture is too coarse for a round moon, so its face is drawn here: a clean edge and a few soft seas
+          vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon));
+          vec2 m = vec2(dot(d, mx), dot(d, cross(uMoon, mx))) / 0.0385;
+          float r = length(m), on = dot(d, uMoon) > 0.0 ? 1.0 - smoothstep(1.0 - 1.5 * fwidth(r), 1.0, r) : 0.0;
+          float sea = smoothstep(0.5, 0.2, length(m - vec2(-0.3, 0.28))) + smoothstep(0.42, 0.16, length(m - vec2(0.28, 0.12))) + smoothstep(0.36, 0.1, length(m - vec2(-0.12, -0.4)));
+          col = mix(col, vec3(0.98, 0.95, 0.88) * (1.0 - 0.16 * r * r - 0.17 * min(sea, 1.0)), on);
+          #endif
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

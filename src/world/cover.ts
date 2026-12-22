@@ -169,9 +169,9 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
             for (const [x0, x1, d0, d1, ao] of [[-W, -i, 0.012, 0.058, 0.75], [-i, i, 0.058, 0.058, 1], [i, W, 0.058, 0.012, 0.75]] as const) g.quad(f.p(c + x0, y0, d0), f.p(c + x1, y0, d1), f.p(c + x1, y1, d1), f.p(c + x0, y1, d0), f.dir(x0 < -i ? -0.4 : x1 > i ? 0.4 : 0, 0, 0.9), Mat.Batten, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], ao);
             for (const q of [y0 + 0.05, y1 - 0.09]) f.box(g, c - i, c + i, q, q + 0.045, 0.058, 0.07, Mat.Plank, { skip: 1 });
             const m = [Mat.Awning, Mat.Shutter, Mat.Door][(r * 2 + k) % 3];
-            disc(g, f, c, y - 0.03, Math.min(i, h * 0.26), 0.061, m); disc(g, f, c, y - 0.03, Math.min(i, h * 0.26) * 0.55, 0.064, Mat.Batten);
+            disc(g, f, c, y - 0.03, Math.min(i, h * 0.26), 0.061, m, 18); disc(g, f, c, y - 0.03, Math.min(i, h * 0.26) * 0.62, 0.064, Mat.Batten, 14); disc(g, f, c, y - 0.03, Math.min(i, h * 0.26) * 0.3, 0.067, m, 12);
           } else {
-            disc(g, f, c, y, rad, 0.03, Mat.Metal, 12); disc(g, f, c, y, rad - 0.035, 0.036, (r * 2 + k) % 5 === 0 ? Mat.Door : (r + k) % 2 ? Mat.Batten : Mat.Plank, 12);
+            disc(g, f, c, y, rad, 0.03, Mat.Metal, 16); disc(g, f, c, y, rad - 0.035, 0.036, (r * 2 + k) % 5 === 0 ? Mat.Door : (r + k) % 2 ? Mat.Batten : Mat.Plank, 16);
             f.box(g, c - rad * 0.8, c + rad * 0.8, y - 0.03, y + 0.03, 0.036, 0.046, Mat.Plank, { skip: 1 }); disc(g, f, c, y - rad * 0.45, 0.035, 0.05, Mat.Bark, 6);
           }
         }
