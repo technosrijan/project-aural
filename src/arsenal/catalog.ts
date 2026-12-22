@@ -99,7 +99,7 @@ export interface GunSpec {
    * sniper scope, which fills the screen. Iron when not set.
    */
   sight?: 'iron' | 'dot' | 'holo' | 'prism' | 'delta' | 'scope';
-  /** the reticle's colour (red when not set) */
+  /** the reticle's colour (RETICLE in render/sightGlass.ts when not set) */
   reticle?: number;
 }
 

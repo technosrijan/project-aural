@@ -11,7 +11,7 @@ import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
 import { LOOK } from './look';
 import { decalSheet } from './decalSheet';
-import { sightGlass, type SightGlass } from './sightGlass';
+import { sightGlass, type SightGlass, RETICLE } from './sightGlass';
 import { FpHands } from './fpHands';
 import type { Tuning } from '../config/tuning';
 
@@ -235,7 +235,7 @@ export class ViewModel {
     this.mat.setFinish(id, finishOf(id));
     this.decalMat.setFinish(id, finishOf(id));
     const s = CATALOG[id]?.sight;
-    if (s && s !== 'iron' && s !== 'scope') this.glass.set(s, CATALOG[id].reticle ?? 0xff3a28);
+    if (s && s !== 'iron' && s !== 'scope') this.glass.set(s, CATALOG[id].reticle ?? RETICLE);
   }
 
   private attach(model: GunAsset): void {
