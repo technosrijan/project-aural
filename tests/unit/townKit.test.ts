@@ -25,7 +25,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
   it('builds finite geometry within its budget', () => {
     const g = kit.geo;
     expect(g.triangles).toBeGreaterThan(10_000);
-    expect(g.triangles).toBeLessThan(280_000);
+    expect(g.triangles).toBeLessThan(300_000);
     let bad = 0;
     for (const v of g.pos) if (!Number.isFinite(v)) bad++;
     for (const i of g.idx) if (i < 0 || i >= g.pos.length / 3) bad++;
@@ -77,7 +77,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('town kit: %s', (_id, map) =>
       const bx = a.x - a.nx * 0.05, bz = a.z - a.nz * 0.05;
       const wall = map.boxes.some((b) => b.collide && b.mat === Mat.Wall && inside(b, bx, Math.min(a.y, 5), bz));
       const ox = a.x + a.nx * 0.3, oz = a.z + a.nz * 0.3;
-      const open = map.geom!.heightAt(ox, oz) === 0;
+      const open = oz > 48.6 || map.geom!.heightAt(ox, oz) === 0; // the practice range is open ground too
       if (!wall || !open) bad.push(`${a.kind} at ${a.x.toFixed(1)},${a.y.toFixed(1)},${a.z.toFixed(1)}`);
     }
     expect(bad.slice(0, 10)).toEqual([]);

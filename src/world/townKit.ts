@@ -39,7 +39,9 @@ export interface Kit {
   parts: Map<Box, Parts>;
 }
 
-const BOUNDS = { x0: -40, x1: 40, z0: -71.5, z1: 47.5 };
+const BOUNDS = { x0: -40, x1: 40, z0: -71.5, z1: 80 };
+/** behind the attackers' spawn lies the practice range, open ground the layout knows nothing of */
+const RANGE_Z = 48.6;
 
 const toned = (mat: Mat, tone: number) => mat + 32 * tone;
 
@@ -90,6 +92,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const outside = (sd: Side, s: number): number => {
     const p = sd.f.p(s, 0, 0.3);
     if (p[0] < BOUNDS.x0 || p[0] > BOUNDS.x1 || p[2] < BOUNDS.z0 || p[2] > BOUNDS.z1) return -1;
+    if (p[2] > 47.5) return p[2] > RANGE_Z ? 0 : -1;
     // a wall pierced by a window (a sill and a lintel with a gap between) takes no dressing
     const q = sd.f.p(s, 0, -0.3);
     if (geom.layout.window.some((w) => q[0] > w[0] - 0.05 && q[0] < w[2] + 0.05 && q[2] > w[1] - 0.05 && q[2] < w[3] + 0.05)) return -1;
