@@ -365,6 +365,37 @@ test('fixed joystick: starts only on its home and reads from the centre', async 
   await pointer(page, 'pointerup', 52, home.x, home.y - home.r * 0.8);
 });
 
+test('falls: shot from the front, both sides and behind, each goes down its own way (screenshots for review)', async ({ page }) => {
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 4; a.tuning.bots.respawnS = 60; a.sim.syncBots(); a.sim.you.godMode = true;
+    const p = a.sim.player;
+    p.pos.set(0, 0.1, 52); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0);
+    a.setView(Math.PI, -0.16);
+    for (let i = 1; i <= 4; i++) {
+      const b = a.sim.actors[i];
+      b.brain = null; b.godMode = false; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.pitch = 0; b.cmd.yaw = i === 4 ? Math.PI : 0;
+      b.s.pos.set(-3.3 + (i - 1) * 2.2, 0.1, 57.5); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.yaw = b.cmd.yaw; b.s.prevYaw = b.s.yaw;
+    }
+  });
+  await page.waitForTimeout(900);
+  const down = await page.evaluate(() => {
+    const a = (window as any).__aural, s = a.sim.actors;
+    // by: the front (you), their left, their right, and behind (it looks away from you)
+    [[1, 0], [2, 1], [3, 4], [4, 0]].forEach(([v, by]) => { s[v].lastHitBy = by; });
+    for (const v of [1, 2, 3, 4]) a.sim.kill(s[v], s[0], false);
+    return a.sim.tick;
+  });
+  for (const [n, t] of [['a', 12], ['b', 24], ['c', 75]] as const) {
+    await page.waitForFunction((k) => (window as any).__aural.sim.tick >= k, down + t);
+    await page.screenshot({ path: `test-results/screens/falls-${n}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('agents: four animated agents up close, standing, moving and aiming (screenshots for review)', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

@@ -126,6 +126,13 @@ gfx.scene.add(allyView.mesh);
 // enemies with a red edge glow, your squad with a cyan one
 const enemyAgents = new AgentView(sunTest, 0.95, 0xff3b30);
 const allyAgents = new AgentView(sunTest, 0.6, 0x39d6ff);
+// a falling body slides no further than a wall, and stays off ledges
+const roomO = new Vector3(), roomD = new Vector3();
+enemyAgents.roomFor = allyAgents.roomFor = (x, y, z, dx, dz, far) => {
+  const r = sim.world.raycast(roomO.set(x, y + 0.5, z), roomD.set(dx, 0, dz), far);
+  const floor = sim.world.raycast(roomO.set(x + dx * (far - 0.4), y + 0.5, z + dz * (far - 0.4)), roomD.set(0, -1, 0), 1.2);
+  return floor > 0.8 || floor < 0.2 ? 0 : r;
+};
 // the main menu's squad: three agents standing in the middle of the map's vista, a soft white rim like a showcase light
 const menuAgents = new AgentView(sunTest, 0.75, -1);
 menuAgents.relaxed = true;

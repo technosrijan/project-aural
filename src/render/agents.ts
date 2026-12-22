@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
+import { Slot } from '../sim/weapons';
 import { AGENTS, CLOTH, gearOf, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
 import { MOUTH } from './face';
@@ -271,6 +272,9 @@ function cachedPart(c: AnimationClip, which: 'lower' | 'upper' | 'full'): Animat
   return p;
 }
 
+/** the fall begins where the knees give way (the clip stands wounded for half a second first, which reads as still alive) and runs faster */
+const FALL_FROM = 0.42, FALL_PACE = 1.55;
+
 export class Agent {
   readonly root = new Group();
   readonly model: Object3D;
@@ -282,6 +286,8 @@ export class Agent {
   private readonly gunAir: Air;
   private readonly act: AnimationAction[] = [];
   private readonly w = new Float32Array(A.N);
+  /** the weights it is easing toward */
+  private readonly T = new Float32Array(A.N);
   /** the bones hold() moves, from the pelvis up */
   private readonly held: Bone[] = [];
   private mixed: Quaternion[] = [];
@@ -352,12 +358,12 @@ export class Agent {
     this.gun.geometry = this.lib.guns[Math.max(0, Math.min(this.lib.guns.length - 1, kind))];
   }
 
-  /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad) */
-  update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, deathT: number, hit: boolean): void {
-    const T = new Float32Array(A.N);
+  /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
+  update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, step: number, hit: boolean): void {
+    const T = this.T; T.fill(0);
     const alive = a.alive;
     if (!alive) {
-      if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.paused = false; d.play(); this.dead = true; }
+      if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE; d.paused = false; d.play(); this.dead = true; }
       T[A.Death] = 1;
     } else {
       if (this.dead) { this.dead = false; this.act[A.Death].paused = true; }
@@ -365,7 +371,7 @@ export class Agent {
         // legs: blend idle, walk, jog and sprint by speed, each played at the pace that matches the ground
         if (!a.s.grounded) T[A.Jump] = 1;
         else {
-          const s = speed;
+          const s = Math.max(speed, step * 1.0);
           const k = (x: number, a0: number, a1: number) => Math.max(0, Math.min(1, (x - a0) / (a1 - a0)));
           const wWalk = k(s, 0.3, 1.4) * (1 - k(s, 2.6, 4.4));
           const wJog = k(s, 2.6, 4.4) * (1 - k(s, 6.2, 7.4));
@@ -404,7 +410,6 @@ export class Agent {
     for (let i = 0; i < this.held.length; i++) this.held[i].quaternion.copy(this.mixed[i]);
     this.mixer.update(dt);
     for (let i = 0; i < this.held.length; i++) this.mixed[i].copy(this.held[i].quaternion);
-    void deathT;
     const want = alive && !a.acting ? 1 : 0;
     this.grip += (want - this.grip) * (alive ? ease : 1);
     if (this.grip > 0.01 && alive) this.hold(dt, a, speed, -legYaw);
@@ -538,8 +543,9 @@ const RUN: Pose = { x: -0.13, y: -0.24, z: 0.22, pitch: 0.28, yaw: 0.95, roll: 0
 const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0 };
 const CARRY: Pose = { x: -0.15, y: -0.33, z: 0.2, pitch: 0.42, yaw: 1.05, roll: 0.2, twist: -0.12, nod: -0.24, tilt: 0 };
 const P0: Pose = { ...RIFLE };
+const POSE_KEYS = Object.keys(RIFLE) as (keyof Pose)[];
 function mixPose(o: Pose, a: Pose, b: Pose, k: number): Pose {
-  for (const q of Object.keys(a) as (keyof Pose)[]) o[q] = a[q] + (b[q] - a[q]) * k;
+  for (const q of POSE_KEYS) o[q] = a[q] + (b[q] - a[q]) * k;
   return o;
 }
 const smooth = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -589,6 +595,16 @@ export class AgentView {
   private readonly flashHead = new Uint8Array(MAXA);
   private readonly hitPending = new Uint8Array(MAXA);
   private readonly legYaw = new Float32Array(MAXA);
+  /** where the feet point in the world while standing, and whether they are stepping round */
+  private readonly plant = new Float32Array(MAXA);
+  private readonly stepping = new Uint8Array(MAXA);
+  /** a fall: whether it has been worked out, how far the body slides (x, z) and how far it turns */
+  private readonly fallen = new Uint8Array(MAXA);
+  private readonly slide = new Float32Array(MAXA * 2);
+  private readonly spin = new Float32Array(MAXA);
+  private readonly lastV = new Float32Array(MAXA * 2);
+  /** clear distance along the floor from a point (metres), so a falling body stops at a wall or a ledge */
+  roomFor: ((x: number, y: number, z: number, dx: number, dz: number, far: number) => number) | null = null;
   private readonly shade = new Float32Array(MAXA).fill(1);
   private readonly lastShot = new Float64Array(MAXA).fill(-1);
   private lastNow = 0;
@@ -631,6 +647,30 @@ export class AgentView {
     // the barrel is the gun's long axis (+z from the grip), near the top of the gun
     out.set((b.min.x + b.max.x) / 2, b.max.y * 0.7, b.max.z).applyMatrix4(ag.gun.matrixWorld);
     return true;
+  }
+
+  /** Works out one fall: it keeps some of its run, is pushed by the shot, and turns so that it goes down away from the shooter. */
+  private fall(i: number, a: Actor, actors: readonly Actor[], yaw: number, x: number, y: number, z: number): void {
+    this.fallen[i] = 1;
+    let sx = this.lastV[i * 2] * 0.13, sz = this.lastV[i * 2 + 1] * 0.13, turn = 0;
+    const by = a.lastHitBy >= 0 && a.lastHitBy !== a.index ? actors[a.lastHitBy] : null;
+    if (by) {
+      let dx = x - by.s.pos.x, dz = z - by.s.pos.z;
+      const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+      // the clip goes down on its back: shot from the front it falls straight away, from the side it turns first
+      const face = Math.atan2(dx, dz); // the way it would look with the shooter ahead (forward is -z)
+      let off = face - yaw; off = Math.atan2(Math.sin(off), Math.cos(off));
+      const front = Math.cos(off);
+      turn = Math.max(-1.25, Math.min(1.25, off)) * Math.min(1, 1 + front);
+      const push = 0.3 * Math.max(0.2, front);
+      sx += dx * push; sz += dz * push;
+    }
+    const far = Math.hypot(sx, sz);
+    if (far > 0.02 && this.roomFor) {
+      const k = Math.max(0, Math.min(far, this.roomFor(x, y, z, sx / far, sz / far, far + 0.4) - 0.4)) / far;
+      sx *= k; sz *= k;
+    }
+    this.slide[i * 2] = sx; this.slide[i * 2 + 1] = sz; this.spin[i] = turn;
   }
 
   /** Every agent once, visible, for shader warm-up. */
@@ -685,12 +725,31 @@ export class AgentView {
         if (rel > 1.92) { rel -= Math.PI; dir = -1; } else if (rel < -1.92) { rel += Math.PI; dir = -1; }
         rel = Math.max(-1.3, Math.min(1.3, rel));
       }
-      this.legYaw[i] += (rel - this.legYaw[i]) * Math.min(1, dt * 9);
-      ag.root.position.set(x, y - sink, z);
-      ag.root.rotation.set(0, yaw + (a.alive ? this.legYaw[i] : 0), 0);
+      // standing still, the feet stay planted while the body turns above them, and step round when it has turned far enough
+      let step = 0;
+      if (!this.relaxed && a.alive && !a.acting && st.grounded && speed <= 0.4) {
+        let off = this.plant[i] - yaw; off = Math.atan2(Math.sin(off), Math.cos(off));
+        if (Math.abs(off) > 0.75) this.stepping[i] = 1;
+        if (this.stepping[i]) { off *= Math.exp(-dt * 11); if (Math.abs(off) < 0.06) this.stepping[i] = 0; step = Math.min(1, Math.abs(off) * 2.5); }
+        off = Math.max(-1.1, Math.min(1.1, off));
+        this.plant[i] = yaw + off; rel = off;
+        this.legYaw[i] += (rel - this.legYaw[i]) * Math.min(1, dt * 24);
+      } else {
+        this.stepping[i] = 0;
+        if (a.alive) this.legYaw[i] += (rel - this.legYaw[i]) * Math.min(1, dt * 9);
+        this.plant[i] = yaw + this.legYaw[i];
+      }
+      if (a.alive) { this.lastV[i * 2] = vx; this.lastV[i * 2 + 1] = vz; this.fallen[i] = 0; }
+      else if (!this.fallen[i]) this.fall(i, a, actors, yaw, x, y, z);
+      // how far through the fall's slide and turn: quick at first, then settling
+      const go = a.alive ? 0 : 1 - Math.exp(-deathT * 5.5);
+      ag.root.position.set(x + this.slide[i * 2] * go, y - sink, z + this.slide[i * 2 + 1] * go);
+      ag.root.rotation.set(0, yaw + (a.alive ? this.legYaw[i] : this.legYaw[i] * (1 - go) + this.spin[i] * go), 0);
       ag.setGun(a.w.current);
+      // the gun it dropped is on the floor, so not in its hand as well
+      ag.gun.visible = a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle);
       if (a.lastShotTick !== this.lastShot[i]) { if (this.lastShot[i] >= 0 && a.lastShotTick > 0) ag.shot(); this.lastShot[i] = a.lastShotTick; }
-      ag.update(dt, a, speed, dir, this.legYaw[i], deathT, this.hitPending[i] === 1);
+      ag.update(dt, a, speed, dir, this.legYaw[i], step, this.hitPending[i] === 1);
       this.hitPending[i] = 0;
       if (this.sunTest) {
         const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0;
@@ -700,7 +759,9 @@ export class AgentView {
       ag.mat.color.copy(fl ? (this.flashHead[i] ? HEADFLASH : FLASH) : WHITE);
       if (this.relaxed) ag.light(x, y + 1.1, z, 1, this.lamps); else ag.light(x, y + 1.1, z, this.shade[i]);
       if (sink < 0.3) {
-        this.feet[f * 4] = x; this.feet[f * 4 + 1] = y; this.feet[f * 4 + 2] = z; this.feet[f * 4 + 3] = a.alive ? 0.45 : 0.75;
+        // a fallen body's shadow lies under the body, not where it stood
+        const o = ag.root.position, back = go * 0.5, ry = ag.root.rotation.y;
+        this.feet[f * 4] = o.x + Math.sin(ry) * back; this.feet[f * 4 + 1] = y; this.feet[f * 4 + 2] = o.z + Math.cos(ry) * back; this.feet[f * 4 + 3] = a.alive ? 0.45 : 0.75;
         f++;
       }
     }
