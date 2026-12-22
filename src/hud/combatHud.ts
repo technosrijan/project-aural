@@ -144,7 +144,8 @@ export class CombatHud {
   sight(kind: string, w: number): void {
     const k = kind === 'holo' || kind === 'optic' ? kind : '';
     if (k !== this.sightKind) { this.sightKind = k; this.sightEl.className = 'c-sight' + (k ? ' ' + k : ''); }
-    if (!k) return;
+    // back to a gun without its own reticle: the crosshair has to come back too
+    if (!k) { document.body.classList.remove('sighted'); return; }
     const o = k === 'optic' ? Math.max(0, Math.min(1, (w - 0.75) / 0.2)) : Math.max(0, Math.min(1, (w - 0.6) / 0.35));
     this.sightEl.style.opacity = o.toFixed(3);
     document.body.classList.toggle('sighted', o > 0.5);
