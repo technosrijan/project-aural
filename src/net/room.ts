@@ -9,7 +9,7 @@ import { openSignal, type Signal, type SignalMsg } from './signal';
 
 export interface PeerInfo { id: string; name: string }
 
-export const NET_VERSION = 1;
+export const NET_VERSION = 2;
 
 export class Room {
   readonly links = new Map<string, PeerLink>();

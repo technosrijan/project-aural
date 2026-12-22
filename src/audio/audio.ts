@@ -127,7 +127,7 @@ export class Audio {
     s.start();
   }
 
-  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0): void {
+  private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0): void {
     const c = this.ctx;
     if (!c || !buf || !this.master) return;
     const s = c.createBufferSource();
@@ -135,7 +135,11 @@ export class Audio {
     s.playbackRate.value = rate;
     const g = c.createGain();
     g.gain.value = gain;
-    s.connect(g);
+    if (cut > 0) {
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 0.4;
+      s.connect(f); f.connect(g);
+    } else s.connect(g);
     if (pan !== 0 && c.createStereoPanner) {
       const p = c.createStereoPanner();
       p.pan.value = pan;
@@ -201,13 +205,13 @@ export class Audio {
    * further out the boom arrives late (sound travels 343 m/s) and, for supersonic guns,
    * the bullet's crack comes first.
    */
-  gunAt(gun: number, dist: number, pan: number): void {
+  gunAt(gun: number, dist: number, pan: number, cut = 0): void {
     const spec = CATALOG[gun], snd = spec?.sound;
     const quiet = snd?.quiet ? 0.45 : 1;
     const near = 1 / (1 + dist / 10);
-    if (dist < 25) this.play(this.gunTakes[gun]?.[0] ?? null, 0.9 * near * quiet, pan * 0.8, 0.9);
+    if (dist < 25) this.play(this.gunTakes[gun]?.[0] ?? null, 0.9 * near * quiet, pan * 0.8, 0.9, 0, 0, cut);
     if (snd && snd.crack > 0 && !snd.quiet && dist > 12) this.play(this.crackBuf, Math.min(0.5, 0.2 + dist / 150), pan * 0.5, 1);
-    this.play(this.farTakes[gun] ?? null, Math.min(0.65, 0.25 + dist / 110) * quiet, pan * 0.6, 1, dist > 12 ? dist / 343 : 0);
+    this.play(this.farTakes[gun] ?? null, Math.min(0.65, 0.25 + dist / 110) * quiet, pan * 0.6, 1, dist > 12 ? dist / 343 : 0, 0, cut);
   }
 
   /** Hit confirmation for your own shot. */
@@ -238,17 +242,18 @@ export class Audio {
     this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
     s.playbackRate.value = 0.92 + ((this.stepIdx * 37) % 17) / 100;
     const g = c.createGain();
-    g.gain.value = 0.55 * loud;
+    // your own steps stay under everyone else's: theirs are the ones that tell you something
+    g.gain.value = 0.36 * loud;
     s.connect(g); g.connect(this.master);
     s.start();
   }
 
-  /** Someone else's footstep, dist in metres, pan -1..1. Heard out to about 22 m. */
-  stepAt(dist: number, pan: number, loud: number): void {
+  /** Someone else's footstep, dist in metres, pan -1..1, cut: muffling (Hz). Heard out to about 22 m; teammates' are softer. */
+  stepAt(dist: number, pan: number, loud: number, cut = 0, mate = false): void {
     if (dist > 22 || this.stepBufs.length === 0) return;
-    const g = loud * 0.9 / (1 + dist / 5);
+    const g = loud * (mate ? 0.45 : 1.1) * (1 - dist / 26) / (1 + dist / 8);
     this.stepIdx = (this.stepIdx + 1) % this.stepBufs.length;
-    this.play(this.stepBufs[this.stepIdx], g, pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100);
+    this.play(this.stepBufs[this.stepIdx], g, pan * 0.85, 0.85 + ((this.stepIdx * 31) % 13) / 100, 0, 0, cut);
   }
   roundStart(): void { this.play(this.startBuf, 0.45); }
   /** interface sounds: tap, select, confirm, a screen sweeping in */

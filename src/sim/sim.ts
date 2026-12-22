@@ -4,7 +4,7 @@ import { MAP, type MapDef } from './map';
 import type { Tuning } from '../config/tuning';
 import {
   BTN_ABILITY, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, PlayerState, TICK_DT, TICK_RATE, eyePos,
-  CommandRing, makeCommand, moveActor, type InputCommand,
+  CommandRing, eyeHeight, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
 import { CATALOG, GUN_IDS } from '../arsenal/catalog';
@@ -30,6 +30,11 @@ const GUN_PEN = CATALOG.map((g) => g.pen);
 const PEN_DEPTH = [0, 0.3, 0.65, 1.25];
 const PEN_KEEP = 0.45;
 const penO = new Vector3();
+/** how many ticks back positions are kept, for checking shots against what the shooter saw */
+const HIST = 32, HIST_ACTORS = 16, HIST_F = 6;
+/** the furthest back a shot is checked (ticks, a quarter second): keeps very laggy shots fair */
+const MAX_REWIND = 15;
+const past = new Float32Array(HIST_F);
 const DEG = Math.PI / 180;
 /** team deathmatch: an enemy closer than this (metres) to your spawn moves you elsewhere */
 const TDM_SAFE = 16;
@@ -92,6 +97,19 @@ export class Actor {
   remote = false;
   /** buy phase: said they're done buying */
   ready = false;
+  /**
+   * What was on this person's screen when they gave the command being played, as sim time in ticks
+   * (NaN: check their shots against the present). seenAt: when they saw everyone else;
+   * selfAt: when they saw their own position.
+   */
+  seenAt = NaN;
+  selfAt = NaN;
+  /** multiplayer host: this person's next input hasn't arrived, so they wait a tick (it plays when it comes) */
+  skip = false;
+  /** multiplayer host: an extra, older command to play first this tick (working off a backlog) */
+  pre: InputCommand | null = null;
+  /** alive when this tick's shots began: two people who shoot each other on the same tick both hit */
+  armed = false;
   /**
    * team is the side played this round (attack or defend; Strike swaps it at half);
    * squad is who you're with for the whole match (0 yours, 1 theirs; in free-for-all
@@ -175,7 +193,6 @@ const sDir = new Vector3();
 const losO = new Vector3();
 const losD = new Vector3();
 const smokeAt = new Vector3();
-const rwPos = new Vector3();
 
 export type Mode = 'practice' | 'match';
 
@@ -209,11 +226,14 @@ export class Sim {
    * comes from the host. null: the normal local game (also the host).
    */
   net: 'client' | null = null;
-  /**
-   * Host: where a target stood when a remote shooter saw it (lag compensation). Writes the
-   * position into out and returns true, or false to use where it stands now.
-   */
-  rewind: ((shooter: number, target: number, out: Vector3) => boolean) | null = null;
+  /** where everyone was on recent ticks: feet x y z, crouch, head lean x z */
+  private readonly hist = new Float32Array(HIST * HIST_ACTORS * HIST_F);
+  private readonly histTick = new Int32Array(HIST).fill(-1);
+  /** the run speed your own gun allowed on recent ticks, so replays after a correction match */
+  private readonly mulAt = new Float32Array(128).fill(1);
+  /** matches with friends run on the game's own gun and movement numbers, whatever this phone's settings say */
+  private standard = false;
+  private stdMove: Tuning['movement'] | null = null;
   private botCount = -1;
   private botDifficulty: Difficulty = 'normal';
   private defs: WeaponDef[];
@@ -239,6 +259,39 @@ export class Sim {
   }
 
   get you(): Actor { return this.actors[0]; }
+
+  /** The movement numbers in force. */
+  get move(): Tuning['movement'] { return this.standard && this.stdMove ? this.stdMove : this.tuning.movement; }
+  /** Same guns and movement for everyone (matches with friends), or back to this phone's own. */
+  setStandard(on: boolean, move?: Tuning['movement']): void {
+    this.standard = on;
+    if (move) this.stdMove = move;
+    this.defs = on ? CATALOG.map((g) => g.stats) : GUN_KEYS.map((k) => this.tuning.weapons[k] as WeaponDef);
+  }
+
+  /** Remembers where everyone stands at the end of this tick. */
+  private record(): void {
+    const s = this.tick % HIST, n = Math.min(this.actors.length, HIST_ACTORS);
+    this.histTick[s] = this.tick;
+    for (let i = 0; i < n; i++) {
+      const p = this.actors[i].s, o = (s * HIST_ACTORS + i) * HIST_F, h = this.hist;
+      h[o] = p.pos.x; h[o + 1] = p.pos.y; h[o + 2] = p.pos.z; h[o + 3] = p.crouch;
+      h[o + 4] = Math.cos(p.yaw) * p.leanOff; h[o + 5] = -Math.sin(p.yaw) * p.leanOff;
+    }
+  }
+
+  /** Where actor i was at sim time t (ticks, may fall between two): writes `past`. False if not known. */
+  private at(i: number, t: number): boolean {
+    if (!(t === t) || i >= HIST_ACTORS) return false;
+    t = Math.max(this.tick - MAX_REWIND, Math.min(this.tick - 1, t));
+    const t0 = Math.floor(t), f = t - t0, s0 = t0 % HIST, s1 = (t0 + 1) % HIST;
+    if (t0 < 0 || this.histTick[s0] !== t0) return false;
+    const h = this.hist, o0 = (s0 * HIST_ACTORS + i) * HIST_F, o1 = (s1 * HIST_ACTORS + i) * HIST_F;
+    // the newer end may be this very tick, not recorded yet, or past a respawn: then use the older one
+    const blend = f > 0 && this.histTick[s1] === t0 + 1 && Math.abs(h[o1] - h[o0]) + Math.abs(h[o1 + 2] - h[o0 + 2]) < 3;
+    for (let k = 0; k < HIST_F; k++) past[k] = blend ? h[o0 + k] + (h[o1 + k] - h[o0 + k]) * f : h[o0 + k];
+    return true;
+  }
 
   /**
    * Spare ammo never runs out: practice, team deathmatch and free-for-all, where the
@@ -300,6 +353,11 @@ export class Sim {
   private assignPosts(): void {
     const posts = this.nav.posts.slice();
     for (let i = posts.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); const t = posts[i]; posts[i] = posts[j]; posts[j] = t; }
+    // deal them out site by site, so a squad never leaves one side of the map empty by chance
+    const near = [posts.filter((n) => this.nearSite(this.nav.x[n], this.nav.z[n]) === 0), posts.filter((n) => this.nearSite(this.nav.x[n], this.nav.z[n]) === 1)];
+    const lead = this.rng.int(2);
+    posts.length = 0;
+    for (let i = 0; near[0].length || near[1].length; i++) { const q = near[(i + lead) % 2].length ? near[(i + lead) % 2] : near[(i + lead + 1) % 2]; posts.push(q.shift()!); }
     let k = 0;
     const kind = this.match?.kind;
     for (const a of this.actors) {
@@ -382,16 +440,16 @@ export class Sim {
       for (const o of this.actors) if (o.alive && this.foes(a, o)) d = Math.min(d, Math.hypot(o.s.pos.x - x, o.s.pos.z - z));
       return d;
     };
-    if (foeDist(p.pos.x, p.pos.z) >= TDM_SAFE) return;
+    if (foeDist(p.pos.x, p.pos.z) >= TDM_SAFE && !this.watched(a, p.pos.x, p.pos.y, p.pos.z)) return;
     const as = this.map.attackerSpawn, ds = this.map.defenderSpawn;
     const ownX = a.team === Team.Attack ? as.x : ds.x0 + 2 * ds.dx, ownZ = a.team === Team.Attack ? as.z : ds.z;
     const othX = a.team === Team.Attack ? ds.x0 + 2 * ds.dx : as.x, othZ = a.team === Team.Attack ? ds.z : as.z;
-    let best = -1, bestD = foeDist(p.pos.x, p.pos.z);
+    let best = -1, bestD = foeDist(p.pos.x, p.pos.z) - (this.watched(a, p.pos.x, p.pos.y, p.pos.z) ? 60 : 0);
     for (let k = 0; k < 18; k++) {
       const i = this.rng.int(n);
       if (nav.y[i] > 0.6) continue;
       if (Math.hypot(nav.x[i] - ownX, nav.z[i] - ownZ) > Math.hypot(nav.x[i] - othX, nav.z[i] - othZ)) continue;
-      const d = foeDist(nav.x[i], nav.z[i]);
+      const d = foeDist(nav.x[i], nav.z[i]) - (this.watched(a, nav.x[i], nav.y[i], nav.z[i]) ? 60 : 0);
       if (d > bestD) { bestD = d; best = i; }
     }
     if (best < 0) return;
@@ -400,15 +458,25 @@ export class Sim {
     p.yaw = Math.atan2(nav.x[best] - othX, nav.z[best] - othZ);
   }
 
+  /** Is a living enemy within 55 m of this spot, with nothing between them and someone standing there? */
+  private watched(a: Actor, x: number, y: number, z: number): boolean {
+    for (const o of this.actors) {
+      if (o === a || !o.alive || !this.foes(a, o)) continue;
+      if (Math.hypot(o.s.pos.x - x, o.s.pos.z - z) < 55 && this.lineClear(x, y + 1.5, z, o.s.pos.x, o.s.pos.y + 1.5, o.s.pos.z)) return true;
+    }
+    return false;
+  }
+
   /** Free-for-all: the spot, of a dozen tried, furthest from anyone alive. */
   private ffaSpawn(a: Actor): void {
     const nav = this.nav, n = nav.x.length, p = a.s;
-    let best = 0, bestD = -1;
+    let best = 0, bestD = -1e9;
     for (let k = 0; k < 14; k++) {
       const i = this.rng.int(n);
       if (nav.y[i] > 0.6) continue;
       let dmin = 1e9;
       for (const o of this.actors) if (o !== a && o.alive) dmin = Math.min(dmin, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
+      if (this.watched(a, nav.x[i], nav.y[i], nav.z[i])) dmin -= 60;
       if (dmin > bestD) { bestD = dmin; best = i; }
     }
     p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
@@ -441,7 +509,7 @@ export class Sim {
     this.dummyPrev.set(this.dummyPos);
     this.tick++;
     this.updateDummies();
-    const actors = this.actors, m = this.tuning.movement, match = this.match;
+    const actors = this.actors, m = this.move, match = this.match;
     if (match) this.stepMatch(match, cmd);
     if (match && match.phase === Phase.Over) {
       // the match is decided: everyone stands where they are, nobody scores behind the results
@@ -457,8 +525,15 @@ export class Sim {
         if (respawns && (!match || match.phase === Phase.Live) && this.tick >= a.respawnAt) this.respawnActor(a);
         continue;
       }
+      if (a.skip) { a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw; continue; }
       // the player plays the given command; a bot plays its own (a bot with no brain stands still)
       const c = i === 0 ? cmd : a.cmd;
+      const x0 = a.s.pos.x, y0 = a.s.pos.y, z0 = a.s.pos.z, yaw0 = a.s.yaw;
+      if (a.pre) {
+        if (a.acting) { a.pre.moveX = 0; a.pre.moveY = 0; a.pre.buttons &= ~BTN_FIRE; }
+        moveActor(a.s, a.pre, m, this.world, this.tick, GUN_MOBILITY[a.w.current] ?? 1);
+        if (a.pre.buy && !c.buy) c.buy = a.pre.buy;
+      }
       if (a.brain) {
         if (buying) { c.moveX = 0; c.moveY = 0; c.buttons = 0; c.yaw = a.s.yaw; c.pitch = 0; }
         else a.brain.think(this, a);
@@ -470,6 +545,7 @@ export class Sim {
         if (match) { this.fall(a); continue; }
         this.respawnActor(a);
       }
+      if (a.pre) { a.s.prevPos.set(x0, y0, z0); a.s.prevYaw = yaw0; }
       if (a.s.grounded) a.safe.copy(a.s.pos);
       if (buying) this.keepInSpawn(a);
       else if (match && match.kind === 'duel') this.keepInArena(a, match);
@@ -477,11 +553,17 @@ export class Sim {
       a.adsTicks = a.ads ? Math.min(a.adsTicks + 1, 600) : 0;
     }
     if (match && hasCharge(match.kind) && !buying) this.stepDrops(cmd);
+    // everyone standing when the tick's shots begin gets to fire, so two people who shoot each other on
+    // the same tick both hit; it used to go down the list, and whoever came first (the host) always won
+    for (const a of actors) a.armed = a.alive && !a.skip;
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
-      if (a.alive) this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying || a.acting);
+      if (!a.armed) continue;
+      if (a.pre) this.stepWeapon(a, a.pre, buying || a.acting);
+      this.stepWeapon(a, i === 0 ? cmd : a.cmd, buying || a.acting);
     }
     this.stepSmokes();
+    this.record();
   }
 
   /**
@@ -494,13 +576,15 @@ export class Sim {
     const buying = match !== null && match.phase === Phase.Buy;
     if (!a.alive) { a.s.prevPos.copy(a.s.pos); a.s.prevYaw = a.s.yaw; this.stepSmokes(); return; }
     if (a.acting) { cmd.moveX = 0; cmd.moveY = 0; cmd.buttons &= ~BTN_FIRE; }
-    moveActor(a.s, cmd, this.tuning.movement, this.world, this.tick);
+    const mul = this.mulAt[this.tick % 128] = GUN_MOBILITY[a.w.current] ?? 1;
+    moveActor(a.s, cmd, this.move, this.world, this.tick, mul);
     if (buying) this.keepInSpawn(a);
     else if (match && match.kind === 'duel') this.keepInArena(a, match);
     a.ads = (cmd.buttons & BTN_ADS) !== 0;
     a.adsTicks = a.ads ? Math.min(a.adsTicks + 1, 600) : 0;
     this.stepWeapon(a, cmd, buying || a.acting);
     this.stepSmokes();
+    this.record();
   }
 
   /** Multiplayer client: moves your character one tick without the gun (replaying inputs after a correction). */
@@ -508,7 +592,7 @@ export class Sim {
     const a = this.actors[0];
     if (!a.alive) return;
     const c = a.acting ? { ...cmd, moveX: 0, moveY: 0 } : cmd;
-    moveActor(a.s, c, this.tuning.movement, this.world, tick);
+    moveActor(a.s, c, this.move, this.world, tick, this.mulAt[tick % 128]);
     if (this.match?.phase === Phase.Buy) this.keepInSpawn(a);
     else if (this.match?.kind === 'duel') this.keepInArena(a, this.match);
   }
@@ -960,6 +1044,13 @@ export class Sim {
     return -1;
   }
 
+  /** The site a point is closer to: 0 A, 1 B. */
+  nearSite(x: number, z: number): number {
+    const A = this.map.look.siteRectA, B = this.map.look.siteRectB;
+    const d = (r: readonly number[]) => Math.hypot(x - (r[0] + r[2]) / 2, z - (r[1] + r[3]) / 2);
+    return d(A) <= d(B) ? 0 : 1;
+  }
+
   private wantsAct(a: Actor, cmd: InputCommand): boolean {
     return ((a.index === 0 ? cmd.buttons : a.cmd.buttons) & BTN_ACT) !== 0;
   }
@@ -1149,13 +1240,27 @@ export class Sim {
       }
     }
     const chargeNode = nav.nearest(ch.x, ch.y, ch.z);
+    // with four or more attacking, one goes a different way for the first part of the round: it holds the
+    // middle or the far side, so the attack isn't always the whole squad through one door
+    let lurker = -1, atk = 0;
+    if (ch.state === ChargeState.Carried && mt.phaseEnd - this.tick > (mt.rules.roundS - 45) * TICK_RATE) {
+      for (const a of this.actors) if (a.alive && a.team === Team.Attack) { atk++; if (a.brain && a.index !== ch.carrier) lurker = a.index; }
+      if (atk < 4) lurker = -1;
+    }
+    let defuser = -1, dd = Infinity;
+    if (ch.state === ChargeState.Planted) for (const a of this.actors) {
+      if (!a.brain || !a.alive || a.team !== Team.Defend) continue;
+      const d = Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z);
+      if (d < dd) { dd = d; defuser = a.index; }
+    }
     for (const a of this.actors) {
       const b = a.brain;
       if (!b || !a.alive) continue;
-      b.act = false;
+      b.act = false; b.goTo(NaN, NaN);
       if (a.team === Team.Attack) {
         if (ch.state === ChargeState.Dropped && a.index === fetcher) {
           b.retarget(this, a, chargeNode);
+          b.goTo(ch.x, ch.z);
         } else if (ch.state === ChargeState.Planted) {
           // guard the plant from somewhere nearby
           if (Math.hypot(nav.x[b.post] - ch.x, nav.z[b.post] - ch.z) > 12) {
@@ -1163,6 +1268,17 @@ export class Sim {
             b.retarget(this, a, near.length ? near[this.rng.int(near.length)] : chargeNode);
           }
         } else {
+          if (a.index === lurker) {
+            let far = -1, fd = -1;
+            for (const name of this.map.pushTargets) {
+              const i = nav.names.indexOf(name);
+              if (i < 0) continue;
+              const r = mt.plan === 0 ? this.map.look.siteRectA : this.map.look.siteRectB;
+              const d = Math.hypot(nav.x[i] - (r[0] + r[2]) / 2, nav.z[i] - (r[1] + r[3]) / 2);
+              if (d > fd) { fd = d; far = i; }
+            }
+            if (far >= 0) { b.retarget(this, a, far); continue; }
+          }
           const site = this.nodesOnSite(mt.plan);
           if (!site.length) continue;
           const carrying = ch.state === ChargeState.Carried && ch.carrier === a.index;
@@ -1173,8 +1289,9 @@ export class Sim {
           if (this.siteAt(nav.x[b.post], nav.z[b.post]) !== mt.plan) b.retarget(this, a, site[(a.index * 5 + mt.round) % site.length]);
         }
       } else if (ch.state === ChargeState.Planted) {
-        // defenders go to the charge; whoever gets there defuses when it's clear
+        // defenders go to the charge; the nearest one walks right up to it and defuses when it's clear
         b.retarget(this, a, chargeNode);
+        if (a.index === defuser) b.goTo(ch.x, ch.z);
         if (Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.5 && !b.seen) b.act = true;
       }
     }
@@ -1240,7 +1357,7 @@ export class Sim {
       a.load.smokes--;
       a.abilityOut = false;
       a.abilityBusy = this.smokes.def.recoverMs / 1000;
-      a.w.equipTotal = a.w.equipT = this.defs[a.w.slot].equipMs / 1000;
+      a.w.equipTotal = a.w.equipT = this.defs[a.w.current].equipMs / 1000;
       a.w.triggerPrev = true; // the throw's press doesn't also fire the gun
       const e = this.events.push(Ev.Cast, a.index); this.events.target[e] = slot;
     }
@@ -1252,13 +1369,16 @@ export class Sim {
   }
 
   private updateDummies(): void {
-    const t = this.tick * TICK_DT;
     const dm = this.map.dummies;
     for (let i = 0; i < dm.length; i++) {
-      const d = dm[i];
-      this.dummyPos[i * 2] = d.x + d.strafeAmp * Math.sin(t * d.strafeHz * Math.PI * 2);
-      this.dummyPos[i * 2 + 1] = d.z;
+      this.dummyPos[i * 2] = this.dummyX(i, this.tick);
+      this.dummyPos[i * 2 + 1] = dm[i].z;
     }
+  }
+  /** Range dummy i's x at sim time t (ticks). */
+  private dummyX(i: number, t: number): number {
+    const d = this.map.dummies[i];
+    return d.x + d.strafeAmp * Math.sin(t * TICK_DT * d.strafeHz * Math.PI * 2);
   }
 
   /** A gun's numbers, by gun id. */
@@ -1272,7 +1392,7 @@ export class Sim {
     a.prevBtn = c.buttons;
     // the smoke in hand takes the fire button
     const busy = this.stepAbility(a, c, pressed, buying);
-    if (a.s.sprinting) w.sprintBlock = this.tuning.fire.sprintToFireMs / 1000;
+    if (a.s.sprinting) w.sprintBlock = (this.standard ? 120 : this.tuning.fire.sprintToFireMs) / 1000;
     if (pressed & BTN_SWAP) {
       const to = w.slot === Slot.Rifle ? Slot.Pistol : Slot.Rifle;
       if (w.startSwap(to, this.defs[w.gun[to]])) { const e = ev.push(Ev.Swap, a.index); ev.slot[e] = w.gun[to]; }
@@ -1307,7 +1427,7 @@ export class Sim {
     const sp = a.s;
     // crouched shots are steadier
     w.spread = spreadFor(def, w.bloom, Math.hypot(sp.vel.x, sp.vel.z), sp.grounded, adsWeight(def, a.ads, a.adsTicks),
-      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * sp.crouch);
+      this.move.accurateBelow, this.move.runSpeed) * (1 - 0.3 * sp.crouch);
   }
 
   /** Current aim direction of an actor including recoil (no spread), into out. */
@@ -1321,7 +1441,7 @@ export class Sim {
     const w = a.w, p = a.s;
     a.lastShotTick = this.tick;
     const spread = spreadFor(def, w.bloom, Math.hypot(p.vel.x, p.vel.z), p.grounded, adsWeight(def, a.ads, a.adsTicks),
-      this.tuning.movement.accurateBelow, this.tuning.movement.runSpeed) * (1 - 0.3 * p.crouch) * DEG;
+      this.move.accurateBelow, this.move.runSpeed) * (1 - 0.3 * p.crouch) * DEG;
     const pellets = def.pellets > 1 ? def.pellets : 1;
     for (let k = 0; k < pellets; k++) {
       // cone sample: a single bullet is weighted toward the centre, pellets fill the cone evenly
@@ -1334,6 +1454,8 @@ export class Sim {
       const cp = Math.cos(pitch);
       sDir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
       eyePos(p, sOrigin);
+      // from where your screen showed you standing: the crosshair was on target from there
+      if (this.at(a.index, a.selfAt)) sOrigin.set(past[0] + past[4], past[1] + eyeHeight(p), past[2] + past[5]);
       this.resolveShot(a, def, k > 0);
     }
     w.kick(def, a.ads);
@@ -1437,19 +1559,19 @@ export class Sim {
     const h = this.hit;
     h.kind = 0; h.index = -1; h.zone = Zone.None; h.dist = far;
     const actors = this.actors;
-    const rw = this.rewind && actors[shooter]?.remote ? this.rewind : null;
+    // targets are hit where the shooter's screen showed them, not where they have moved to since
+    const seen = actors[shooter]?.seenAt ?? NaN;
     for (let i = 0; i < actors.length; i++) {
       const t = actors[i];
       if (i === shooter || !t.alive || t.squad === squad || t.guardUntil > this.tick) continue;
-      // a shooter on another phone saw targets a moment in the past: hit them where they were seen
-      const tp = rw && rw(shooter, i, rwPos) ? rwPos : t.s.pos;
       const ts = t.s, lo = ts.leanOff;
-      const dist = rayBody(o, d, tp.x, tp.y, tp.z, zoneOut, ts.crouch, Math.cos(ts.yaw) * lo, -Math.sin(ts.yaw) * lo);
+      const dist = this.at(i, seen) ? rayBody(o, d, past[0], past[1], past[2], zoneOut, past[3], past[4], past[5])
+        : rayBody(o, d, ts.pos.x, ts.pos.y, ts.pos.z, zoneOut, ts.crouch, Math.cos(ts.yaw) * lo, -Math.sin(ts.yaw) * lo);
       if (dist < h.dist) { h.dist = dist; h.kind = 2; h.index = i; h.zone = zoneOut[0]; }
     }
     if (shooter === 0) {
       for (let i = 0; i < this.dummyCount; i++) {
-        const dist = rayBody(o, d, this.dummyPos[i * 2], 0, this.dummyPos[i * 2 + 1], zoneOut);
+        const dist = rayBody(o, d, seen === seen ? this.dummyX(i, seen) : this.dummyPos[i * 2], 0, this.dummyPos[i * 2 + 1], zoneOut);
         if (dist < h.dist) { h.dist = dist; h.kind = 3; h.index = i; h.zone = zoneOut[0]; }
       }
     }

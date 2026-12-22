@@ -42,6 +42,7 @@ import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
+import { Pacer } from './game/pacer';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
@@ -83,9 +84,6 @@ rotateOverlay();
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
-const vignette = document.createElement('div');
-vignette.id = 'vignette';
-document.body.appendChild(vignette);
 const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
@@ -288,6 +286,8 @@ const MAX_TARGETS = sim.dummyCount + 9;
 const targets = new Float32Array(MAX_TARGETS * 3);
 let targetCount = 0;
 let acc = 0;
+/** what is left of the knock the last hits gave your aim (rad) */
+let flinchP = 0, flinchY = 0;
 let lastFrame = 0;
 let started = false;
 let lastEvent = 0;
@@ -303,6 +303,8 @@ let lastClock = -1;
 // the menu hid the characters and props; they come back when play starts
 let menuHidden = false;
 let menuFrames = 0;
+let menuRest = false, lastTouchAt = 0;
+window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
   menuHidden = false;
@@ -436,7 +438,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
   matchHud.setMatch(true);
   vm.want(sim.you.w.gun[0]);
   setTimeout(() => gunLibrary.prefetchAll(), 6000);
-  yaw = sim.player.yaw; pitch = 0;
+  yaw = sim.player.yaw; pitch = 0; flinchP = flinchY = 0;
   killedBy = '';
   lastClock = -1;
   streak = 0;
@@ -523,6 +525,21 @@ function panOf(x: number, z: number): number {
 }
 
 /**
+ * How a sound at a world point reaches you, as a low-pass cutoff in Hz (0: untouched). A wall in
+ * between muffles it a lot, coming from behind you a little, which is what tells front from back
+ * when left and right sound the same.
+ */
+function cutOf(x: number, y: number, z: number): number {
+  toPoint.set(x - eye.x, y - eye.y, z - eye.z);
+  const d = toPoint.length();
+  if (d < 1) return 0;
+  toPoint.multiplyScalar(1 / d);
+  if (sim.world.raycast(eye, toPoint, d) < d - 0.4) return 1100;
+  const front = toPoint.x * -Math.sin(yaw) + toPoint.z * -Math.cos(yaw);
+  return front < -0.2 ? 2600 : 0;
+}
+
+/**
  * Reads what the sim did since last frame and shows it now: tracers, marks,
  * hit markers, sounds, the kill feed. Runs right after the ticks, before drawing.
  */
@@ -568,11 +585,11 @@ function handleEvents(now: number): void {
         if (a) {
           const yw = a.s.yaw;
           muzzle.set(v[o] - Math.sin(yw) * 0.55 + Math.cos(yw) * 0.1, v[o + 1] - 0.3, v[o + 2] - Math.cos(yw) * 0.55 - Math.sin(yw) * 0.1);
-          fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
+          if (!CATALOG[ev.slot[e]]?.sound.quiet) fx.tracers.add(muzzle.x, muzzle.y, muzzle.z, bx, by, bz, now, 1);
           // a bot's flash lights its surroundings too, if it's near and brighter than what's lit now
           const fd = Math.hypot(muzzle.x - eye.x, muzzle.z - eye.z);
           if (fd < 35 && flashI < 0.9) { flashI = 1.1; flashP.copy(muzzle); }
-          if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]));
+          if (!bench.running && !pellet) audio.gunAt(ev.slot[e], Math.hypot(v[o] - eye.x, v[o + 2] - eye.z), panOf(v[o], v[o + 2]), cutOf(v[o], v[o + 1], v[o + 2]));
         }
       }
       const tgt = ev.target[e];
@@ -603,8 +620,9 @@ function handleEvents(now: number): void {
             const side = Math.max(-1, Math.min(1, -Math.sin(bearing)));
             const heavy = Math.min(1, ev.dmg[e] / 60);
             feel.hurt(side, heavy);
-            // the hit knocks your aim a little (up, and away from the shooter), as a flinch does
-            if (!bench.running && tuning.feel.shake > 0) { pitch += (0.35 + 0.5 * heavy) * DEG; yaw += side * 0.25 * DEG; }
+            // the hit knocks your aim a little (up, and away from the shooter), the same for everyone, and
+            // it settles back within a third of a second: being shot first must not cost you your aim for good
+            if (!bench.running) { const fp = Math.min(0.8 * DEG - flinchP, (0.25 + 0.35 * heavy) * DEG), fy = side * 0.2 * DEG; if (fp > 0) { pitch += fp; flinchP += fp; } yaw += fy; flinchY += fy; }
             hurtFlash = Math.min(1, hurtFlash + 0.45 + heavy * 0.5);
             if (!bench.running) audio.hurt(panOf(a.s.pos.x, a.s.pos.z));
           }
@@ -657,7 +675,7 @@ function handleEvents(now: number): void {
     else if (type === Ev.Ability && who === 0 && !bench.running) audio.swap();
     if (type === Ev.Respawn) fRespawns++;
     if (type === Ev.Respawn && who === 0 && !bench.running) {
-      yaw = sim.player.yaw; pitch = 0; deathEye = 0; specIdx = -1;
+      yaw = sim.player.yaw; pitch = 0; flinchP = flinchY = 0; deathEye = 0; specIdx = -1;
     }
   }
 }
@@ -793,32 +811,25 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 
 // ---------------------------------------------------------------- frame
-let snapDebt = 0;
-function snapStep(dtMs: number): number {
-  const iv = stats.intervalMs;
-  if (!stats.warm || dtMs > 100 || !(iv > 4)) { snapDebt = 0; return dtMs; }
-  const n = Math.max(1, Math.round(dtMs / iv));
-  let step = n * iv;
-  if (Math.abs(dtMs - step) > iv * 0.3) { snapDebt = 0; return dtMs; }
-  snapDebt += dtMs - step;
-  const pay = snapDebt * 0.1;
-  step += pay; snapDebt -= pay;
-  return step;
-}
+const pacer = new Pacer();
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
-  // the screen shows frames exactly one refresh apart, but the timestamps we get wobble by a
-  // millisecond or two; stepping the game by the wobble makes motion judder. Step by whole
-  // refreshes instead, and pay back any real drift a little each frame.
-  const stepMs = snapStep(dtMs);
   const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
   if (inMenu) { menuFrame(now); return; }
   const cpu0 = performance.now();
+  // even steps in time with the screen, drawing as close to the newest tick as it can (see Pacer)
+  const stepMs = pacer.step(dtMs, stats.intervalMs, stats.warm, acc * 1000);
+  // a knock from being hit wears off by itself, back to where you were aiming
+  if (flinchP !== 0 || flinchY !== 0) {
+    const k = 1 - Math.exp(-11 * Math.min(dtMs, 100) / 1000), dp = flinchP * k, dy = flinchY * k;
+    pitch -= dp; yaw -= dy; flinchP -= dp; flinchY -= dy;
+    if (Math.abs(flinchP) + Math.abs(flinchY) < 1e-5) { pitch -= flinchP; yaw -= flinchY; flinchP = flinchY = 0; }
+  }
 
   // 1. view: input that arrived since the last frame is applied now
   controls.sampleGyro(now);
@@ -877,6 +888,10 @@ function frame(now: number): void {
   }
   firingPrev = firing;
   const alpha = Math.max(0, acc / TICK_DT);
+  // what this frame shows is what the next shot is judged against: you hit what you saw. (With friends,
+  // the host works out what a guest saw of others; a guest only says how far behind it drew itself.)
+  sim.you.selfAt = sim.tick - 1 + alpha;
+  sim.you.seenAt = net?.isClient ? NaN : sim.you.selfAt;
 
   // with friends: the other players between the host's last two updates
   net?.beforeRender(now);
@@ -999,7 +1014,8 @@ function frame(now: number): void {
       botsInView++;
       // in view and nothing in the way: they show on the minimap for a moment
       const dist = toPoint.length();
-      if (i < 16 && dist < 70 && sim.world.raycast(eye, toPoint.normalize(), dist) >= dist - 0.3) spottedUntil[i] = now + 1500;
+      if (i < 16 && dist < 70 && !sim.smokes.blocks(sim.tick, eye.x, eye.y, eye.z, a.s.pos.x, a.s.pos.y + 1, a.s.pos.z)
+        && sim.world.raycast(eye, toPoint.normalize(), dist) >= dist - 0.3) spottedUntil[i] = now + 1500;
     }
   }
   {
@@ -1009,7 +1025,8 @@ function frame(now: number): void {
       const a = sim.actors[i];
       if (!a.alive) continue;
       // a foe that just fired shows faintly too, the way a shot gives away a position
-      const heard = isFoe(a) && simT - a.lastShotTick < 40;
+      // (not a suppressed gun, and not from the far side of the map)
+      const heard = isFoe(a) && simT - a.lastShotTick < 40 && !CATALOG[a.w.current]?.sound.quiet && Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z) < 60;
       const kind = isAlly(a) ? 0 : spottedUntil[i] > now ? 1 : heard ? 3 : -1;
       if (kind < 0) continue;
       radarDots[n * 3] = a.s.pos.x; radarDots[n * 3 + 1] = a.s.pos.z; radarDots[n * 3 + 2] = kind; n++;
@@ -1077,6 +1094,7 @@ function frame(now: number): void {
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position, now / 1000);
   world.tick(now / 1000);
+  gfx.vignette = 1;
   gfx.render(tuning.feel.viewmodel && you.alive && !scoped && !opticIn ? vmPass : null);
   if (matchHud.shopShowing) drawShopGun(dtSec);
   const cpuMs = performance.now() - cpu0;
@@ -1115,7 +1133,7 @@ function enemySteps(dt: number): void {
     stepDist[i] += sp * dt;
     if (stepDist[i] >= 1.9) {
       stepDist[i] = 0;
-      audio.stepAt(Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), panOf(a.s.pos.x, a.s.pos.z), Math.min(1, sp / 5));
+      audio.stepAt(Math.hypot(a.s.pos.x - eye.x, a.s.pos.z - eye.z), panOf(a.s.pos.x, a.s.pos.z), Math.min(1, sp / 5), cutOf(a.s.pos.x, a.s.pos.y + 0.6, a.s.pos.z), isAlly(a));
     }
   }
 }
@@ -1421,6 +1439,8 @@ function showMenu(): void {
 
 /** The main menu's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
+  // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
+  if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
   const v = MAP.look.menuView, t = now / 1000;
   const squad = agentsReady;
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
@@ -1451,6 +1471,7 @@ function menuFrame(now: number): void {
     menuAgents.update(menuSquad, 1, 0, now, (a) => menuShow[menuSquad.indexOf(a)]);
   }
   sky.update(gfx.camera.position, t);
+  gfx.vignette = 0;
   gfx.render(null);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   const cv = gfx.renderer.domElement, cr = rectOf(cv);

@@ -43,6 +43,9 @@ export class GameRenderer {
   private readonly texelU = { value: new Vector2(1, 1) };
   private readonly hurtU = { value: 0 };
   private readonly lowU = { value: 0 };
+  /** 0..1: the picture darkens a little toward its corners (done here, not as a layer over the canvas) */
+  vignette = 0;
+  private readonly vigU = { value: 0 };
   private readonly resU = { value: new Vector2(1, 1) };
   /** 0..1: the red flash of a hit, and how low your health is (the picture drains toward grey) */
   hurt = 0;
@@ -104,7 +107,8 @@ export class GameRenderer {
       sh.uniforms.uHurt = this.hurtU;
       sh.uniforms.uLow = this.lowU;
       sh.uniforms.uRes = this.resU;
-      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.uniforms.uVig = this.vigU;
+      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
         vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
         vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
@@ -118,6 +122,8 @@ export class GameRenderer {
         c0 = mix(c0, vec3(lum) * vec3(1.05, 0.92, 0.9), uLow * 0.55);
         c0 *= 1.0 - uLow * 0.45 * edge;
         c0 = mix(c0, c0 * vec3(1.0, 0.35, 0.3) + vec3(0.22, 0.0, 0.0), clamp(uHurt * (0.25 + 0.75 * edge), 0.0, 1.0));
+        vec2 vq = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+        c0 *= pow(1.0 - uVig * 0.32 * clamp((length(vq) * 0.7071 - 0.58) / 0.42, 0.0, 1.0), 2.2);
         sampledDiffuseColor.rgb = c0;
         diffuseColor *= sampledDiffuseColor;`);
     };
@@ -221,6 +227,7 @@ export class GameRenderer {
     this.sharpU.value = sharpen * 1.6;
     this.hurtU.value = this.hurt;
     this.lowU.value = this.lowHealth;
+    this.vigU.value = this.vignette;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);

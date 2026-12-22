@@ -5,6 +5,7 @@ import { gameAngle, toGame, vw } from '../platform/viewport';
 
 const GP = { x: 0, y: 0 };
 import { gyroToLook } from './gyroMap';
+import { gyroCurve } from './gyroCurve';
 
 /** What a touch is doing for its whole life. Decided once, on pointerdown. */
 const enum Role { None, Joystick, Look, Fire, Button, Edit }
@@ -499,9 +500,8 @@ export class Controls {
     if (!(g0.mode === 'off' || (g0.mode === 'ads' && !this.ads))) {
       gyroToLook(gameAngle(orientationAngle()), a, b, this.gyroOut);
       yawRate = this.gyroOut.yaw; pitchRate = this.gyroOut.pitch;
-      const dz = g0.deadzone;
-      yawRate = Math.abs(yawRate) < dz ? 0 : yawRate - Math.sign(yawRate) * dz;
-      pitchRate = Math.abs(pitchRate) < dz ? 0 : pitchRate - Math.sign(pitchRate) * dz;
+      yawRate = gyroCurve(yawRate, g0.deadzone);
+      pitchRate = gyroCurve(pitchRate, g0.deadzone);
       const zs = this.scopeK(g0.adsMult, g0.scopeMult);
       yawRate *= g0.sensitivity * zs * (g0.invertX ? -1 : 1);
       pitchRate *= g0.sensitivity * zs * g0.verticalMult * (g0.invertY ? -1 : 1);
