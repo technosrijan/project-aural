@@ -1366,7 +1366,8 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
     if (!there) continue;
     await page.waitForTimeout(500); // the kill's name has popped in and settled
     const r = await page.evaluate(() => {
-      const q = (s: string) => document.querySelector<HTMLElement>(s)!;
+      const q = (s: string) => document.querySelector<HTMLElement>(s)!, mh = (window as any).__aural.matchHud;
+      mh.setAct(0, 0); mh.setAct(3, 0, 'Longshot'); // the match takes it away again each frame
       const parts: { n: string; b: boolean; l: number; t: number; r: number; m: number; round: number }[] = [];
       const add = (n: string, e: HTMLElement, b: boolean) => {
         const o = e.getBoundingClientRect(); if (o.width <= 0 || getComputedStyle(e).display === 'none') return;
