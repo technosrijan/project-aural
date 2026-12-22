@@ -17,7 +17,7 @@ const LOOK: MapDef['look'] = {
   floor: 'paving', inlay: 0x9aa4ad, cladding: 0xe6d6b8,
   // an unpaved lane down the B alley and a garden lot in lower A main, earth with grass in it
   ground: [[28, 4, 36, 30], [-38, 14, -26, 30]], groundTint: [0.86, 0.8, 0.72], groundGrass: 0.55,
-  menuView: [0, 2.3, 29.5, 0, 0.03],
+  menuView: [2, 2.2, 10, 0.26, 0.12],
   rugs: [],
   wallUnder: 'brick',
   roofs: 'pitched',

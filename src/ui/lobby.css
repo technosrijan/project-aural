@@ -5,8 +5,8 @@
   font-family: var(--display); -webkit-user-select: none; user-select: none; }
 :where(.lobby) button { font-family: var(--display); color: inherit; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .lb-scrim { position: absolute; inset: 0; pointer-events: none; transition: background 0.35s var(--ease);
-  background: linear-gradient(90deg, rgba(6, 9, 14, 0.78) 0, rgba(6, 9, 14, 0.25) 30%, transparent 45%, transparent 62%, rgba(6, 9, 14, 0.55) 100%),
-    linear-gradient(180deg, rgba(6, 9, 14, 0.7), transparent 22%, transparent 70%, rgba(6, 9, 14, 0.6)); }
+  background: linear-gradient(90deg, rgba(6, 9, 14, 0.66) 0, rgba(6, 9, 14, 0.18) 28%, transparent 40%, transparent 68%, rgba(6, 9, 14, 0.42) 100%),
+    linear-gradient(180deg, rgba(6, 9, 14, 0.62), transparent 20%, transparent 78%, rgba(6, 9, 14, 0.45)); }
 .lobby[data-tab=armory] .lb-scrim { background: none; }   /* .lb-gun-view darkens everything but the gun itself */
 .lobby[data-tab=career] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.86), rgba(6, 9, 14, 0.62) 55%, rgba(6, 9, 14, 0.8)); }
 .lobby[data-tab=agents] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.82) 0, rgba(6, 9, 14, 0.3) 32%, transparent 48%, transparent 58%, rgba(6, 9, 14, 0.75) 100%),

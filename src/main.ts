@@ -337,7 +337,7 @@ function restoreAfterMenu(): void {
  * Finds the squad a clean stage in front of the menu camera and stands them on it: one in front, two a
  * step behind and turned in a little, each with a different gun. The stage must be flat (all three on one
  * floor), open (nothing between the camera and their feet or heads, no wall at their elbows) and a little
- * left of centre, so the match card on the right never covers anyone. The camera then sits at eye height
+ * left of centre, so the match card on the right never covers anyone. The camera then sits at waist height
  * over that floor. Tries the map's own view first, then steps further out and sideways.
  */
 const stageO = new Vector3(), stageD = new Vector3();
@@ -384,7 +384,7 @@ function placeMenuSquad(): void {
             got.push({ x, y, z });
           }
           if (got.length < 3) continue;
-          const camY = floor + 1.62;
+          const camY = floor + 1.12; // low, the way a poster is shot: the squad stands tall against the town and the sky
           if (camY > v[1] + 0.6 || camY < v[1] - 2.6) continue;
           // one floor all the way from near the camera to the squad: no step, ledge or table in front of them
           let flat = true;
@@ -1564,7 +1564,7 @@ function menuFrame(now: number): void {
   let pitch = v[4], fov = 0, yaw = v[3];
   if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
     const dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 0.98 + 0.3 * menuClose);
+    const aimY = lead.s.pos.y + (portraitOn ? 1.58 : 1.2 + 0.12 * menuClose);
     pitch = Math.atan2(aimY - gfx.camera.position.y, d);
     const hfov = portraitOn ? 12 : 60 - 22 * menuClose;
     fov = hfov - tuning.camera.hfov;
