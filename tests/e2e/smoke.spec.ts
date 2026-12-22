@@ -1336,6 +1336,15 @@ for (const [map, x, y, z, yaw, pitch] of [['piazza', 0, 0.1, 18, 0, 0.02], ['han
     }, [CLAW, x, y, z, yaw, pitch] as const);
     await page.waitForTimeout(700);
     await shot('hud');
+    if (map === 'piazza') {
+      // by the fountain on site A, where a shop sign once stood on a block of cover
+      const go = (v: number[]) => page.evaluate(([px, pz, w]) => { const a = (window as any).__aural, s = a.sim.player; s.pos.set(px, 0.1, pz); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0); a.setView(w, 0.02); }, v);
+      await go([-17, -25, 0.14]);
+      await page.waitForTimeout(700);
+      await shot('site-a');
+      await go([x, z, yaw]);
+      await page.waitForTimeout(500);
+    }
     // a few kills, by different guns, one of them yours and to the head
     await page.evaluate(() => {
       const a = (window as any).__aural, sim = a.sim, p = sim.you, foes = sim.actors.filter((b: any) => b.squad !== p.squad), pals = sim.actors.filter((b: any) => b.squad === p.squad && b !== p);
