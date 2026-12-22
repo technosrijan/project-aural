@@ -494,9 +494,9 @@ const PART = 28;
 /** the small pieces in smaller squares, so they stop close to where they should */
 const FINE_PART = 14;
 /** pieces thinner than a couple of fingers are left out of the parts further off than this, metres (a scope brings them closer) */
-const FINE = 25;
+const FINE = 22;
 /** and the tiniest of those (glazing bars, bolts, slivers under 4 cm) stop at this distance already */
-const TINY = 12;
+const TINY = 9;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
 function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[] } {
   const tiny = new Set<number>();

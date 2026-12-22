@@ -134,7 +134,7 @@ function holdOf(key: string): Hold {
 const enum A {
   Idle, Walk, Jog, Sprint, Jump,
   AimN, Hit,
-  Death, Kneel, CrouchIdle, CrouchFwd, Stage,
+  Death, Kneel, CrouchIdle, CrouchFwd, Stage, Win,
   N,
 }
 const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
@@ -143,7 +143,7 @@ const CLIP_OF: [A, string, 'lower' | 'upper' | 'full', boolean][] = [
   [A.AimN, 'Pistol_Aim_Neutral', 'upper', true], [A.Hit, 'Hit_Chest', 'upper', false],
   [A.Death, 'Death01', 'full', false], [A.Kneel, 'Fixing_Kneeling', 'full', true],
   [A.CrouchIdle, 'Crouch_Idle_Loop', 'lower', true], [A.CrouchFwd, 'Crouch_Fwd_Loop', 'lower', true],
-  [A.Stage, 'lobby', 'full', true],
+  [A.Stage, 'lobby', 'full', true], [A.Win, 'win', 'full', false],
 ];
 
 function part(c: AnimationClip, which: 'lower' | 'upper' | 'full'): AnimationClip {
@@ -261,7 +261,11 @@ export class Agent {
   update(dt: number, a: Actor, speed: number, dir: number, legYaw: number, step: number, hit: boolean): void {
     const T = this.T; T.fill(0);
     const alive = a.alive, act = this.relaxed && this.staged;
-    if (act) T[A.Stage] = 1;
+    if (act) {
+      const c = this.act[A.Win];
+      if (this.cheering && c.time > c.getClip().duration - 0.45) this.cheering = false;
+      T[this.cheering ? A.Win : A.Stage] = 1;
+    }
     else if (!alive) {
       if (!this.dead) { const d = this.act[A.Death]; d.reset(); d.time = FALL_FROM; d.timeScale = FALL_PACE * this.weight; d.paused = false; d.play(); this.dead = true; }
       T[A.Death] = 1;
@@ -362,6 +366,15 @@ export class Agent {
     }
   }
   private powered = 1;
+
+  /** its own move for a match won (or for being picked), once through, and then back to how it stands. cut: straight in, as at a change of picture */
+  cheer(cut: boolean): void {
+    const c = this.act[A.Win];
+    c.reset(); c.play(); this.act[A.Stage].time = 0;
+    this.cheering = true;
+    if (cut) { this.w.fill(0); this.w[A.Win] = 1; }
+  }
+  private cheering = false;
 
   shot(): void { this.kick = Math.min(1.4, this.kick + 1); this.sinceShot = 0; }
 
@@ -622,6 +635,10 @@ export class AgentView {
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
+  private readonly cheers = new Uint8Array(MAXA);
+  /** actor i makes its agent's own winning move (cut: at once, without easing in) */
+  cheer(i: number, cut = false): void { this.cheers[i] = cut ? 2 : 1; }
+
   flash(actor: number, now: number, head: boolean, kill = false): void {
     if (actor < 0 || actor >= MAXA) return;
     this.flashUntil[actor] = now + (kill ? 130 : 90);
@@ -690,6 +707,7 @@ export class AgentView {
         ag.relaxed = this.relaxed;
         this.mesh.add(ag.root);
       }
+      if (this.cheers[i]) { ag.cheer(this.cheers[i] === 2); this.cheers[i] = 0; }
       const st = a.s;
       const x = st.prevPos.x + (st.pos.x - st.prevPos.x) * alpha;
       const y = st.prevPos.y + (st.pos.y - st.prevPos.y) * alpha;

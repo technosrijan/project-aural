@@ -694,7 +694,13 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.waitForFunction(() => (window as any).__aural.match().phase === 1);
   await clearBots(page);
   await page.waitForFunction(() => (window as any).__aural.match().phase === 3, null, { timeout: 30000 });
-  await expect(page.locator('.m-over.on')).toHaveCount(1, { timeout: 6000 });
+  // the best player's own winning move first; a tap goes on to the results
+  await expect(page.locator('.m-fin.on')).toHaveCount(1, { timeout: 8000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/match-finale.png' });
+  await page.locator('.m-fin').click({ timeout: 1500 }).catch(() => {}); // on a slow machine it has gone on by itself
+  await expect(page.locator('.m-over.on')).toHaveCount(1, { timeout: 8000 });
+  await expect(page.locator('.m-fin.on')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/screens/match-over.png' });
   await page.locator('.m-over [data-a=again]').click();
   await page.waitForFunction(() => { const m = (window as any).__aural.match(); return m && m.round === 1 && m.score[0] === 0; });

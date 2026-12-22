@@ -358,7 +358,24 @@ body.scoped .c-hp-bars, body.scoped .c-gun, body.scoped .m-phase { display: none
 .mu-ready:active { background: #fff; }
 
 /* ---------------------------------------------------------------- the match is over: result, XP, best player and what next on the left, everyone on the right */
-.m-over { position: fixed; inset: 0; z-index: 35; display: none; align-items: center; justify-content: center; color: #fff; background: rgba(7, 10, 16, 0.92); box-sizing: border-box; font-variant-numeric: tabular-nums;
+.m-fin { position: fixed; inset: 0; z-index: 34; display: none; color: #fff; font-variant-numeric: tabular-nums; background: linear-gradient(90deg, rgba(7, 10, 16, 0) 38%, rgba(7, 10, 16, 0.62) 72%, rgba(7, 10, 16, 0.78)); }
+.m-fin.on { display: block; animation: fin-cut 0.28s ease-out both; }
+.m-fin-card { --c: var(--gold); position: absolute; left: 50%; right: calc(var(--sa-r) + 26px); top: 50%; transform: translateY(-54%); }
+.m-fin-card.won { --c: #58f0d9; } .m-fin-card.lost { --c: #ff7a84; }
+.m-fin-card h1 { margin: 0 0 0 -3px; overflow: hidden; font: 700 clamp(54px, 9.4vw, 96px)/1 var(--display); letter-spacing: -0.01em; color: var(--c); }
+.m-fin-card h1 span { display: inline-block; animation: fin-rise 0.42s 0.12s cubic-bezier(0.16, 0.9, 0.24, 1) both; }
+.m-fin-score { margin: 2px 0 0; font: 700 22px/1 var(--display); animation: fin-in 0.3s 0.34s ease-out both; }
+.m-fin-mvp { position: relative; display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 4px 16px; margin-top: 20px; padding: 11px 16px 12px 18px; width: fit-content; min-width: 240px; box-sizing: border-box; background: rgba(9, 13, 20, 0.86); clip-path: var(--cut-s); animation: fin-in 0.34s 0.56s ease-out both; }
+.m-fin-mvp::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--gold); }
+.m-fin-tag { grid-column: 1 / -1; font: 700 11.5px/1 var(--display); color: var(--gold); }
+.m-fin-mvp b { font: 700 25px/1.1 var(--display); } .m-fin-mvp small { grid-column: 2 / -1; font: 600 13px/1 var(--display); color: rgba(236, 244, 255, 0.78); }
+.m-fin-mvp em { font: 600 12px/1 var(--display); color: rgba(236, 244, 255, 0.78); } .m-fin-mvp em i { font: 700 17px/1 var(--display); color: #fff; }
+.m-fin-tap { position: absolute; right: calc(var(--sa-r) + 26px); bottom: calc(var(--sa-b) + 18px); margin: 0; font: 600 11.5px/1 var(--display); color: rgba(236, 244, 255, 0.7); animation: fin-in 0.4s 1.4s ease-out both; }
+@keyframes fin-cut { from { background-color: #fff; } 40% { background-color: rgba(255, 255, 255, 0.35); } to { background-color: rgba(255, 255, 255, 0); } }
+@keyframes fin-rise { from { transform: translateY(104%); } to { transform: none; } }
+@keyframes fin-in { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+@media (orientation: portrait) { .m-fin-card { left: 24px; top: auto; bottom: 12%; transform: none; } }
+.m-over { position: fixed; inset: 0; z-index: 35; display: none; align-items: center; justify-content: center; color: #fff; background: rgba(7, 10, 16, 0.86); box-sizing: border-box; font-variant-numeric: tabular-nums;
   padding: calc(var(--sa-t) + 8px) calc(var(--pr, var(--sa-r)) + 14px) calc(var(--pb, var(--sa-b)) + 8px) calc(var(--pl, var(--sa-l)) + 14px); }
 .m-over.on { display: flex; animation: ss-fade 0.2s both; }
 .m-over-card { --c: var(--gold); display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; max-height: 100%; }

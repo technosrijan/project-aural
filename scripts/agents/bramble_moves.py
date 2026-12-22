@@ -33,7 +33,21 @@ def heavy(clip,lean,drop,swing,sway,wide):
     return f,d
 def idle(t,dur=4.6):
     p=r.rest();b=np.sin(2*np.pi*t/dur);p.move((0,-.050-.005*b,-.01));p.spin('pelvis','y',-.12);p.foot('r',(-FX-.075,.086,-.185),-.50,knee=(-.2,0,1));p.foot('l',(FX+.060,.086,.090),.18,knee=(.12,0,1));p.spin('spine_01','x',.05);p.spin('spine_03','x',.02*b);return p
-C={'lobby':bake(r,lobby,14.,14),'idle':bake(r,idle,4.6,8)}
+def win(t,dur=4.2):
+    """twice on the chest plate, and then the fist goes up and stays there"""
+    p=r.rest();w=2*np.pi*t/3.6;b=np.sin(w);on=ease((t-.15)/.45);hit=sum(max(0,1-abs(t-h)/.12) for h in(.80,1.22));up=ease((t-1.55)/.55);set_=env(t,1.45,1.62,1.70,2.1)
+    p.move((0,-.034-.004*b-.022*hit-.030*set_+.016*up,-.005));p.spin('pelvis','x',.02);p.spin('pelvis','y',-.10*on*(1-up)+.12*up)
+    p.foot('l',(FX+.100,.086,.040),.42,knee=(.25,0,1));p.foot('r',(-FX-.100,.086,-.040),-.46,knee=(-.25,0,1))
+    for n,k in(('spine_01',.4),('spine_02',.35),('spine_03',.25)): p.spin(n,'x',k*(-.04+.020*b+.09*hit+.12*set_-.13*up));p.spin(n,'y',k*(.16*on*(1-up)+.10*up));p.spin(n,'z',k*.08*up)
+    p.spin('clavicle_r','z',-.05-.22*up);p.spin('clavicle_l','z',.05+.02*b)
+    for n,k in(('neck_01',.45),('Head',.55)): p.spin(n,'x',k*(.03+.10*on*(1-up)+.10*hit-.16*up));p.spin(n,'y',k*(-.08*up));p.spin(n,'z',k*(-.05*up))
+    sp=p.R('spine_03');sp=sp/np.linalg.norm(sp,axis=0);o=p.at('spine_03');rest=r.rest();ro=rest.at('spine_03');carry=lambda v:o+sp@np.linalg.inv(rest.R('spine_03'))@(V(v)-ro);hd=p.R('Head');hp=p.at('Head')
+    p.hand('l',V([.420,.975,.050+.008*b]),(-.10,-1,.16),(-.45,.15,1.),pole=(1.,-.5,-.7));p.curl('l',.55+.43*on,thumb=.3+.5*on)
+    R0=V([-.415,.985,.055]);back=1-min(1,hit*1.15);chest=carry((.010,1.315,.255))+V([-.055,-.010,.125])*back;g=R0+(chest-R0)*on+V([-.05,0,.10])*np.sin(np.pi*on)
+    sh=p.at('upperarm_r');high=sh+V([-.105,.545+.006*b,.080]);g=g+(high-g)*up+V([-.16,0,.14])*np.sin(np.pi*up)
+    f=V([.10,-1,.16])*(1-on)+V([.96,.24,-.10])*on;th=V([.45,.15,1.])*(1-on)+V([-.20,1.,.10])*on;f=f*(1-up)+V([.03,1.,.06])*up;th=th*(1-up)+V([.75,.0,-.65])*up
+    p.hand('r',g,f,th,pole=V([-1.,-.5,-.7])*(1-on)+V([-1.,-.35,-.05])*on);p.curl('r',.55*(1-on)+.98*on,thumb=.4+.4*on);return p
+C={'lobby':bake(r,lobby,14.,14),'win':bake(r,win,4.2,20,False),'idle':bake(r,idle,4.6,8)}
 for out,src,le,dr,sw,sy,wi in(('walk','Walk_Loop',.03,.020,.96,.022,.030),('jog','Jog_Fwd_Loop',.07,.030,.95,.020,.034),('sprint','Sprint_Loop',.11,.028,.98,.016,.030)):
     f,d=heavy(src,le,dr,sw,sy,wi);C[out]=bake(r,f,d,24);C[out]['stride']=sw*r.pel/.949
 for c in C.values(): c['names']=r.names

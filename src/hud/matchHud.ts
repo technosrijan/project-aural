@@ -75,6 +75,8 @@ export class MatchHud {
   /** every gun's numbers, for the shop's stat bars (main sets it from the sim) */
   gunDefs: () => readonly WeaponDef[] = () => [];
   private readonly over: HTMLDivElement;
+  private readonly fin: HTMLDivElement;
+  onFinaleTap: () => void = () => {};
   private readonly board: HTMLDivElement;
   private boardUntil = 0;
   private objUntil = 0;
@@ -162,6 +164,9 @@ export class MatchHud {
     this.shopPanel.onBuy = (c) => this.onBuy(c);
     this.shopPanel.onClose = () => this.setShop(false);
 
+    // the end of a match: the best player takes the stage first (a tap goes on to the results)
+    this.fin = el('m-fin', document.body);
+    this.fin.addEventListener('pointerdown', () => this.onFinaleTap());
     // end of match
     this.over = el('m-over', document.body);
     this.over.addEventListener('click', (e) => {
@@ -201,6 +206,20 @@ export class MatchHud {
     this.banner.className = 'm-banner on ' + kind;
     this.bannerUntil = now + ms;
   }
+
+  /** Beside the best player's own winning move: how it ended, and who that is. */
+  finale(outcome: number, scoreLine: string, best: ScoreRow): void {
+    this.setShop(false); this.setAct(0, 0); this.hideBoard();
+    this.bannerUntil = 0;
+    const cls = outcome > 0 ? 'won' : outcome < 0 ? 'draw' : 'lost', title = outcome > 0 ? 'Victory' : outcome < 0 ? 'Draw' : 'Defeat';
+    this.fin.innerHTML = `<div class="m-fin-card ${cls}"><h1><span>${title}</span></h1><p class="m-fin-score">${scoreLine}</p>` +
+      `<div class="m-fin-mvp${best.squad === 0 ? '' : ' foe'}"><span class="m-fin-tag">Match MVP</span><b>${best.name}</b><small>${best.agent}</small>` +
+      `<em><i>${best.kills}</i> kills</em><em><i>${best.deaths}</i> deaths</em></div></div><p class="m-fin-tap">Tap for the results</p>`;
+    this.fin.classList.add('on');
+    document.body.classList.add('over-open');
+  }
+
+  hideFinale(): void { this.fin.classList.remove('on'); if (!this.over.classList.contains('on')) document.body.classList.remove('over-open'); }
 
   /** outcome: 1 won, 0 lost, -1 draw. scoreLine: big line under the title; extra: a line above the stats. */
   matchOver(outcome: number, scoreLine: string, kills: number, deaths: number, extra = '', rows: ScoreRow[] = [], ffa = false): void {
@@ -250,7 +269,8 @@ export class MatchHud {
 
   hideBoard(): void { this.board.classList.remove('on'); document.body.classList.remove('board-open'); this.boardUntil = 0; }
 
-  hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); }
+  hideOver(): void { this.over.classList.remove('on'); document.body.classList.remove('over-open'); this.onOverGone(); }
+  onOverGone: () => void = () => {};
 
   /** The act button: 0 hidden, 1 plant, 2 defuse (held), 3 pick up the gun named by `gun` (a tap); progress 0..1 fills its ring. */
   setAct(mode: number, progress: number, gun = ''): void {

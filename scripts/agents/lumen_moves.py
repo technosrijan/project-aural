@@ -29,7 +29,20 @@ def glide(clip,lean,lift,swing):
     return f,d
 def idle(t,dur=5.):
     p=r.rest();b=np.sin(2*np.pi*t/dur);p.move((0,-.022-.003*b,-.01));p.spin('pelvis','y',-.12);p.foot('r',(-.105,.071,-.170),-.50,knee=(-.1,0,1));p.foot('l',(.095,.071,.085),.04);p.spin('spine_01','x',.01);p.spin('spine_03','x',.012*b);return p
-C={'lobby':bake(r,lobby,14.,14),'idle':bake(r,idle,5.,8)}
+def win(t,dur=4.2):
+    """the light is raised, looked at, and then given away: an open hand and the smallest bow"""
+    w=2*np.pi*t/4;b=np.sin(w);lift=env(t,.20,1.15,1.70,2.60);bow=env(t,2.05,2.60,2.95,3.7);end=ease((t-2.0)/.9)
+    p=r.rest();p.move((.022,-.014-.002*b+.010*lift-.008*bow,0));p.spin('pelvis','z',-.045);p.spin('pelvis','y',.12+.08*lift)
+    p.foot('l',(.090,.071,-.060),.22);p.foot('r',(-.110,.071,.070),-.30,knee=(-.10,0,1))
+    for n,k in(('spine_01',.4),('spine_02',.35),('spine_03',.25)): p.spin(n,'z',k*(.085+.06*lift));p.spin(n,'x',k*(-.05+.012*b-.10*lift+.14*bow));p.spin(n,'y',k*(-.12-.10*lift))
+    for n,k in(('neck_01',.4),('Head',.6)): p.spin(n,'y',k*(-.02-.30*lift));p.spin(n,'x',k*(-.02-.28*lift+.26*bow));p.spin(n,'z',k*(-.05+.05*lift-.05*end))
+    sp=p.R('spine_03');sp=sp/np.linalg.norm(sp,axis=0);o=p.at('spine_03');rest=r.rest();ro=rest.at('spine_03');carry=lambda v:o+sp@np.linalg.inv(rest.R('spine_03'))@(V(v)-ro);hd=p.R('Head');hp=p.at('Head')
+    fl=carry((.050,1.075,.190));heart=carry((.055,1.290,.170));fr=carry((-.052,1.095,.205));sh=p.at('upperarm_r')
+    g=fl+(heart-fl)*end;p.hand('l',g,V([-.86,-.30,.22])*(1-end)+V([-.92,.30,-.05])*end,V([.18,.75,.60])*(1-end)+V([.30,.92,.10])*end,pole=(1.,-.45,-.45));p.curl('l',.22,thumb=.2)
+    high=sh+V([-.215,.385+.006*b,.215]);give=carry((-.330,1.120+.004*b,.300));g=fr+(high-fr)*lift+V([-.12,-.05,.14])*np.sin(np.pi*lift);g=g+(give-g)*end*(1-lift)
+    f=V([.86,-.30,.22]);f=f*(1-lift)*(1-end)+V([-.25,.45,.85])*lift+V([-.35,-.02,.93])*end*(1-lift);th=V([-.18,.75,.60])*(1-lift)*(1-end)+V([-1.,.10,-.35])*lift+V([-.95,.10,-.35])*end*(1-lift)
+    p.hand('r',g,f,th,pole=(-1.,-.55,-.35));p.curl('r',.20-.06*lift,thumb=.12);return p
+C={'lobby':bake(r,lobby,14.,14),'win':bake(r,win,4.2,20,False),'idle':bake(r,idle,5.,8)}
 for out,src,le,li,sw in(('walk','Walk_Loop',.0,.0,1.0),('jog','Jog_Fwd_Loop',.03,-.012,1.04),('sprint','Sprint_Loop',.07,-.010,1.05)):
     f,d=glide(src,le,li,sw);C[out]=bake(r,f,d,24);C[out]['stride']=sw*r.pel/.949
 for c in C.values(): c['names']=r.names
