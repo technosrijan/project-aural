@@ -162,16 +162,16 @@ body.in-match .c-score { display: none; }
 
 /* ---------------------------------------------------------------- under the crosshair: a kill, a reload, a word */
 .c-mark { position: absolute; left: calc(50% - 48px); top: calc(50% + 32px); width: 96px; height: 96px; visibility: hidden; }
-.c-callout { position: absolute; left: 50%; top: calc(50% + 115px); transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 7px; opacity: 0; white-space: nowrap; }
+.c-callout { position: absolute; left: 50%; top: calc(50% + 113px); transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 7px; opacity: 0; white-space: nowrap; }
 .c-callout.on { opacity: 1; }
 .c-callout b { font: 700 12.5px/1 var(--display); letter-spacing: 0.03em; }
 .c-callout small { font: 600 11px/1 var(--display); color: #ff9ba2; }
 .c-callout.streak b { color: var(--gold); }
 .c-dmg { position: absolute; left: calc(50% + 18px); top: calc(50% - 30px); font: 700 15px/1 var(--display); opacity: 0; }
 .c-dmg.on { opacity: 1; } .c-dmg.head { color: var(--gold); }
-.c-reload { position: absolute; left: 50%; top: calc(50% + 32px); transform: translateX(-50%); font: 600 10px/1 var(--display); letter-spacing: 0.12em; opacity: 0; text-align: center; }
+.c-reload { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); font: 600 10px/1 var(--display); letter-spacing: 0.12em; opacity: 0; text-align: center; }
 .c-reload.on { opacity: 1; }
-.c-reload-bar { width: 84px; height: 4px; margin-top: 4px; background: rgba(4, 7, 12, 0.6); }
+.c-reload-bar { width: 72px; height: 4px; background: rgba(4, 7, 12, 0.6); }
 .c-reload-fill { height: 100%; background: var(--gold); transform-origin: 0 50%; transform: scaleX(0); }
 .c-notice { position: absolute; left: 50%; top: calc(50% - 98px); transform: translateX(-50%); padding: 6px 14px; white-space: nowrap; background: var(--ink-a); font: 600 11px/1 var(--display); letter-spacing: 0.04em; opacity: 0; transition: opacity 0.3s; }
 .c-notice.on { opacity: 1; }

@@ -94,7 +94,6 @@ export class CombatHud {
     this.hpEl = hp;
     this.score = el('c-score', this.root);
     this.reload = el('c-reload', this.root);
-    this.reload.textContent = 'RELOADING';
     this.reloadFill = el('c-reload-fill', el('c-reload-bar', this.reload));
     this.marker = el('c-marker', this.root);
     this.marker.innerHTML = '<i></i><i></i><i></i><i></i>';

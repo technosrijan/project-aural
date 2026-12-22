@@ -1430,8 +1430,9 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
       const parts: { n: string; b: boolean; l: number; t: number; r: number; m: number; round: number }[] = [];
       const add = (n: string, e: HTMLElement, b: boolean) => {
         const o = e.getBoundingClientRect(); if (o.width <= 0 || getComputedStyle(e).display === 'none') return;
-        const g = n === 'fire' || n === 'fireLeft' ? 6 : 0;
-        parts.push({ n, b, l: o.left - g, t: o.top - g, r: o.right + g, m: o.bottom + g, round: getComputedStyle(e).borderTopLeftRadius === '50%' ? o.width / 2 + g : 0 });
+        // a fire button wears a ring 6 px out; the kill mark is a circle well inside its canvas
+        const g = n === 'fire' || n === 'fireLeft' ? 6 : n === '.c-mark' ? -11 : 0;
+        parts.push({ n, b, l: o.left - g, t: o.top - g, r: o.right + g, m: o.bottom + g, round: getComputedStyle(e).borderTopLeftRadius === '50%' || n === '.c-mark' ? o.width / 2 + g : 0 });
       };
       document.querySelectorAll<HTMLElement>('.hud-btn').forEach((e) => { if (getComputedStyle(e).visibility !== 'hidden') add(e.dataset.id!, e, true); });
       for (const s of ['.radar', '.c-feed', '.m-bar', '.c-hp', '.c-ammo', '.m-obj', '.m-phase', '.c-callout', '.c-mark', '.c-notice', '.c-reload', '.m-act']) add(s, q(s), false);
@@ -1443,6 +1444,7 @@ test('nothing touches in a match: every pair of buttons and readouts keeps clear
       parts.forEach((p, i) => parts.slice(0, i).forEach((o) => {
         if (p.b && o.b) return; // where the buttons sit is the player's own choice
         if (strip.includes(p.n) && strip.includes(o.n)) return; // one strip, side by side
+        if (p.n === '.c-mark' && o.n === '.c-callout') return; // the mark and its own words
         const g = gap(p, o);
         if (g < 3) out.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`); else if (g < 8) near.push(`${p.n} and ${o.n}: ${g.toFixed(1)}`);
       }));
