@@ -251,13 +251,13 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const seats = party ? party.members.slice(0, 3) : [], more = (party?.members.length ?? 0) - seats.length;
     $('.lb-party').innerHTML = !party
       ? `<button class="lb-together" data-a="friends"><i>${ICON.friends}</i><span><b>Play with friends</b><small>They join you here with a code</small></span></button>`
-      : seats.map(seat).join('') + `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>${more > 0 ? `+${more} more` : party.hosting ? 'Invite' : 'Room'}</b><small>Room</small></button>`;
+      : seats.map(seat).join('') + `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>${more > 0 ? `+${more} more` : party.hosting ? 'Invite' : 'Room'}</b><small>${party.hosting ? 'Friends' : 'Settings'}</small></button>`;
     el.classList.toggle('in-party', !!party);
     const play = $<HTMLButtonElement>('.play');
     play.disabled = !!party && !party.hosting;
     (play.querySelector('b') as HTMLElement).textContent = !party ? 'Play' : party.hosting ? 'Start' : 'Waiting for the host';
     if (party) {
-      $('.lb-change-mode').textContent = party.mode; $('.lb-change-tag').textContent = 'Your room'; $('.lb-change-map').textContent = party.line;
+      const cm = $('.lb-change-mode'); cm.textContent = party.mode; cm.style.fontSize = party.mode.length > 13 ? '12px' : party.mode.length > 9 ? '15px' : ''; $('.lb-change-tag').textContent = 'Your room'; $('.lb-change-map').textContent = party.line;
       sub.textContent = `${party.mode} · ${party.line}`;
     } else sync();
   };
