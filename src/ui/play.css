@@ -327,7 +327,7 @@ body.scoped .c-hp-bars, body.scoped .c-gun, body.scoped .m-phase { display: none
 .m-banner { position: absolute; left: 0; right: 0; top: 25%; text-align: center; opacity: 0; transition: opacity 0.3s; --c: #fff; }
 .m-banner.on { opacity: 1; }
 .m-banner.won { --c: #58f0d9; } .m-banner.lost { --c: #ff7a84; } .m-banner.go { --c: var(--gold); }
-.m-banner-title { display: inline-block; position: relative; padding: 11px 34px 12px; font: 700 28px/1 var(--display); letter-spacing: 0.02em; color: var(--c); background: rgba(9, 13, 20, 0.82); clip-path: var(--cut-s); }
+.m-banner-title { display: inline-block; position: relative; padding: 9px 22px 11px; font: 700 23px/1 var(--display); letter-spacing: 0.02em; color: var(--c); background: rgba(9, 13, 20, 0.82); clip-path: var(--cut-s); }
 .m-banner-title::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c); }
 .m-banner.on .m-banner-title { animation: banner-in 0.22s ease-out both; }
 .m-banner-sub { width: max-content; margin: 5px auto 0; padding: 5px 12px; background: var(--ink-a); font: 600 11.5px/1 var(--display); }
