@@ -827,8 +827,11 @@ async function expectAimAtShot(page: Page, what: string): Promise<void> {
       const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
       const g = cv.getContext('2d')!; g.drawImage(im, 0, 0);
       const d = g.getImageData(0, 0, im.width, im.height).data, rot = document.documentElement.classList.contains('rot');
+      // (a pixel counts when its neighbours are inked too, so a stray red speck of the map isn't taken for the reticle)
+      const ink = (x: number, y: number) => { const o = (y * im.width + x) * 4; return d[o] > 185 && d[o + 1] < 115 && d[o + 2] < 105 ? 1 : 0; };
+      const solid = (x: number, y: number) => { let n = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) n += ink(x + i, y + j); return n >= 4; };
       const pts: [number, number][] = [];
-      for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) { const o = (y * im.width + x) * 4; if (d[o] > 185 && d[o + 1] < 115 && d[o + 2] < 105) pts.push([x + 0.5, y + 0.5]); }
+      for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (ink(x, y) && solid(x, y)) pts.push([x + 0.5, y + 0.5]);
       const k = (size as number) / im.width;
       if (!pts.length) return { mark: 'no ink in the glass', dx: 99, dy: 99 };
       let use = pts;
