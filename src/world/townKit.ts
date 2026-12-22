@@ -117,8 +117,9 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       if (len < 1.2) continue;
       const f = sd.f;
       // ground skirting and the band under the roof, along the whole run
-      // a steel kick plate under the wall's metal cladding (painted on in the shader)
-      f.box(g, a, b, 0, 0.12, 0, 0.03, Mat.Metal, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
+      // the plinth the wall stands on, just proud of it, with a lip along the top
+      if (!modern) f.box(g, a, b, 0, 0.56, 0, 0.05, fest ? Mat.Plank : Mat.Stone, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
+      else f.box(g, a, b, 0, 0.12, 0, 0.03, Mat.Metal, { skip: 1 | 4 | 16 | 32, aoLow: 0.55 });
       // the band under the roof, with a light strip tucked under it: the town's tech twist
       if (monk) {
         // the monastery's frieze: a deep maroon timber band under the roof, gilded lines

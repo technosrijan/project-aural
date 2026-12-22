@@ -35,6 +35,7 @@ import { DummyView } from './render/dummies';
 import { BlobShadows, BotView } from './render/bots';
 import { AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
+import { lightState } from './render/light';
 import { Effects } from './render/effects';
 import { CombatHud } from './hud/combatHud';
 import { Controls } from './input/controls';
@@ -974,7 +975,7 @@ function frame(now: number): void {
   const w = you.w;
   const reloadP = w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1;
   const equipP = w.equipT > 0 ? w.equipT / w.equipTotal : 0;
-  vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec);
+  vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec, eye.x, eye.y - 0.3, eye.z);
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
     feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -1122,7 +1123,7 @@ function frame(now: number): void {
   // 5. resolution, then draw
   if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
   else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
-  sky.update(gfx.camera.position, now / 1000);
+  sky.update(gfx.camera.position);
   world.tick(now / 1000);
   gfx.vignette = 1;
   if (!labAgents) foeView().mesh.visible = false;
@@ -1412,7 +1413,7 @@ function begin(c: MenuChoice): void {
 
 (window as any).__aural = {
   sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
-  bakeMs: () => bakeMs,
+  bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
@@ -1485,7 +1486,7 @@ function showMenu(): void {
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
   if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
-  const v = MAP.look.menuView, t = now / 1000;
+  const v = MAP.look.menuView;
   const squad = agentsReady;
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
   // With the squad up it uses a longer lens aimed at them (bigger agents, less stretch at the edges);
@@ -1514,7 +1515,7 @@ function menuFrame(now: number): void {
     if (menuSquadPlaced !== MAP.id) placeMenuSquad();
     menuAgents.update(menuSquad, 1, 0, now, (a) => menuShow[menuSquad.indexOf(a)]);
   }
-  sky.update(gfx.camera.position, t);
+  sky.update(gfx.camera.position);
   gfx.vignette = 0;
   gfx.render(null);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)

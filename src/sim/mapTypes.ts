@@ -109,12 +109,14 @@ export interface MapLook {
   crates?: 'cases' | 'wood';
   /** the inner edge of the bomb sites: hazard stripes, or a brass inlay */
   siteTrim?: 'hazard' | 'brass';
-  /** the street floor: big concrete slabs with steel inlays, or terracotta tiles with copper inlays */
-  floor: 'concrete' | 'terracotta';
+  /** the street floor: big concrete slabs, terracotta tiles, or stone paving */
+  floor: 'concrete' | 'terracotta' | 'paving';
   /** inlay strips in the floor and the trim on the wall cladding (sRGB hex) */
   inlay: number;
   /** the metal cladding along the foot of the walls (sRGB hex) */
   cladding: number;
+  /** what the foot of every wall is made of: a course of stone (the default), timber, or metal panel */
+  plinth?: 'stone' | 'wood' | 'panel';
   /** patches of bare ground where the paving gives way (x0, z0, x1, z1) */
   ground: readonly (readonly [number, number, number, number])[];
   /** tint on the earth, and how much grass grows in it (0..1) */

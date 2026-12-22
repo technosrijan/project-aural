@@ -534,46 +534,6 @@ function peaks(g: Geo, kind: 'peaks' | 'sea' = 'peaks'): void {
   const sea = kind === 'sea';
   let seed = 7919;
   const R = () => { seed = (Math.imul(seed ^ (seed >>> 13), 1274126177) + 0x6d2b79f5) >>> 0; return seed / 4294967296; };
-  const C: V3 = [0, 0, -12];
-  const mountain = (ang: number, dist: number, height: number, width: number, snow: number) => {
-    const base = sea ? -6 : -34;
-    const ax = C[0] + Math.cos(ang) * dist, az = C[2] + Math.sin(ang) * dist;
-    const apex: V3 = [ax + (R() - 0.5) * width * 0.3, base + height, az + (R() - 0.5) * width * 0.3];
-    const n = 6, pts: V3[] = [];
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + R() * 0.5, rr = width * (0.55 + R() * 0.5);
-      pts.push([ax + Math.cos(a) * rr, base, az + Math.sin(a) * rr]);
-    }
-    // an island gets a ring of pale sand at the waterline
-    if (sea) for (let k = 0; k < n; k++) {
-      const a = pts[k], b = pts[(k + 1) % n], sc = 1.18;
-      const A: V3 = [ax + (a[0] - ax) * sc, -4.85, az + (a[2] - az) * sc], B: V3 = [ax + (b[0] - ax) * sc, -4.85, az + (b[2] - az) * sc];
-      g.tri(A, B, [ax, -4.85, az], [0, 1, 0], Mat.Stone, [[A[0] * 0.05, A[2] * 0.05], [B[0] * 0.05, B[2] * 0.05], [ax * 0.05, az * 0.05]], 1);
-    }
-    for (let k = 0; k < n; k++) {
-      const a = pts[k], b = pts[(k + 1) % n];
-      // a shoulder part way up each face, so the faces break into ridges
-      const sh = 0.45 + R() * 0.2;
-      const mid: V3 = [(a[0] + b[0]) / 2, base + height * sh * (0.6 + R() * 0.3), (a[2] + b[2]) / 2];
-      const push = 0.15 + R() * 0.2;
-      mid[0] += (mid[0] - ax) * push; mid[2] += (mid[2] - az) * push;
-      for (const [p, q] of [[a, mid], [mid, b]] as [V3, V3][]) {
-        const e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [apex[0] - p[0], apex[1] - p[1], apex[2] - p[2]];
-        let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
-        const out = (nx * (p[0] - ax) + nz * (p[2] - az)) < 0 ? -1 : 1;
-        const l = Math.hypot(nx, ny, nz) || 1; nx *= out / l; ny *= out / l; nz *= out / l;
-        const nn: V3 = [nx, ny, nz];
-        const s = snow + (R() - 0.5) * 0.12;
-        const lerp = (u: V3, t: number): V3 => [u[0] + (apex[0] - u[0]) * t, u[1] + (apex[1] - u[1]) * t, u[2] + (apex[2] - u[2]) * t];
-        const sp = (u: V3, base0: number) => Math.min(0.98, Math.max(0, (base + height * s - u[1]) / (apex[1] - u[1] || 1) + base0 * 0));
-        const tp = sp(p, 0), tq = sp(q, 0);
-        const P1 = lerp(p, tp), Q1 = lerp(q, tq);
-        const uv = (u: V3): [number, number] => [(u[0] + u[2]) * 0.05, u[1] * 0.05];
-        g.quad(p, q, Q1, P1, nn, Mat.Bark, [uv(p), uv(q), uv(Q1), uv(P1)], 0.9);
-        g.tri(P1, Q1, apex, nn, sea ? Mat.Bark : Mat.Stone, [uv(P1), uv(Q1), uv(apex)], 1);
-      }
-    }
-  };
   // the cliffs under the arena: sheer rock walls down from its edge, with ledges stepping out
   const X0 = -41.2, X1 = 41.2, Z0 = -72.7, Z1 = 50.2, D = -60;
   const rock = sea ? Mat.Stone : Mat.Bark;
@@ -594,23 +554,6 @@ function peaks(g: Geo, kind: 'peaks' | 'sea' = 'peaks'): void {
   // the cloud sea, far below
   const S = 700;
   if (!sea) g.quad([-S, -34, -S - 12], [S, -34, -S - 12], [S, -34, S - 12], [-S, -34, S - 12], [0, 1, 0], Mat.Stone, [[0, 0], [70, 0], [70, 70], [0, 70]], 1);
-  if (sea) {
-    // green islands on the horizon, and a few rocks nearer in
-    for (let k = 0; k < 10; k++) mountain((k / 10) * Math.PI * 2 + R() * 0.4, 190 + R() * 140, 16 + R() * 40, 40 + R() * 50, 9);
-    for (let k = 0; k < 8; k++) mountain((k / 8) * Math.PI * 2 + R() * 0.6, 85 + R() * 40, 5 + R() * 7, 6 + R() * 8, 9);
-    return;
-  }
-  // the great peaks: biggest to the north, behind the monastery
-  for (let k = 0; k < 15; k++) {
-    const ang = (k / 15) * Math.PI * 2 + R() * 0.25;
-    const north = Math.max(0, -Math.sin(ang));
-    mountain(ang, 250 + R() * 70, 90 + R() * 70 + north * 60, 70 + R() * 50, 0.7 + R() * 0.1);
-  }
-  // nearer ridges just breaking the cloud
-  for (let k = 0; k < 18; k++) {
-    const ang = (k / 18) * Math.PI * 2 + R() * 0.3;
-    mountain(ang, 150 + R() * 40, 30 + R() * 28, 30 + R() * 25, 0.9);
-  }
 }
 
 // ---------------------------------------------------------------- island pieces

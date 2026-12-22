@@ -1,7 +1,7 @@
 /**
  * Paints the world texture layers (src/world/tex.ts) offline and writes them as two
  * images the game loads: albedo.webp (colour, 4x4 grid of 512 px layers, lossy) and
- * mask.webp (each layer's alpha as grey, lossless). Run after changing tex.ts:
+ * mask.webp (each layer's alpha as grey). Run after changing tex.ts:
  *   npx vite-node scripts/bakeTextures.ts          (both sets)
  *   npx vite-node scripts/bakeTextures.ts hi       (only the sharp set: hi-albedo.webp, hi-mask.webp)
  * The sharp set holds the HI_LAYERS (src/world/atlas.ts) at HI_TEX px, ATLAS_COLS across.
@@ -30,7 +30,7 @@ function write(name: string, all: Uint8Array, size: number, count: number): void
   writePng(join(dir, 'm.png'), W, H, grey, 1);
   const out = 'public/world';
   execFileSync('convert', [join(dir, 'a.png'), '-quality', '88', '-define', 'webp:method=6', join(out, `${name}albedo.webp`)]);
-  execFileSync('convert', [join(dir, 'm.png'), '-define', 'webp:lossless=true', join(out, `${name}mask.webp`)]);
+  execFileSync('convert', [join(dir, 'm.png'), '-quality', '90', '-define', 'webp:method=6', join(out, `${name}mask.webp`)]);
   rmSync(dir, { recursive: true });
   for (const f of [`${name}albedo.webp`, `${name}mask.webp`]) console.log(f, Math.round(statSync(join(out, f)).size / 1024), 'KB');
 }

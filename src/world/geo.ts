@@ -11,6 +11,10 @@ export class Geo {
   readonly uv: number[] = [];
   readonly mat: number[] = [];
   readonly light: number[] = [];
+  /** as in worldBake: metres from the middle of the quad on its two axes, then its half sizes */
+  readonly face: number[] = [];
+  /** first vertex of every quad (for joining up curved surfaces, see smoothFaces) */
+  readonly quads: number[] = [];
   readonly idx: number[] = [];
 
   get triangles(): number { return this.idx.length / 3; }
@@ -19,6 +23,9 @@ export class Geo {
   quad(a: V3, b: V3, c: V3, d: V3, n: V3, mat: number, uv: [number, number][], ao: number | number[] = 1): void {
     const base = this.pos.length / 3;
     const pts = [a, b, c, d];
+    const hp = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2, hq = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / 2;
+    this.quads.push(base);
+    this.face.push(-hp, -hq, hp, hq, hp, -hq, hp, hq, hp, hq, hp, hq, -hp, hq, hp, hq);
     for (let i = 0; i < 4; i++) {
       this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
       this.nor.push(n[0], n[1], n[2]);
@@ -36,7 +43,7 @@ export class Geo {
     const base = this.pos.length / 3;
     for (const [i, p] of [a, b, c].entries()) {
       this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.uv.push(uv[i][0], uv[i][1]);
-      this.mat.push(mat); this.light.push(ao, 1);
+      this.mat.push(mat); this.light.push(ao, 1); this.face.push(0, 0, 40, 40);
     }
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
@@ -106,5 +113,31 @@ export function appendGeo(a: Geo, b: Geo): void {
   for (const v of b.uv) a.uv.push(v);
   for (const v of b.mat) a.mat.push(v);
   for (const v of b.light) a.light.push(v);
+  for (const v of b.face) a.face.push(v);
+  for (const q of b.quads) a.quads.push(base + q);
   for (const i of b.idx) a.idx.push(base + i);
+}
+
+/**
+ * Quads that carry on into each other (the sides of a round tower, a dome) are not separate
+ * faces: the side they share stops counting as an edge, so no edge wear is painted along it.
+ */
+export function smoothFaces(g: Geo): void {
+  const key = (v: number) => `${Math.round(g.pos[v * 3] * 50)},${Math.round(g.pos[v * 3 + 1] * 50)},${Math.round(g.pos[v * 3 + 2] * 50)}`;
+  const sides = new Map<string, [number, number][]>();
+  for (const q of g.quads) for (let k = 0; k < 4; k++) {
+    const a = key(q + k), b = key(q + (k + 1) % 4), id = a < b ? a + '|' + b : b + '|' + a;
+    const l = sides.get(id); if (l) l.push([q, k]); else sides.set(id, [[q, k]]);
+  }
+  const FARE = 40;
+  for (const l of sides.values()) {
+    if (l.length < 2) continue;
+    for (const [q, k] of l) {
+      const n = q * 3;
+      if (!l.some(([r]) => r !== q && g.nor[n] * g.nor[r * 3] + g.nor[n + 1] * g.nor[r * 3 + 1] + g.nor[n + 2] * g.nor[r * 3 + 2] > 0.55)) continue;
+      // sides in order: 0 is -q, 1 is +p, 2 is +q, 3 is -p
+      const ax = k % 2 ? 0 : 1, sg = k === 1 || k === 2 ? 1 : -1;
+      for (let v = q; v < q + 4; v++) { g.face[v * 4 + ax] -= sg * FARE / 2; g.face[v * 4 + 2 + ax] += FARE / 2; }
+    }
+  }
 }

@@ -9,7 +9,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { AGENTS, regionOf, type AgentDef, type GearPart, type Rig } from './agentDefs';
-import { characterMaterial } from './charMat';
+import { airOf, characterMaterial, type Air } from './charMat';
+import { airLight } from './light';
 import CLIP_SPEED from './agentClips.json';
 import { CATALOG } from '../arsenal/catalog';
 
@@ -250,6 +251,8 @@ export class Agent {
   readonly mat: MeshLambertMaterial;
   readonly gun: Mesh;
   private readonly gunMat: MeshLambertMaterial;
+  private readonly air: Air;
+  private readonly gunAir: Air;
   private readonly act: AnimationAction[] = [];
   private readonly w = new Float32Array(A.N);
   private readonly spine: Bone[] = [];
@@ -264,7 +267,8 @@ export class Agent {
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     const def = lib.defs[agent];
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, glow: 1.7 });
+    this.mat = characterMaterial({ rim, rimColor, glow: 1.7, air: true });
+    this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
       if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; }
@@ -288,7 +292,8 @@ export class Agent {
     }
     this.w[A.Idle] = 1; this.w[A.AimN] = 1;
     // the gun: flat-shaded (its low-poly faces read as machined), same light and rim as the body
-    this.gunMat = characterMaterial({ rim, rimColor, glow: 1.7 });
+    this.gunMat = characterMaterial({ rim, rimColor, glow: 1.7, air: true });
+    this.gunAir = airOf(this.gunMat);
     this.gunMat.vertexColors = true;
     this.gunMat.flatShading = true;
     this.gun = new Mesh(lib.guns[0], this.gunMat);
@@ -298,6 +303,13 @@ export class Agent {
     let hand: Object3D | null = null;
     this.model.traverse((o) => { if (o.name === 'hand_r') hand = o; });
     (hand ?? this.model).add(this.gun);
+  }
+
+  /** the light where it stands: the baked air light, and how much of the sun reaches it (0..1) */
+  light(x: number, y: number, z: number, sun: number): void {
+    airLight(x, y, z, this.air.light);
+    this.air.sun.value = sun;
+    this.gunAir.light.set(this.air.light); this.gunAir.sun.value = sun;
   }
 
   setGun(kind: number): void {
@@ -525,12 +537,12 @@ export class AgentView {
       ag.update(dt, a, speed, dir, this.legYaw[i], deathT, this.hitPending[i] === 1);
       this.hitPending[i] = 0;
       if (this.sunTest) {
-        const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0.58;
+        const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0;
         this.shade[i] += (lit - this.shade[i]) * Math.min(1, dt * 8);
       }
       const fl = now < this.flashUntil[i];
       ag.mat.color.copy(fl ? (this.flashHead[i] ? HEADFLASH : FLASH) : WHITE);
-      if (!fl) ag.mat.color.multiplyScalar(this.shade[i]);
+      ag.light(x, y + 1.1, z, this.shade[i]);
       if (sink < 0.3) {
         this.feet[f * 4] = x; this.feet[f * 4 + 1] = y; this.feet[f * 4 + 2] = z; this.feet[f * 4 + 3] = a.alive ? 0.45 : 0.75;
         f++;

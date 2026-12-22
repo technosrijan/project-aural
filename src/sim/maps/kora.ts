@@ -12,7 +12,7 @@ const LOOK: MapDef['look'] = {
   light: {
     sunDir: [0.62, 0.4, -0.55],
     sun: [0xffd49a, 1.3], sky: [0x8fb4e8, 0.6], ground: [0xc2b398, 0.34], bounce: [0xffc890, 0.22],
-    fog: 0xcdd8ea, fogNear: 90, fogFar: 360, zenith: 0x2a5eac, horizon: 0xf7dcc0, sunGlow: 0xffd08a,
+    fog: 0xd3dcec, fogNear: 90, fogFar: 360, zenith: 0x2a5eac, horizon: 0xf7dcc0, sunGlow: 0xffd08a,
   },
   // whitewash, with the odd ochre temple and red chapel
   palette: [[0.98, 0.96, 0.91], [0.95, 0.93, 0.88], [0.99, 0.97, 0.93], [0.93, 0.78, 0.44], [0.97, 0.95, 0.89], [0.64, 0.23, 0.19], [0.96, 0.94, 0.90], [0.94, 0.90, 0.82]],
@@ -30,7 +30,7 @@ const LOOK: MapDef['look'] = {
     22: 0x7a4b2c,  // chests
     24: 0xffb24a,  // banners: saffron
   },
-  floor: 'concrete', inlay: 0x8c7a62, cladding: 0x5a3a2c,
+  floor: 'paving', inlay: 0x8c7a62, cladding: 0x5a3a2c,
   ground: [], groundTint: [1, 1, 1], groundGrass: 0,
   menuView: [9, 2.2, 6, 0.55, 0.2],
   rugs: [[7.6, 13, 11.6, 34]],

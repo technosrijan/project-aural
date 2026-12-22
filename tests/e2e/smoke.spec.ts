@@ -751,7 +751,8 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
     await page.waitForFunction(() => (window as any).__aural.bakeMs() >= 0, null, { timeout: 30000 });
     await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 15000 });
     const bake = await page.evaluate(() => (window as any).__aural.bakeMs());
-    console.log(`${mapId}: world bake ${bake.toFixed(0)} ms (in a worker)`);
+    console.log(`${mapId}: light in after ${bake.toFixed(0)} ms`);
+    expect(await page.evaluate(() => (window as any).__aural.lightOk())).toBe(true);
     await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
     for (const [name, x, y, z, yaw, pitch] of views) {
       await page.evaluate(([x, y, z, yaw, pitch]) => {

@@ -9,14 +9,14 @@ const LOOK: MapDef['look'] = {
   // dusk: a low pink sun in the west, a deep blue sky, violet haze; neon does the rest
   light: {
     sunDir: [-0.78, 0.24, 0.34],
-    sun: [0xff9a72, 1.25], sky: [0x7a86c8, 0.62], ground: [0x8a7488, 0.38], bounce: [0xff8a68, 0.22],
-    fog: 0x7a6a98, fogNear: 55, fogFar: 210, zenith: 0x1c2a62, horizon: 0xf29a7a, sunGlow: 0xff8a5a,
+    sun: [0xffa078, 2.1], sky: [0xa6a2e0, 1.1], ground: [0x9a7f92, 0.5], bounce: [0xff8a68, 0.22],
+    fog: 0xb887a2, fogNear: 55, fogFar: 210, zenith: 0x2a3580, horizon: 0xffae86, sunGlow: 0xff8a5a,
   },
   palette: [[0.88, 0.89, 0.91], [0.76, 0.80, 0.86], [0.92, 0.88, 0.83], [0.68, 0.72, 0.79], [0.90, 0.84, 0.88], [0.82, 0.86, 0.84], [0.96, 0.94, 0.91], [0.72, 0.74, 0.82]],
   paletteMix: 0.5,
   // the twist: neon pink light strips, cyan signs, a cobalt train
-  mats: { 8: 0xc4c8d0, 9: 0x2f6fd8, 10: 0x5c6272, 11: 0xff6ad5, 16: 0xff4f9a, 19: 0xe6e9ee, 20: 0x6a7080, 22: 0x2b3440, 24: 0x5ff6ff, 14: 0x8a7a6a },
-  floor: 'concrete', inlay: 0x8a96a8, cladding: 0x3a414c,
+  mats: { 8: 0xc4c8d0, 9: 0x2f6fd8, 10: 0x5c6272, 11: 0xff6ad5, 16: 0xff4f9a, 19: 0xe6e9ee, 20: 0x8a90a0, 12: 0x8c94ac, 22: 0x2b3440, 24: 0x5ff6ff, 14: 0x8a7a6a },
+  floor: 'concrete', inlay: 0x8a96a8, cladding: 0x767f98,
   ground: [], groundTint: [1, 1, 1], groundGrass: 0,
   menuView: [0, 2.3, 31, 0, 0.05],
   rugs: [],
@@ -30,7 +30,7 @@ const LOOK: MapDef['look'] = {
   siteRectA: [-40, -55, -16, -26], siteRectB: [16, -52, 40, -24],
   cobbleA: [0.62, 0.78, 0.82], cobbleB: [0.86, 0.72, 0.62], borderA: [0.10, 0.60, 0.70], borderB: [0.95, 0.45, 0.15],
   deck: [-16, 34, 16, 47],
-  floorTint: 0xbfc2c8,
+  floorTint: 0xe2e4ec,
   skyline: [[0.46, 0.48, 0.58], [0.40, 0.42, 0.54], [0.54, 0.50, 0.62]],
   // backlit station signs: dark glass, cyan lettering, a pink rim
   signs: { bg: 0x161b24, fg: 0x6ff6ff, edge: 0xff5fd2 },

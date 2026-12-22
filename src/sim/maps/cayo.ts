@@ -21,13 +21,13 @@ const LOOK: MapDef['look'] = {
     8: 0xf0e2c4,   // stone: coral sandstone (trim, plinths, the cliffs)
     9: 0xd8452e,   // accent: the lighthouse's red bands
     10: 0x3f7f72,  // caps: weathered copper
-    12: 0x2c3838,  // iron
+    12: 0x7e8c8c,  // iron
     14: 0x8a5a34,  // timber
     19: 0xfaf7f0,  // frames and trim: white
     20: 0xd2683a,  // roof tiles: terracotta
     21: 0x5c8a46,  // the islands: jungle green
   },
-  floor: 'concrete', inlay: 0xb8a284, cladding: 0x2f8f9c,
+  floor: 'paving', inlay: 0xb8a284, cladding: 0x2f8f9c,
   ground: [[-14, 36, 14, 47], [26, -52, 40, -44]], groundTint: [1.08, 0.98, 0.78], groundGrass: 0.12,
   menuView: [4, 2.2, 16, 0.6, 0.24],
   rugs: [[-11, 19, -7, 35], [-19, 5, -13, 9]],
@@ -42,7 +42,7 @@ const LOOK: MapDef['look'] = {
   accents: { attack: [0.16, 0.66, 0.72], defend: [0.78, 0.16, 0.22], a: [0.14, 0.34, 0.78], b: [0.98, 0.76, 0.16], mid: [0.20, 0.62, 0.34] },
   siteA: 0xe2cfa6, siteB: 0xd2dcd6,
   siteRectA: [-38, -50, -20, -20], siteRectB: [18, -44, 38, -20],
-  cobbleA: [0.95, 0.86, 0.68], cobbleB: [0.80, 0.88, 0.90], borderA: [0.74, 0.20, 0.16], borderB: [0.12, 0.44, 0.74],
+  cobbleA: [0.80, 0.72, 0.57], cobbleB: [0.67, 0.74, 0.76], borderA: [0.74, 0.20, 0.16], borderB: [0.12, 0.44, 0.74],
   deck: [-14, 36, 14, 47],
   floorTint: 0xe8dcc4,
   skyline: [[0.96, 0.86, 0.78], [0.80, 0.90, 0.92], [0.98, 0.92, 0.70]],

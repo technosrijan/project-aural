@@ -9,6 +9,7 @@ import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
 import { finishOf } from '../arsenal/finishPick';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
+import { airLight } from './light';
 import { LOOK } from './look';
 import { decalSheet } from './decalSheet';
 import { sightGlass, type SightGlass, RETICLE } from './sightGlass';
@@ -138,6 +139,9 @@ export class ViewModel {
   private readonly hemi: HemisphereLight;
   private readonly sun: DirectionalLight;
   private shade = 1;
+  private readonly air = new Float32Array(18);
+  private readonly airC = new Color();
+  private readonly airB = new Color();
   /** the player's own hands and forearms (fpHands.ts); until their file arrives the gun shows alone */
   private readonly hands: FpHands;
   /** how far the support hand has gone to the magazine (0 on the handguard, 1 on the mag) */
@@ -151,10 +155,24 @@ export class ViewModel {
   private readonly mood: number;
 
   /** 1 in sunlight, 0 in full shadow; eased so walking through a shadow edge is smooth */
-  setShade(lit: boolean, dt: number): void {
+  setShade(lit: boolean, dt: number, x = 0, y = 0, z = 0): void {
     this.shade += ((lit ? 1 : 0) - this.shade) * Math.min(1, dt * 6);
     // in shade the sun only dims to a third: the arms and gun stay readable instead of turning to dark blobs
     this.sun.intensity = this.mood * 1.45 * Math.PI * (0.32 + 0.68 * this.shade);
+    // the light around you colours the hands and gun: cool in a shady lane, warm by a sunlit wall
+    const a = this.air;
+    if (airLight(x, y, z, a)) {
+      const side = (c: number) => (a[c] + a[c + 3] + a[c + 12] + a[c + 15]) / 4;
+      const k = Math.min(1, dt * 5);
+      const mix = (c: Color, base: number, r: number, g: number, b: number) => {
+        const l = Math.max(0.02, 0.3 * r + 0.59 * g + 0.11 * b);
+        this.airC.setRGB(r / l, g / l, b / l).lerp(this.airB.setHex(base), 0.4);
+        c.lerp(this.airC, k);
+      };
+      mix(this.hemi.color, 0xdfe8f2, (a[6] + side(0)) / 2, (a[7] + side(1)) / 2, (a[8] + side(2)) / 2);
+      mix(this.hemi.groundColor, 0xb59c7c, a[9], a[10], a[11]);
+      this.hemi.groundColor.multiplyScalar(1 - 0.35 * k);
+    }
     // the muzzle flash lights the gun for a frame or two
     this.hemi.intensity = 0.45 * Math.PI * (this.mood * (1.15 + 0.1 * this.shade) + this.flashGlow * 1.4);
     this.mat.envMapIntensity = this.decalMat.envMapIntensity = this.handMat.envMapIntensity = this.mood * (0.55 + 0.3 * this.shade) + this.flashGlow * 0.5;

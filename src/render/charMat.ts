@@ -1,4 +1,5 @@
 import { Color, MeshLambertMaterial } from 'three';
+import { LOOK } from './look';
 
 /**
  * Lambert with three additions, for characters and the gun:
@@ -19,16 +20,32 @@ export interface CharMatOpts {
    * a little light from above, and the rim kept to the edge of the silhouette
    */
   toon: boolean;
+  /**
+   * takes the baked light around it (light.ts) instead of the map's overall sky: write the
+   * six directions to airOf(material), so it goes blue in a shady lane and warm by a sunlit wall
+   */
+  air: boolean;
 }
 
+/** what a material with `air` reads: 18 numbers of light, and how much sun reaches it */
+export interface Air { light: Float32Array; sun: { value: number } }
+export const airOf = (m: MeshLambertMaterial): Air => m.userData.air as Air;
+
 export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMaterial {
-  const opts: CharMatOpts = { rim: 0.35, rimColor: 0xfff2dc, glow: 1.6, animated: false, toon: true, ...o };
+  const opts: CharMatOpts = { rim: 0.35, rimColor: 0xfff2dc, glow: 1.6, animated: false, toon: true, air: false, ...o };
   const m = new MeshLambertMaterial({ vertexColors: true });
+  const air: Air = { light: new Float32Array(18), sun: { value: 1 } };
+  if (opts.air) {
+    const s = LOOK.sky, g = LOOK.ground;
+    for (let q = 0; q < 6; q++) { const k = q === 2 ? 1 : q === 3 ? 0 : 0.6; air.light[q * 3] = g.r + (s.r - g.r) * k; air.light[q * 3 + 1] = g.g + (s.g - g.g) * k; air.light[q * 3 + 2] = g.b + (s.b - g.b) * k; }
+    m.userData.air = air;
+  }
   const rimColor = new Color(opts.rimColor);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRim = { value: opts.rim };
     sh.uniforms.uRimColor = { value: rimColor };
     sh.uniforms.uGlowK = { value: opts.glow };
+    if (opts.air) { sh.uniforms.uAir = { value: air.light }; sh.uniforms.uSunK = air.sun; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aGlow;
@@ -77,7 +94,7 @@ uniform float uRim, uGlowK;
 uniform vec3 uRimColor;
 varying float vGlow;`);
     if (opts.toon) {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', TOON_LIGHT);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', (opts.air ? '#define AIR\nuniform vec3 uAir[6];\nuniform float uSunK;\n' : '') + TOON_LIGHT);
     }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <opaque_fragment>', `
@@ -95,7 +112,7 @@ varying float vGlow;`);
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
 
@@ -110,10 +127,19 @@ struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float d = dot( geometryNormal, directLight.direction );
   float lit = smoothstep( -0.02, 0.16, d ) * 0.82 + saturate( d ) * 0.18;
+#ifdef AIR
+  lit *= uSunK;
+#endif
   reflectedLight.directDiffuse += lit * directLight.color * BRDF_Lambert( material.diffuseColor );
 }
 void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+#ifdef AIR
+  vec3 wn = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz, w2 = wn * wn;
+  vec3 a = w2.x * ( wn.x > 0.0 ? uAir[0] : uAir[1] ) + w2.y * ( wn.y > 0.0 ? uAir[2] : uAir[3] ) + w2.z * ( wn.z > 0.0 ? uAir[4] : uAir[5] );
+  reflectedLight.indirectDiffuse += a * PI * 1.12 * BRDF_Lambert( material.diffuseColor );
+#else
   reflectedLight.indirectDiffuse += irradiance * vec3( 0.88, 0.93, 1.08 ) * BRDF_Lambert( material.diffuseColor );
+#endif
 }
 #define RE_Direct RE_Direct_Lambert
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert

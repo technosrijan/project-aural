@@ -12,8 +12,8 @@ const LOOK: MapDef['look'] = {
   // blue hour: moonlight from high in the east, a cool sky, warm lanterns do the rest
   light: {
     sunDir: [0.42, 0.62, -0.36],
-    sun: [0xb4c4f4, 0.78], sky: [0x5a6ab8, 0.6], ground: [0x3a3456, 0.42], bounce: [0xff9a6a, 0.16],
-    fog: 0x2a3068, fogNear: 60, fogFar: 230, zenith: 0x0a1238, horizon: 0xe8806c, sunGlow: 0xc8d4ff,
+    sun: [0xa8bcf8, 0.7], sky: [0x6c7cd8, 0.72], ground: [0x3a3456, 0.42], bounce: [0xff9a6a, 0.16],
+    fog: 0x4a4478, fogNear: 60, fogFar: 230, zenith: 0x0a1238, horizon: 0xe8806c, sunGlow: 0xc8d4ff,
   },
   // limewashed plaster, with smoke-grey and ochre houses among them
   palette: [[0.93, 0.90, 0.84], [0.86, 0.84, 0.80], [0.95, 0.92, 0.86], [0.62, 0.60, 0.60], [0.90, 0.82, 0.66], [0.94, 0.91, 0.85], [0.78, 0.76, 0.74], [0.92, 0.88, 0.80]],
@@ -21,17 +21,17 @@ const LOOK: MapDef['look'] = {
   mats: {
     8: 0xb9b4aa,   // stone: grey granite lanterns, the mound and the steps
     9: 0xc8341f,   // accent: vermilion lacquer (torii, rails)
-    10: 0x2c2f38,  // roof caps
+    10: 0x565e74,  // roof caps
     11: 0xffb768,  // lamp light: warm paper
-    12: 0x1e1f24,  // iron
-    14: 0x4a2f22,  // timber: dark stained wood
-    19: 0x3b2619,  // frames: dark timber
-    20: 0x3a4150,  // roof tiles: blue-grey kawara
-    21: 0x5a3c2c,  // bark
-    22: 0x6e4a2c,  // crates and barrels
+    12: 0x4a4c56,  // iron
+    14: 0x8a5c3e,  // timber: dark stained wood
+    19: 0x744c32,  // frames: dark timber
+    20: 0x66718c,  // roof tiles: blue-grey kawara
+    21: 0x7a5440,  // bark
+    22: 0xa8713f,  // crates and barrels
     24: 0xff7ab0,  // signs: neon pink
   },
-  floor: 'terracotta', inlay: 0x7a6a5a, cladding: 0x2e2620,
+  floor: 'terracotta', inlay: 0x7a6a5a, cladding: 0x6e5c4e,
   ground: [[-26, 2, -16, 22], [16, 2, 26, 22]], groundTint: [0.62, 0.55, 0.5], groundGrass: 0.25,
   menuView: [8, 2.0, 2.5, 2.45, 0.16],
   rugs: [],
@@ -49,7 +49,7 @@ const LOOK: MapDef['look'] = {
   siteRectA: [-26, -8, -15, 6], siteRectB: [15, -8, 26, 6],
   cobbleA: [0.78, 0.74, 0.70], cobbleB: [0.78, 0.74, 0.70], borderA: [0.70, 0.16, 0.12], borderB: [0.70, 0.16, 0.12],
   deck: [-11, 37, 11, 47],
-  floorTint: 0x9c8f86,
+  floorTint: 0xe8dcd2,
   skyline: [[0.30, 0.30, 0.38], [0.26, 0.26, 0.34], [0.36, 0.30, 0.36]],
   // lacquered plates: black, gold lettering, a vermilion rim
   signs: { bg: 0x17120f, fg: 0xf2c260, edge: 0xc8341f },

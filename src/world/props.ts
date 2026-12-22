@@ -18,9 +18,37 @@ export function isCase(b: Box): boolean {
   return h < 0.67;
 }
 
+/** A wall standing on its own as cover (as tall as a person or more): painted like the houses, and framed in stone. */
+export function isCoverWall(b: Box): boolean {
+  return b.collide && !b.hide && b.rx === 0 && (b.mat === Mat.Stone || b.mat === Mat.Trim) && Math.abs(b.cy - b.sy / 2) < 0.01 && b.sy >= 1.6 && b.sy <= 3.3
+    && Math.min(b.sx, b.sz) >= 0.9 && Math.max(b.sx, b.sz) <= 14 && !!MAP.geom?.layout.cover.some((c) => Math.abs((c[0] + c[2]) / 2 - b.cx) < 0.01 && Math.abs((c[1] + c[3]) / 2 - b.cz) < 0.01);
+}
+export const coverTone = (b: Box): number => Math.floor((Math.abs(Math.sin(b.cx * 7.13 + b.cz * 3.71) * 9631.7) % 1) * MAP.look.palette.length);
+
+/** its frame: a plinth, a post at every corner, a coping along the top with a shadow gap under it, and a sunk panel on long faces */
+function coverWall(g: Geo, b: Box): void {
+  const hx = b.sx / 2, hz = b.sz / 2, y1 = b.sy, fest = !!MAP.look.festival, modern = !!MAP.look.modern;
+  const post = fest ? Mat.Plank : modern ? Mat.Metal : Mat.Stone, cap = fest ? Mat.RoofTile : modern ? Mat.Metal : Mat.Stone;
+  for (const [n, hs, hd] of [[[0, 0, 1], hx, hz], [[0, 0, -1], hx, hz], [[1, 0, 0], hz, hx], [[-1, 0, 0], hz, hx]] as [V3, number, number][]) {
+    const f = new Frame([b.cx + n[0] * hd, 0, b.cz + n[2] * hd], [n[2], 0, -n[0]], n);
+    const pw = Math.min(0.26, hs * 0.3), o = 0.045;
+    f.box(g, -hs - o, hs + o, 0, 0.34, 0, 0.07, modern ? Mat.Metal : Mat.Stone, { skip: 1 | 4, aoLow: 0.6 });
+    f.box(g, -hs - o, -hs + pw, 0.34, y1 - 0.16, 0, o, post, { skip: 1 | 4 | 8 });
+    f.box(g, hs - pw, hs + o, 0.34, y1 - 0.16, 0, o, post, { skip: 1 | 4 | 8 });
+    // long walls get a middle post or two
+    const span = 2 * (hs - pw), k = Math.floor(span / 3.2);
+    for (let i = 1; i <= k; i++) { const s = -hs + pw + (span * i) / (k + 1); f.box(g, s - 0.11, s + 0.11, 0.34, y1 - 0.16, 0, o * 0.8, post, { skip: 1 | 4 | 8 }); }
+    if (!modern) f.box(g, -hs - 0.03, hs + 0.03, y1 - 0.24, y1 - 0.16, 0, 0.028, Mat.Accent, { skip: 1 | 16 | 32 });
+    else f.box(g, -hs + pw, hs - pw, y1 - 0.21, y1 - 0.17, 0, 0.03, Mat.Lamp, { skip: 1 | 16 | 32 });
+  }
+  const f = new Frame([b.cx, 0, b.cz], [1, 0, 0], [0, 0, 1]);
+  f.box(g, -hx - 0.09, hx + 0.09, y1 - 0.16, y1 + 0.035, -hz - 0.09, hz + 0.09, cap, {});
+}
+
 export function buildProps(boxes: readonly Box[]): Props {
   const g = new Geo();
   const planters: Planter[] = [];
+  for (const b of boxes) if (isCoverWall(b)) coverWall(g, b);
   for (const b of boxes) {
     if (!isCase(b)) continue;
     // cargo case: dark corner guards on every vertical edge, a hazard band near the top, a rim round the lid

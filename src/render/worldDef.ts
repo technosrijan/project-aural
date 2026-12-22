@@ -1,7 +1,7 @@
 import { MAP, MAP_BOXES, Mat, type Box } from '../sim/map';
 import { inRects } from '../sim/mapTypes';
 import { buildDecor, insideArena, type Lamp } from './mapDecor';
-import { isCase } from '../world/props';
+import { coverTone, isCase, isCoverWall } from '../world/props';
 import { bakeWorld, type BakedWorld, type BakeOptions } from './worldBake';
 
 /** Everything the world mesh is built from. The bake worker calls the same code, so both sides agree vertex for vertex. */
@@ -9,7 +9,7 @@ export function worldBoxes(): { boxes: Box[]; lamps: Lamp[] } {
   const { decor, lamps } = buildDecor(MAP.look.backdrop);
   // most crates are drawn as modern cargo cases (the collision is the same box); collision-only
   // boxes (a dome's core, a bell) are dressed by the landmarks instead
-  const boxes = MAP_BOXES.filter((b) => !b.hide).map((b) => (isCase(b) ? { ...b, mat: Mat.Case } : b));
+  const boxes = MAP_BOXES.filter((b) => !b.hide).map((b) => (isCase(b) ? { ...b, mat: Mat.Case } : isCoverWall(b) ? { ...b, mat: Mat.Wall, tone: coverTone(b) } : b));
   return { boxes: [...boxes, ...decor], lamps };
 }
 

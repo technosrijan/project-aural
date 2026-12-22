@@ -58,6 +58,8 @@ export interface BakedWorld {
   light: Float32Array;
   /** material id per vertex */
   mat: Float32Array;
+  /** where the vertex lies on its box face: metres from the middle (two axes), then the half sizes; a side that runs on into another box is pushed far away */
+  face: Float32Array;
   index: Uint32Array;
   vertexCount: number;
   triangleCount: number;
@@ -194,7 +196,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const o = { ...BAKE_DEFAULTS, ...opts };
   const set = new BoxSet(boxes);
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], mat: number[] = [], idx: number[] = [];
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], mat: number[] = [], idx: number[] = [], face: number[] = [];
 
   const loc = [0, 0, 0];
   const world = [0, 0, 0];
@@ -230,6 +232,20 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
         if (!set.inside(world[0], world[1], world[2], 0.002)) { buried = false; break; }
       }
       if (buried) continue;
+
+      // which of the four sides are real, open edges: just past the side, a hair under the surface, is empty air
+      const open = (axis: number, sgn: number, other: number): number => {
+        if (far) return 0;
+        for (const w of [-0.8, 0, 0.8]) {
+          loc[a] = sg * (h[a] - 0.02); loc[axis] = sgn * (h[axis] + 0.02); loc[other] = w * h[other];
+          toWorld(loc[0], loc[1], loc[2]);
+          set.gather(world[0] - 0.1, world[2] - 0.1, world[0] + 0.1, world[2] + 0.1);
+          if (world[1] < 0.01 || set.inside(world[0], world[1], world[2], 0.002)) return 0;
+        }
+        return 1;
+      };
+      const FARE = 40;
+      const pm = open(p, -1, q) ? 0 : FARE, pp = open(p, 1, q) ? 0 : FARE, qm = open(q, -1, p) ? 0 : FARE, qp = open(q, 1, p) ? 0 : FARE;
 
       // big faces are cut into chunks so edge splits stay local to where boxes touch
       const CH = 8;
@@ -286,6 +302,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
           pos.push(world[0], world[1], world[2]);
           nor.push(nx, ny, nz);
           mat.push(b.mat + 32 * (b.tone ?? 0));
+          face.push(sp[i] + (pm - pp) / 2, sq[j] + (qm - qp) / 2, h[p] + (pm + pp) / 2, h[q] + (qm + qp) / 2);
           if (mode === 'box') {
             uv.push((sp[i] + h[p]) / (2 * h[p]), (sq[j] + h[q]) / (2 * h[q]));
           } else {
@@ -328,17 +345,18 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
     // keep the original order so the geometry-only and lit passes agree
     let m = 0;
     for (let v = 0; v < n0; v++) if (remap[v] >= 0) remap[v] = m++;
-    const P: number[] = new Array(m * 3), N: number[] = new Array(m * 3), U: number[] = new Array(m * 2), M: number[] = new Array(m);
+    const P: number[] = new Array(m * 3), N: number[] = new Array(m * 3), U: number[] = new Array(m * 2), M: number[] = new Array(m), F: number[] = new Array(m * 4);
     for (let v = 0; v < n0; v++) {
       const r = remap[v];
       if (r < 0) continue;
       P[r * 3] = pos[v * 3]; P[r * 3 + 1] = pos[v * 3 + 1]; P[r * 3 + 2] = pos[v * 3 + 2];
       N[r * 3] = nor[v * 3]; N[r * 3 + 1] = nor[v * 3 + 1]; N[r * 3 + 2] = nor[v * 3 + 2];
       U[r * 2] = uv[v * 2]; U[r * 2 + 1] = uv[v * 2 + 1]; M[r] = mat[v];
+      for (let c = 0; c < 4; c++) F[r * 4 + c] = face[v * 4 + c];
     }
     for (let k = 0; k < idx.length; k++) idx[k] = remap[idx[k]];
     const put = (dst: number[], src: number[]) => { dst.length = src.length; for (let k = 0; k < src.length; k++) dst[k] = src[k]; };
-    put(pos, P); put(nor, N); put(uv, U); put(mat, M);
+    put(pos, P); put(nor, N); put(uv, U); put(mat, M); put(face, F);
   }
 
   // ---- bake light per vertex ----
@@ -404,6 +422,7 @@ export function bakeWorld(boxes: readonly Box[], uvMode: UvMode, opts: Partial<B
     uv: Float32Array.from(uv),
     light,
     mat: Float32Array.from(mat),
+    face: Float32Array.from(face),
     index: Uint32Array.from(idx),
     vertexCount: vc,
     triangleCount: idx.length / 3,
