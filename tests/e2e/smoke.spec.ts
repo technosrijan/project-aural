@@ -925,6 +925,22 @@ test('effects: bullets into every kind of surface, hits, flashes and the blast (
   expect(errors).toEqual([]);
 });
 
+test('portraits: each agent alone, from the lobby (pictures for public/agents)', async ({ page }) => {
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.bots().agents === true, null, { timeout: 30000 });
+  await page.locator('.lb-tabs [data-tab=agents]').click();
+  const BG = [[0.02, 0.07, 0.09], [0.12, 0.045, 0.02], [0.05, 0.06, 0.025], [0.11, 0.075, 0.025]];
+  for (let i = 0; i < 4; i++) {
+    await page.locator(`.lb-agent[data-agent="${i}"]`).click();
+    await page.waitForTimeout(900);
+    await page.evaluate((c) => { (window as any).__aural.portrait(c[0], c[1], c[2]); for (const e of document.querySelectorAll<HTMLElement>('body > *:not(#game)')) if (!e.querySelector('canvas')) e.style.opacity = '0'; }, BG[i]);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/portrait-${i}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('gun looks: every gun at the hip and aimed in, without the buttons (pictures for review)', async ({ page }) => {
   test.setTimeout(600_000);
   await page.setViewportSize({ width: 852, height: 393 });

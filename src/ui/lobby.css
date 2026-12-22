@@ -52,6 +52,8 @@
 /* ---- play: the day's challenges, top left */
 .lb-daily { position: absolute; left: var(--l); top: calc(var(--t) + 58px); width: 222px; padding: 2px 0 0 12px; border-left: 2px solid var(--gold);
   animation: lb-left 0.5s 0.05s var(--ease) both; }
+/* a soft dark wash under the words, so they read over a sunlit wall */
+.lb-daily::before { content: ''; position: absolute; z-index: -1; left: 0; top: -12px; bottom: -14px; right: -46px; background: linear-gradient(90deg, rgba(6, 9, 14, 0.62), rgba(6, 9, 14, 0.5) 62%, transparent); }
 .lb-daily-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .lb-daily-head span { font: 700 11px/1 var(--display); letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); }
 .lb-daily-head b { font: 700 11px/1 var(--display); color: var(--text); }

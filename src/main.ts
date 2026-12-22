@@ -1482,6 +1482,13 @@ function begin(c: MenuChoice): void {
       kind: m.kind, charge: m.charge.state, team: you.team } : null;
   },
   fx, colour: (r: number, g: number, b: number) => new Color().setRGB(r, g, b), muzzleOf: (i: number, out: Vector3) => enemyAgents.muzzleOf(i, out),
+  /** the lobby's front agent alone on a plain colour, for the portraits in public/agents (tests) */
+  portrait: (r: number, g: number, b: number) => {
+    gfx.scene.background = new Color().setRGB(r, g, b);
+    for (const o of gfx.scene.children) if (o !== menuAgents.mesh && !(o as { isLight?: boolean }).isLight) o.visible = false;
+    menuShow[2] = menuShow[3] = false;
+    sky.mesh.scale.setScalar(0);
+  },
   /** hold or release the plant/defuse button */
   act: (on: boolean) => { matchHud.actHeld = on; },
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),

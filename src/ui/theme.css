@@ -129,7 +129,7 @@ body.menu-open .m-shield, body.menu-open .m-act, body.menu-open #debug { visibil
 .c-hp-fill { background: var(--text); }
 .c-hp-fill.low { background: var(--enemy); }
 .c-ammo { margin-left: 3px; gap: 4px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
-.c-mag { font: 700 19px/1 var(--display); min-width: 24px; }
+.c-mag { font: 700 19px/28px var(--display); min-width: 24px; }
 .c-mag.low { color: #ff8a5a; }
 .c-res { font: 600 12px/1 var(--display); color: var(--mute); }
 .c-gun { font: 600 9px/1 var(--display); letter-spacing: 0.22em; color: var(--faint); margin-left: 6px; }
