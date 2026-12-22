@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
 import {
-  Ev, EVF_CONFIRM, TICK_RATE, Team, type Actor, type InputCommand, type Sim,
+  BTN_ABILITY, BTN_JUMP, BTN_RELOAD, BTN_SWAP, Ev, EVF_CONFIRM, TICK_RATE, makeCommand, Team, type Actor, type InputCommand, type Sim,
 } from '../sim/sim';
-import { Match, Phase, type MatchKind, type MatchRules } from '../sim/match';
+import { defaultTuning } from '../config/tuning';
+import { Match, Phase, isFfaKind, type MatchKind, type MatchRules } from '../sim/match';
+import { ladderGuns } from '../sim/modes';
 import { Chan } from './peer';
 import { INPUT_REDUNDANCY, Msg, Reader, Writer, decodeInputs, encodeInputs, type NetInput } from './protocol';
 import type { Room } from './room';
@@ -22,11 +24,12 @@ import { PingStats } from './pingStats';
 
 const TMS = 1000 / TICK_RATE;
 const MAX_ACTORS = 16;
-const HIST = 64;
+/** most inputs held for a guest before some are skipped */
+const MAX_QUEUE = 10;
+/** buttons that act on the press */
+const PRESSES = BTN_RELOAD | BTN_SWAP | BTN_ABILITY | BTN_JUMP;
 /** a world update every this many ticks (60 / 2 = 30 per second) */
 const SNAP_EVERY = 2;
-/** the furthest back a guest's shot can be checked (ticks): keeps very laggy shots fair */
-const MAX_REWIND = 15;
 
 export interface RosterEntry { name: string; team: Team; squad: number; remote: boolean }
 
@@ -68,9 +71,10 @@ interface Guest {
   lastTick: number;
   last: NetInput;
   ack: number;
-  viewTick: number;
-  /** viewTick of the input played this tick (for lag compensation) */
-  curView: number;
+  /** shallowest the queue has been this second, and whether last second's had inputs to spare */
+  low: number;
+  spare: boolean;
+  readonly pre: InputCommand;
   heardAt: number;
   ping: PingStats;
   /** the last events index forwarded */
@@ -81,9 +85,6 @@ export class HostSession {
   readonly role = 'host';
   clock: () => number = () => performance.now();
   readonly guests = new Map<string, Guest>();
-  private byActor: (Guest | null)[] = [];
-  private hist = new Float32Array(HIST * MAX_ACTORS * 3);
-  private histTick = new Int32Array(HIST).fill(-1);
   private w = new Writer();
   private ew = new Writer();
   private lastEvent: number;
@@ -92,15 +93,14 @@ export class HostSession {
     for (const p of players) {
       const g: Guest = {
         id: p.id, name: p.name, actor: p.actor, queue: [], lastTick: -1,
-        last: { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 }, ack: 0, viewTick: 0, curView: 0,
+        last: { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 }, ack: 0, low: MAX_QUEUE, spare: false, pre: makeCommand(),
         heardAt: 0, ping: new PingStats(), sent: 0,
       };
       g.last.yaw = sim.actors[p.actor]?.s.yaw ?? 0;
       this.guests.set(p.id, g);
-      this.byActor[p.actor] = g;
     }
     this.lastEvent = sim.events.written;
-    sim.rewind = (shooter, target, out) => this.rewindPos(shooter, target, out);
+    sim.setStandard(true, defaultTuning().movement);
   }
 
   /** a guest dropped: a bot-free actor that stands still (it can still be shot) */
@@ -122,7 +122,7 @@ export class HostSession {
     const g = this.guests.get(oldId);
     if (!g) return;
     this.guests.delete(oldId);
-    g.id = newId; g.queue.length = 0; g.lastTick = -1;
+    g.id = newId; g.queue.length = 0; g.lastTick = -1; g.ack = 0;
     this.guests.set(newId, g);
   }
 
@@ -134,10 +134,12 @@ export class HostSession {
       const d = decodeInputs(data);
       if (!d) return;
       g.heardAt = this.clock();
-      g.viewTick = d.viewTick;
+      const newest = d.list.length ? d.list[d.list.length - 1].tick : 0;
       for (const c of d.list) {
         if (c.tick <= g.lastTick) continue;
         g.lastTick = c.tick;
+        // what they saw is sent for the newest input; one that only arrives now, with a later packet, saw that much less
+        c.seenAt = d.viewTick - (newest - c.tick); c.selfLag = d.selfLag;
         g.queue.push(c);
       }
     } else if (kind === Msg.Ping) {
@@ -149,40 +151,53 @@ export class HostSession {
     }
   }
 
-  /** Before each sim tick: every guest's next input becomes their actor's command. */
+  /**
+   * Before each sim tick: every guest's next input becomes their actor's command. Each input is
+   * played exactly once and in order, because that is what the guest's own phone predicted. If the
+   * next one is late their actor waits a tick for it (from then on it is a tick further behind, so
+   * the buffer grows to fit the link by itself); if inputs keep piling up, two are played in one tick.
+   */
   preTick(): void {
     const sim = this.sim;
     for (const g of this.guests.values()) {
       const a = sim.actors[g.actor];
       if (!a) continue;
-      // a backlog means their packets came in a bunch: play at most a few ticks behind
-      while (g.queue.length > 4) { const c = g.queue.shift()!; g.ack = c.tick; this.carryEdges(g, c); }
-      let c: NetInput;
-      if (g.queue.length) { c = g.queue.shift()!; g.last = c; g.ack = c.tick; }
-      else if (this.clock() - g.heardAt > 250) c = { ...g.last, moveX: 0, moveY: 0, buttons: 0, buy: 0 }; // gone quiet (app in the background): stand still
-      else c = { ...g.last, buy: 0 }; // nothing new yet: keep doing what they were doing
+      a.pre = null; a.skip = false;
+      // far behind (a stall): skip ahead, keeping any button presses among what's dropped
+      while (g.queue.length > MAX_QUEUE) { const c = g.queue.shift()!; g.ack = c.tick; g.queue[0].buttons |= c.buttons & PRESSES; if (c.buy && !g.queue[0].buy) g.queue[0].buy = c.buy; g.last = c; }
       const cmd = a.cmd as InputCommand;
-      cmd.tick = sim.tick + 1; cmd.moveX = c.moveX; cmd.moveY = c.moveY; cmd.yaw = c.yaw; cmd.pitch = c.pitch;
-      cmd.buttons = c.buttons; cmd.buy = c.buy;
-      g.curView = g.viewTick;
+      if (!g.queue.length) {
+        if (this.clock() - g.heardAt > 250 || !g.ack) this.fill(cmd, { ...g.last, moveX: 0, moveY: 0, buttons: 0, buy: 0 }); // gone quiet (app in the background): stand still
+        else { a.skip = true; cmd.buy = 0; }
+        g.low = 0;
+        continue;
+      }
+      // how deep the queue has stayed: two or more to spare for a second means it can be shorter
+      g.low = Math.min(g.low, g.queue.length);
+      if (sim.tick % TICK_RATE === 0) { g.spare = g.low >= 2; g.low = MAX_QUEUE; }
+      if (g.queue.length >= 2 && (g.spare || g.queue.length > 5)) {
+        g.spare = false;
+        const c = g.queue.shift()!;
+        g.ack = c.tick; g.last = c;
+        a.pre = this.fill(g.pre, c);
+      }
+      const c = g.queue.shift()!;
+      g.ack = c.tick; g.last = c;
+      this.fill(cmd, c);
+      a.seenAt = c.seenAt ?? NaN;
+      a.selfAt = sim.tick + 1 - (c.selfLag ?? 0);
     }
   }
 
-  /** inputs skipped from a backlog still count for one-tick presses and buys */
-  private carryEdges(g: Guest, c: NetInput): void {
-    g.last = { ...c };
+  private fill(cmd: InputCommand, c: NetInput): InputCommand {
+    cmd.tick = this.sim.tick + 1; cmd.moveX = c.moveX; cmd.moveY = c.moveY; cmd.yaw = c.yaw; cmd.pitch = c.pitch;
+    cmd.buttons = c.buttons; cmd.buy = c.buy;
+    return cmd;
   }
 
-  /** After each sim tick: remember where everyone is, pass on events, send world updates. */
+  /** After each sim tick: pass on events, send world updates. */
   postTick(): void {
     const sim = this.sim, t = sim.tick;
-    const slot = t % HIST;
-    this.histTick[slot] = t;
-    const n = Math.min(sim.actors.length, MAX_ACTORS);
-    for (let i = 0; i < n; i++) {
-      const p = sim.actors[i].s.pos, o = (slot * MAX_ACTORS + i) * 3;
-      this.hist[o] = p.x; this.hist[o + 1] = p.y; this.hist[o + 2] = p.z;
-    }
     this.sendEvents();
     if (t % SNAP_EVERY === 0) for (const g of this.guests.values()) this.sendSnap(g);
     if (t % 30 === 0) {
@@ -193,23 +208,6 @@ export class HostSession {
         this.room.send(g.id, Chan.U, b);
       }
     }
-  }
-
-  private rewindPos(shooter: number, target: number, out: Vector3): boolean {
-    const g = this.byActor[shooter];
-    if (!g || target >= MAX_ACTORS) return false;
-    const t = this.sim.tick;
-    const vt = Math.max(t - MAX_REWIND, Math.min(t, g.curView));
-    const t0 = Math.floor(vt), f = vt - t0;
-    const s0 = t0 % HIST, s1 = (t0 + 1) % HIST;
-    if (this.histTick[s0] !== t0) return false;
-    const o0 = (s0 * MAX_ACTORS + target) * 3;
-    if (this.histTick[s1] !== t0 + 1 || f <= 0) { out.set(this.hist[o0], this.hist[o0 + 1], this.hist[o0 + 2]); return true; }
-    const o1 = (s1 * MAX_ACTORS + target) * 3, h = this.hist;
-    out.set(h[o0] + (h[o1] - h[o0]) * f, h[o0 + 1] + (h[o1 + 1] - h[o0 + 1]) * f, h[o0 + 2] + (h[o1 + 2] - h[o0 + 2]) * f);
-    // a teleport between the two (respawn): don't blend across it
-    if (Math.abs(h[o1] - h[o0]) + Math.abs(h[o1 + 2] - h[o0 + 2]) > 3) out.set(h[o0], h[o0 + 1], h[o0 + 2]);
-    return true;
   }
 
   private sendSnap(g: Guest): void {
@@ -224,6 +222,7 @@ export class HostSession {
       w.u8(Math.max(0, a.hp)); w.u8(a.load.shield); w.u8(a.w.current); w.u8(a.w.slot);
       w.u8(a.kills); w.u8(a.deaths); w.u8(a.squad);
       w.u8(Math.round(p.crouch * 255)); w.i8(Math.round(Math.max(-1, Math.min(1, p.leanOff / 0.4)) * 127));
+      w.u8(a.ladderStep);
     }
     // the guest's own character in full, for their prediction and HUD
     const me = sim.actors[g.actor], mw = me.w;
@@ -295,7 +294,7 @@ export class HostSession {
     return out;
   }
 
-  close(): void { this.sim.rewind = null; }
+  close(): void { this.sim.setStandard(false); for (const a of this.sim.actors) { a.skip = false; a.pre = null; a.seenAt = a.selfAt = NaN; } }
 }
 
 // =============================================================== guest
@@ -329,12 +328,13 @@ export class ClientSession {
 
   constructor(readonly room: Room, readonly sim: Sim, readonly hooks: NetHooks) {
     sim.net = 'client';
+    sim.setStandard(true, defaultTuning().movement);
   }
 
   // index and squad turned so you are actor 0 and squad 0, as in a game on your own
   private idx(h: number): number { return h === this.hostIndex ? 0 : h === 0 ? this.hostIndex : h; }
   private sq(s: number): number {
-    if (this.kind === 'ffa') return this.idx(s);
+    if (isFfaKind(this.kind)) return this.idx(s);
     return this.swapSquads && (s === 0 || s === 1) ? 1 - s : s;
   }
 
@@ -342,7 +342,7 @@ export class ClientSession {
     const sim = this.sim;
     this.hostIndex = m.you;
     this.kind = m.kind;
-    this.swapSquads = m.kind !== 'ffa' && m.list[m.you].squad === 1;
+    this.swapSquads = !isFfaKind(m.kind) && m.list[m.you].squad === 1;
     const list: RosterEntry[] = new Array(m.list.length);
     for (let h = 0; h < m.list.length; h++) {
       const r = m.list[h];
@@ -351,6 +351,7 @@ export class ClientSession {
     sim.mode = 'match';
     sim.match = new Match(m.rules, m.kind);
     sim.smokes.clear();
+    sim.ladder = m.kind === 'ladder' ? ladderGuns() : [];
     sim.setRoster(list);
     const you = sim.actors[0];
     you.kills = 0; you.deaths = 0; you.alive = false;
@@ -370,7 +371,7 @@ export class ClientSession {
     this.sentInputs.push({ tick: cmd.tick, moveX: cmd.moveX, moveY: cmd.moveY, yaw: cmd.yaw, pitch: cmd.pitch, buttons: cmd.buttons, buy: cmd.buy });
     if (this.sentInputs.length > INPUT_REDUNDANCY) this.sentInputs.shift();
     const hl = this.room.hostLink();
-    if (hl) hl.send(Chan.U, encodeInputs(this.sentInputs, this.renderTick));
+    if (hl) hl.send(Chan.U, encodeInputs(this.sentInputs, this.renderTick, this.sim.tick - this.sim.you.selfAt));
     if (cmd.tick % 30 === 0 && hl) {
       const b = new ArrayBuffer(8), v = new DataView(b);
       v.setUint8(0, Msg.Ping); v.setUint32(4, this.ping.sendNow(this.clock()));
@@ -413,11 +414,11 @@ export class ClientSession {
       const flags = r.u8();
       const x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.ang(), pitch = r.i16() / 10000;
       const hp = r.u8(), shield = r.u8(), gun = r.u8(), slot = r.u8(), kills = r.u8(), deaths = r.u8(), squad = r.u8();
-      const crouch = r.u8() / 255, leanOff = (r.i8() / 127) * 0.4;
+      const crouch = r.u8() / 255, leanOff = (r.i8() / 127) * 0.4, rung = r.u8();
       const i = this.idx(h);
       const a = sim.actors[i];
       if (!a) continue;
-      a.hp = hp; a.load.shield = shield; a.kills = kills; a.deaths = deaths;
+      a.ladderStep = rung; a.hp = hp; a.load.shield = shield; a.kills = kills; a.deaths = deaths;
       a.team = flags & F_DEF ? Team.Defend : Team.Attack;
       a.squad = this.sq(squad);
       a.guardUntil = flags & F_GUARD ? sim.tick + 2 : 0;
@@ -471,10 +472,10 @@ export class ClientSession {
       const m = sim.match!;
       m.phase = r.u8() as Phase; m.round = r.u8();
       const s0 = r.u16(), s1 = r.u16();
-      if (this.kind !== 'ffa' && this.swapSquads) { m.score[0] = s1; m.score[1] = s0; } else { m.score[0] = s0; m.score[1] = s1; }
+      if (!isFfaKind(this.kind) && this.swapSquads) { m.score[0] = s1; m.score[1] = s0; } else { m.score[0] = s0; m.score[1] = s1; }
       m.phaseEnd = sim.tick + r.i32();
       const win = r.i8(), lastWin = r.i8();
-      m.winner = win < 0 ? win : this.kind === 'ffa' ? this.idx(win) : this.sq(win);
+      m.winner = win < 0 ? win : isFfaKind(this.kind) ? this.idx(win) : this.sq(win);
       m.lastWinner = lastWin < 0 ? lastWin : this.sq(lastWin);
       m.lastReason = r.u8(); m.swapped = r.u8() === 1;
       const c = m.charge;
@@ -538,7 +539,7 @@ export class ClientSession {
       const actor = who < 0 ? who : this.idx(who);
       let tgt = target;
       if (type === Ev.Shot || type === Ev.Kill) tgt = target < 0 ? target : this.idx(target);
-      else if (type === Ev.Phase) tgt = target < 0 ? target : this.kind === 'ffa' ? this.idx(target) : this.sq(target);
+      else if (type === Ev.Phase) tgt = target < 0 ? target : isFfaKind(this.kind) ? this.idx(target) : this.sq(target);
       if (type === Ev.Cast) {
         const s = sim.smokes.cast(actor, sim.tick, v[0], v[1], v[2], v[3], v[4], v[5]);
         if (target >= 0 && target < this.smokeMap.length) this.smokeMap[target] = s;
@@ -560,7 +561,7 @@ export class ClientSession {
     if (this.lastSnapAt && now - this.lastSnapAt > 1500 && !this.stalled) { this.stalled = true; this.hooks.onStall(true); }
     const fr = this.frames;
     if (!fr.length) return;
-    const delay = Math.max(45, Math.min(150, 2 * SNAP_EVERY * TMS * 0.5 + 25 + this.jitterMs * 2));
+    const delay = Math.max(40, Math.min(150, SNAP_EVERY * TMS + 10 + this.jitterMs * 2));
     let rt = (now + this.offsetMs - delay) / TMS;
     const newest = fr[fr.length - 1].tick;
     if (rt > newest) rt = newest; // never guess ahead
@@ -590,7 +591,7 @@ export class ClientSession {
   /** ping to the host (ms) */
   pingMs(): number { return this.ping.summary(this.clock()).p50; }
 
-  close(): void { this.sim.net = null; this.started = false; }
+  close(): void { this.sim.net = null; this.sim.setStandard(false); this.started = false; }
 }
 
 /** The start message for the person playing actor `you` in the host's match. */

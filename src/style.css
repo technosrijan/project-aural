@@ -311,9 +311,6 @@ body.in-match .m-shield { top: calc(var(--sa-t) + 72px); }
 body.shop-open #debug, body.shop-open #hud, body.shop-open #crosshair, body.shop-open .combat,
 body.over-open #debug, body.over-open #hud, body.over-open #crosshair, body.over-open .combat { visibility: hidden; }
 body.shop-open .m-bar, body.shop-open .m-banner, body.shop-open .m-money { visibility: hidden; }
-/* a soft vignette over the 3D view: frames the scene and pulls the eye to the centre */
-#vignette { position: fixed; inset: 0; z-index: 1; pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(10,8,6,0.32) 100%); }
 
 /* sniper scope: the lens fills the screen's height, with a duplex reticle (heavy posts, fine centre) */
 .c-scope { position: fixed; z-index: 1; inset: 0; display: none; pointer-events: none;

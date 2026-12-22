@@ -189,7 +189,7 @@ export class FriendsScreen {
   private renderLobby(): void {
     const n = this.net!, s = this.stateNow ?? n.state, host = n.role === 'host';
     const info = modeInfo(s.kind) ?? MODE_INFO[0];
-    const ffa = s.kind === 'ffa';
+    const ffa = s.kind === 'ffa' || s.kind === 'ladder';
     const joinUrl = new URL(location.href);
     joinUrl.search = ''; joinUrl.hash = '';
     joinUrl.searchParams.set('map', s.map); joinUrl.searchParams.set('join', s.code);

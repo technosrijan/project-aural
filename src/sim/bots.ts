@@ -151,8 +151,13 @@ export class BotBrain {
   attacking = false;
   /** hold the plant/defuse button when nothing is in sight (set by the match each quarter second) */
   act = false;
+  /** the charge to pick up or defuse: walked right up to once near (NaN none). Nav points alone can stop short of it. */
+  private goX = NaN; private goZ = NaN;
+  goTo(x: number, z: number): void { this.goX = x; this.goZ = z; }
   /** falling back to cover: the point, and until when we try */
   private coverX = 0; private coverZ = 0; private coverUntil = -1;
+  /** how many enemies it can see right now */
+  crowd = 0;
   /** last tick this bot called out a sighting (so it doesn't spam the squad) */
   private calledAt = -9999;
   /** attackers smoke the site on the way in: 0 not yet, 1 smoke out, 2 thrown (once a round) */
@@ -215,12 +220,17 @@ export class BotBrain {
       const ex = p.pos.x, ey = p.pos.y + eyeHeight(p), ez = p.pos.z;
       const rm = rangeMul(Math.hypot(tgt.s.pos.x - ex, tgt.s.pos.z - ez));
       if (this.mode !== Mode.Engage) {
+        // holding an angle pays: whoever was standing still, already looking there, is quicker and closer on
+        // target than someone who walks into view mid-stride (true for a person holding against bots too)
+        const off0 = Math.abs(wrap(Math.atan2(-(tgt.s.pos.x - ex), -(tgt.s.pos.z - ez)) - this.aimYaw));
+        const ready = this.mode !== Mode.Travel && off0 < 25 * DEG, walking = this.mode === Mode.Travel;
         this.mode = Mode.Engage;
         // slower to react and further off at range
-        const react = s.reactionMs * (1 + (rm - 1) * 0.5);
+        const react = s.reactionMs * (1 + (rm - 1) * 0.5) * (ready ? 0.75 : walking ? 1.15 : 1);
         this.canFireAt = t + Math.round(react / 1000 * TICK_RATE * sim.rng.range(0.8, 1.25));
-        this.errYaw = sim.rng.range(-1, 1) * s.aimErrDeg * rm * DEG;
-        this.errPitch = sim.rng.range(-0.6, 0.6) * s.aimErrDeg * rm * DEG;
+        const err = s.aimErrDeg * rm * DEG * (ready ? 0.65 : walking ? 1.1 : 1);
+        this.errYaw = sim.rng.range(-1, 1) * err;
+        this.errPitch = sim.rng.range(-0.6, 0.6) * err;
         // headshots get rarer with range
         this.aimHead = sim.rng.next() < s.headChance / rm;
         this.crouchFight = sim.rng.next() < Math.min(0.45, s.headChance * 2.5);
@@ -256,7 +266,7 @@ export class BotBrain {
         }
         // a bot that stops to shoot waits until it has actually stopped (counter-strafe)
         const speed = Math.hypot(p.vel.x, p.vel.z);
-        const settled = !this.standStill || speed <= sim.tuning.movement.accurateBelow + 0.2;
+        const settled = !this.standStill || speed <= sim.move.accurateBelow + 0.2;
         if (this.burstLeft > 0 && settled) {
           firing = true;
           this.burstLeft--;
@@ -266,7 +276,7 @@ export class BotBrain {
       // out of ammo, reloading, or badly hurt and losing: fall back behind cover instead of standing in the open
       const w0 = a.w;
       const dry = w0.mag[w0.slot] === 0 || w0.reloadT > 0;
-      if (this.coverUntil < t && (dry || (a.hp < 35 && tgt.hp > a.hp)) && sim.rng.next() < s.coverChance * 0.06) this.findCover(sim, a, tgt);
+      if (this.coverUntil < t && (dry || (a.hp < 35 && tgt.hp > a.hp) || (this.crowd >= 2 && !this.attacking && !this.roam && alone(sim, a))) && sim.rng.next() < s.coverChance * 0.06) this.findCover(sim, a, tgt);
       if (this.coverUntil >= t) {
         if (dry) c.buttons |= BTN_RELOAD;
         firing = firing && !dry;
@@ -370,6 +380,15 @@ export class BotBrain {
       }
     }
 
+    // close to a dropped or planted charge it's after: the last few steps go straight to it
+    if (!this.seen && this.goX === this.goX) {
+      const gx = this.goX - p.pos.x, gz = this.goZ - p.pos.z, gd = Math.hypot(gx, gz);
+      if (gd > 0.8 && gd < 6 && sim.lineClear(p.pos.x, p.pos.y + 0.9, p.pos.z, this.goX, p.pos.y + 0.9, this.goZ)) {
+        mx = gx / gd; mz = gz / gd; moveSpeed = gd < 1.6 ? 0.45 : 1;
+        if (this.mode !== Mode.PreAim) wantYaw = Math.atan2(-mx, -mz);
+      }
+    }
+
     // attackers smoke off the site on the way in: get the smoke out, aim past the post toward
     // where defenders hold, lob it, and carry on (once a round)
     if (this.attacking && !this.seen && this.mode === Mode.Travel && this.goal === Goal.Post && a.load.smokes > 0) {
@@ -422,7 +441,11 @@ export class BotBrain {
     // top up between fights
     if (!this.seen && w.mag[w.slot] < sim.defOf(a).mag * 0.5 && !w.reloading) c.buttons |= BTN_RELOAD;
     // plant or defuse: stand still with a hand on the charge
-    if (this.act && !this.seen) { c.moveX = 0; c.moveY = 0; this.mvX = 0; this.mvZ = 0; c.buttons = (c.buttons & ~BTN_RELOAD) | BTN_ACT; }
+    if (this.act && !this.seen) {
+      c.moveX = 0; c.moveY = 0; this.mvX = 0; this.mvZ = 0; c.buttons = BTN_ACT;
+      // standing still on purpose is not being stuck: the jump that frees a stuck bot used to cut every plant and defuse short
+      this.checkTick = t; this.checkDist = Infinity; this.stuck = 0;
+    }
   }
 
   private arrive(sim: Sim, a: Actor): void {
@@ -516,6 +539,7 @@ export class BotBrain {
     const ex = p.pos.x, ey = p.pos.y + eyeHeight(p), ez = p.pos.z;
     const halfFov = s.fovDeg * 0.5 * DEG;
     let best = -1, bestD = Infinity;
+    this.crowd = 0;
     for (let i = 0; i < sim.actors.length; i++) {
       const e = sim.actors[i];
       if (!e.alive || !sim.foes(a, e) || e.guardUntil > t) continue;
@@ -525,7 +549,7 @@ export class BotBrain {
       if (d > (hitByThem ? 90 : s.spotRange)) continue;
       const ang = Math.abs(wrap(Math.atan2(-dx, -dz) - this.aimYaw));
       // running footsteps carry; walking and crouching don't
-      const running = e.s.grounded && Math.hypot(e.s.vel.x, e.s.vel.z) > sim.tuning.movement.walkSpeed + 0.4;
+      const running = e.s.grounded && Math.hypot(e.s.vel.x, e.s.vel.z) > sim.move.walkSpeed + 0.4;
       const loud = (t - e.lastShotTick < 12 && d < s.hearing) || (running && d < s.footsteps);
       if (ang > halfFov && d > 3 && !hitByThem) {
         // out of view: can still hear gunfire and footsteps
@@ -535,6 +559,7 @@ export class BotBrain {
       // a peeking head or shoulder round a corner is seen
       const hp = aimPoint(e.s, true, seeH), cp = aimPoint(e.s, false, seeC);
       if (sim.lineClear(ex, ey, ez, hp.x, hp.y, hp.z) || sim.lineClear(ex, ey, ez, cp.x, cp.y, cp.z)) {
+        this.crowd++;
         if (d < bestD) { bestD = d; best = i; }
       } else if (hitByThem || loud) this.heard(sim, e);
     }
@@ -577,12 +602,12 @@ export class BotBrain {
   hearCallout(sim: Sim, a: Actor, e: Actor, x: number, y: number, z: number): void {
     if (this.seen || this.mode === Mode.Engage) return;
     const d = Math.hypot(x - a.s.pos.x, z - a.s.pos.z);
-    if (d > 60) return;
+    if (d > 70) return;
     this.target = e.index;
     this.lastKnownX = x + sim.rng.range(-2.5, 2.5); this.lastKnownY = y; this.lastKnownZ = z + sim.rng.range(-2.5, 2.5);
     this.hasLastKnown = true;
     this.lastSeenTick = sim.tick - TICK_RATE;
-    const help = this.roam || (!this.attacking && d > 10 && d < 45 && sim.rng.next() < this.skill.rotateChance);
+    const help = this.roam || (!this.attacking && d > 10 && d < 60 && sim.rng.next() < this.skill.rotateChance * (sim.siteAt(x, z) >= 0 ? 2 : 1));
     if (help) this.travelTo(sim, a, sim.nav.nearest(this.lastKnownX, this.lastKnownY, this.lastKnownZ), Goal.Search);
     else if (d < 30 && this.mode !== Mode.Travel) {
       // watch the direction it came from for a moment
@@ -605,6 +630,12 @@ export class BotBrain {
       this.holdUntil = sim.tick + Math.round(sim.rng.range(0.8, 1.8) * TICK_RATE);
     }
   }
+}
+
+/** Nobody from its squad within 15 m. */
+function alone(sim: Sim, a: Actor): boolean {
+  for (const b of sim.actors) if (b !== a && b.alive && b.squad === a.squad && Math.hypot(b.s.pos.x - a.s.pos.x, b.s.pos.z - a.s.pos.z) < 15) return false;
+  return true;
 }
 
 /** Passes a sighting to every living bot in the spotter's squad. */

@@ -69,7 +69,7 @@
 @keyframes ss-shine { 0% { transform: translateX(-100%); } 40%, 100% { transform: translateX(100%); } }
 /* while the menu is up, the fight HUD and controls stay hidden */
 body.menu-open #hud, body.menu-open .combat, body.menu-open .match, body.menu-open #crosshair, body.menu-open .radar,
-body.menu-open #vignette, body.menu-open .m-shield, body.menu-open .m-act, body.menu-open #debug { visibility: hidden; }
+body.menu-open .m-shield, body.menu-open .m-act, body.menu-open #debug { visibility: hidden; }
 
 /* ---------------------------------------------------------------- match intro */
 .intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;

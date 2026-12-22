@@ -359,7 +359,7 @@ export const CATALOG: GunSpec[] = [
     key: 'quill', name: 'Quill', cls: 'rifle', slot: 0, price: 2050,
     blurb: 'Three-round burst rifle. Cheap, accurate, rewards aim.',
     stats: {
-      ...base, name: 'Quill', auto: false, rpm: 900, burst: 3, burstGapMs: 260, mag: 24, reserve: 72, reloadMs: 2100, equipMs: 600,
+      ...base, name: 'Quill', auto: false, rpm: 660, burst: 3, burstGapMs: 230, mag: 24, reserve: 72, reloadMs: 2100, equipMs: 600,
       damage: 35, baseSpread: 0.08, moveSpread: 1.8, bloomPerShot: 0.08, bloomMax: 0.9, bloomRecovery: 7,
       recoilScale: 0.7, recoilRecovery: 7, patternResetMs: 420, falloffStart: 30, falloffEnd: 50, falloffMin: 0.85, zoom: 1.75,
     },

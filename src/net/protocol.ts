@@ -19,18 +19,22 @@ export const enum Msg {
 
 export interface NetInput {
   tick: number; moveX: number; moveY: number; yaw: number; pitch: number; buttons: number; buy: number;
+  /** host only: the moment of the world they were looking at, and how far behind (ticks) they saw themselves */
+  seenAt?: number; selfLag?: number;
 }
 
 const INPUT_BYTES = 4 + 1 + 1 + 2 + 2 + 2 + 1; // 13
+const HEAD = 7;
 export const INPUT_REDUNDANCY = 5;
 
-/** [Msg.Input][n][viewTick f32] then n inputs, newest last. */
-export function encodeInputs(list: readonly NetInput[], viewTick: number): ArrayBuffer {
+/** [Msg.Input][n][viewTick f32][selfLag u8, 1/64 ticks] then n inputs, newest last. */
+export function encodeInputs(list: readonly NetInput[], viewTick: number, selfLag = 0): ArrayBuffer {
   const n = Math.min(list.length, 255);
-  const buf = new ArrayBuffer(2 + 4 + n * INPUT_BYTES);
+  const buf = new ArrayBuffer(HEAD + n * INPUT_BYTES);
   const v = new DataView(buf);
   v.setUint8(0, Msg.Input); v.setUint8(1, n); v.setFloat32(2, viewTick);
-  let o = 6;
+  v.setUint8(6, Math.max(0, Math.min(255, Math.round((selfLag || 0) * 64))));
+  let o = HEAD;
   for (let i = list.length - n; i < list.length; i++) {
     const c = list[i];
     v.setUint32(o, c.tick); o += 4;
@@ -46,14 +50,15 @@ export function encodeInputs(list: readonly NetInput[], viewTick: number): Array
 
 const TAU = Math.PI * 2;
 
-export function decodeInputs(buf: ArrayBuffer): { viewTick: number; list: NetInput[] } | null {
+export function decodeInputs(buf: ArrayBuffer): { viewTick: number; selfLag: number; list: NetInput[] } | null {
   const v = new DataView(buf);
-  if (v.byteLength < 6 || v.getUint8(0) !== Msg.Input) return null;
+  if (v.byteLength < HEAD || v.getUint8(0) !== Msg.Input) return null;
   const n = v.getUint8(1);
-  if (v.byteLength < 6 + n * INPUT_BYTES) return null;
+  if (v.byteLength < HEAD + n * INPUT_BYTES) return null;
   const viewTick = v.getFloat32(2);
+  const selfLag = v.getUint8(6) / 64;
   const list: NetInput[] = [];
-  let o = 6;
+  let o = HEAD;
   for (let i = 0; i < n; i++) {
     const tick = v.getUint32(o); o += 4;
     const moveX = v.getInt8(o++) / 127, moveY = v.getInt8(o++) / 127;
@@ -64,7 +69,7 @@ export function decodeInputs(buf: ArrayBuffer): { viewTick: number; list: NetInp
     const buy = v.getUint8(o++);
     list.push({ tick, moveX, moveY, yaw, pitch, buttons, buy });
   }
-  return { viewTick, list };
+  return { viewTick, selfLag, list };
 }
 
 /** A growable little writer/reader pair for the world update and event batches. */

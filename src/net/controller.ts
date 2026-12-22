@@ -224,7 +224,7 @@ export class NetController {
   /** host: start (or restart) the match with everyone in the lobby */
   start(): void {
     if (this.role !== 'host') return;
-    const st = this.state, ffa = st.kind === 'ffa';
+    const st = this.state, ffa = st.kind === 'ffa' || st.kind === 'ladder';
     // linked guests, at most a full side each (two in Duel); anyone past that waits in the lobby
     const cap = st.kind === 'duel' ? 2 : 5;
     const taken = [1, 0];
