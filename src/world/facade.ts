@@ -341,6 +341,7 @@ export class Face {
   }
   /** a ground floor of big cut blocks with deep joints */
   blocks(a: number, b: number, y0: number, y1: number, mat: number, gaps: [number, number][]): void {
+    this.take(a, b, y0, y1);
     const rows = Math.round((y1 - y0) / 0.44), h = (y1 - y0) / rows;
     for (let r = 0; r < rows; r++) for (let x = a - (r % 2 ? 0.45 : 0); x < b; x += 0.9) {
       const x0 = Math.max(a, x) + 0.012, x1 = Math.min(b, x + 0.9) - 0.012, ya = y0 + r * h + 0.012, yb = ya + h - 0.024;

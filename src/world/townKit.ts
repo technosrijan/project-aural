@@ -138,7 +138,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
       };
       if (!fest) put(len > 3.4 ? 1 + Math.floor(len / 9) : 0, 0.24, 2.85, 3.5, 0.5, 14, (s) => { lantern(g, f, s, 3.0, flat); anchor('lamp', sd, s, 3.2); });
       if (!fest && !monk && u.house) put(R() < 0.6 ? 1 : 0, 0.14, 2.4, u.h - 0.6, 0.2, 8, (s) => { F.pipe(s, top - 0.45); anchor('conduit', sd, s, 3.5); });
-      if ((modern && R() < 0.75) || (town === 'hill' && R() < 0.25)) put(modern ? 2 : 1, 0.5, 3.35, 4.1, 0.45, 10, (s) => {
+      if ((modern && R() < 0.75) || (town === 'hill' && R() < 0.12)) put(modern ? 2 : 1, 0.5, 3.35, 4.1, 0.45, 10, (s) => {
         const y0 = 3.45;
         F.b(s - 0.42, s + 0.42, y0, y0 + 0.55, 0, 0.38, Mat.Metal); F.b(s - 0.34, s + 0.34, y0 + 0.06, y0 + 0.49, 0.38, 0.39, Mat.Vent, 1 | 4 | 8 | 16 | 32, true); F.b(s - 0.35, s + 0.35, y0 - 0.06, y0, 0, 0.3, Mat.Metal);
         anchor('ac', sd, s, y0 + 0.27);
