@@ -91,7 +91,7 @@ if __name__=='__main__':
         if pist:
             # the left hand closes over the right one: the right hand's fingers count as part of the gun
             F=H.fk(x);S=np.concatenate([np.concatenate([a+(b-a)*np.linspace(0,1,8)[:,None] for a,b in zip(c[:-1],c[1:])]) for f,c in F.items()]+[H.palm]);S=(R@S.T).T+t
-            D,lo,h=gr;n=D.shape;X=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*h for i in range(3)],indexing='ij'),-1).reshape(-1,3);dd,_=cKDTree(S).query(X);g2=(np.minimum(D,(dd-.0125*k).reshape(n)),lo,h)
+            D,lo,h=gr;n=D.shape;X=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*h for i in range(3)],indexing='ij'),-1).reshape(-1,3);dd,_=cKDTree(S).query(X);g2=(np.minimum(D,(dd-float(os.environ.get('SOFT','.0125'))*k).reshape(n)),lo,h)
             R0=turn((-.40,-.25,1),(.30,1,.30));p0=L-R0@np.array([.046,.086,.004]);x0=[.03,.9,.95,.55]+[0,.95,1,.55]+[-.03,1,1,.55]+[-.08,1,.95,.55]+[.1,0,-.1,.1,.1]
             want=dict(thumb=[(3,gR((-.034,.028,-.030)),3)]);kw=dict(wR=1.2,wp=.7)
             if os.environ.get('SEED'): # start from (and stay near) how the slimmer hands sit
