@@ -18,7 +18,7 @@ import FACTS from '../arsenal/guns.gen.json';
 /**
  * Agents: the bots and your teammates as animated characters. The figures are our own, sculpted in
  * code (scripts/agents, sculpted.ts); the shared movement comes from the Quaternius animation pack (CC0,
- * see CREDITS.md), with each agent's own stance, walk, run and lobby manner laid over it. An agent is one
+ * see CREDITS.md), the same for all four; what each agent does in the lobby is its own (MANNERS). An agent is one
  * draw call, plus one for the gun in its hand.
  *
  * Animation runs in two layers: the legs (idle, walk, jog, sprint, jump) blended
