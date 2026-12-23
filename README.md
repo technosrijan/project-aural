@@ -73,7 +73,9 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## The icon and the loading screen
 
-`python3 scripts/make-brand.py <folder>` makes the icons, the loading screen's picture and the launch pictures iOS shows before the page has painted, from the owner's two source pictures. iOS keeps an icon until the app is added to the Home Screen again, and a newly added app starts with empty storage: Settings, Gameplay, Copy everything and Paste a copy carry a player's things across.
+`python3 scripts/make-brand.py <folder>` makes the icons, the loading screen's picture and the launch pictures iOS shows before the page has painted, from the owner's two source pictures. iOS keeps an icon until the app is added to the Home Screen again, and a newly added app starts with empty storage: Settings, Save data backs a player's progress up to one file (through the share sheet, since a plain download traps a Home Screen app) and restores it; a new install offers the same on its first screen.
+
+`src/ui/screen.ts` is the one place that decides which screen is up. Whoever opens or closes a screen says so there; the page's look and the frame loop follow it.
 
 ## How fast it runs
 
