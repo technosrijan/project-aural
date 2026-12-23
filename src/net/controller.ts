@@ -1,3 +1,4 @@
+import { CATALOG } from '../arsenal/catalog';
 import type { Difficulty } from '../sim/bots';
 import { Phase } from '../sim/match';
 import type { ModeId, StrikeLength } from '../sim/modes';
@@ -12,7 +13,11 @@ import { makeCode } from './signal';
  * main.ts holds one of these while you're in a room and calls its tick hooks.
  */
 
-export interface LobbyPlayer { id: string; name: string; squad: number; /** the agent they picked */ agent?: number }
+/** the gun an agent holds in the lobby (-1: not said) */
+export interface Held { gun: number; finish: number }
+const NO_GUN: Held = { gun: -1, finish: 0 };
+
+export interface LobbyPlayer { id: string; name: string; squad: number; /** the agent they picked */ agent?: number; /** the gun in their agent's hands in the lobby, and its finish */ gun?: number; finish?: number }
 
 export interface LobbyState {
   code: string;
@@ -62,22 +67,24 @@ export class NetController {
   state: LobbyState;
   closed = false;
   private room!: Room;
+  private held: Held;
 
-  private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0) {
+  private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0, held: Held = NO_GUN) {
+    this.held = held;
     this.state = { code, map: hooks.mapId, kind: 'tdm', size: 3, length: 'quick', fill: true, difficulty: 'normal', players: [], playing: false };
   }
 
-  static async host(sim: Sim, hooks: NetMainHooks, name: string, agent = 0, code = makeCode()): Promise<NetController> {
-    const c = new NetController('host', sim, hooks, name, code, agent);
-    c.state.players = [{ id: 'host', name, squad: 0, agent }];
+  static async host(sim: Sim, hooks: NetMainHooks, name: string, agent = 0, held: Held = NO_GUN, code = makeCode()): Promise<NetController> {
+    const c = new NetController('host', sim, hooks, name, code, agent, held);
+    c.state.players = [{ id: 'host', name, squad: 0, agent, ...held }];
     const saved = loadSettings();
     if (saved) Object.assign(c.state, saved);
     await c.open();
     return c;
   }
 
-  static async join(sim: Sim, hooks: NetMainHooks, name: string, code: string, agent = 0): Promise<NetController> {
-    const c = new NetController('guest', sim, hooks, name, code, agent);
+  static async join(sim: Sim, hooks: NetMainHooks, name: string, code: string, agent = 0, held: Held = NO_GUN): Promise<NetController> {
+    const c = new NetController('guest', sim, hooks, name, code, agent, held);
     await c.open();
     return c;
   }
@@ -120,7 +127,7 @@ export class NetController {
 
   private onLink(l: PeerLink, name: string): void {
     if (this.role === 'guest') {
-      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId, agent: this.agent });
+      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId, agent: this.agent, ...this.held });
       this.status(this.room.sig.up);
       return;
     }
@@ -157,7 +164,7 @@ export class NetController {
           p = { id: from, name, squad: a > b ? 1 : 0 };
           this.state.players.push(p);
         }
-        p.agent = agentNo(m.agent);
+        p.agent = agentNo(m.agent); p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish);
         // back after dropping out of the match in progress: straight into their old place
         const back = this.host?.findDropped(name, (id) => id !== from && this.room.links.get(id)?.state === 'open');
         if (back && back.id !== from && this.state.playing) {
@@ -171,7 +178,7 @@ export class NetController {
         if (p && !this.state.playing) { p.squad = m.squad ? 1 : 0; this.pushLobby(); }
       } else if (m.t === 'agent') {
         const p = this.state.players.find((x) => x.id === from);
-        if (p) { p.agent = agentNo(m.agent); this.pushLobby(); }
+        if (p) { p.agent = agentNo(m.agent); if (m.gun !== undefined) { p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish); } this.pushLobby(); }
       } else if (m.t === 'leave') {
         this.room.links.get(from)?.close('left');
       }
@@ -226,8 +233,17 @@ export class NetController {
   /** you picked another agent while in the room */
   setAgent(agent: number): void {
     this.agent = agent;
-    if (this.role === 'guest') { if (this.linked) this.sendJson(this.room.hostId, { t: 'agent', agent }); return; }
-    this.state.players[0].agent = agent;
+    this.present();
+  }
+  /** you gave your agent another gun or finish to hold in the lobby */
+  setHeld(held: Held): void {
+    if (held.gun === this.held.gun && held.finish === this.held.finish) return;
+    this.held = held;
+    this.present();
+  }
+  private present(): void {
+    if (this.role === 'guest') { if (this.linked) this.sendJson(this.room.hostId, { t: 'agent', agent: this.agent, ...this.held }); return; }
+    Object.assign(this.state.players[0], { agent: this.agent, ...this.held });
     this.pushLobby();
   }
 
@@ -314,3 +330,6 @@ function loadSettings(): Partial<LobbyState> | null {
 function saveSettings(s: LobbyState): void {
   try { localStorage.setItem(KEY, JSON.stringify({ kind: s.kind, size: s.size, length: s.length, fill: s.fill, difficulty: s.difficulty })); } catch { /* private mode */ }
 }
+/** a gun and finish from another phone: ones this version has, or none (-1) and the gun's own look */
+const gunNo = (v: unknown): number => { const n = Math.floor(Number(v)); return n >= 0 && n < CATALOG.length ? n : -1; };
+const finishNo = (gun: unknown, v: unknown): number => { const g = gunNo(gun), n = Math.floor(Number(v)); return g >= 0 && n >= 0 && n < CATALOG[g].finishes.length ? n : 0; };

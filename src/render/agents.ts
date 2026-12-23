@@ -265,11 +265,10 @@ export class Agent {
   /** the lobby: the gun in full detail, in place of the small one, once its file is here */
   private real: HeldGun | null = null;
   give(g: HeldGun): void { this.real = g; this.gun.parent!.add(g.root); }
-  /** yours: with the finish you picked */
-  showGun(kind: number, visible: boolean, yours: boolean): void {
+  showGun(kind: number, visible: boolean, finish: number): void {
     this.setGun(kind);
     const h = this.real;
-    if (h && kind >= 0) h.show(kind, yours ? finishOf(kind) : 0, GUN_IN_HAND, TP_SCALE);
+    if (h && kind >= 0) h.show(kind, finish, GUN_IN_HAND, TP_SCALE);
     this.gun.visible = visible && !h?.ready;
     if (h) h.root.visible = visible && h.ready;
   }
@@ -424,7 +423,7 @@ export class Agent {
     const tip = rel >= 0 ? smooth(rel, 0, 0.16) * (1 - smooth(rel, 0.84, 1)) : 0;
     const low = this.relaxed ? 1 : this.run;
     const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : RUN, low);
-    if (this.relaxed) { Object.assign(P0, manner(this.agent, this.t)); P0.look = P0.look - AGENTS[this.agent].turn * this.front; } else P0.look = 0;
+    if (this.relaxed) { Object.assign(P0, manner(this.agent, this.t)); if (g.pistol) sidearm(P0); P0.look = P0.look - AGENTS[this.agent].turn * this.front; } else P0.look = 0;
     const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : low * 0.8)), lean = a.s.lean;
     // breathing, the step, and the shot's push into the shoulder
     const sway = Math.min(1, speed / 6), bx = Math.sin(this.stride) * 0.008 * sway, by = Math.sin(this.t * 1.7) * 0.003 + Math.abs(Math.cos(this.stride)) * 0.008 * sway;
@@ -555,6 +554,8 @@ export const MANNERS: Manner[] = [
     { at: [2.4, 4.4, 7.4, 9.4], to: { x: -0.085, y: -0.09, z: 0.23, pitch: 0.07, yaw: 0.42, roll: 0, twist: -0.42, nod: -0.04, tilt: -0.15, look: 0.3 } },
     { at: [11.2, 12.2, 13.2, 14.4], to: { nod: 0.2, look: 0.15, y: -0.34 } } ] },
 ];
+/** the same manner with a pistol: both hands on a short grip can't reach out to the side, so it sits closer to the middle */
+function sidearm(p: Pose): void { p.yaw *= 0.45; p.x = p.x * 0.6 - 0.01; p.z += 0.06; p.roll *= 0.6; p.pitch = p.pitch * 0.7 - 0.12; }
 const PM: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, twist: 0, nod: 0, tilt: 0, look: 0 };
 /** how agent n holds its gun t seconds into the lobby */
 export function manner(n: number, t: number): Pose {
@@ -657,6 +658,8 @@ export class AgentView {
   relaxed = false;
   /** hands each of them a gun in full detail (the lobby) */
   armourer: (() => HeldGun) | null = null;
+  /** the lobby: which finish person i's gun wears (yours by default, the friends' set by the room) */
+  finish: (i: number, gun: number) => number = (i, gun) => (i === 1 ? finishOf(gun) : 0);
   /** and lit like a stage: always in the sun, and this much brighter than the street round them */
   lamps = 1.35;
 
@@ -793,7 +796,7 @@ export class AgentView {
       if (this.eye) ag.distance(Math.hypot(x - this.eye.x, z - this.eye.z) / this.reach);
       if (this.relaxed) ag.front = i === 1 ? 1 : 0;
       // the gun it dropped is on the floor, so not in its hand as well
-      ag.showGun(a.w.current, a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle), i === 1);
+      ag.showGun(a.w.current, a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle), this.relaxed ? this.finish(i, a.w.current) : 0);
       if (a.lastShotTick !== this.lastShot[i]) { if (this.lastShot[i] >= 0 && a.lastShotTick > 0) ag.shot(); this.lastShot[i] = a.lastShotTick; }
       ag.update(dt, a, speed, dir, this.legYaw[i], step, this.hitPending[i] === 1);
       this.hitPending[i] = 0;

@@ -29,6 +29,7 @@ import { ViewModel } from './render/viewmodel';
 import { gunLibrary } from './render/gunLibrary';
 import { GunPreview } from './render/gunPreview';
 import { CATALOG } from './arsenal/catalog';
+import { finishOf, pickLobby } from './arsenal/finishPick';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
 import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
@@ -62,7 +63,7 @@ import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice,
 import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
-import type { NetController, HostStartConfig } from './net/controller';
+import type { Held, HostStartConfig, NetController } from './net/controller';
 import type { FriendsScreen } from './net/lobbyUi';
 
 registerSW({ immediate: true });
@@ -145,6 +146,11 @@ let menuSquadPlaced = '';
 let menuLead = profile().agent;
 /** the agents of the friends in your room, in the places beside you; none while you play alone */
 const menuFriends: number[] = [];
+/** what each friend's agent holds (gun -1: an older version that doesn't say) */
+const menuFriendGuns: Held[] = [];
+/** what yours holds */
+const heldNow = (): Held => { const gun = lobbyGun(); return { gun, finish: finishOf(gun) }; };
+menuAgents.finish = (i, gun) => (i === 1 ? finishOf(gun) : menuFriendGuns[i - 2]?.gun === gun ? menuFriendGuns[i - 2].finish : 0);
 menuAgents.pin = (i) => (i === 1 ? menuLead : menuFriends[i - 2] ?? 0);
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
@@ -1358,7 +1364,8 @@ const menuHooks: MenuHooks = {
   agent: (i) => { menuLead = i; vm.setArms(i); net?.setAgent(i); },
   agentLook: (i) => { menuLead = i; },
   armory: (g, f) => { menuGun = g; shopGun.show(g, f); },
-  finish: () => vm.refreshFinish(),
+  finish: () => { vm.refreshFinish(); net?.setHeld(heldNow()); },
+  lobbyGun: () => net?.setHeld(heldNow()),
 };
 // the armory tab's gun (-1: not showing)
 let menuGun = -1;
@@ -1396,7 +1403,7 @@ function scopeSway(dt: number): void {
 /** 0 alone, 1 or 2 with that many friends beside you */
 let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
-const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); };
+const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
 const onStage = (i: number): boolean => menuShow[i] && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
 /** the pictures for public/agents: right up to the front agent's face (tests) */
 let portraitOn = false;
@@ -1431,10 +1438,15 @@ async function openFriends(join?: string): Promise<void> {
       stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'Their phone went quiet (app closed or out of range)', 'info'); },
       setNet: (n) => { net = n; },
       agent: () => profile().agent,
+      held: heldNow,
       party: (n) => {
         const others = n && n.linked ? n.state.players.filter((q) => q.id !== n.myId) : [];
-        menuFriends.length = 0;
-        for (const q of others.slice(0, 2)) menuFriends.push((q.agent ?? 0) % AGENTS.length);
+        menuFriends.length = menuFriendGuns.length = 0;
+        for (const q of others.slice(0, 2)) {
+          menuFriends.push((q.agent ?? 0) % AGENTS.length);
+          const g = q.gun ?? -1;
+          menuFriendGuns.push({ gun: g < CATALOG.length ? g : -1, finish: q.finish ?? 0 });
+        }
         const mode = n ? MODE_INFO.find((q) => q.id === n.state.kind) : null;
         setParty(n && !n.closed && !n.inMatch ? {
           hosting: n.role === 'host', mode: mode?.name ?? 'Match', line: `${MAP.name} · Room ${n.state.code}`,
@@ -1546,7 +1558,7 @@ function begin(c: MenuChoice): void {
     sky.mesh.scale.setScalar(0);
   },
   /** hold or release the plant/defuse button */
-  act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, lobbyAt: (t: number) => menuAgents.skipTo(t),
+  act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, lobbyHold: (g: number) => pickLobby(g), lobbyGun, lobbyAt: (t: number) => menuAgents.skipTo(t),
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,

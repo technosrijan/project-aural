@@ -76,6 +76,8 @@ export interface MenuHooks {
   agentLook?: (i: number) => void;
   /** the Armory tab shows gun g in finish f (-1: the armory closed) */
   armory?: (g: number, f: number) => void;
+  /** the gun your agent holds in the lobby changed */
+  lobbyGun?: () => void;
   /** a finish was picked in the armory */
   finish?: () => void;
 }

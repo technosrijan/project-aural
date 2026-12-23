@@ -10,7 +10,7 @@ import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } fr
 import { AGENTS } from '../render/agentDefs';
 import { faceOf } from './faces';
 import { CATALOG, type GunClass } from '../arsenal/catalog';
-import { finishOf, pickFinish } from '../arsenal/finishPick';
+import { finishOf, lobbyPick, pickFinish, pickLobby } from '../arsenal/finishPick';
 
 /**
  * The main menu, a lobby: your squad stands on the map you'll play, with the tabs across the top
@@ -37,6 +37,7 @@ const ICON = {
   settings: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>',
   friends: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4 0 4 1.3 4.5 4"/></g></svg>',
   pad: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="2.5"/><path d="M14 6h6M17 3v6"/></g></svg>',
+  person: '<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="6" r="4"/><path d="M4.5 21c.4-6 3.2-9 7.5-9s7.1 3 7.5 9z"/></g></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
@@ -97,8 +98,8 @@ export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   }
 }
 
-/** The gun you've chosen to start with, for your agent to hold. */
-export function lobbyGun(): number { return live ? live.gun() : 0; }
+/** The gun your agent holds in the lobby: the one you put there in the armory, or else the one you start a match with. */
+export function lobbyGun(): number { const g = lobbyPick(); return g >= 0 ? g : live ? live.gun() : loadChoice().primary; }
 
 /** The lobby's open tab, or null with the lobby closed. */
 export function lobbyTab(): string | null { return live ? live.tab() : null; }
@@ -165,11 +166,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       '<div class="lb-guns">' + (['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm'] as GunClass[]).map((k) => {
         const list = CATALOG.map((g, i) => ({ g, i })).filter((x) => x.g.cls === k);
         return list.length ? `<div class="lb-gun-cls">${CLS[k]}</div>` + list.map(({ g, i }) =>
-          `<button class="lb-gun" data-gun="${i}"><b>${g.name}</b><small>${g.price ? g.price.toLocaleString('en') : 'Free'}</small></button>`).join('') : '';
+          `<button class="lb-gun" data-gun="${i}"><b>${g.name}</b><i class="lb-gun-here" aria-hidden="true">${ICON.person}</i><small>${g.price ? g.price.toLocaleString('en') : 'Free'}</small></button>`).join('') : '';
       }).join('') + '</div>' +
       '<div class="lb-gun-panel"><div class="lb-gun-view"></div>' +
         '<div class="lb-gun-head"><small class="lb-gun-cls-name"></small><h2 class="lb-gun-name"></h2><p class="lb-gun-blurb"></p></div>' +
-        '<div class="lb-gun-stats"></div><div class="lb-gun-fin"></div></div>' +
+        '<div class="lb-gun-stats"></div><div class="lb-gun-fin"></div>' +
+        `<button class="lb-gun-show">${ICON.person}<span></span></button></div>` +
     '</section>' +
 
     // ---------------------------------------------------------------- career
@@ -359,6 +361,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
       const v = f(g);
       return `<div class="lb-st"><span>${n}</span><i><b style="transform:scaleX(${(v / statMax[k]).toFixed(3)})"></b></i><em>${Math.round(v)}${u}</em></div>`;
     }).join('');
+    // which gun the agent holds in the lobby: marked in the list, and the button says so on that gun
+    const held = lobbyGun(), here = held === gunSel, show = $<HTMLButtonElement>('.lb-gun-show');
+    el.querySelectorAll<HTMLElement>('.lb-gun').forEach((b) => b.classList.toggle('held', Number(b.dataset.gun) === held));
+    show.classList.toggle('mine', here);
+    show.setAttribute('aria-pressed', String(here));
+    (show.querySelector('span') as HTMLElement).textContent = here ? 'In your lobby' : 'Show in lobby';
     const cur = finishOf(gunSel);
     $('.lb-gun-fin').innerHTML = g.finishes.map((f, i) => {
       const col = f.colors as Record<string, number | undefined>;
@@ -459,6 +467,11 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     if (gb) { e.preventDefault(); sfx('select'); gunSel = Number(gb.dataset.gun); syncGun(); return; }
     const fb = t.closest('.lb-fin') as HTMLElement | null;
     if (fb) { e.preventDefault(); sfx('tap'); pickFinish(gunSel, Number(fb.dataset.fin)); syncGun(); hooks.finish?.(); return; }
+    if (t.closest('.lb-gun-show')) {
+      e.preventDefault();
+      if (lobbyGun() !== gunSel) { sfx('confirm'); pickLobby(gunSel); syncGun(); hooks.lobbyGun?.(); }
+      return;
+    }
 
     // a map is built once per page, so picking another one saves it and reloads
     const chip = t.closest('.map-chip') as HTMLElement | null;
@@ -491,7 +504,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const len = t.closest('.len-chip') as HTMLElement | null;
     if (len) { e.preventDefault(); sfx('tap'); c.length = len.dataset.len as StrikeLength; sync(); return; }
     const gun = t.closest('.gun-chip') as HTMLElement | null;
-    if (gun) { e.preventDefault(); sfx('tap'); c.primary = Number(gun.dataset.gun); sync(); return; }
+    if (gun) { e.preventDefault(); sfx('tap'); c.primary = Number(gun.dataset.gun); sync(); hooks.lobbyGun?.(); return; }
     if (!t.closest('.play') || done) return;
     e.preventDefault();
     if (party && !party.hosting) return;

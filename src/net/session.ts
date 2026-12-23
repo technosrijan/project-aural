@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import {
   BTN_ABILITY, BTN_JUMP, BTN_RELOAD, BTN_SWAP, Ev, EVF_CONFIRM, TICK_RATE, makeCommand, Team, type Actor, type InputCommand, type Sim,
+  AGENT_GAP,
 } from '../sim/sim';
 import { defaultTuning } from '../config/tuning';
 import { Match, Phase, isFfaKind, type MatchKind, type MatchRules } from '../sim/match';
@@ -570,7 +571,7 @@ export class ClientSession {
     let a0 = fr[0], a1 = fr[0];
     for (let i = fr.length - 1; i >= 0; i--) { if (fr[i].tick <= rt) { a0 = fr[i]; a1 = fr[Math.min(fr.length - 1, i + 1)]; break; } }
     const span = a1.tick - a0.tick, f = span > 0 ? (rt - a0.tick) / span : 0;
-    const actors = this.sim.actors;
+    const actors = this.sim.actors, you = actors[0];
     for (let i = 1; i < actors.length && i < MAX_ACTORS; i++) {
       const a = actors[i], s = a.s, o = i * 3;
       const x = a0.pos[o] + (a1.pos[o] - a0.pos[o]) * f;
@@ -580,7 +581,13 @@ export class ClientSession {
       const nx = jump ? a1.pos[o] : x, ny = jump ? a1.pos[o + 1] : y, nz = jump ? a1.pos[o + 2] : z;
       // speed for walk cycles and footsteps, from the two updates
       if (span > 0 && !jump) s.vel.set((a1.pos[o] - a0.pos[o]) / (span * (1 / TICK_RATE)), (a1.pos[o + 1] - a0.pos[o + 1]) / (span / TICK_RATE), (a1.pos[o + 2] - a0.pos[o + 2]) / (span / TICK_RATE));
-      s.pos.set(nx, ny, nz); s.prevPos.copy(s.pos);
+      s.pos.set(nx, ny, nz);
+      // the host moves bots out of your way, but you see that a moment late: never draw one inside you
+      if (!a.remote && a.alive && you.alive && Math.abs(ny - you.s.pos.y) < 1.5) {
+        const ex = nx - you.s.pos.x, ez = nz - you.s.pos.z, d = Math.hypot(ex, ez);
+        if (d < AGENT_GAP && d > 1e-3) { s.pos.x = you.s.pos.x + ex / d * AGENT_GAP; s.pos.z = you.s.pos.z + ez / d * AGENT_GAP; }
+      }
+      s.prevPos.copy(s.pos);
       let dy = a1.yaw[i] - a0.yaw[i];
       if (dy > Math.PI) dy -= Math.PI * 2; else if (dy < -Math.PI) dy += Math.PI * 2;
       s.yaw = a0.yaw[i] + dy * f; s.prevYaw = s.yaw;

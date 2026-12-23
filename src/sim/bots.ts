@@ -166,6 +166,72 @@ export class BotBrain {
 
   constructor(readonly skill: BotSkill, public post: number) {}
 
+  /** letting a teammate through a tight spot until this tick */
+  private yieldUntil = -1;
+  private yieldX = 0; private yieldZ = 0;
+  yielding(tick: number): boolean { return this.yieldUntil > tick; }
+
+  /** A teammate standing on (or right by) this nav point: near enough counts as there. */
+  private occupied(sim: Sim, a: Actor, nd: number): boolean {
+    const nav = sim.nav;
+    for (const o of sim.actors) {
+      if (o === a || !o.alive || Math.abs(o.s.pos.y - nav.y[nd]) > 1.2) continue;
+      if (Math.hypot(o.s.pos.x - nav.x[nd], o.s.pos.z - nav.z[nd]) < 0.95 && Math.hypot(o.s.vel.x, o.s.vel.z) < 1.2) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Walking near teammates like a person: hang back from the one ahead, go round one standing still, keep
+   * right of one coming the other way, and drift out of someone's shoulder. Leaves the wanted move (unit
+   * direction and stick) in steerX, steerZ, steerS.
+   */
+  private steer(sim: Sim, a: Actor, mx: number, mz: number, speed: number): void {
+    const p = a.s, t = sim.tick, moving = speed > 0.05;
+    let ox = 0, oz = 0, slow = 1;
+    for (const o of sim.actors) {
+      if (o === a || !o.alive || Math.abs(o.s.pos.y - p.pos.y) > 1.3 || sim.foes(a, o)) continue;
+      const dx = o.s.pos.x - p.pos.x, dz = o.s.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > 2.4 || d < 1e-3) continue;
+      const nx = dx / d, nz = dz / d;
+      // too close, whatever we're doing: ease away
+      const near = Math.max(0, 1.25 - d) / 0.45;
+      if (!moving) { if (d < 1.15) { ox -= nx * near; oz -= nz * near; } continue; }
+      const ahead = nx * mx + nz * mz, side = nx * -mz + nz * mx; // side > 0: they're on our right
+      const ov = o.s.vel.x * mx + o.s.vel.z * mz, os = Math.hypot(o.s.vel.x, o.s.vel.z);
+      if (ahead > 0.25) {
+        if (os > 1 && ov > 0.5 * os) {
+          // same way: the one behind keeps a couple of steps
+          if (d < 1.9) slow = Math.min(slow, Math.max(0.35, (d - 0.7) / 1.2));
+          if (Math.abs(side) > 0.35) { ox -= -mz * Math.sign(side) * near * 0.5; oz -= mx * Math.sign(side) * near * 0.5; }
+        } else {
+          // standing in the way, or coming at us: round the free side (their left when dead ahead)
+          const s = ov < -0.5 ? 1 : side > 0.12 ? -1 : side < -0.12 ? 1 : 1;
+          const w = Math.min(1, (2.4 - d) / 1.2) * Math.min(1, (ahead - 0.25) * 2) * 1.1;
+          ox += -mz * s * w; oz += mx * s * w;
+          // tight and face to face: one of the two backs off and lets the other through
+          if (d < 1.0 && ov < 0.3 && o.brain && a.index > o.index && !this.yielding(t) && Math.hypot(p.vel.x, p.vel.z) < 1.5 && os < 1.5 && o.brain.mode === Mode.Travel) {
+            this.yieldUntil = t + Math.round(0.9 * TICK_RATE);
+            this.yieldX = -nx; this.yieldZ = -nz;
+          }
+        }
+      } else if (ahead > -0.5 && d < 1.25) {
+        // shoulder to shoulder: drift apart
+        ox -= -mz * Math.sign(side) * near * 0.6; oz -= mx * Math.sign(side) * near * 0.6;
+      }
+    }
+    if (this.yielding(t)) { this.steerX = this.yieldX; this.steerZ = this.yieldZ; this.steerS = 0.8; this.checkTick = t; this.checkDist = Infinity; return; }
+    if (!moving) {
+      const l = Math.hypot(ox, oz);
+      if (l > 0.08) { this.steerX = ox / l; this.steerZ = oz / l; this.steerS = Math.min(0.45, 0.2 + l * 0.3); } else { this.steerX = mx; this.steerZ = mz; this.steerS = speed; }
+      return;
+    }
+    const x = mx + ox, z = mz + oz, l = Math.hypot(x, z);
+    if (l < 0.15) { this.steerX = mx; this.steerZ = mz; this.steerS = speed * 0.3; return; }
+    this.steerX = x / l; this.steerZ = z / l; this.steerS = speed * slow;
+  }
+  private steerX = 0; private steerZ = 0; private steerS = 0;
+
   /** The match moved this bot's post: head there unless it's in a fight. */
   retarget(sim: Sim, a: Actor, node: number): void {
     if (node < 0 || node === this.post) return;
@@ -176,7 +242,7 @@ export class BotBrain {
   reset(sim: Sim, a: Actor): void {
     this.target = -1; this.seen = false; this.hasLastKnown = false; this.lastSeenTick = -9999;
     this.aimYaw = a.s.yaw; this.aimPitch = 0; this.burstLeft = 0; this.mvX = 0; this.mvZ = 0;
-    this.smokePhase = 0; this.coverUntil = -1;
+    this.smokePhase = 0; this.coverUntil = -1; this.yieldUntil = -1;
     this.travelTo(sim, a, this.post, Goal.Post);
   }
 
@@ -332,7 +398,7 @@ export class BotBrain {
           const nd = this.path[this.pathI];
           const dx = nav.x[nd] - p.pos.x, dz = nav.z[nd] - p.pos.z;
           const d = Math.hypot(dx, dz);
-          if (d < 0.7 && Math.abs(nav.y[nd] - p.pos.y) < 1.6) {
+          if ((d < 0.7 || (d < 1.6 && this.occupied(sim, a, nd))) && Math.abs(nav.y[nd] - p.pos.y) < 1.6) {
             this.pathI++;
             this.checkDist = Infinity;
             if (this.pathI >= this.pathLen) this.arrive(sim, a);
@@ -424,6 +490,9 @@ export class BotBrain {
     const w = a.w;
     c.yaw = this.aimYaw - w.recoilY * DEG * s.recoilComp;
     c.pitch = this.aimPitch - w.recoilP * DEG * s.recoilComp;
+
+    // teammates keep out of each other's way
+    if (!this.act || this.seen) { this.steer(sim, a, mx, mz, moveSpeed); mx = this.steerX; mz = this.steerZ; moveSpeed = this.steerS; }
 
     // the stick eases toward where the bot wants to go (about a tenth of a second), so turns
     // at corners and changes of strafe direction look like a thumb moving, not a switch flipping
@@ -528,6 +597,7 @@ export class BotBrain {
     if (this.stuck >= 8) {
       const nd = this.path[Math.min(this.pathI, this.pathLen - 1)];
       a.s.pos.set(sim.nav.x[nd], sim.nav.y[nd] + 0.05, sim.nav.z[nd]);
+      sim.clearSpot(a);
       a.s.prevPos.copy(a.s.pos);
       this.stuck = 0;
       this.rescues++;

@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import type { Sim } from '../sim/sim';
 import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
-import { NetController, type HostStartConfig, type LobbyState } from './controller';
+import { NetController, type Held, type HostStartConfig, type LobbyState } from './controller';
 import { cleanCode } from './signal';
 import type { MatchKind } from '../sim/match';
 import { MAP_LIST } from '../sim/mapList';
@@ -32,6 +32,8 @@ export interface FriendsDeps {
   party(n: NetController | null): void;
   /** the agent you play */
   agent(): number;
+  /** the gun your agent holds in the lobby, and its finish */
+  held(): Held;
 }
 
 const NAME_KEY = 'aural.name';
@@ -131,7 +133,7 @@ export class FriendsScreen {
 
   private async host(): Promise<void> {
     this.status = 'Opening a room…'; this.render();
-    this.net = await NetController.host(this.d.sim, this.hooks(), this.name, this.d.agent());
+    this.net = await NetController.host(this.d.sim, this.hooks(), this.name, this.d.agent(), this.d.held());
     this.d.setNet(this.net); this.d.party(this.net);
     this.render();
   }
@@ -140,7 +142,7 @@ export class FriendsScreen {
     code = cleanCode(code);
     if (code.length !== 4) return;
     this.status = `Joining ${code}…`; this.render();
-    this.net = await NetController.join(this.d.sim, this.hooks(), this.name, code, this.d.agent());
+    this.net = await NetController.join(this.d.sim, this.hooks(), this.name, code, this.d.agent(), this.d.held());
     this.d.setNet(this.net); this.d.party(this.net);
     const u = new URL(location.href);
     if (u.searchParams.has('join')) { u.searchParams.delete('join'); history.replaceState(null, '', u.toString()); }

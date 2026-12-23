@@ -566,6 +566,67 @@ test('carry: every agent in the lobby holds the gun you start with (pictures for
   expect(errors).toEqual([]);
 });
 
+test('lobby gun: Show in lobby gives your agent that gun, and it stays', async ({ page }) => {
+  test.setTimeout(200_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  const start = await page.evaluate(() => (window as any).__aural.lobbyGun());
+  await page.locator('.lb-tabs button[data-tab=armory]').dispatchEvent('click');
+  // the gun it holds already is marked, and the button on another gun offers it
+  await expect(page.locator('.lb-gun.held')).toHaveAttribute('data-gun', String(start));
+  await page.locator('.lb-gun[data-gun="12"]').dispatchEvent('click');
+  const button = page.locator('.lb-gun-show');
+  await expect(button).toHaveText('Show in lobby');
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: 'test-results/screens/lobby-gun-offer.png' });
+  // a finish first: the lobby shows the gun with it
+  await page.locator('.lb-fin').nth(1).dispatchEvent('click');
+  await button.dispatchEvent('click');
+  await expect(button).toHaveText('In your lobby');
+  await expect(page.locator('.lb-gun.held')).toHaveAttribute('data-gun', '12');
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'test-results/screens/lobby-gun-held.png' });
+  // nothing covers the button, and it's a thumb's size
+  const box = (await button.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(38);
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.lb-gun-show'), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
+  // the match still starts with the gun you had
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('aural.menu') ?? '{}').primary ?? 0)).toBe(start);
+  await page.locator('.lb-tabs button[data-tab=play]').dispatchEvent('click');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/lobby-gun-stage.png' });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  expect(await page.evaluate(() => (window as any).__aural.lobbyGun())).toBe(12);
+  expect(errors).toEqual([]);
+});
+
+test('armful: every gun in every agent\'s hands in the lobby (pictures for review)', async ({ page }) => {
+  test.setTimeout(900_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  await page.locator('.lb-tabs [data-tab=agents]').click();
+  const clip = { x: 236, y: 20, width: 380, height: 373 };
+  for (let i = 0; i < 4; i++) {
+    await page.locator(`.lb-agent[data-agent="${i}"]`).click();
+    await page.waitForTimeout(700);
+    for (let g = 0; g < 15; g++) {
+      const pistol = [1, 5, 6, 7].includes(g);
+      await page.evaluate((g) => { const a = (window as any).__aural; a.lobbyHold(g); a.stepFrames(1); }, g);
+      await page.waitForTimeout(250);
+      for (const at of pistol ? [0.5, 4.4, 10.6] : [0.5]) {
+        await page.evaluate((at) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(at); a.stepFrames(1); }, at);
+        await page.screenshot({ path: `test-results/screens/armful-${i}-${String(g).padStart(2, '0')}-${at}.png`, clip });
+      }
+    }
+    await page.evaluate(() => (window as any).__aural.stepFrames(0));
+  }
+  expect(errors).toEqual([]);
+});
+
 test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

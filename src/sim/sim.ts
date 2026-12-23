@@ -4,7 +4,7 @@ import { MAP, type MapDef } from './map';
 import type { Tuning } from '../config/tuning';
 import {
   BTN_ABILITY, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_RELOAD, BTN_SWAP, PlayerState, TICK_DT, TICK_RATE, eyePos,
-  CommandRing, eyeHeight, makeCommand, moveActor, type InputCommand,
+  CommandRing, PLAYER_HEIGHT, PLAYER_RADIUS, eyeHeight, makeCommand, moveActor, type InputCommand,
 } from './core';
 import { BODY, rayBody, Zone } from './body';
 import { CATALOG, GUN_IDS } from '../arsenal/catalog';
@@ -38,10 +38,21 @@ const past = new Float32Array(HIST_F);
 const DEG = Math.PI / 180;
 /** team deathmatch: an enemy closer than this (metres) to your spawn moves you elsewhere */
 const TDM_SAFE = 16;
+/** room between two agents (m, centre to centre): shoulders never go into each other */
+export const AGENT_GAP = 0.8;
+/** the most two agents are moved apart in one tick (m): enough to stop two people sprinting at each other */
+const PART_MAX = 0.13;
+const partP = new Vector3(), partS = new Vector3();
 /** guns bots pick from when they change between lives in deathmatch modes */
 const DM_BOT_GUNS = [Gun.Rifle, Gun.Rifle, Gun.Smg, Gun.Shotgun, Gun.Sniper];
 
 export const enum Team { Attack = 0, Defend = 1 }
+
+/** Takes the part of an agent's speed that goes into its neighbour out; (dx, dz) points away from the neighbour. */
+function slideOff(a: Actor, dx: number, dz: number): void {
+  const v = a.s.vel, into = v.x * dx + v.z * dz;
+  if (into < 0) { v.x -= dx * into; v.z -= dz * into; }
+}
 
 /** callsigns for your squad and for the other side, so the feed and scoreboard read like a real lobby */
 export const ALLY_NAMES = ['Juno', 'Rook', 'Mako', 'Sable'];
@@ -405,6 +416,7 @@ export class Sim {
       p.yaw = 0;
     }
     if (kind === 'tdm') this.tdmSpawn(a);
+    this.clearSpot(a);
     a.holdX = p.pos.x; a.holdZ = p.pos.z;
     if (kind === 'tdm' || kind === 'ffa') {
       // bots change guns now and then; you come back with what you picked
@@ -458,6 +470,111 @@ export class Sim {
     p.pos.set(nav.x[best], nav.y[best] + 0.1, nav.z[best]);
     // face the enemy half
     p.yaw = Math.atan2(nav.x[best] - othX, nav.z[best] - othZ);
+  }
+
+  /** Someone alive stands where `a` is about to: moves it to the nearest free spot beside them. */
+  clearSpot(a: Actor): void {
+    const p = a.s.pos;
+    const taken = (x: number, z: number): boolean => {
+      for (const o of this.actors) if (o !== a && o.alive && Math.abs(o.s.pos.y - p.y) < 1.5 && Math.hypot(o.s.pos.x - x, o.s.pos.z - z) < 1.1) return true;
+      return false;
+    };
+    if (!taken(p.x, p.z)) return;
+    for (let r = 1.2; r < 5; r += 1.2) {
+      for (let k = 0; k < 8; k++) {
+        const an = (k + a.index) * Math.PI / 4, x = p.x + Math.sin(an) * r, z = p.z + Math.cos(an) * r;
+        if (taken(x, z) || !this.lineClear(p.x, p.y + 0.9, p.z, x, p.y + 0.9, z)) continue;
+        partP.set(x, p.y + 0.1, z);
+        if (this.world.overlapsCapsule(partP, PLAYER_RADIUS, PLAYER_HEIGHT)) continue;
+        // ground under it, at about the same height
+        losO.set(x, p.y + 0.6, z); losD.set(0, -1, 0);
+        if (this.world.raycast(losO, losD, 1.1) >= 1.1) continue;
+        p.x = x; p.z = z;
+        return;
+      }
+    }
+  }
+
+  /**
+   * Agents keep their own space: any two closer than AGENT_GAP are moved apart. Bots give way to people,
+   * so a teammate never blocks you; between equals, the one walking in gives way most. Nobody is moved
+   * through a wall or off an edge: what one can't give, the other does.
+   */
+  private keepApart(): void {
+    const A = this.actors;
+    for (let pass = 0; pass < 3; pass++) {
+      let any = false;
+      for (let i = 1; i < A.length; i++) {
+        const a = A[i];
+        if (!a.alive) continue;
+        for (let j = 0; j < i; j++) {
+          const b = A[j];
+          if (!b.alive) continue;
+          let dx = a.s.pos.x - b.s.pos.x, dz = a.s.pos.z - b.s.pos.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= AGENT_GAP * AGENT_GAP || Math.abs(a.s.pos.y - b.s.pos.y) > PLAYER_HEIGHT - 0.2) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-3) { dx = Math.sin(i * 2.4 + j); dz = Math.cos(i * 2.4 + j); } else { dx /= d; dz /= d; }
+          const gap = Math.min(AGENT_GAP - d, PART_MAX);
+          if (gap < 1e-4) continue;
+          any = true;
+          const share = this.yieldShare(a, b, dx, dz);
+          let left = gap - this.shift(a, dx, dz, gap * share);
+          left -= this.shift(b, -dx, -dz, left);
+          if (left > 1e-3 && share < 1) this.shift(a, dx, dz, left);
+          // nobody keeps running into the other: legs and speed match what really happens
+          if (a.brain || !b.brain) slideOff(a, dx, dz);
+          if (b.brain || !a.brain) slideOff(b, -dx, -dz);
+        }
+      }
+      if (!any) break;
+    }
+  }
+
+  /**
+   * Multiplayer client: the host keeps everyone apart, bots out of your way and friends about half each.
+   * Doing your part of it here too means bumping into a friend answers at once and is never corrected after.
+   */
+  private makeRoom(a: Actor): void {
+    for (const o of this.actors) {
+      if (o === a || !o.alive || !o.remote) continue;
+      let dx = a.s.pos.x - o.s.pos.x, dz = a.s.pos.z - o.s.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= AGENT_GAP || d < 1e-3 || Math.abs(a.s.pos.y - o.s.pos.y) > PLAYER_HEIGHT - 0.2) continue;
+      dx /= d; dz /= d;
+      this.shift(a, dx, dz, Math.min(AGENT_GAP - d, PART_MAX) * this.yieldShare(a, o, dx, dz));
+      slideOff(a, dx, dz);
+    }
+  }
+
+  /** How much of the room `a` gives (0..1) when it's too close to `b`; (dx, dz) points from b to a. */
+  private yieldShare(a: Actor, b: Actor, dx: number, dz: number): number {
+    if (a.acting !== b.acting) return a.acting ? 0 : 1;
+    if (!a.brain !== !b.brain) return a.brain ? 1 : 0;
+    if (a.brain && b.brain) { const ya = a.brain.yielding(this.tick), yb = b.brain.yielding(this.tick); if (ya !== yb) return ya ? 1 : 0; }
+    const ga = Math.max(0, -(a.s.vel.x * dx + a.s.vel.z * dz)), gb = Math.max(0, b.s.vel.x * dx + b.s.vel.z * dz);
+    return ga + gb < 0.05 ? 0.5 : Math.max(0.3, Math.min(0.7, ga / (ga + gb)));
+  }
+
+  /** Moves one agent up to `by` metres along (dx, dz), sliding on walls, never off an edge. Returns how far it got. */
+  private shift(a: Actor, dx: number, dz: number, by: number): number {
+    if (by < 1e-4) return 0;
+    const p = a.s, m = this.move, w = this.world, cos = Math.cos(m.maxSlopeDeg * DEG);
+    partP.set(p.pos.x + dx * by, p.pos.y, p.pos.z + dz * by);
+    w.resolveCapsule(partP, PLAYER_RADIUS, PLAYER_HEIGHT, cos, p.grounded ? m.stepHeight : 0);
+    if (p.grounded && !w.groundContact) {
+      partS.copy(partP); partS.y -= m.stepHeight;
+      w.resolveCapsule(partS, PLAYER_RADIUS, PLAYER_HEIGHT, cos);
+      if (!w.groundContact) return 0;
+      partP.copy(partS);
+    }
+    const got = (partP.x - p.pos.x) * dx + (partP.z - p.pos.z) * dz;
+    if (got <= 0 || w.overlapsCapsule(partP, PLAYER_RADIUS - 0.03, PLAYER_HEIGHT)) return 0;
+    p.pos.copy(partP);
+    const mt = this.match;
+    if (mt && mt.phase === Phase.Buy) this.keepInSpawn(a);
+    else if (mt && mt.kind === 'duel') this.keepInArena(a, mt);
+    return got;
   }
 
   /** Is a living enemy within 55 m of this spot, with nothing between them and someone standing there? */
@@ -554,6 +671,7 @@ export class Sim {
       a.ads = (c.buttons & BTN_ADS) !== 0;
       a.adsTicks = a.ads ? Math.min(a.adsTicks + 1, 600) : 0;
     }
+    this.keepApart();
     if (match && hasCharge(match.kind) && !buying) this.stepDrops(cmd);
     // everyone standing when the tick's shots begin gets to fire, so two people who shoot each other on
     // the same tick both hit; it used to go down the list, and whoever came first (the host) always won
@@ -580,6 +698,7 @@ export class Sim {
     if (a.acting) { cmd.moveX = 0; cmd.moveY = 0; cmd.buttons &= ~BTN_FIRE; }
     const mul = this.mulAt[this.tick % 128] = GUN_MOBILITY[a.w.current] ?? 1;
     moveActor(a.s, cmd, this.move, this.world, this.tick, mul);
+    this.makeRoom(a);
     if (buying) this.keepInSpawn(a);
     else if (match && match.kind === 'duel') this.keepInArena(a, match);
     a.ads = (cmd.buttons & BTN_ADS) !== 0;
@@ -595,6 +714,7 @@ export class Sim {
     if (!a.alive) return;
     const c = a.acting ? { ...cmd, moveX: 0, moveY: 0 } : cmd;
     moveActor(a.s, c, this.move, this.world, tick, this.mulAt[tick % 128]);
+    this.makeRoom(a);
     if (this.match?.phase === Phase.Buy) this.keepInSpawn(a);
     else if (this.match?.kind === 'duel') this.keepInArena(a, this.match);
   }
