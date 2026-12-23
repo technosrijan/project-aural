@@ -2522,6 +2522,7 @@ async function iphone(page: Page): Promise<void> {
 test('every screen from the lobby: one at a time, no match behind, and the way back is where you came from', async ({ page }) => {
   test.setTimeout(300_000);
   await iphone(page);
+  await page.addInitScript(() => { if (!sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', '1'); localStorage.clear(); } }); // a new phone
   await page.goto('./?sig=local');
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
   let n = 0;
