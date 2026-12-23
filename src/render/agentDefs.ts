@@ -14,9 +14,9 @@ export interface AgentDef { name: string; file: string; turn: number; pal: Agent
 
 export const AGENTS: AgentDef[] = [
   // Entry: a long split coat that swallows sound, an ivory mantle on one shoulder
-  { name: 'Riff', file: 'vesper', turn: 0.36, pal: { glove: 0x1a1826, guard: 0xf0edf4, sleeve: 0x4a49d8, cuff: 0xff4d8d, glow: 0xff5c98 } },
+  { name: 'Riff', file: 'vesper', turn: 0.36, pal: { glove: 0x1a1826, guard: 0xf0edf4, sleeve: 0x4a49d8, cuff: 0xff3f9f, glow: 0xff55ad } },
   // Scout: a rooftop courier with goggles, a wind scarf and a folded glider
-  { name: 'Tiffin', file: 'kite', turn: 0.36, pal: { glove: 0x262a34, guard: 0x646c7e, sleeve: 0x3f4553, cuff: 0xf2a21c, glow: 0xffb431 } },
+  { name: 'Tiffin', file: 'kite', turn: 0.36, pal: { glove: 0x262a34, guard: 0x646c7e, sleeve: 0x3f4553, cuff: 0xf29c08, glow: 0xffb431 } },
   // Anchor: a siege gardener in plate, with seed canisters on his back
   { name: 'Bramble', file: 'bramble', turn: 0.3, pal: { glove: 0x4a372a, guard: 0x5f665f, sleeve: 0x666848, cuff: 0x9a6236, glow: 0xb6f04a } },
   // Support: a lamplighter in white and plum, a broken ring of light behind her shoulders
