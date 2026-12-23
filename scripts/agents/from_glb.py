@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""from_glb.py <model.glb> <agent> [--front front.png --back back.png] [--turn deg] [--height m] [--body male|female] [--top part] [--fix joints.json] [--tris 24000,11000,4500] [--tex 1024]
+"""from_glb.py <model.glb> <agent> [--front front.png --back back.png] [--turn deg] [--height m] [--body male|female] [--top part] [--fix joints.json] [--tris 22000,8000,3200] [--tex 1536]
 
 Turns a 3D model of a person standing with the arms out or down (no bones needed) into an agent. A plain white model is painted
 from two pictures of it, straight from the front and straight from behind; one with its own picture keeps that.
@@ -10,7 +10,7 @@ import sys,json,struct,argparse,subprocess,os,gzip,numpy as np
 from PIL import Image,ImageDraw
 import glb
 H_=os.path.dirname(os.path.abspath(__file__));cwd=os.getcwd();os.chdir(H_);os.makedirs('model',exist_ok=True);os.makedirs('out',exist_ok=True)
-A=argparse.ArgumentParser();A.add_argument('model');A.add_argument('agent');A.add_argument('--turn',type=float,default=None);A.add_argument('--height',type=float,default=1.82);A.add_argument('--body',default='male');A.add_argument('--top',type=float,default=.975);A.add_argument('--fix');A.add_argument('--tris',default='24000,11000,4500');A.add_argument('--tex',type=int,default=1536);A.add_argument('--out',default='out');A.add_argument('--front');A.add_argument('--back');A.add_argument('--repaint',action='store_true',help='same shape as last time, only the paint is new');A.add_argument('--own-hands',action='store_true',help='keep the hands the model came with');a=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('model');A.add_argument('agent');A.add_argument('--turn',type=float,default=None);A.add_argument('--height',type=float,default=1.82);A.add_argument('--body',default='male');A.add_argument('--top',type=float,default=.975);A.add_argument('--fix');A.add_argument('--tris',default='22000,8000,3200');A.add_argument('--tex',type=int,default=1536);A.add_argument('--out',default='out');A.add_argument('--front');A.add_argument('--back');A.add_argument('--repaint',action='store_true',help='same shape as last time, only the paint is new');A.add_argument('--own-hands',action='store_true',help='keep the hands the model came with');a=A.parse_args()
 for k_ in('model','front','back','fix','out'):
     v_=getattr(a,k_)
     if v_ and not (k_=='out' and v_=='out'): setattr(a,k_,os.path.join(cwd,v_))
