@@ -132,7 +132,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     '<div class="lb-scrim"></div>' +
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
-    '<div class="lb-plates">' + [0, 1, 2].map((i) => `<div class="lb-plate${i === 0 ? ' lead' : ''}"><b></b><small></small></div>`).join('') + '</div>' +
+    '<div class="lb-plates">' + [0, 1, 2].map((i) => `<div class="lb-plate${i === 0 ? ' lead' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
     `<header class="lb-top"><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
       '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
       '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +

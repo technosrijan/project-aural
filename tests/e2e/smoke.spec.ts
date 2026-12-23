@@ -635,6 +635,8 @@ async function leftBehind(page: Page): Promise<string[]> {
     const shown = (e: HTMLElement) => { const r = e.getBoundingClientRect(), v = (e as any).checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true; return v && r.width > 1 && r.height > 1; };
     for (const q of ['.mu-pick', '.mu-deck', '.m-board', '.m-over', '.m-shop', '.m-act', '.m-banner', '.m-obj', '.m-veil', '.m-smokes', '.intro', '.c-scope', '.c-death', '.c-feed-row', '.c-callout', '.c-notice', '.c-marker', '.c-reload', '.joy-base', '.sprint-badge', '.settings', '.radar', '#hud'])
       for (const e of document.querySelectorAll<HTMLElement>(q)) if (shown(e)) { out.push(q); break; }
+    // alone, nobody's name stands on the stage, not even for the lobby's first moment
+    for (const e of document.querySelectorAll<HTMLElement>('.lb-plate')) if (shown(e) && +getComputedStyle(e).opacity > 0) out.push('a name plate');
     // nothing lies over the lobby anywhere
     for (let i = 1; i < 14; i++) for (let j = 1; j < 8; j++) {
       const e = document.elementFromPoint((innerWidth * i) / 14, (innerHeight * j) / 8);
