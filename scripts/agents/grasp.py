@@ -45,7 +45,7 @@ class Hand:
             p=p+R@tt;pts.append(p)
             if j<3: R=R@q@(RX(t[0])@RY(sd*t[1])@RZ(sd*t[2]) if j==0 else RX(t[2+j]))
         o['thumb']=np.array(pts);return o
-def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,tipw=None,touch=None):
+def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,bend=None,wpal=14,touch=None):
     """R0,p0: about where the hand goes; x0: about how it bends; want: {finger: [(joint index, point, weight)]}"""
     k=h.k;x0=np.asarray(x0,float);sgn=1 if h.S=='l' else -1
     lo=np.array(([-.25,-.1,-.1,-.05]*4)+[-.9,-.9,-.9,-.35,-.35]);hi=np.array(([.25,1.75,1.85,1.25]*4)+[.9,.9,.9,1.1,1.1])
@@ -53,7 +53,7 @@ def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,tipw=None,tou
     def res(v,full=False):
         R=R0@ax(v[:3],np.linalg.norm(v[:3])) if np.linalg.norm(v[:3])>1e-9 else R0;t=p0+v[3:6];x=v[6:];F=h.fk(x);r=[]
         pal=look(g,(R@h.palm.T).T+t)-.0190*k;r+=[80*np.minimum(0,pal)]
-        inner=(R@(np.array([[sgn*.0195*k,y*h.pl,z] for y,z in palm or [(.55,.012),(.8,.0)]]).T)).T+t;dp=look(g,inner);r+=[14*dp]
+        inner=(R@(np.array([[sgn*.0195*k,y*h.pl,z] for y,z in palm or [(.55,.012),(.8,.0)]]).T)).T+t;dp=look(g,inner);r+=[wpal*dp]
         for f in F:
             P=(R@F[f].T).T+t;rad=(RAD[f] if f!='thumb' else .0125)*k
             q=np.concatenate([P[j]+(P[j+1]-P[j])*np.linspace(0 if j else .35,1,5)[:,None] for j in range(3)]);rr=np.linspace(1,.86,len(q))*rad
@@ -61,9 +61,10 @@ def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,tipw=None,tou
             if touch is None or f in touch: seg=d[[7,12,14]] if f!='thumb' else d[[12,14]];r+=[9*np.maximum(0,seg)]
             for j,pt,w in want.get(f,[]): r+=[w*(P[j]-pt)]
         r+=[wR*v[:3],wp*10*v[3:6],wx*(x-x0),.2*np.minimum(0,x-lo)*10,.2*np.maximum(0,x-hi)*10,.5*(x[[3,7,11,15]]-.62*x[[2,6,10,14]]),wn*np.diff(x[1:16:4])[a0:],wn*np.diff(x[2:16:4])[a0:],.3*(x[1:16:4]-x[2:16:4])[a0:]*.5]
+        if bend: r+=[1.6*np.maximum(0,bend[0]-x[1:16:4]),1.6*np.maximum(0,bend[1]-x[2:16:4])] # fingers that close, never lie flat along the gun
         r=np.concatenate(r);return r
     best=None
-    for m,out in((1,0),(.55,.010),(.75,.018),(.35,.028),(.6,.030)):
+    for m,out in((1,0),(.55,.010),(.75,.018),(.35,.028),(.6,.030),(.8,.045)):
         a=x0.copy();a[1:16]*=m;a[[0,4,8,12]]=x0[[0,4,8,12]];w=least_squares(res,np.r_[np.zeros(3),-out*(R0[:,0]*sgn),a],method='trf',max_nfev=45)
         if best is None or w.cost<best.cost: best=w
     v=best.x
@@ -73,7 +74,7 @@ def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,tipw=None,tou
         if not(f=='index' and h.S=='r'): pen=max(pen,e)
     return R,p0+v[3:6],v[6:],pen
 if __name__=='__main__':
-    A=Ag(ARGS[1]);k=dict(riff=.90,tiffin=.99)[os.path.basename(ARGS[1])[:-6]];out={}
+    A=Ag(ARGS[1]);k={'female':.90,'male':.99}[json.load(open(HERE+'/agents.json'))[os.path.basename(ARGS[1])[:-6]]['body']];out={}
     for key in (ARGS[3].split(',') if len(ARGS)>3 else FACTS):
         fp=FACTS[key]['points'];g0=np.array(fp['gripR'][:3]);pist=fp['gripL'][2]>0;P=FULL[key+'|p']*SIZE;I=FULL[key+'|i']
         toA=lambda q:np.array([-(q[0]-g0[0]),q[1]-g0[1],-(q[2]-g0[2])])*TP*SIZE
@@ -92,15 +93,20 @@ if __name__=='__main__':
             F=H.fk(x);S=np.concatenate([np.concatenate([a+(b-a)*np.linspace(0,1,8)[:,None] for a,b in zip(c[:-1],c[1:])]) for f,c in F.items()]+[H.palm]);S=(R@S.T).T+t
             D,lo,h=gr;n=D.shape;X=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*h for i in range(3)],indexing='ij'),-1).reshape(-1,3);dd,_=cKDTree(S).query(X);g2=(np.minimum(D,(dd-.0125*k).reshape(n)),lo,h)
             R0=turn((-.40,-.25,1),(.30,1,.30));p0=L-R0@np.array([.046,.086,.004]);x0=[.03,.9,.95,.55]+[0,.95,1,.55]+[-.03,1,1,.55]+[-.08,1,.95,.55]+[.1,0,-.1,.1,.1]
-            want=dict(thumb=[(3,gR((-.034,.028,-.030)),3)]);R,t,x,e2=solve(HL,g2,R0,p0,x0,want,palm=[(.55,.012),(.8,.006)],wR=1.2,wp=.7)
+            want=dict(thumb=[(3,gR((-.034,.028,-.030)),3)]);R,t,x,e2=solve(HL,g2,R0,p0,x0,want,palm=[(.45,.010),(.75,.006)],wR=1.2,wp=.7,bend=(.7,.7),wpal=40)
         elif FACTS[key].get('hold')=='wrap':
             # a fist round a grip that stands under the barrel
             gl=sdf(P,I,L+[-.10,-.10,-.10],L+[.10,.10,.12]);R0=turn((-.22,-.02,1),(.10,1,.10));p0=L-R0@np.array([.0195*k+.013,HL.pl*1.0,.004])
             x0=[.03,1.1,1.1,.68]+[0,1.15,1.15,.7]+[-.03,1.2,1.15,.7]+[-.08,1.25,1.1,.7]+[.15,.1,-.25,.45,.35]
-            R,t,x,e2=solve(HL,gl,R0,p0,x0,{},palm=[(.45,.004),(.75,-.004)],wR=2.0,wp=1.5)
+            R,t,x,e2=solve(HL,gl,R0,p0,x0,{},palm=[(.45,.004),(.75,-.004)],wR=2.0,wp=1.5,bend=(.8,.8))
         else:
-            gl=sdf(P,I,L+[-.10,-.08,-.12],L+[.10,.11,.12]);R0=turn(eval(os.environ.get('LY','(-.74,.20,.64)')),eval(os.environ.get('LZ','(.60,.30,.74)')));p0=L-R0@np.array([.022,.070,.0])
-            x0=[.06,.7,.9,.5]+[0,.75,.95,.5]+[-.05,.8,.95,.5]+[-.10,.8,.9,.5]+[0,0,.1,.15,.15]
-            R,t,x,e2=solve(HL,gl,R0,p0,x0,{},palm=[(.6,.020),(.75,.0),(.85,-.015)],wR=.7)
+            gl=sdf(P,I,L+[-.10,-.08,-.12],L+[.10,.11,.12])
+            # how wide the handguard is and how low it goes: the knuckles come to its far edge, the fingers go up its far side
+            at_=lambda d:look(gl,(L+np.array(d))[None])[0]
+            solid=lambda d:min(at_([d[0],d[1],z]) for z in(-.02,-.01,0,.01,.02))<0
+            wide=max([w for w in np.arange(.008,.045,.001) if any(solid([-w,y,0]) for y in(-.008,0,.008,.016))] or [.022]);low=max([w for w in np.arange(0,.05,.001) if solid([0,-w,0])] or [.01])
+            R0=turn(eval(os.environ.get('LY','(-.90,.16,.40)')),eval(os.environ.get('LZ','(.40,.22,.90)')));p0=L+np.array([0,-low,0])-R0@np.array([.0195*k,HL.pl-wide+.006,.004])
+            x0=[.05,.85,.95,.55]+[0,.9,1,.6]+[-.04,.95,1,.6]+[-.09,.95,.95,.55]+[0,0,.1,.2,.2]
+            R,t,x,e2=solve(HL,gl,R0,p0,x0,{},palm=[(.45,.012),(.7,.004),(.7,-.012)],wR=1.4,wp=.8,bend=(.7,.7),wpal=24)
         out[key]['l']=dict(R=R,t=t,x=x);print(key,'into the gun by mm: right %.1f left %.1f'%(e*1000,e2*1000),'R bends',np.round(out[key]['r']['x'][1::4][:4],2),'L',np.round(x[:16].reshape(4,4)[:,1:],2).tolist(),flush=True)
     json.dump(out,open(ARGS[2],'w'),default=lambda a:a.tolist())

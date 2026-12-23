@@ -218,5 +218,11 @@
    "thigh": 1.0,
    "calf": 1.0
   }
- }
+ },
+ "drizzle": {"body": "female", "hand": [0.9, 0.86], "top": 1.8, "stretch": {"calf": 1.02}},
+ "nilnil": {"body": "male", "hand": [0.76, 0.9], "top": 1.8, "stretch": {"clavicle": 1.0, "thigh": 1.03, "calf": 1.04}},
+ "hustle": {"body": "female", "hand": [0.9, 0.86], "top": 1.8, "stretch": {"calf": 1.07, "thigh": 1.03}},
+ "floatie": {"body": "male", "hand": [0.76, 0.9], "top": 1.8, "stretch": {"clavicle": 0.98}},
+ "shutter": {"body": "female", "hand": [0.9, 0.86], "top": 1.8, "stretch": {"clavicle": 1.04}},
+ "b4": {"body": "male", "hand": [0.76, 0.9], "top": 1.8, "stretch": {"clavicle": 1.12, "upperarm": 1.03}}
 }

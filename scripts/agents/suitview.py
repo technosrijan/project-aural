@@ -17,9 +17,17 @@ CL=np.load(HERE+'/clips.npz');CK={k:CL[k] for k in CL.files if k.split('|')[0] i
 LOW=('root','pelvis','thigh','calf','foot','ball')
 RIFLE=dict(x=-.075,y=-.06,z=.23,pitch=0,yaw=0,roll=0,twist=-.62,nod=.1,tilt=-.24,look=0,lean=.1);PISTOL=dict(x=-.055,y=-.045,z=.375,pitch=0,yaw=0,roll=0,twist=-.05,nod=.05,tilt=-.03,look=0,lean=.08)
 REST=[dict(x=-.16,y=-.36,z=.2,pitch=-.5,yaw=.8,roll=.1,twist=-.14,nod=-.1),dict(x=-.13,y=-.32,z=.21,pitch=.7,yaw=.8,roll=.15,twist=-.1,nod=-.12,tilt=.06),dict(x=-.19,y=-.32,z=.26,pitch=.16,yaw=1.15,roll=.1,twist=-.12,nod=-.08),dict(x=-.15,y=-.35,z=.2,pitch=-.28,yaw=1.,roll=.1,twist=-.12,nod=-.08),dict(x=-.17,y=-.41,z=.2,pitch=.52,yaw=.78,roll=-.12,twist=-.30,nod=.02,tilt=.1,stock=(.045,-.215,.075)),dict(x=-.17,y=-.34,z=.22,pitch=-.52,yaw=.42,roll=.06,twist=-.40,nod=.06,look=.2,stock=(-.008,-.045,.140))]
+NAMED=dict(riff=REST[4],tiffin=REST[5],
+ drizzle=dict(x=-.17,y=-.36,z=.2,pitch=-.62,yaw=.50,roll=.08,twist=-.36,nod=.0,tilt=-.06,stock=(.0,-.055,.115)),
+ nilnil=dict(x=-.17,y=-.36,z=.2,pitch=.10,yaw=.95,roll=.10,twist=-.18,nod=-.05,tilt=.0,stock=(-.03,-.235,.115)),
+ hustle=dict(x=-.17,y=-.36,z=.2,pitch=.80,yaw=1.0,roll=-.10,twist=-.16,nod=-.08,tilt=-.10,stock=(-.02,-.300,.120)),
+ floatie=dict(x=-.17,y=-.36,z=.2,pitch=.34,yaw=.86,roll=.0,twist=-.24,nod=-.02,tilt=.08,stock=(-.02,-.150,.130)),
+ shutter=dict(x=-.17,y=-.36,z=.2,pitch=-.30,yaw=.46,roll=.05,twist=-.42,nod=.05,tilt=-.08,stock=(.01,-.030,.105)),
+ b4=dict(x=-.17,y=-.36,z=.2,pitch=-.16,yaw=.92,roll=.12,twist=-.16,nod=.0,tilt=.0,stock=(-.05,-.180,.165)))
 RIGHT=turn((.12,-.18,1),(0,1,.18));LEFT=turn((-.62,.1,.62),(.55,.62,.55));CUP=turn((-.35,-.12,1),(.25,1,.15))
 HAND_R,HAND_L,CUP_L=np.array([-.034,.082,.012]),np.array([.042,.08,-.004]),np.array([.04,.078,.01]);TP=.72;SIZE=.84/TP;POCKET=np.array([.035,.028,.085]);UNDER=.016
 GRASP=json.load(open(os.environ['GRASP'])) if os.environ.get('GRASP') else None
+BODY={k:v['body'] for k,v in json.load(open(HERE+'/agents.json')).items()}
 FACTS=json.load(open(HERE+'/../../src/arsenal/guns.gen.json'))
 GR=dict(index=[.35,.75,.45],middle=[1.25,1.25,.7],ring=[1.3,1.25,.7],pinky=[1.3,1.2,.7],thumb=[[.15,.1,-.25],.45,.35]);WR=dict(index=[.75,.85,.5],middle=[.85,.9,.5],ring=[.9,.9,.55],pinky=[.95,.9,.55],thumb=[[0,0,.1],.2,.2]);CP=dict(index=[1,1,.6],middle=[1.05,1.05,.6],ring=[1.1,1.05,.6],pinky=[1.1,1,.6],thumb=[[.1,0,-.1],.1,.1]);SP=dict(index=.06,middle=0,ring=-.05,pinky=-.1)
 class Ag:
@@ -104,12 +112,15 @@ rows=[]
 for fi in files.split(','):
     A=Ag(fi,LOD);gm=None;pp=pose.split(':');foc=lambda n:G[A.ix[n]][:3,3]*A.s
     if pp[0]=='bind': G=[np.linalg.inv(b) for b in A.ib]
-    elif pp[0]=='aim': G,gm=A.hold(pp[1],PISTOL if FACTS[pp[1]]['points']['gripL'][2]>0 else RIFLE,0,*( [pp[2],float(pp[3])] if len(pp)>3 else []))
+    elif pp[0]=='aim':
+        nm=os.path.basename(fi).split('.')[0];GRASP=json.load(open(f'/tmp/grasp_{BODY.get(nm,"male")}.json'));G,gm=A.hold(pp[1],PISTOL if FACTS[pp[1]]['points']['gripL'][2]>0 else RIFLE,0,*( [pp[2],float(pp[3])] if len(pp)>3 else []))
+    elif pp[0]=='rest':
+        nm=os.path.basename(fi).split('.')[0];GRASP=json.load(open(f'/tmp/grasp_{BODY[nm]}.json'));G,gm=A.hold(pp[1],NAMED[nm],1,'Idle_Loop',.5,0)
     elif pp[0]=='lobby': G,gm=A.hold(pp[3] if len(pp)>3 else 'rifle',REST[int(pp[1])],1,'Idle_Loop',float(pp[2]),FACE)
     else: G=A.fk(A.pose(pp[0],float(pp[1])))
     p,n=A.skin(G);bufs=[(np.hstack([p*A.s,n,A.C]),A.I)]
     if gm is not None:
-        k=pp[1] if pp[0]=='aim' else (pp[3] if len(pp)>3 else 'rifle');gp=(np.c_[GUNS[k+'|p'],np.ones(len(GUNS[k+'|p']))]@gm.T)[:,:3]*A.s;t=gp[GUNS[k+'|i']].reshape(-1,3,3);gn=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]);gn/=np.linalg.norm(gn,axis=1,keepdims=True)+1e-12;bufs.append((np.hstack([t.reshape(-1,3),np.repeat(gn,3,0),GUNS[k+'|c'][GUNS[k+'|i'].reshape(-1)]]),np.arange(len(gn)*3)))
+        k=pp[1] if pp[0] in('aim','rest') else (pp[3] if len(pp)>3 else 'rifle');gp=(np.c_[GUNS[k+'|p'],np.ones(len(GUNS[k+'|p']))]@gm.T)[:,:3]*A.s;t=gp[GUNS[k+'|i']].reshape(-1,3,3);gn=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]);gn/=np.linalg.norm(gn,axis=1,keepdims=True)+1e-12;bufs.append((np.hstack([t.reshape(-1,3),np.repeat(gn,3,0),GUNS[k+'|c'][GUNS[k+'|i'].reshape(-1)]]),np.arange(len(gn)*3)))
     va=[c.vertex_array(pr,[(c.buffer(v.astype('f4').tobytes()),'3f 3f 4f','p','n','c')],c.buffer(np.asarray(i).astype('u4').tobytes())) for v,i in bufs]
     ims=[]
     for v in views.split(','):
