@@ -40,7 +40,7 @@ void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=-n;float d=dot(n,sd),lit=s
  l=mix(l,a*1.7,max(vc.a,0.));l=tm(l);o=vec4(mix(pow(l,vec3(.41666))*1.055-.055,l*12.92,vec3(lessThanEqual(l,vec3(.0031308)))),1.);}''')
 vb=c.buffer(np.hstack([p,n,C]).astype('f4').tobytes());ib=c.buffer(I.astype('u4').tobytes());va=c.vertex_array(pr,[(vb,'3f 3f 4f','p','n','c')],ib)
 hd=G[names.index('Head')][:3,3];hand=G[names.index('hand_l')][:3,3];cen=np.array([0,.93,0])
-VV={'front':(cen,5.2,0,0,24),'q':(cen,5.2,.6,.02,24),'side':(cen,5.2,1.57,0,24),'back':(cen,5.2,3.14,0,24),'backq':(cen,5.2,2.5,.05,24),'low':(cen+[0,-.05,0],4.2,.35,-.12,28),
+VV={'sideb':(cen,5.2,2.0,0,24),'front':(cen,5.2,0,0,24),'q':(cen,5.2,.6,.02,24),'side':(cen,5.2,1.57,0,24),'back':(cen,5.2,3.14,0,24),'backq':(cen,5.2,2.5,.05,24),'low':(cen+[0,-.05,0],4.2,.35,-.12,28),
 'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'portrait':(hd+[0,.062,0],1.10,.30,.02,21),'hand':(hand,1.0,.5,.2,22),'torso':(np.array([0,1.25,0]),2.2,.45,.05,20),'torsof':(np.array([0,1.25,0]),2.2,0,.05,20),'torsob':(np.array([0,1.2,0]),2.2,2.7,.1,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
 def persp(f,a):
     t=1/np.tan(np.radians(f)/2);m=np.zeros((4,4));m[0,0]=t/a;m[1,1]=t;m[2,2]=-1.002;m[2,3]=-.1002;m[3,2]=-1;return m

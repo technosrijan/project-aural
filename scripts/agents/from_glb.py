@@ -10,7 +10,7 @@ import sys,json,struct,argparse,subprocess,os,gzip,numpy as np
 from PIL import Image,ImageDraw
 import glb
 H_=os.path.dirname(os.path.abspath(__file__));cwd=os.getcwd();os.chdir(H_);os.makedirs('model',exist_ok=True);os.makedirs('out',exist_ok=True)
-A=argparse.ArgumentParser();A.add_argument('model');A.add_argument('agent');A.add_argument('--turn',type=float,default=None);A.add_argument('--height',type=float,default=1.82);A.add_argument('--body',default='male');A.add_argument('--top',type=float,default=.975);A.add_argument('--fix');A.add_argument('--tris',default='24000,11000,4500');A.add_argument('--tex',type=int,default=1536);A.add_argument('--out',default='out');A.add_argument('--front');A.add_argument('--back');A.add_argument('--own-hands',action='store_true',help='keep the hands the model came with');a=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('model');A.add_argument('agent');A.add_argument('--turn',type=float,default=None);A.add_argument('--height',type=float,default=1.82);A.add_argument('--body',default='male');A.add_argument('--top',type=float,default=.975);A.add_argument('--fix');A.add_argument('--tris',default='24000,11000,4500');A.add_argument('--tex',type=int,default=1536);A.add_argument('--out',default='out');A.add_argument('--front');A.add_argument('--back');A.add_argument('--repaint',action='store_true',help='same shape as last time, only the paint is new');A.add_argument('--own-hands',action='store_true',help='keep the hands the model came with');a=A.parse_args()
 for k_ in('model','front','back','fix','out'):
     v_=getattr(a,k_)
     if v_ and not (k_=='out' and v_=='out'): setattr(a,k_,os.path.join(cwd,v_))
@@ -167,7 +167,8 @@ with open('model/in.bin','wb') as o:
         o.write(struct.pack('<II',c.shape[1],c.shape[0]));g=np.zeros(c.shape[:2],'u1') if g is None else np.asarray(Image.fromarray(g).resize((c.shape[1],c.shape[0]))).max(2);o.write(np.dstack([c,g]).tobytes())
 exe='out/remake.exe';src='remake.cpp'
 if not os.path.exists(exe) or os.path.getmtime(exe)<max(os.path.getmtime(f) for f in(src,'core.hpp','body.hpp')): subprocess.check_call(['g++','-O3','-march=native','-ffast-math','-std=c++17','-pthread',src,'-o',exe])
-tr=a.tris.split(',');subprocess.check_call([exe,'model/in.bin',f'out/{a.agent}.fit',f'out/{a.agent}',str(H)]+tr)
+tr=a.tris.split(',')
+if not a.repaint: subprocess.check_call([exe,'model/in.bin',f'out/{a.agent}.fit',f'out/{a.agent}',str(H)]+tr)
 # ---- pack it: like pack.py, with a place in the picture for every corner
 if a.front:
     import paint;paint.paint(a.agent,a.tex,P,I,H,a.front,a.back,Jt['Head']/H+[0,.036,0],(P0,I0),hands)

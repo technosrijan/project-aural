@@ -64,6 +64,19 @@ def fill(P,I,col,known):
     for r in range(60):
         t=np.stack([np.bincount(e[:,0],c[e[:,1],k],minlength=n) for k in range(3)],1)/d[:,None];c=np.where(known[:,None],c,c*.3+t*.7)
     return c
+def around(P,N,I,seed,s,X0,h):
+    """the picture carried on round the side it can't show: from the last place it does, mirrored back into itself, so folds and seams go on"""
+    e=np.concatenate([I[:,[0,1]],I[:,[1,2]],I[:,[2,0]]]);e=np.unique(np.concatenate([e,e[:,::-1]]),axis=0);e=e[~seed[e[:,1]]];d=np.where(seed,0.,9.);x=(P[:,0]*s-X0)*R-.5;y=h-P[:,1]*R-.5
+    E=P[e[:,1]]-P[e[:,0]];L=np.linalg.norm(E,axis=1);flat=np.hypot(E[:,0],E[:,2])*R;inw=-np.sign(N[:,0]*s);inw[inw==0]=1;o=np.arange(len(P));turn=N[:,2]*s>-.45;x0_,y0_=x.copy(),y.copy()
+    for r in range(220):
+        # never over an edge: a collar's lining doesn't become its outside
+        c=np.where(turn[e[:,1]]&((N[e[:,1]]*N[o[e[:,0]]]).sum(1)>-.15),d[e[:,0]]+L,9.);b=d.copy();np.minimum.at(b,e[:,1],c);m=(c<=b[e[:,1]]+1e-12)&(c<d[e[:,1]]-1e-9)&(c<.12)
+        if not m.any(): break
+        i,j=e[m,1],e[m,0];d[i]=c[m];x[i]=x[j]+inw[i]*flat[m];o[i]=o[j]
+    # evened out, so that a mirrored line runs clean
+    got=(d<8)&~seed;ok=(d[e[:,0]]<8)&got[e[:,1]];a,b=e[ok,0],e[ok,1];n=np.bincount(b,minlength=len(P))+1e-9;x-=x0_
+    for r in range(60): x=np.where(got,np.bincount(b,x[a],minlength=len(P))/n,x)
+    return x+x0_,y,d
 def paint(agent,tex,P,I,H,front,back=None,head=None,whole=None,hands=None):
     P=P/H;whole=(whole[0]/H,whole[1]) if whole else (P,I);h=int(R*1.02);x0=P[:,0].min()-.02;w=int((P[:,0].max()+.02-x0)*R)
     # corners in one place are one
@@ -71,7 +84,7 @@ def paint(agent,tex,P,I,H,front,back=None,head=None,whole=None,hands=None):
     fn=np.cross(Pw[Iw[:,1]]-Pw[Iw[:,0]],Pw[Iw[:,2]]-Pw[Iw[:,0]]);Nw=np.zeros_like(Pw)
     for k in range(3): np.add.at(Nw,Iw[:,k],fn)
     Nw/=np.linalg.norm(Nw,axis=1,keepdims=True)+1e-12
-    views=[]
+    views=[];neck=head[1]-.075 if head is not None else 9;brow=neck+.105
     for pic,s in((front,1),(back,-1)):
         if not pic: continue
         X0=x0 if s>0 else -P[:,0].max()-.02;D=raster(Pw,Iw,s,X0,h,w);c,m=fit(pic,raster(*whole,s,X0,h,w) if hands else D,'front' if s>0 else 'back')
@@ -85,7 +98,7 @@ def paint(agent,tex,P,I,H,front,back=None,head=None,whole=None,hands=None):
             x=(p[:,0]*s-X0)*R-.5;y=h-p[:,1]*R-.5;i=x.astype(int).clip(0,w-2);j=y.astype(int).clip(0,h-2);u_=(x-i).clip(0,1)[:,None];v_=(y-j).clip(0,1)[:,None]
             q=(c[j,i]*(1-u_)+c[j,i+1]*u_)*(1-v_)+(c[j+1,i]*(1-u_)+c[j+1,i+1]*u_)*v_
             # shut out what lies behind something nearer (its edge a little wide, so an arm never prints on the chest)
-            vis=(D[j,i]-p[:,2]*s)<.006;ok=vis&ins[j,i];f=np.clip((n[:,2]*s-.04)/.24,0,1)*ok
+            vis=(D[j,i]-p[:,2]*s)<.006;ok=vis&ins[j,i];g_=n[:,2]*s;f=np.where((p[:,1]>neck)&(p[:,1]<brow),np.clip((g_-.04)/.24,0,1),np.clip((g_-.22)/.2,0,1))*ok
             # a bright line isn't pulled out into a patch round the side
             f=f*np.where(q[:,1]-q[:,0]>np.where(p[:,1]<.56,44,np.where(p[:,1]<.80,62,999)),np.clip((n[:,2]*s-.34)/.16,0,1),1)
             # the face is drawn, not carved: brows and sockets never cut a hole in it
@@ -101,5 +114,14 @@ def paint(agent,tex,P,I,H,front,back=None,head=None,whole=None,hands=None):
     base=fill(Pw,Iw,vc,(vw>.6)&((kd>0)|(vc[:,1]-vc[:,0]<np.where(Pw[:,1]<.56,44,np.where(Pw[:,1]<.80,62,999))))&((kd>0)|(vc.sum(1)>55)))
     pl=np.fromfile(f'out/{agent}.place','<f4').reshape(-1,3);on=np.nonzero(pl[:,0]>0)[0];q=inv[I[pl[on,0].astype(int)-1]];ww=np.stack([1-pl[on,1]-pl[on,2],pl[on,1],pl[on,2]],1)
     mix=lambda a:sum(a[q[:,k]]*ww[:,k:k+1] for k in range(3))
-    p=mix(Pw);n=mix(Nw);n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-9;c,wt=seen(p,n,mix((kd>1).astype(float)[:,None])[:,0]);b=mix(base);s=wt*wt*(3-2*wt);out=np.fromfile(f'out/{agent}.rgba','u1').reshape(-1,4).copy();out[:]=0;q=b*(1-s[:,None])+c*s[:,None];q=255*(q.clip(0,255)/255)**.90;out[on,:3]=q;off=np.ones(len(out),bool);off[on]=False;out[off,:3]=q.mean(0);out.tofile(f'out/{agent}.rgba')
+    p=mix(Pw);n=mix(Nw);n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-9;c,wt=seen(p,n,mix((kd>1).astype(float)[:,None])[:,0]);b=mix(base)
+    # the sides
+    num=np.zeros((len(p),3));den=np.zeros(len(p));near=np.full(len(p),9.)
+    for sg,X0,D,pc,ins in views:
+        i=((Pw[:,0]*sg-X0)*R-.5).astype(int).clip(0,w-1);j=(h-Pw[:,1]*R-.5).astype(int).clip(0,h-1);seed=(Nw[:,2]*sg>.40)&((D[j,i]-Pw[:,2]*sg)<.006)&ins[j,i]&(kd==0);x,y,d=around(Pw,Nw,Iw,seed,sg,X0,h)
+        x,y,d=(mix(a[:,None])[:,0] for a in(x,y,np.minimum(d,9.)));i=x.astype(int).clip(0,w-2);j=y.astype(int).clip(0,h-2);u_=(x-i).clip(0,1)[:,None];v_=(y-j).clip(0,1)[:,None]
+        col=(pc[j,i]*(1-u_)+pc[j,i+1]*u_)*(1-v_)+(pc[j+1,i]*(1-u_)+pc[j+1,i+1]*u_)*v_;f=ins[j,i]*np.clip((.10-d)/.04,0,1)*np.exp(-np.minimum(d,1)/.006);num+=col*f[:,None];den+=f
+        near=np.where(ins[j,i],np.minimum(near,d),near)
+    skip=((p[:,1]>neck)&(p[:,1]<brow))|(mix((kd>0).astype(float)[:,None])[:,0]>.02);k=(np.clip((.10-near)/.04,0,1)*(den>1e-20)*~skip)[:,None];b=b*(1-k)+num/(den[:,None]+1e-30)*k
+    s=wt*wt*(3-2*wt);out=np.fromfile(f'out/{agent}.rgba','u1').reshape(-1,4).copy();out[:]=0;q=b*(1-s[:,None])+c*s[:,None];q=255*(q.clip(0,255)/255)**.90;out[on,:3]=q;off=np.ones(len(out),bool);off[on]=False;out[off,:3]=q.mean(0);out.tofile(f'out/{agent}.rgba')
     print('  painted from the pictures:',round(float((wt>.5).mean()*100)),'% of the skin')
