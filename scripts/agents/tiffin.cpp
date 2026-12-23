@@ -1,7 +1,7 @@
 // Tiffin, Sentinel: a delivery rider in full riding armour. Indicates before he peeks, and leaves a receipt.
 #include "hard.hpp"
 int main(int c,char**v){static Suit f;f.name="tiffin";f.rig.load("out/tiffin.fit");const Rig&R=f.rig;float q=c>2?atof(v[2]):1,bud=c>3?atof(v[3]):1;if(c>4)f.only_=v[4];
-  const Col mari=hex(0xf2a21c),mariD=hex(0xd07f14),coal=hex(0x3f4553),coalL=hex(0x646c7e),coalD=hex(0x262a34),off=hex(0xf1ece0),offD=hex(0xcfc8ba),amber=hex(0xffd873,1.f),amber2=hex(0xf2ab35,.85f),amber3=hex(0xa86a22,.6f),lampG=hex(0xfff0b8,.95f),aqua=hex(0x5fe6d6,.92f),steel=hex(0xb9bfcc),glass=hex(0x12141a),red=hex(0xe2483a);
+  const Col mari=hex(0xf29c08),mariD=hex(0xd07a0c),coal=hex(0x3f4553),coalL=hex(0x646c7e),coalD=hex(0x262a34),off=hex(0xf1ece0),offD=hex(0xcfc8ba),amber=hex(0xffd873,1.f),amber2=hex(0xf2ab35,.85f),amber3=hex(0xa86a22,.6f),lampG=hex(0xfff0b8,.95f),aqua=hex(0x5fe6d6,.92f),steel=hex(0xb9bfcc),glass=hex(0x12141a),red=hex(0xe2483a);
   auto fade=[](Col a,float y,float lo,float hi,float k=.82f){Col b=a*mixf(k,1.05f,smooth(lo,hi,y));b.z=a.z;return b;};auto H=f.rigid("Head"),chestW=f.rigid("spine_03");
   // ---------------------------------------------------------------- helmet: a full-face lid, chin first
   const V hc(0,1.674f,-.012f);
