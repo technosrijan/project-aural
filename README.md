@@ -71,6 +71,10 @@ After changing a map or anything that builds one, bake its light again: `node sc
 
 An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit in `street.hpp` and `hard.hpp`): `suit.sh <name>` builds it at three levels of detail, `suitview.py` shows it holding any gun, and `ship.py <name>` puts it in the game. The lobby's full figure is a file of its own, fetched only for whoever stands there. Arms and head are bent round whatever gun an agent holds while the game runs (`hold` in `src/render/agents.ts`); the hands are closed on each gun ahead of time (`grasps.sh`, then `grips.py`), once per build, slim and broad, so a new gun needs that run and no new animation. The four agents before these (Vesper, Kite, Bramble and Lumen) are in the history up to commit 9b09ce4.
 
+## The icon and the loading screen
+
+`python3 scripts/make-brand.py <folder>` makes the icons, the loading screen's picture and the launch pictures iOS shows before the page has painted, from the owner's two source pictures. iOS keeps an icon until the app is added to the Home Screen again, and a newly added app starts with empty storage: Settings, Gameplay, Copy everything and Paste a copy carry a player's things across.
+
 ## How fast it runs
 
 The target is 60 frames a second on an iPhone 15. The picture's sharpness steps down to 85% by itself if the phone falls behind. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.

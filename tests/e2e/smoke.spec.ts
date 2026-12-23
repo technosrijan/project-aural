@@ -1435,7 +1435,7 @@ for (const half of [0, 1]) test(`sights after dying ${half + 1} of 2: the mark i
   expect(errors).toEqual([]);
 });
 
-test('the loading screen paints the squad, the mark, the bar and a tip, and iOS has its launch pictures', async ({ page, request }) => {
+test('the loading screen paints the squad, the mark, the bar and a tip, and iOS has its launch pictures', async ({ page, request, browser }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./?boot=hold');
@@ -1446,6 +1446,8 @@ test('the loading screen paints the squad, the mark, the bar and a tip, and iOS 
   await page.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
   await page.waitForTimeout(1800);
   await expect(page.locator('#boot-tip')).toContainText('TIP');
+  const tipUp = () => page.waitForFunction(() => +getComputedStyle(document.getElementById('boot-tip')!).opacity > 0.98, null, { timeout: 20000, polling: 50 });
+  await tipUp();
   await page.screenshot({ path: 'test-results/screens/loading.png' });
   // nothing at the bottom runs into anything else
   const box = await page.evaluate(() => ['.b-mid', '.b-tip', '.b-load'].map((q) => document.querySelector('#boot ' + q)!.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
@@ -1458,17 +1460,21 @@ test('the loading screen paints the squad, the mark, the bar and a tip, and iOS 
   const fits = await page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel=apple-touch-startup-image]')].filter((l) => /device-width: 393px.*height: 852px.*landscape/.test(l.media)).map((l) => l.href));
   expect(fits).toHaveLength(1); expect(fits[0]).toContain('2556x1179');
   // the squad's picture is slow to come: the blurred one stands in and the game loads on without it
-  await page.route('**/brand/squad.webp', () => { /* never answered */ });
-  await page.goto('./?boot=hold&slow', { waitUntil: 'commit' });
-  await page.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
-  await page.screenshot({ path: 'test-results/screens/loading-first.png' });
-  await page.unroute('**/brand/squad.webp');
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', viewport: { width: 852, height: 393 } });
+  const first = await ctx.newPage();
+  await first.route('**/brand/squad.webp', () => { /* never answered */ });
+  await first.goto('./?boot=hold', { waitUntil: 'commit' });
+  await first.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
+  await expect(first.locator('#boot .b-pic img.in')).toHaveCount(0);
+  await first.screenshot({ path: 'test-results/screens/loading-first.png' });
+  await ctx.close();
   await page.setViewportSize({ width: 667, height: 375 });
   await page.goto('./?boot=hold');
   await expect(page.locator('#boot .b-pic img.in')).toHaveCount(1);
   await page.waitForTimeout(1500);
+  await tipUp();
   await page.screenshot({ path: 'test-results/screens/loading-small.png' });
-  expect(errors.filter((e) => !/squad/.test(e))).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test('new icon: everything is copied in the old Aural and pasted in a fresh one, and a bad paste changes nothing', async ({ page, browser }) => {
