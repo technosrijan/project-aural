@@ -57,7 +57,7 @@ test('armour mockups', async ({ page }) => {
     for (const [g, gun] of [[0, 'rifle'], [2, 'smg'], [4, 'sniper'], [1, 'pistol']] as const) {
       await page.evaluate((g) => { (window as any).__aural.lobbyHold(g); (window as any).__aural.stepFrames(1); }, g);
       await page.waitForTimeout(1500);
-      await page.evaluate(() => (window as any).__aural.stepFrames(70));
+      await page.evaluate(() => (window as any).__aural.stepFrames(40));
       await view(`hold-${gun}`, 0.2, 0.4, 3.6, 1.35, 1.2, 25);
       await view(`hands-${gun}`, -0.45, 0.4, 1.7, 0.12, -1, 28);
       await view(`hands2-${gun}`, 0.95, 0.4, 1.7, 0.12, -1, 28);
