@@ -65,6 +65,8 @@ export class Controls {
   /** raw gyro rates (deg/s), for the overlay */
   gyroRawA = 0; gyroRawB = 0; gyroRawG = 0;
   gyroActive = false;
+  /** gyro readings so far, and moves of a finger that turn the view (for the record of a match) */
+  gyroCount = 0; lookCount = 0;
   private gyroOut = { yaw: 0, pitch: 0 };
   pointerEvents = 0;
   /** called on taps of HUD buttons that are actions, not held inputs */
@@ -339,6 +341,7 @@ export class Controls {
     this.lookYaw -= dxCm * k;
     this.lookPitch -= dyCm * k * t.verticalMult * (t.invertY ? -1 : 1);
     this.lastLookEventT = performance.now();
+    this.lookCount++;
   }
 
   /** Where a new left-side touch becomes the movement stick. */
@@ -512,10 +515,11 @@ export class Controls {
     const nowT = performance.now();
     const t = Math.abs(e.timeStamp - nowT) < 1000 ? e.timeStamp : nowT;
     this.gyroRs.push(t, yawRate, pitchRate);
+    this.gyroCount++;
   };
 
   /**
-   * Moves the gyro rotation up to the frame's time `t` (ms, same clock as event timestamps)
+   * Moves the gyro rotation up to the time `t` a frame stands for (ms, same clock as event timestamps)
    * into gyroYaw/gyroPitch. Call once at the start of each frame, before reading them.
    */
   sampleGyro(t: number): void {
@@ -524,6 +528,10 @@ export class Controls {
     this.gyroYaw += this.gyroTake.yaw;
     this.gyroPitch += this.gyroTake.pitch;
   }
+
+  /** the newest gyro reading: when it was taken (ms, -1: none yet) and how fast it turns the view (deg/s) */
+  get gyroAt(): number { return this.gyroActive ? this.gyroRs.newest : -1; }
+  get gyroRate(): number { return this.gyroRs.yawRate; }
 
   /** Sensitivity factor for the sight in use: 1 at the hip, the aimed-in or the scope setting when aimed (sniper zooms over 2x). */
   private scopeK(ads: number, scope: number): number {

@@ -20,6 +20,14 @@ export class Pacer {
   private debt = 0;
   locked = false;
 
+  /**
+   * How far this frame's callback ran behind the even beat of the screen (ms, negative when early). Frames are
+   * shown evenly however unevenly their callbacks come, so whatever is read off for a moment in time (how far
+   * the phone has turned, where a leg is in its step) is read for `now - behind`: read at the callback's own time,
+   * a steady turn moves by 14 ms on one frame and 20 ms on the next, which shows as a fine shake.
+   */
+  get behind(): number { return this.locked ? this.carry : this.debt; }
+
   reset(): void { this.carry = 0; this.debt = 0; this.locked = false; }
 
   /**

@@ -50,6 +50,7 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab, labResumes, labWantsCopy } from './game/perfLab';
 import { Pacer } from './game/pacer';
+import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
@@ -94,7 +95,7 @@ rotateOverlay();
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
-const gfx = new GameRenderer(canvas, tuning, !labWantsCopy() && !params.has('copy'));
+const gfx = new GameRenderer(canvas, tuning, !labWantsCopy() && !params.has('copy') && tuning.render.smoothness !== 'b');
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
@@ -236,6 +237,9 @@ const panel = new SettingsScreen(tuning, {
   editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
+  lastMinute: () => { if (playLog.ready) showPlayLog(); },
+  // the picture is set up once, when the game opens; in a match or a room it waits for the next time
+  smoothnessChanged: () => { saveTuningSoon(tuning); if ((!started || menuOpen) && !net && !friends?.showing) setTimeout(() => location.reload(), 500); },
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => started && !menuOpen,
@@ -590,11 +594,16 @@ function benchSummary(r: Record<string, number>): string {
   return `<p>${say}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), 'frames a second')}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(String(r.droppedFrames), `late of ${r.frames}`)}${cell(`${Math.round(r.avgRenderScale * 100)}%`, 'sharpness')}</div>`;
 }
 
-function showBenchResult(r: object): void {
+function showPlayLog(): void {
+  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, smoothness: tuning.render.smoothness, ...playLog.summary(), standalone: isStandalone });
+}
+function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
+
+function showFigures(title: string, say: string, r: object): void {
   const m = document.createElement('div');
   m.className = 'bench-modal';
   const json = JSON.stringify(r, null, 1);
-  m.innerHTML = '<h2>Benchmark result</h2>' + benchSummary(r as Record<string, number>) + '<textarea readonly></textarea>' +
+  m.innerHTML = `<h2>${title}</h2>` + say + '<textarea readonly></textarea>' +
     '<div><button data-a="copy">Copy</button><button data-a="close">Close</button></div>';
   m.querySelector('textarea')!.value = json;
   m.addEventListener('click', async (e) => {
@@ -929,7 +938,7 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 
 // ---------------------------------------------------------------- frame
-const pacer = new Pacer();
+const pacer = new Pacer(), playLog = new PlayLog();
 
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
@@ -962,7 +971,10 @@ function frame(now: number): void {
   }
 
   // 1. view: input that arrived since the last frame is applied now
-  controls.sampleGyro(now);
+  // for the even beat the screen shows frames on, not for the uneven moment this one was called at
+  const shown = now - pacer.behind;
+  controls.sampleGyro(shown);
+  const gyroTurn = controls.gyroYaw;
   const yaw0 = yaw, pitch0 = pitch;
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   eye.set(sim.player.pos.x, sim.player.pos.y + EYE_HEIGHT, sim.player.pos.z);
@@ -1088,9 +1100,9 @@ function frame(now: number): void {
   }
   const foes = foeView(), mates = allyViewNow();
   enemyAgents.from(gfx.camera); allyAgents.from(gfx.camera);
-  foes.update(sim.actors, alpha, sim.tick, now, isFoe);
+  foes.update(sim.actors, alpha, sim.tick, shown, isFoe);
   // the teammate you're watching isn't drawn (you're looking out of their eyes)
-  mates.update(sim.actors, alpha, sim.tick, now, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);
+  mates.update(sim.actors, alpha, sim.tick, shown, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);
   for (let i = 0; i < foes.visibleCount; i++) {
     const bx = foes.xyz[i * 3], by = foes.xyz[i * 3 + 1], bz = foes.xyz[i * 3 + 2];
     // a bot inside or behind smoke can't be aimed at: no aim slowdown, no red crosshair
@@ -1233,6 +1245,7 @@ function frame(now: number): void {
   const cpuMs = performance.now() - cpu0;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);
+  if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale);
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1556,6 +1569,7 @@ function begin(c: MenuChoice): void {
   mapId: MAP.id,
   texturesReady: () => texturesReady,
   setView: (y: number, p: number) => { yaw = y; pitch = p; },
+  viewNow: () => ({ yaw, pitch }),
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
   startMatch, startPractice, matchHud, radar, combatHud: combat, warmMs: () => lastWarmMs,
   vm, guns: gunLibrary,
@@ -1581,6 +1595,7 @@ function begin(c: MenuChoice): void {
   menu: () => showMenu(),
   onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,
   menuFrames: () => menuFrames,
+  lastFrame: () => lastFrame,
   bootDone: () => !document.getElementById('boot'),
   bots: () => {
     return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };

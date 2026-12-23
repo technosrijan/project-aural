@@ -1453,6 +1453,47 @@ test('the loading screen paints the mark, the bar and a tip', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('smoothness: the switch reopens the game the other way, both ways draw a match, and the last minute has its figures', async ({ page }) => {
+  test.setTimeout(700_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  expect(await page.evaluate(() => (window as any).__aural.gfx.direct)).toBe(true);
+  await page.locator('.ss-act[data-a=settings]').click();
+  await page.locator('.settings .st-cat[data-cat=performance]').click();
+  await page.screenshot({ path: 'test-results/screens/smoothness-settings.png' });
+  await page.locator('.settings .st-seg button', { hasText: 'Smoothness B' }).click();
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.gfx.direct === false, null, { timeout: 90000 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 90000 });
+  expect(await page.evaluate(() => (window as any).__aural.gfx.direct)).toBe(false);
+  await page.screenshot({ path: 'test-results/screens/smoothness-b.png' });
+  // the gyro turns the view evenly although the frames' own times wobble
+  const steps = await page.evaluate(() => {
+    const a = (window as any).__aural, out: number[] = [], T = 1000 / 60;
+    a.tuning.gyro.mode = 'always'; a.tuning.gyro.sensitivity = 1; a.controls.gyroActive = true; a.gfx.forceScale = 0.15;
+    let off = 0;
+    for (let i = 0; i < 330; i++) {
+      const next = [0, 4, 1, 3, 0, 2][i % 6], ms = T + next - off; off = next;
+      a.controls.gyroRs.push(a.lastFrame() + ms - next - 3, 100, 0);
+      const y0 = a.viewNow().yaw; a.stepFrames(1, ms); let d = a.viewNow().yaw - y0; if (d < -3) d += 2 * Math.PI;
+      if (i > 150) out.push((d * 180) / Math.PI);
+    }
+    a.stepFrames(0);
+    return out;
+  });
+  for (const s of steps) expect(Math.abs(s - 100 / 60)).toBeLessThan(0.12);
+  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
+  await page.locator('.settings .st-cat[data-cat=performance]').click();
+  await page.locator('.settings .st-row', { hasText: 'Your last minute of play' }).locator('button').click();
+  const figures = JSON.parse(await page.locator('.bench-modal textarea').inputValue());
+  expect(figures.play).toBe(true);
+  expect(figures.gyro.stepChangeDeg).toBeLessThan(figures.gyro.stepChangeOldWay / 3);
+  await page.screenshot({ path: 'test-results/screens/smoothness-figures.png' });
+  await page.locator('.bench-modal [data-a=close]').click();
+  expect(errors).toEqual([]);
+});
+
 test('settings: categories, presets with apply and revert, advanced view, saving and resets', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('./');
