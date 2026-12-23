@@ -27,6 +27,8 @@ export interface CharMatOpts {
   air: boolean;
   /** the rim is a line of one width on the screen, not a band as wide as the limb it lies on: a thin outline up close */
   line?: boolean;
+  /** it wears a picture with folds and shadows already painted in, so the sun and the shade differ less on it */
+  painted?: boolean;
 }
 
 /** what a material with `air` reads: 18 numbers of light, and how much sun reaches it */
@@ -99,7 +101,7 @@ uniform float uRim, uGlowK;
 uniform vec3 uRimColor;
 varying float vGlow;`);
     if (opts.toon) {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', (opts.air ? '#define AIR\nuniform vec3 uAir[6];\nuniform float uSunK;\n' : '') + TOON_LIGHT);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', (opts.painted ? '#define PAINTED\n' : '') + (opts.air ? '#define AIR\nuniform vec3 uAir[6];\nuniform float uSunK;\n' : '') + TOON_LIGHT);
     }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <opaque_fragment>', `
@@ -122,7 +124,7 @@ varying float vGlow;`);
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.line ? 1 : 0}-${opts.painted ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
   return m;
 }
 
@@ -132,11 +134,19 @@ varying float vGlow;`);
  * filling the shadow side is cooled so shadows read blue-grey rather than muddy.
  */
 const TOON_LIGHT = /* glsl */ `
+#ifdef PAINTED
+#define AIR_GAIN 1.4
+#else
+#define AIR_GAIN 1.12
+#endif
 varying vec3 vViewPosition;
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float d = dot( geometryNormal, directLight.direction );
   float lit = smoothstep( -0.02, 0.16, d ) * 0.82 + saturate( d ) * 0.18;
+#ifdef PAINTED
+  lit = 0.3 + 0.7 * lit;
+#endif
 #ifdef AIR
   lit *= uSunK;
 #endif
@@ -146,7 +156,7 @@ void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometr
 #ifdef AIR
   vec3 wn = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz, w2 = wn * wn;
   vec3 a = w2.x * ( wn.x > 0.0 ? uAir[0] : uAir[1] ) + w2.y * ( wn.y > 0.0 ? uAir[2] : uAir[3] ) + w2.z * ( wn.z > 0.0 ? uAir[4] : uAir[5] );
-  reflectedLight.indirectDiffuse += a * PI * 1.12 * BRDF_Lambert( material.diffuseColor );
+  reflectedLight.indirectDiffuse += a * PI * AIR_GAIN * BRDF_Lambert( material.diffuseColor );
 #else
   reflectedLight.indirectDiffuse += irradiance * vec3( 0.88, 0.93, 1.08 ) * BRDF_Lambert( material.diffuseColor );
 #endif

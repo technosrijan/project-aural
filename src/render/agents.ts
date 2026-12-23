@@ -1,6 +1,7 @@
 import {
   AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
   Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Sphere, Vector3, type KeyframeTrack,
+  type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -41,6 +42,8 @@ export interface AgentLib {
   scales: number[];
   /** per agent: the figure in a few thousand triangles, for across the map */
   far: BufferGeometry[];
+  /** per agent: the picture a painted model wears; null for a sculpted one */
+  pictures: (Texture | null)[];
   /** per agent: the figure at full detail, for the lobby */
   full: BufferGeometry[];
   /** per agent: clips with the pelvis height fitted to its legs */
@@ -87,7 +90,7 @@ export async function loadAgents(): Promise<AgentLib> {
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, pictures: figures.map((s) => s.picture), templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -201,7 +204,8 @@ export class Agent {
     const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, painted: !!lib.pictures[agent] });
+    this.mat.map = lib.pictures[agent];
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {

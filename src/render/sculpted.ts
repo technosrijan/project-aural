@@ -1,9 +1,9 @@
-import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, Group, Matrix4, QuaternionKeyframeTrack, Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack, type KeyframeTrack } from 'three';
+import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Color, Group, LinearMipmapLinearFilter, Matrix4, QuaternionKeyframeTrack, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector3, VectorKeyframeTrack, type KeyframeTrack } from 'three';
 
 /**
- * Our own agents, sculpted in code (scripts/agents) and packed small: a skeleton with each agent's own
+ * Our own agents, sculpted in code or remade from a painted 3D model (scripts/agents), and packed small: a skeleton with each agent's own
  * proportions, and the figure at three levels of detail: a full one for the lobby, a lighter one for
- * matches, and a sparse one for across the map. One draw call each; colour and light live on the corners, so there is no texture to load.
+ * matches, and a sparse one for across the map. One draw call each. A sculpted one has its colour on the corners; a painted one carries one picture inside its file.
  */
 interface Head {
   name: string;
@@ -15,18 +15,30 @@ interface Head {
   top: number;
   lo: number; size: number;
   lods: { points: number; corners: number }[];
+  /** a painted model's picture (WebP): where in the file it starts, and how long it is; every corner then has a place in it */
+  picture?: [number, number];
   /** its own movement: per bone how many turns and where they start; hips: the pelvis's place, the same way; pace: ground speed it matches (m/s) */
   clips: { name: string; dur: number; turns: [number, number, number][]; hips: [number, number]; pace?: number }[];
 }
-export interface Sculpted { template: Group; full: BufferGeometry; far: BufferGeometry; top: number; pelvis: number; clips: AnimationClip[]; pace: Record<string, number> }
+export interface Sculpted { picture: Texture | null; template: Group; full: BufferGeometry; far: BufferGeometry; top: number; pelvis: number; clips: AnimationClip[]; pace: Record<string, number> }
 
 export async function loadSculpted(url: string): Promise<Sculpted> {
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(url + ' ' + res.status);
-  return readSculpted(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), s = readSculpted(buf);
+  if (s.paint) s.picture = await pictureOf(s.paint);
+  return s;
 }
 
-export function readSculpted(buf: ArrayBuffer): Sculpted {
+/** A model's picture, ready for the graphics chip: smaller copies of it are used further away. */
+async function pictureOf(webp: Uint8Array<ArrayBuffer>): Promise<Texture> {
+  const t = new Texture(await createImageBitmap(new Blob([webp], { type: 'image/webp' }), { colorSpaceConversion: 'none' }));
+  t.flipY = false; t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function readSculpted(buf: ArrayBuffer): Sculpted & { paint: Uint8Array<ArrayBuffer> | null } {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Head;
   let o = 4 + n;
   const data = o;
@@ -43,6 +55,7 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
     g.setAttribute('aGlow', new BufferAttribute(glow, 4, true));
     g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(buf, o, points * 4), 4)); o += points * 4;
     g.setAttribute('skinWeight', new BufferAttribute(new Uint8Array(buf, o, points * 4), 4, true)); o += points * 4;
+    if (head.picture) { g.setAttribute('uv', new BufferAttribute(new Uint16Array(buf, o, points * 2), 2, true)); o += points * 4; }
     g.setIndex(new BufferAttribute(new Uint16Array(buf, o, corners), 1)); o += corners * 2 + (corners % 2) * 2;
     return g;
   });
@@ -67,7 +80,8 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
     if (c.pace) pace[c.name] = c.pace;
     return new AnimationClip(c.name, c.dur, tracks);
   });
-  return { template, clips, pace, full: geos[0], far: geos[2] ?? geos[1], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
+  const paint = head.picture ? new Uint8Array(buf, data + head.picture[0], head.picture[1]) : null;
+  return { picture: null, paint, template, clips, pace, full: geos[0], far: geos[2] ?? geos[1], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
 }
 
 const LINEAR = Uint16Array.from({ length: 256 }, (_, i) => Math.round(new Color().setRGB(i / 255, 0, 0, 'srgb').r * 65535));
