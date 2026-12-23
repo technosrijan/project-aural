@@ -26,7 +26,7 @@ int main(int c,char**v){static Street f;f.start("hustle",false);const Rig&R=f.ri
   f.belt(B,1.004f,.0190f,inkD,gold,.0135f);
   {V b(0,1.004f,.086f);static const Poly s5=star(.044f,.020f);f.add("bucklestar",[=](V p){V u=p-b;return XC(poly(u.x,u.y,s5),fabsf(u.z)-.0110f,.003f);},b-V(.05f,.05f,.02f),b+V(.05f,.05f,.02f),.0022f,80,[=](V p,V n){return metal(gold,n,.5f);},f.two("pelvis","spine_01",.15f));}
   for(int s:{1,-1}){string S_=s>0?"_l":"_r";
-    f.arm("sleeve",s,{.0620f,.0520f,.0440f,-.085f,.90f,.0036f,violet,gold,gold,.012f,.0025f,640,.020f});
+    f.arm("sleeve",s,{.0620f,.0520f,.0440f,-.085f,.90f,.0036f,violet,gold,gold,.012f,.0025f,640,.009f});
     if(s<0)f.shoulder("cap",s,{{-.070f,-.052f},{-.030f,-.078f},{.050f,-.072f},{.086f,-.036f},{.086f,.036f},{.050f,.072f},{-.030f,.078f},{-.070f,.052f}},.0800f,[=](V u,V n){return u.x>.056f?gold:fade(plum,u.y,.0f,.08f,.86f);},260,-.004f,.10f);
     f.guard(s,[=](V u,V n){int i=(int)floorf(u.x/.0215f),j=(int)floorf((u.z+.2f+(i&1)*.010f)/.0200f);unsigned h=(unsigned)(i*31+j*17+(s>0?5:0))*2654435761u;h^=h>>13;int k=h%11;if(u.x<.040f||u.x>.206f||u.y<.004f)return gold;Col t=tone[k<4?0:k<7?1:k<8?2:k<10?3:4];Col x=t*(.92f+.14f*(((h>>5)%7)/6.f-.5f));x.z=t.z;return x;},nullptr,420);
     f.elbow(s,gold);f.glove(s,{inkD,s>0?gold:white,violet,.90f,900,.0150f,plum});

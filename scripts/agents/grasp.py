@@ -93,7 +93,10 @@ if __name__=='__main__':
             F=H.fk(x);S=np.concatenate([np.concatenate([a+(b-a)*np.linspace(0,1,8)[:,None] for a,b in zip(c[:-1],c[1:])]) for f,c in F.items()]+[H.palm]);S=(R@S.T).T+t
             D,lo,h=gr;n=D.shape;X=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*h for i in range(3)],indexing='ij'),-1).reshape(-1,3);dd,_=cKDTree(S).query(X);g2=(np.minimum(D,(dd-.0125*k).reshape(n)),lo,h)
             R0=turn((-.40,-.25,1),(.30,1,.30));p0=L-R0@np.array([.046,.086,.004]);x0=[.03,.9,.95,.55]+[0,.95,1,.55]+[-.03,1,1,.55]+[-.08,1,.95,.55]+[.1,0,-.1,.1,.1]
-            want=dict(thumb=[(3,gR((-.034,.028,-.030)),3)]);R,t,x,e2=solve(HL,g2,R0,p0,x0,want,palm=[(.45,.010),(.75,.006)],wR=1.2,wp=.7,bend=(.7,.7),wpal=40)
+            want=dict(thumb=[(3,gR((-.034,.028,-.030)),3)]);kw=dict(wR=1.2,wp=.7)
+            if os.environ.get('SEED'): # start from (and stay near) how the slimmer hands sit
+                sd=json.load(open(os.environ['SEED']))[key]['l'];R0=np.array(sd['R']);x0=sd['x'];hs=lambda q:R0@np.array([.0195*q,HL.pl*.6,.008]);p0=np.array(sd['t'])+hs(.90)-hs(k);kw=dict(wR=2.5,wp=2.5,wx=.35);want=dict()
+            R,t,x,e2=solve(HL,g2,R0,p0,x0,want,palm=eval(os.environ.get('PALM','[(.45,.010),(.75,.006)]')),bend=(.7,.7),wpal=40,**kw)
         elif FACTS[key].get('hold')=='wrap':
             # a fist round a grip that stands under the barrel
             gl=sdf(P,I,L+[-.10,-.10,-.10],L+[.10,.10,.12]);R0=turn((-.22,-.02,1),(.10,1,.10));p0=L-R0@np.array([.0195*k+.013,HL.pl*1.0,.004])
