@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""view.py <agent> <out.jpg> <clip:time|bind> view[,view]: the sculpted agent, posed, under the game's own kind of light. views: front q side back face faceq faces hand"""
-import sys,json,struct,numpy as np,moderngl
+"""view.py <file.agent> <out.jpg> <clip:time|bind> view[,view] [height]: a packed agent, posed by one of the pack's clips, under the game's own kind of light.
+views: front q side back face faceq faces portrait hand torso feet (needs clips.npz, which base.py writes)"""
+import sys,json,struct,gzip,numpy as np,moderngl
 from PIL import Image
 name,out,pose,views=sys.argv[1:5];H=int(sys.argv[5]) if len(sys.argv)>5 else 900
-b=open(f'out/{name}.bin','rb').read();nv,ni=struct.unpack('<II',b[:8]);o=8
+b=gzip.open(name).read();nh=struct.unpack('<I',b[:4])[0];head=json.loads(b[4:4+nh]);o=4+nh;nv,ni=head['lods'][0]['points'],head['lods'][0]['corners']
 def take(t,n,k):
     global o
     a=np.frombuffer(b,t,n*k,o).reshape(n,k);o+=a.nbytes;return a
-P=take('<f4',nv,3);N=take('<f4',nv,3);C=take('<f4',nv,4);raw=take('<u4',nv,8);J=raw[:,:4].astype('i4');W=raw[:,4:].copy().view('<f4');I=take('<u4',ni,1)
-rig=json.load(open(f'out/{name}.rig.json'));names=rig['names'];par=rig['parent'];T=np.array(rig['T']);Q=np.array(rig['Q']);root=np.array(rig['root']);bind=np.load(f'out/{name}.bind.npy')
+P=head['lo']+take('<u2',nv,4)[:,:3]/65535*head['size'];N=take('i1',nv,4)[:,:3]/127.;C=take('u1',nv,4)/255.;C=np.c_[np.where(C[:,:3]<.04045,C[:,:3]/12.92,((C[:,:3]+.055)/1.055)**2.4),C[:,3]];J=take('u1',nv,4).astype('i4');W=take('u1',nv,4)/255.;I=take('<u2',ni,1)
+names=[x['n'] for x in head['bones']];par=[x['p'] for x in head['bones']];T=np.array([x['t'] for x in head['bones']]);Q=np.array([x['q'] for x in head['bones']]);root=np.array(head['root']).reshape(4,4).T;bind=np.linalg.inv(np.array(head['bind']).reshape(-1,4,4).transpose(0,2,1))
 def M(t,q):
     x,y,z,w=q;m=np.eye(4);m[:3,:3]=[[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]];m[:3,3]=t;return m
 def posed():
@@ -41,7 +42,7 @@ void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=-n;float d=dot(n,sd),lit=s
 vb=c.buffer(np.hstack([p,n,C]).astype('f4').tobytes());ib=c.buffer(I.astype('u4').tobytes());va=c.vertex_array(pr,[(vb,'3f 3f 4f','p','n','c')],ib)
 hd=G[names.index('Head')][:3,3];hand=G[names.index('hand_l')][:3,3];cen=np.array([0,.93,0])
 VV={'sideb':(cen,5.2,2.0,0,24),'front':(cen,5.2,0,0,24),'q':(cen,5.2,.6,.02,24),'side':(cen,5.2,1.57,0,24),'back':(cen,5.2,3.14,0,24),'backq':(cen,5.2,2.5,.05,24),'low':(cen+[0,-.05,0],4.2,.35,-.12,28),
-'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'portrait':(hd+[0,.062,0],1.10,.30,.02,21),'hand':(hand,1.0,.5,.2,22),'torso':(np.array([0,1.25,0]),2.2,.45,.05,20),'torsof':(np.array([0,1.25,0]),2.2,0,.05,20),'torsob':(np.array([0,1.2,0]),2.2,2.7,.1,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
+'bust':(hd+[0,-.12,0],2.0,.35,0,20),'busts':(hd+[0,-.12,0],2.0,1.4,0,20),'bustb':(hd+[0,-.12,0],2.0,2.6,.1,20),'face':(hd+[0,.09,.03],1.15,0,0,18),'faceq':(hd+[0,.09,.03],1.15,.65,0,18),'faces':(hd+[0,.09,.03],1.15,1.57,0,18),'faceh':(hd+[0,.09,.03],1.15,-.5,.25,18),'portrait':(hd+[0,.07,0],1.30,-.05,.02,21),'hand':(hand,1.0,.5,.2,22),'torso':(np.array([0,1.25,0]),2.2,.45,.05,20),'torsof':(np.array([0,1.25,0]),2.2,0,.05,20),'torsob':(np.array([0,1.2,0]),2.2,2.7,.1,22),'feet':(np.array([0,.22,0]),2.0,.6,.15,20)}
 def persp(f,a):
     t=1/np.tan(np.radians(f)/2);m=np.zeros((4,4));m[0,0]=t/a;m[1,1]=t;m[2,2]=-1.002;m[2,3]=-.1002;m[3,2]=-1;return m
 import os

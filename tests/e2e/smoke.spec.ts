@@ -1284,7 +1284,7 @@ test('effects: bullets into every kind of surface, hits, flashes and the blast (
   expect(errors).toEqual([]);
 });
 
-test('portraits: each agent alone, from the lobby (pictures for public/agents)', async ({ page }) => {
+test('portraits: each agent alone, from the lobby (pictures for review)', async ({ page }) => {
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./?map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.bots().agents === true, null, { timeout: 30000 });
