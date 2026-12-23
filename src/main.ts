@@ -157,7 +157,7 @@ gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 let agentsReady = false;
 void loadAgents().then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
-  enemyAgents.warm(() => allyAgents.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera)));
+  enemyAgents.warm(() => allyAgents.warm(() => gfx.compile(gfx.scene, gfx.camera)));
   bots.mesh.visible = false; allyView.mesh.visible = false;
   dropView.setGuns(lib.guns);
   agentsReady = true;
@@ -184,8 +184,8 @@ fx.sunny = sunTest;
 for (const m of fx.meshes) gfx.scene.add(m);
 const smokeView = new SmokeView(sim.smokes);
 gfx.scene.add(smokeView.group);
-smokeView.warm(() => gfx.renderer.compile(gfx.scene, gfx.camera));
-gfx.renderer.compile(gfx.scene, gfx.camera);
+smokeView.warm(() => gfx.compile(gfx.scene, gfx.camera));
+gfx.compile(gfx.scene, gfx.camera);
 for (const t of fx.textures) gfx.renderer.initTexture(t);
 gfx.renderer.initTexture(shadows.texture);
 const feel = new CameraFeel(tuning);
@@ -194,7 +194,7 @@ const vm = new ViewModel(tuning, gfx.renderer);
 vm.want(1);
 vm.setArms(profile().agent);
 const vmPass = { scene: vm.scene, camera: vm.camera };
-vm.warm(() => gfx.renderer.compile(vm.scene, vm.camera));
+vm.warm(() => gfx.compile(vm.scene, vm.camera, true));
 
 // ---------------------------------------------------------------- input + UI
 const layer = document.createElement('div');

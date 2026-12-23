@@ -1,4 +1,5 @@
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { mipLevels } from './mips';
 import { ATLAS_COLS, HI_LAYERS, HI_TEX } from './atlas';
 import { LAYER_COUNT, TEX_BASE } from './tex';
 
@@ -11,25 +12,57 @@ export function loadWorldTextures(maxAnisotropy: number): Promise<DataArrayTextu
   return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy);
 }
 
-/** The sharp set (HI_LAYERS at HI_TEX px): fetched after the game starts, then swapped in. */
-export function loadSharpTextures(maxAnisotropy: number): Promise<DataArrayTexture> {
-  return loadSet('hi-', HI_TEX, HI_LAYERS.length, maxAnisotropy);
+/**
+ * The sharp set (HI_LAYERS at HI_TEX px): fetched after the game starts, then swapped in. It is 64 MB with
+ * its smaller sizes; handed to the GPU in one go it held up several frames in the first seconds of a match,
+ * so it goes up about a megabyte a frame and is only given out once it is all there.
+ */
+export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number): Promise<DataArrayTexture> {
+  const levels = await loadLevels('hi-', HI_TEX, HI_LAYERS.length, true);
+  return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy));
+}
+
+const FRAME_BYTES = 1 << 20;
+async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size: number, layers: number, anisotropy: number): Promise<DataArrayTexture> {
+  const gl = renderer.getContext() as WebGL2RenderingContext, kind = gl.TEXTURE_2D_ARRAY;
+  const made = gl.createTexture()!;
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+  const bound = (work: () => void) => {
+    // three keeps its own record of what is bound, and may have left these set for a picture of its own
+    renderer.state.bindTexture(kind, made);
+    const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL), align = gl.getParameter(gl.UNPACK_ALIGNMENT);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    work();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); gl.pixelStorei(gl.UNPACK_ALIGNMENT, align);
+  };
+  bound(() => {
+    gl.texStorage3D(kind, levels.length, gl.SRGB8_ALPHA8, size, size, layers);
+    gl.texParameteri(kind, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(kind, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const ext = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (ext && anisotropy > 1) gl.texParameterf(kind, ext.TEXTURE_MAX_ANISOTROPY_EXT, anisotropy); // floors seen at a low angle stay sharp into the distance
+  });
+  for (let l = 0, sent = 0; l < levels.length; l++) {
+    const w = size >> l, layer = w * w * 4;
+    // a large level goes in strips of rows, a small one several layers at a time
+    const rows = Math.min(w, Math.max(1, Math.floor(FRAME_BYTES / (w * 4)))), deep = rows < w ? 1 : Math.max(1, Math.min(layers, Math.floor(FRAME_BYTES / layer)));
+    for (let z = 0; z < layers; z += deep) for (let y = 0; y < w; y += rows) {
+      if (sent >= FRAME_BYTES) { await nextFrame(); sent = 0; }
+      const d = Math.min(deep, layers - z), at = z * layer + y * w * 4, bytes = d * rows * w * 4;
+      bound(() => gl.texSubImage3D(kind, l, 0, y, z, w, rows, d, gl.RGBA, gl.UNSIGNED_BYTE, levels[l], at));
+      sent += bytes;
+    }
+  }
+  await nextFrame();
+  // three is handed the finished texture: with no version of its own to send, it only ever binds it
+  const t = new DataArrayTexture(null, size, size, layers), p = renderer.properties.get(t) as { __webglTexture?: WebGLTexture; __webglInit?: boolean };
+  p.__webglTexture = made; p.__webglInit = true;
+  return t;
 }
 
 async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number): Promise<DataArrayTexture> {
-  const base = new URL(import.meta.env.BASE_URL + 'world/', location.href).href;
-  const v = prefix ? `?v=${__SHARP_V__}` : ''; // the small set is replaced whole with each version of the game
-  const albedo = base + `${prefix}albedo.webp${v}`, mask = base + `${prefix}mask.webp${v}`;
-  // decode in a worker where the browser can (OffscreenCanvas); on the main thread otherwise
-  const data = typeof OffscreenCanvas !== 'undefined'
-    ? await new Promise<Uint8Array>((resolve, reject) => {
-      const w = new Worker(new URL('./texWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<{ data?: Uint8Array; error?: string }>) => { w.terminate(); if (e.data.data) resolve(e.data.data); else reject(new Error(e.data.error)); };
-      w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-      w.postMessage({ albedo, mask, size: TEX, count: LAYER_COUNT, cols: ATLAS_COLS });
-    }).catch(() => decodeHere(albedo, mask, TEX, LAYER_COUNT))
-    : await decodeHere(albedo, mask, TEX, LAYER_COUNT);
-  const t = new DataArrayTexture(data, TEX, TEX, LAYER_COUNT);
+  const [data] = await loadLevels(prefix, TEX, LAYER_COUNT, false);
+  const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, TEX, TEX, LAYER_COUNT);
   // colour is sRGB; alpha is linear either way
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
@@ -40,6 +73,22 @@ async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnis
   t.anisotropy = Math.min(16, maxAnisotropy);
   t.needsUpdate = true;
   return t;
+}
+
+/** The set's bytes, layer after layer; with `mips`, every smaller size after it. */
+async function loadLevels(prefix: string, TEX: number, LAYER_COUNT: number, mips: boolean): Promise<Uint8Array[]> {
+  const base = new URL(import.meta.env.BASE_URL + 'world/', location.href).href;
+  const v = prefix ? `?v=${__SHARP_V__}` : ''; // the small set is replaced whole with each version of the game
+  const albedo = base + `${prefix}albedo.webp${v}`, mask = base + `${prefix}mask.webp${v}`;
+  // decode in a worker where the browser can (OffscreenCanvas); on the main thread otherwise
+  const here = async () => { const d = await decodeHere(albedo, mask, TEX, LAYER_COUNT); return mips ? mipLevels(d, TEX, LAYER_COUNT) : [d]; };
+  if (typeof OffscreenCanvas === 'undefined') return here();
+  return new Promise<Uint8Array[]>((resolve, reject) => {
+    const w = new Worker(new URL('./texWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<{ levels?: Uint8Array[]; error?: string }>) => { w.terminate(); if (e.data.levels) resolve(e.data.levels); else reject(new Error(e.data.error)); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage({ albedo, mask, size: TEX, count: LAYER_COUNT, cols: ATLAS_COLS, mips });
+  }).catch(here);
 }
 
 async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER_COUNT: number): Promise<Uint8Array> {

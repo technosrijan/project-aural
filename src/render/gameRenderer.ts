@@ -117,15 +117,19 @@ export class GameRenderer {
         vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
         sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
         // taking damage: a red bloom in from the edges; low health: the colour drains and the edges darken
-        vec2 sq = (gl_FragCoord.xy / uRes - 0.5) * vec2(1.0, 0.75);
-        float edge = smoothstep(0.22, 0.62, length(sq));
         vec3 c0 = sampledDiffuseColor.rgb;
-        float lum = dot(c0, vec3(0.299, 0.587, 0.114));
-        c0 = mix(c0, vec3(lum) * vec3(1.05, 0.92, 0.9), uLow * 0.55);
-        c0 *= 1.0 - uLow * 0.45 * edge;
-        c0 = mix(c0, c0 * vec3(1.0, 0.35, 0.3) + vec3(0.22, 0.0, 0.0), clamp(uHurt * (0.25 + 0.75 * edge), 0.0, 1.0));
+        if (uLow + uHurt > 0.004) {
+          vec2 sq = (gl_FragCoord.xy / uRes - 0.5) * vec2(1.0, 0.75);
+          float edge = smoothstep(0.22, 0.62, length(sq));
+          float lum = dot(c0, vec3(0.299, 0.587, 0.114));
+          c0 = mix(c0, vec3(lum) * vec3(1.05, 0.92, 0.9), uLow * 0.55);
+          c0 *= 1.0 - uLow * 0.45 * edge;
+          c0 = mix(c0, c0 * vec3(1.0, 0.35, 0.3) + vec3(0.22, 0.0, 0.0), clamp(uHurt * (0.25 + 0.75 * edge), 0.0, 1.0));
+        }
+        // the corners, a little darker; most of the screen has none of it
         vec2 vq = gl_FragCoord.xy / uRes * 2.0 - 1.0;
-        c0 *= pow(1.0 - uVig * 0.32 * clamp((length(vq) * 0.7071 - 0.58) / 0.42, 0.0, 1.0), 2.2);
+        float far = dot(vq, vq);
+        if (far > 0.6728) c0 *= pow(1.0 - uVig * 0.32 * clamp((sqrt(far) * 0.7071 - 0.58) / 0.42, 0.0, 1.0), 2.2);
         sampledDiffuseColor.rgb = c0;
         diffuseColor *= sampledDiffuseColor;`);
     };
@@ -185,6 +189,15 @@ export class GameRenderer {
     }
   }
 
+  /** Compiles a scene's shaders for where it is drawn: into the picture (its colours stay linear there), and for the gun onto the canvas too. */
+  compile(scene: Scene, camera: Camera, canvasToo = false): void {
+    const r = this.renderer;
+    r.setRenderTarget(this.rt);
+    r.compile(scene, camera);
+    r.setRenderTarget(null);
+    if (canvasToo) r.compile(scene, camera);
+  }
+
   /**
    * One draw of everything, hidden things and things out of view included, into the
    * real (multisampled) target and not shown. Compiling a shader is not enough on an
@@ -215,7 +228,13 @@ export class GameRenderer {
       r.render(this.scene, this.camera);
       r.autoClear = false;
       if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
+      // and in a corner of the canvas: the copy, and the gun, which is drawn over the copy once the resolution drops
+      r.setRenderTarget(null);
+      r.setScissor(0, 0, 2, 2); r.setScissorTest(true);
+      r.render(this.blitScene, this.blitCamera);
+      if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
     } catch (e) { console.warn('warm draw', e); }
+    r.setScissorTest(false);
     r.autoClear = true;
     r.setRenderTarget(null);
     for (let i = undo.length - 1; i >= 0; i--) undo[i]();

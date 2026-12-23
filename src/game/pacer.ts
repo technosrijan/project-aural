@@ -8,9 +8,10 @@
  * trails the newest tick by anything up to 17 ms.
  *
  * When the refresh is a whole number of ticks (60 Hz, or 30 Hz in Low Power Mode) each frame
- * gets exactly its refreshes' worth of ticks and the leftover is steered to sit just short of
- * a full tick, so every frame shows nearly the newest state and steady movement moves by the
- * same amount every frame. Any other rate falls back to smoothed real time.
+ * gets its refreshes' worth of ticks, give or take the little that makes up for late frames, and
+ * the leftover is steered to sit just short of a full tick, so nearly every frame shows nearly the
+ * newest state and steady movement moves by the same amount every frame. Any other rate falls back
+ * to smoothed real time.
  */
 export class Pacer {
   static readonly TICK_MS = 1000 / 60;
@@ -41,13 +42,19 @@ export class Pacer {
     this.locked = ticks >= 1 && ticks <= 2 && Math.abs(intervalMs / T - ticks) < 0.12 * ticks;
     if (!this.locked) return this.smoothed(dtMs, intervalMs);
     const iv = ticks * T;
-    // refreshes this frame covers. A late callback is followed by an early one, so what one frame
-    // runs over is carried to the next; only a frame that is really most of a refresh late counts as two
-    const due = (dtMs + this.carry) / iv;
-    const n = Math.max(1, Math.floor(due + 0.3));
-    this.carry = Math.max(-iv, Math.min(iv, dtMs + this.carry - n * iv)) * 0.9;
-    const steer = (Pacer.PHASE * T - accMs) * 0.1;
-    return n * iv + Math.max(-0.6, Math.min(0.6, steer));
+    // refreshes this frame covers. Only a callback that itself came most of a refresh late counts as two:
+    // when the picture misses a refresh, the callbacks slide late over a few frames instead, and counting
+    // that as two refreshes on whichever frame it added up on made the view leap (about 40 times a minute
+    // on an iPhone 15). What a frame runs over by is paid back over the next ones, too little to see.
+    const n = dtMs >= iv * 1.5 ? Math.round(dtMs / iv) : 1;
+    this.carry += dtMs - n * iv;
+    let pay = Math.max(-2, Math.min(2, this.carry * 0.15));
+    if (this.carry > iv * 1.6) pay = this.carry - iv; // more than a refresh behind is not a wobble
+    this.carry -= pay;
+    // the leftover is steered the short way to where it will be once everything is paid back
+    let off = (Pacer.PHASE * T - accMs - pay - this.carry) / T;
+    off = (off - Math.round(off)) * T;
+    return n * iv + pay + Math.max(-0.6, Math.min(0.6, off * 0.1));
   }
 
   /** Other refresh rates: whole refreshes, with real drift paid back a little each frame. */

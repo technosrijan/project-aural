@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
+import { mipLevels } from './mips';
 // Decodes a baked texture set (colour image + alpha image, layers in a grid) into
 // layer-major RGBA bytes off the main thread, so loading textures never stalls a frame.
-self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: number; count: number; cols: number }>) => {
-  const { albedo, mask, size, count, cols } = e.data;
+self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: number; count: number; cols: number; mips: boolean }>) => {
+  const { albedo, mask, size, count, cols, mips } = e.data;
   try {
     const [a, m] = await Promise.all([albedo, mask].map(async (u) => {
       const r = await fetch(u);
@@ -10,7 +11,8 @@ self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: nu
       return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     }));
     const data = unpack(a, m, size, count, cols);
-    (self as unknown as Worker).postMessage({ data }, [data.buffer]);
+    const levels = mips ? mipLevels(data, size, count) : [data];
+    (self as unknown as Worker).postMessage({ levels }, levels.map((l) => l.buffer));
   } catch (err) {
     (self as unknown as Worker).postMessage({ error: String(err) });
   }

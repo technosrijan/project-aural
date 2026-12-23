@@ -1453,6 +1453,36 @@ test('the loading screen paints the mark, the bar and a tip', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('sharp paint: the detailed walls go up to the GPU a bit a frame and look like the first ones, only sharper', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5, null, { timeout: 90000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.gfx.scene.traverse((o: any) => { if (o.material?.uniforms?.uHiOn) (window as any).__walls = o.material.uniforms; });
+  });
+  await page.waitForFunction(() => (window as any).__walls.uHiOn.value === 1, null, { timeout: 240000 });
+  const colour = (on: number) => page.evaluate((v) => {
+    const a = (window as any).__aural, gl = a.gfx.renderer.getContext() as WebGL2RenderingContext;
+    (window as any).__walls.uHiOn.value = v;
+    a.stepFrames(1, 0.01);
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4), sum = [0, 0, 0];
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += px[i + k];
+    return { mean: sum.map((x) => x / (w * h)), error: gl.getError() };
+  }, on);
+  const soft = await colour(0);
+  await page.screenshot({ path: 'test-results/screens/paint-first.png' });
+  const sharp = await colour(1);
+  await page.screenshot({ path: 'test-results/screens/paint-sharp.png' });
+  console.log('PAINT', JSON.stringify({ soft, sharp }));
+  expect(sharp.error).toBe(0);
+  expect(soft.mean[0]).toBeGreaterThan(20);
+  for (let k = 0; k < 3; k++) expect(Math.abs(sharp.mean[k] - soft.mean[k])).toBeLessThan(6);
+  expect(errors).toEqual([]);
+});
+
 test('smoothness: the gyro turns the view evenly, and the last minute of play has its figures', async ({ page }) => {
   test.setTimeout(700_000);
   await page.setViewportSize({ width: 852, height: 393 });

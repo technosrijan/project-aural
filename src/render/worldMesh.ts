@@ -617,9 +617,9 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+        loadSharpTextures(renderer, maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
           .catch((e) => console.warn('sharp textures', e));
-      }, 1500);
+      }, 500);
     });
   };
   const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length);

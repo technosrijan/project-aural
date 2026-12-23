@@ -42,4 +42,19 @@ describe('frame pacing', () => {
       expect(Math.abs(total - 600)).toBeLessThanOrEqual(2);
     }
   });
+
+  it('when a missed refresh shows as callbacks sliding late, nothing leaps: it is made up a little a frame', () => {
+    // the slide of a real iPhone: late by a quarter of a refresh for four frames, then on time again
+    const frames = Array.from({ length: 600 }, (_, i) => (i % 60 >= 30 && i % 60 < 34 ? T * 1.25 : T));
+    const p = new Pacer(); let acc = 0, now = 0, was = 0, most = 0, late = 0, total = 0;
+    for (const [i, dt] of frames.entries()) {
+      const step = p.step(dt, T, true, acc); acc = (acc + step) % T; now += dt; total += step;
+      const shown = now - p.behind;
+      if (i > 5) { most = Math.max(most, shown - was, step); late = Math.max(late, p.behind); }
+      was = shown;
+    }
+    expect(most).toBeLessThan(T * 1.2);
+    expect(late).toBeLessThan(T);
+    expect(Math.abs(total - now)).toBeLessThan(T);
+  });
 });
