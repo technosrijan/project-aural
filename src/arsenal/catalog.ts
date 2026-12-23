@@ -495,4 +495,3 @@ for (const g of CATALOG) {
 
 export const GUN_IDS: Record<string, number> = Object.fromEntries(CATALOG.map((g, i) => [g.key, i]));
 
-export function gunSpec(id: number): GunSpec { return CATALOG[id] ?? CATALOG[0]; }

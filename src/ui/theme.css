@@ -170,17 +170,9 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
    under the squad. All of it is CSS on the compositor; nothing here costs the map's render. */
 .ss-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .ss-fx > * { position: absolute; display: block; }
-.ss-rays { left: 50%; top: -60%; width: calc(160 * var(--vh)); height: calc(160 * var(--vh)); margin-left: calc(-80 * var(--vh)); opacity: 0.5; mix-blend-mode: screen;
-  background: repeating-conic-gradient(from 160deg at 50% 50%, rgba(255, 236, 200, 0.09) 0deg 3deg, transparent 3deg 11deg);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 18%, #000 32%, transparent 62%); mask-image: radial-gradient(circle at 50% 50%, transparent 18%, #000 32%, transparent 62%);
-  animation: ss-rays 18s ease-in-out infinite alternate; }
-@keyframes ss-rays { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
 .ss-halo { left: 35%; right: 35%; bottom: -6%; height: 34%; background: radial-gradient(ellipse 50% 40% at 50% 70%, rgba(255, 230, 190, 0.22), transparent 70%);
   mix-blend-mode: screen; animation: ss-breathe 5s ease-in-out infinite; }
 @keyframes ss-breathe { 50% { opacity: 0.65; } }
-.ss-sweep { top: -20%; bottom: -20%; width: 22%; left: -30%; transform: skewX(-16deg); mix-blend-mode: screen;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent); animation: ss-sweep 9s 2s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
-@keyframes ss-sweep { 0% { left: -30%; } 30%, 100% { left: 130%; } }
 .ss-fx .mote { left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; background: rgba(255, 240, 214, 0.85);
   box-shadow: 0 0 6px rgba(255, 230, 190, 0.8); opacity: 0; animation: ss-mote var(--d) var(--w) linear infinite; }
 @keyframes ss-mote { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 0.7; } 85% { opacity: 0.5; } 100% { opacity: 0; transform: translate(26px, -60px); } }

@@ -1,6 +1,6 @@
 import {
   AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
-  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Sphere, Vector3, type KeyframeTrack,
+  Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, PerspectiveCamera, Quaternion, SkinnedMesh, Sphere, Vector3, type KeyframeTrack,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -251,6 +251,9 @@ export class Agent {
     this.gun.frustumCulled = false;
     this.gun.matrixAutoUpdate = false;
     this.gun.matrix.copy(GUN_IN_HAND);
+    // an agent that isn't shown or hasn't moved costs nothing: its joints stay as they were
+    const join = this.root.updateMatrixWorld;
+    this.root.updateMatrixWorld = (force) => { if (this.root.visible && !this.resting) join.call(this.root, force); };
     let hand: Object3D | null = null;
     this.model.traverse((o) => { if (o.name === 'hand_r') hand = o; });
     (hand ?? this.model).add(this.gun);
@@ -382,6 +385,11 @@ export class Agent {
     }
   }
   private powered = 1;
+
+  /** not moved this frame, so its joints need no working out either */
+  resting = false;
+  /** past its first frames, which it is always drawn for */
+  get settled(): boolean { return this.fresh === 0; }
 
   at(t: number): void { this.t = t; }
   /** how far off it is, in units of the distance where fewer triangles will do */
@@ -701,9 +709,24 @@ export class AgentView {
 
   /** the lobby's agents, so many seconds into their round (tests) */
   skipTo(t: number): void { for (const a of this.agents) a?.at(t); }
-  /** where it is all seen from, and how far off a sparser figure looks the same (a scope brings it nearer) */
-  eye: Vector3 | null = null;
-  reach = 30;
+  /** where it is all seen from: the eye, the way it looks, half the picture's corner-to-corner angle, and how far off a sparser figure looks the same (a scope brings it nearer) */
+  private seen: { eye: Vector3; ahead: Vector3; half: number; reach: number } | null = null;
+  /** time that an agent out of sight has not been moved through yet, and for how many frames */
+  private readonly owed = new Float32Array(MAXA);
+  private readonly waited = new Uint8Array(MAXA);
+  from(cam: PerspectiveCamera): void {
+    const v = this.seen ??= { eye: new Vector3(), ahead: new Vector3(), half: 0, reach: 0 }, t = Math.tan((cam.fov * Math.PI) / 360);
+    v.eye.copy(cam.position); v.ahead.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    v.half = Math.atan(t * Math.hypot(1, cam.aspect)); v.reach = 30 * Math.max(1, 0.55 / t);
+  }
+  /** whether any of a body standing here could be in the picture */
+  private inSight(x: number, y: number, z: number): boolean {
+    const v = this.seen;
+    if (!v) return true;
+    const dx = x - v.eye.x, dy = y + 1 - v.eye.y, dz = z - v.eye.z, d = Math.hypot(dx, dy, dz);
+    return d < 4 || Math.acos(Math.max(-1, Math.min(1, (dx * v.ahead.x + dy * v.ahead.y + dz * v.ahead.z) / d))) < v.half + Math.asin(2.1 / d) + 0.1;
+  }
+
   flash(actor: number, now: number, head: boolean, kill = false): void {
     if (actor < 0 || actor >= MAXA) return;
     this.flashUntil[actor] = now + (kill ? 130 : 90);
@@ -821,13 +844,18 @@ export class AgentView {
       const go = a.alive ? 0 : 1 - Math.exp(-deathT * 5.5);
       ag.root.position.set(x + this.slide[i * 2] * go, y - sink, z + this.slide[i * 2 + 1] * go);
       ag.root.rotation.set(0, yaw + (a.alive ? this.legYaw[i] : this.legYaw[i] * (1 - go) + this.spin[i] * go), 0);
-      if (this.eye) ag.distance(Math.hypot(x - this.eye.x, z - this.eye.z) / this.reach);
+      if (this.seen) ag.distance(Math.hypot(x - this.seen.eye.x, z - this.seen.eye.z) / this.seen.reach);
       if (this.relaxed) ag.front = i === 1 ? 1 : 0;
       // the gun it dropped is on the floor, so not in its hand as well
       ag.showGun(a.w.current, a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle), this.relaxed ? this.finish(i, a.w.current) : 0);
       if (a.lastShotTick !== this.lastShot[i]) { if (this.lastShot[i] >= 0 && a.lastShotTick > 0) ag.shot(); this.lastShot[i] = a.lastShotTick; }
-      ag.update(dt, a, speed, dir, this.legYaw[i], step, this.hitPending[i] === 1);
-      this.hitPending[i] = 0;
+      // out of the picture, its limbs move every fourth frame; the frame it comes into view it stands as it should
+      this.owed[i] += dt;
+      ag.resting = ag.settled && ++this.waited[i] < 4 && !this.inSight(x, y, z);
+      if (!ag.resting) {
+        ag.update(Math.min(0.1, this.owed[i]), a, speed, dir, this.legYaw[i], step, this.hitPending[i] === 1);
+        this.hitPending[i] = 0; this.owed[i] = 0; this.waited[i] = 0;
+      }
       if (this.sunTest) {
         const lit = this.sunTest(x, y + 1.2, z) ? 1 : 0;
         this.shade[i] += (lit - this.shade[i]) * Math.min(1, dt * 8);

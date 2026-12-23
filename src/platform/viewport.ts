@@ -81,12 +81,6 @@ export function toGame(x: number, y: number, out: { x: number; y: number }): { x
   return out;
 }
 
-/** A screen movement (dx, dy on the glass) as a movement in the game. */
-export function deltaToGame(dx: number, dy: number, out: { x: number; y: number }): { x: number; y: number } {
-  if (rot) { out.x = dy; out.y = -dx; } else { out.x = dx; out.y = dy; }
-  return out;
-}
-
 export interface GameRect { left: number; top: number; right: number; bottom: number; width: number; height: number }
 /** An element's box in game coordinates (getBoundingClientRect, turned back). */
 export function rectOf(el: Element): GameRect {

@@ -11,7 +11,7 @@ import {
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
 } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, itemDef, type Item, type MatchKind, type MatchRules } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, type Item, type MatchKind, type MatchRules } from './sim/match';
 import { MODE_INFO, DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
@@ -1087,7 +1087,7 @@ function frame(now: number): void {
     targets[k + 2] = sim.dummyPrev[i * 2 + 1] + (sim.dummyPos[i * 2 + 1] - sim.dummyPrev[i * 2 + 1]) * alpha;
   }
   const foes = foeView(), mates = allyViewNow();
-  enemyAgents.reach = allyAgents.reach = 30 * Math.max(1, 0.55 / Math.tan((gfx.camera.fov * DEG) / 2));
+  enemyAgents.from(gfx.camera); allyAgents.from(gfx.camera);
   foes.update(sim.actors, alpha, sim.tick, now, isFoe);
   // the teammate you're watching isn't drawn (you're looking out of their eyes)
   mates.update(sim.actors, alpha, sim.tick, now, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);
@@ -1585,7 +1585,6 @@ function begin(c: MenuChoice): void {
   bots: () => {
     return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };
   },
-  itemName: (i: Item) => itemDef(i).name,
 };
 
 requestAnimationFrame(frame);

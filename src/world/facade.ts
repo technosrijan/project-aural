@@ -431,9 +431,6 @@ export class Face {
       for (const [p, q] of parts) this.b(p, q, ya, yb, 0, 0.05, mat, 1);
     }
   }
-  pilaster(s: number, w: number, y0: number, y1: number, mat: number, d = 0.08): void {
-    this.b(s - w / 2, s + w / 2, y0 + 0.3, y1 - 0.24, 0, d, mat, 1 | 4 | 8); this.b(s - w / 2 - 0.04, s + w / 2 + 0.04, y0, y0 + 0.3, 0, Math.min(0.1, d + 0.03), mat, 1 | 4); this.b(s - w / 2 - 0.05, s + w / 2 + 0.05, y1 - 0.24, y1, 0, d + 0.05, mat, 1);
-  }
   /** a rainwater pipe from the roof to the street, with its hopper and clips */
   pipe(s: number, top: number, mat: number = Mat.Metal): void {
     this.b(s - 0.045, s + 0.045, 0.12, top - 0.3, 0.015, 0.095, mat, 1 | 8); this.b(s - 0.13, s + 0.13, top - 0.42, top - 0.14, 0, 0.22, mat, 1);

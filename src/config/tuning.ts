@@ -362,10 +362,6 @@ export function saveTuningSoon(t: Tuning): void {
   }, 300);
 }
 
-export function resetStoredTuning(): void {
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
-}
-
 /** Checks a saved or imported layout and fills in anything missing from the defaults. */
 export function sanitizeLayout(src: any): SavedLayout | null {
   if (!src || typeof src !== 'object' || !src.items || typeof src.items !== 'object') return null;

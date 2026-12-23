@@ -1552,13 +1552,6 @@ export class Sim {
       this.move.accurateBelow, this.move.runSpeed) * (1 - 0.3 * sp.crouch);
   }
 
-  /** Current aim direction of an actor including recoil (no spread), into out. */
-  aimDir(a: Actor, c: InputCommand, out: Vector3): Vector3 {
-    const yaw = c.yaw + a.w.recoilY * DEG, pitch = c.pitch + a.w.recoilP * DEG;
-    const cp = Math.cos(pitch);
-    return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
-  }
-
   private fireShot(a: Actor, c: InputCommand, def: WeaponDef): void {
     const w = a.w, p = a.s;
     a.lastShotTick = this.tick;

@@ -91,7 +91,6 @@ export const SHIELD_OF = [0, 0, 25, 50, 0, 0, 0, 0];
 /** share of each hit a shield soaks up while it lasts */
 export const SHIELD_ABSORB = 0.66;
 export const MAX_SMOKES = 2;
-export const MAX_CREDITS = 9000;
 
 export interface MatchRules {
   /** rounds to win the match */

@@ -610,4 +610,3 @@ export function makeStart(sim: Sim, you: number, map: string, hostName = 'Host')
   };
 }
 
-export function isLive(sim: Sim): boolean { return !!sim.match && sim.match.phase !== Phase.Over; }

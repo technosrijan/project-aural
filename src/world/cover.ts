@@ -10,7 +10,6 @@ import type { Planter } from './props';
  * prayer stones. Every one fills its block to the edge, so what you see is what stops a bullet; trims
  * stand out by less than a hand. No shop signs: those hang on shops.
  */
-export type CoverKind = Kind;
 type Kind = 'ashlar' | 'hedge' | 'crates' | 'fountain' | 'barrels' | 'pots' | 'mudbrick' | 'rugs' | 'vending' | 'plant' | 'concrete' | 'mani' | 'wheels' | 'firewood' | 'stall' | 'sake' | 'bamboo' | 'pier';
 const KINDS: Record<Town, readonly Kind[]> = {
   hill: ['hedge', 'ashlar', 'crates', 'fountain', 'barrels', 'hedge'],

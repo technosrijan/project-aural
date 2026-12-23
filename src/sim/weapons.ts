@@ -22,9 +22,7 @@ export const enum Slot { Rifle = 0, Pistol = 1 }
 
 /** Gun ids for the guns code refers to by name. Every gun is an entry in CATALOG (arsenal/catalog.ts). */
 export const enum Gun { Rifle = 0, Pistol = 1, Smg = 2, Shotgun = 3, Sniper = 4 }
-export const GUN_COUNT = CATALOG.length;
 export const GUN_KEYS: readonly string[] = CATALOG.map((g) => g.key);
-export type GunKey = string;
 /** Display names, by gun id. */
 export const GUN_NAMES: readonly string[] = CATALOG.map((g) => g.name);
 /** What kind of gun each is, by gun id. */
@@ -86,9 +84,6 @@ export function falloff(def: WeaponDef, d: number): number {
 
 export const RIFLE_DEFAULTS: WeaponDef = CATALOG[Gun.Rifle].stats;
 export const PISTOL_DEFAULTS: WeaponDef = CATALOG[Gun.Pistol].stats;
-export const SMG_DEFAULTS: WeaponDef = CATALOG[Gun.Smg].stats;
-export const SHOTGUN_DEFAULTS: WeaponDef = CATALOG[Gun.Shotgun].stats;
-export const SNIPER_DEFAULTS: WeaponDef = CATALOG[Gun.Sniper].stats;
 
 /** Recoil kicks per gun id (pitch up, yaw left) applied after shot i. Past the end the last eight repeat. */
 const PATTERNS = CATALOG.map((g) => new Float32Array(g.pattern));

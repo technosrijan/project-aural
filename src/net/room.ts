@@ -7,8 +7,6 @@ import { openSignal, type Signal, type SignalMsg } from './signal';
  * direct link to the host (a star: guests only ever talk to the host).
  */
 
-export interface PeerInfo { id: string; name: string }
-
 export const NET_VERSION = 2;
 
 export class Room {

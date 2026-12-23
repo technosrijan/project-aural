@@ -733,10 +733,3 @@ export function paintAll(): Uint8Array {
   for (let l = 0; l < LAYER_COUNT; l++) PAINTERS[l]().toBytes(out, l * TEX * TEX * 4);
   return out;
 }
-
-/** One layer (for tools). */
-export function paintLayer(l: number): Uint8Array {
-  const out = new Uint8Array(TEX * TEX * 4);
-  PAINTERS[l]().toBytes(out, 0);
-  return out;
-}

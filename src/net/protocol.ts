@@ -112,4 +112,3 @@ export class Reader {
   ang(): number { let a = (this.u16() / 65535) * TAU; if (a > Math.PI) a -= TAU; return a; }
 }
 
-export function jsonMsg(obj: unknown): string { return JSON.stringify(obj); }

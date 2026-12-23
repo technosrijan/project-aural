@@ -1,4 +1,3 @@
-import './modes.css';
 import { taken } from './spots';
 import { vh, vw } from '../platform/viewport';
 import { ITEM_OF_GUN, Item, gunOf, itemDef } from '../sim/match';

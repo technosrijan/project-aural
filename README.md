@@ -4,7 +4,9 @@ An original tactical FPS that runs as an iPhone Home Screen web app: no app stor
 
 - **Seven modes:** Strike (plant or stop the charge), Retake, Duel, Team deathmatch, Deathmatch, Gun ladder and Practice, against bots or with friends.
 - **Six maps:** Piazza, Bazaar, Relay, Kora, Cayo and Hanabi.
-- **Fifteen guns**, each with its own sight, sound, recoil and three finishes, and four agents.
+- **Fifteen guns**, each with its own sight, sound, recoil and three finishes.
+- **Four agents:** Vesper, Kite, Bramble and Lumen. They move the same and hit the same; each has a look and a lobby animation of their own.
+- **Friends:** a four-letter code or a QR picture, phone to phone, with no account and no server of ours.
 - **Touch and gyro**, with every button's place, size and opacity yours to set.
 
 Live build: https://technosrijan.github.io/project-aural/
@@ -15,30 +17,41 @@ Live build: https://technosrijan.github.io/project-aural/
 2. Share, then Add to Home Screen. Open Aural from the Home Screen icon (full screen, no browser bars).
 3. Hold the phone sideways and tap Play.
 
+A new version loads by itself the next time you open the game. For a match with friends, everyone needs the same version: close and open it once on each phone first.
+
 ## Controls
 
 | Input | Touch | Desktop |
 | --- | --- | --- |
 | Move | Left thumb anywhere on the left side (floating joystick) | WASD |
-| Look | Drag anywhere else | Click to lock the mouse, then move it |
-| Fire | FIRE button (keep dragging it to aim) | Left mouse |
-| Jump | JUMP | Space |
-| Aim (zoom) | AIM toggles | Right mouse, Q or E |
-| Walk | WALK toggles | C toggles, or hold Shift |
-| Settings and tuning | ⚙ | P |
-| Debug overlay | ƒ | ` |
+| Sprint | Push the joystick past its edge | F |
+| Look | Drag anywhere else, or tilt with gyro on | Click to lock the mouse, then move it |
+| Fire | Right fire button (keep dragging it to aim), or the left one | Left mouse |
+| Aim | AIM | Right mouse or Z |
+| Jump, crouch | Their buttons | Space, left Ctrl |
+| Peek left, right | Their buttons | Q, E |
+| Walk quietly | WALK | C, or hold left Shift |
+| Reload, swap gun | Their buttons | R, X (or 1 and 2) |
+| Smoke | Its button | G |
+| Plant, defuse | The button that appears | Hold V |
+| Shop | Its button, in the buy phase | B |
+| Settings | ⚙ | P |
+
+Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
 ## Develop
 
 ```sh
 npm install
 npm run dev          # http://localhost:5173/project-aural/ (also on your LAN)
-npm test             # movement unit tests
+npm test             # the rules, movement, guns, bots, maps and netcode, without a browser
 npm run build
-npx playwright install webkit && npm run test:e2e   # WebKit smoke tests + scripted perf run
+npx playwright install webkit && npm run test:e2e   # the game in WebKit at iPhone size, with pictures
 ```
 
-`?autostart` skips the start screen. `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
+Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
+
+Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-ci-quick-<words>`; any other `ci/` branch runs them all. Neither goes live.
 
 ## How it is put together
 
@@ -48,11 +61,20 @@ npx playwright install webkit && npm run test:e2e   # WebKit smoke tests + scrip
 - `src/ui`, `src/hud` lobby, settings, and everything on screen in a match (`src/ui/play.css`)
 - `src/input` touch, gyro, keyboard and mouse
 - `src/audio` every sound, made in code
-- `src/net` matches with friends, phone to phone
+- `src/net` matches with friends: the host's phone runs the match, the others predict their own moves
 - `src/arsenal` the guns' numbers and looks
-- `src/platform`, `src/debug` iPhone specifics, benchmark, performance check, tuning panel
+- `src/game` even frame pacing, camera feel, aim help, the benchmark and the performance check
+- `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
 
 After changing a map or anything that builds one, bake its light again: `node scripts/bakeLight.ts <map> 96`. A test fails if you forget.
+
+An agent is sculpted in code and packed with `scripts/agents/bake.sh <name>`; the arms, hands and head are bent round whatever gun it holds while the game runs (`hold` in `src/render/agents.ts`), so a new gun needs no new animation.
+
+## How fast it runs
+
+The target is 60 frames a second on an iPhone 15. The picture's sharpness steps down to 85% by itself if the phone falls behind. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
+
+A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so a very strict mobile network can refuse the connection.
 
 See CREDITS.md for libraries and assets.
