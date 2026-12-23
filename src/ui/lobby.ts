@@ -216,7 +216,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   const showLevel = (xp: number) => {
     const l = levelOf(xp);
     meLvl.textContent = String(l.level);
-    meRank.textContent = `${rankOf(l.level)} · ${l.into} / ${l.need} XP`;
+    meRank.textContent = `${rankOf(l.level)} · ${Math.floor(l.into)} / ${l.need} XP`;
     meBar.style.transform = `scaleX(${l.frac.toFixed(3)})`;
     return l;
   };
