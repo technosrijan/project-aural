@@ -5,7 +5,6 @@
  *
  * Everything the game remembers is in localStorage under `aural.`; whatever is added there later comes along.
  */
-const MARK = 'AURAL-COPY-1';
 const OURS = /^aural\.[\w.-]{1,40}$/;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 export type Bundle = Record<string, string>;
@@ -23,29 +22,41 @@ function sum(t: string): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
+/**
+ * The words in front must not look like a web address: the first version began `AURAL-COPY-1:`, which iOS most
+ * likely took for an address: it came back as `aural-copy-1:` and the paste was refused.
+ */
 export function pack(b: Bundle): string {
   let bin = '';
   for (const x of new TextEncoder().encode(JSON.stringify(b))) bin += String.fromCharCode(x);
   const body = btoa(bin);
-  return `${MARK}:${body}:${sum(body)}`;
+  return `AURAL COPY 2 ${body}.${sum(body)}`;
 }
 
-/** Reads a copy back. Throws, in words for the player, when it isn't a whole one. */
-export function unpack(text: string): Bundle {
-  // notes and chats may break the line or put words around it
-  const t = text.replace(/\s+/g, ''), at = t.indexOf(MARK + ':');
-  if (at < 0) throw new Error(t ? 'That isn’t a copy from Aural.' : 'There’s nothing to paste yet. Copy from your old Aural first.');
-  const m = /^:([A-Za-z0-9+/=]+):([a-z0-9]+)/.exec(t.slice(at + MARK.length));
-  if (!m || sum(m[1]) !== m[2]) throw new Error('Part of the copy is missing. Copy it again from your old Aural.');
+/**
+ * Reads a copy back, whatever is around it: only the data itself counts (it always begins `eyJ`, a brace and a
+ * quote in base64), so a changed first line, line breaks or words around it don't matter. Throws, in words for
+ * the player, when it can't be read. sure: false when it reads well but its closing check doesn't match.
+ */
+export function unpack(text: string): { data: Bundle; sure: boolean } {
+  const t = text.replace(/[\s\u200b-\u200f\u2060\ufeff\u00ad]+/g, '');
+  const m = /(eyJ[A-Za-z0-9+/]{8,}={0,2})(?:[^A-Za-z0-9+/=]+([A-Za-z0-9]{8,}))?/.exec(t);
+  if (!m) {
+    if (!t) throw new Error('There’s nothing to paste yet. Copy from your old Aural first.');
+    if (/^https?:/i.test(t)) throw new Error('That’s a web link, not a copy from Aural. Copy the long text again, then press Paste.');
+    throw new Error(`That isn’t a copy from Aural. It begins with “${text.trim().slice(0, 24)}”. Copy the long text again, then press Paste.`);
+  }
+  const sure = !!m[2]?.toLowerCase().startsWith(sum(m[1]));
+  const no = () => new Error(sure ? 'That copy can’t be read. Copy it again from your old Aural.' : 'Part of the copy is missing. Copy all of it again, from the first letter to the last.');
   let b: unknown;
-  try { b = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)))); } catch { b = null; }
+  try { b = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)))); } catch { throw no(); }
   const list = b && typeof b === 'object' && !Array.isArray(b) ? Object.entries(b) : [];
-  if (!list.length || !list.every(([k, v]) => OURS.test(k) && typeof v === 'string')) throw new Error('That copy can’t be read. Copy it again from your old Aural.');
+  if (!list.length || !list.every(([k, v]) => OURS.test(k) && typeof v === 'string')) throw no();
   for (const [k, v] of list) if (k === 'aural.profile' || k.startsWith('aural.tuning')) {
     let o: unknown; try { o = JSON.parse(v as string); } catch { o = null; }
-    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('That copy can’t be read. Copy it again from your old Aural.');
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw no();
   }
-  return b as Bundle;
+  return { data: b as Bundle, sure };
 }
 
 /** Makes the storage hold exactly this copy. If the phone won't take all of it, everything is put back as it was. */

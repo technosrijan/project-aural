@@ -31,21 +31,25 @@ export async function copyEverything(): Promise<void> {
 
 export function pasteEverything(): void {
   const m = sheet('<h2>Paste a copy</h2><p class="cy-say">In your old Aural: Settings, Gameplay, Copy everything. Then press Paste here and allow it.</p>' +
-    '<textarea placeholder="Or hold here and paste the copied text"></textarea><div><button data-a="close">Cancel</button><button class="primary" data-a="paste">Paste</button></div>');
+    '<textarea placeholder="Or hold here and paste the copied text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea><div><button data-a="close">Cancel</button><button class="primary" data-a="paste">Paste</button></div>');
   const box = m.querySelector('textarea')!, line = m.querySelector('.cy-say')!, go = m.querySelector<HTMLButtonElement>('[data-a=paste]')!;
   let ready: Bundle | null = null;
   const look = () => {
     ready = null; go.textContent = 'Paste'; line.classList.remove('bad');
     try {
-      ready = unpack(box.value);
-      line.innerHTML = `The copy: <b>${say(ready)}</b>. This Aural has: ${say(gather(localStorage))}. Replacing can’t be undone.`;
+      const got = unpack(box.value);
+      ready = got.data;
+      line.innerHTML = `The copy: <b>${say(ready)}</b>. This Aural has: ${say(gather(localStorage))}. Replacing can’t be undone.` +
+        (got.sure ? '' : ' A letter or two may have changed on the way, so check your settings afterwards.');
       go.textContent = 'Replace with the copy';
     } catch (e) { line.textContent = (e as Error).message; line.classList.add('bad'); }
   };
   box.addEventListener('input', look);
   go.addEventListener('click', async () => {
     if (!ready) {
-      if (!box.value) { try { box.value = await navigator.clipboard.readText(); } catch { line.textContent = 'Hold the box below, press Paste, then come back to this button.'; box.focus(); return; } }
+      // always what is on the clipboard now: the box may still hold a paste that was refused
+      try { const t = await navigator.clipboard.readText(); if (t.trim()) box.value = t; } catch { /* not allowed: what is in the box, then */ }
+      if (!box.value) { line.textContent = 'Hold the box below, press Paste, then come back to this button.'; box.focus(); return; }
       look();
       return;
     }

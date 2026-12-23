@@ -1508,14 +1508,16 @@ test('new icon: everything is copied in the old Aural and pasted in a fresh one,
   const go = fresh.locator('.carry [data-a=paste]'), box = fresh.locator('.carry textarea');
   const held = () => fresh.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
   const before = await held();
-  for (const wrong of ['hello', text.slice(0, -30), text.slice(0, 90) + (text[90] === 'A' ? 'B' : 'A') + text.slice(91)]) {
+  for (const wrong of ['hello', text.slice(0, -30), 'https://example.com/']) {
     await box.fill(wrong);
     await expect(fresh.locator('.carry .bad')).toBeVisible();
     await go.click();
     expect(await held()).toBe(before);
   }
   await fresh.screenshot({ path: 'test-results/screens/carry-bad.png' });
-  await box.fill(text);
+  // as an iPhone handed the first version's copies back: its start taken for a web address and put in small letters
+  const [body, end] = text.split(' ').pop()!.split('.');
+  await box.fill(`aural-copy-1:${body}:${end}`);
   await expect(fresh.locator('.cy-say')).toContainText('Sriracha');
   await expect(go).toHaveText('Replace with the copy');
   await fresh.screenshot({ path: 'test-results/screens/carry-paste.png' });

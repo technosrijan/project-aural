@@ -19,18 +19,33 @@ const MINE = {
 describe('moving to a new icon', () => {
   it('carries everything the game remembers across, and nothing of another page', () => {
     const old = store({ ...MINE, 'other.site': 'x' }), fresh = store({ 'aural.setup': '1', 'aural.playTurned': '1', 'other.site': 'y' });
-    restore(fresh, unpack(pack(gather(old))));
+    restore(fresh, unpack(pack(gather(old))).data);
     expect(fresh.all()).toEqual({ ...MINE, 'other.site': 'y' });
     expect(sumUp(gather(fresh))).toEqual({ xp: 9120, matches: 41, name: 'শ্রী 🎸' });
   });
+  it('is not text that iOS takes for a web address', () => {
+    expect(/^[a-z][a-z0-9+.-]*:/i.test(pack(MINE))).toBe(false);
+  });
+  it('reads the first version’s copies, also as iOS gave them back: the start in small letters', () => {
+    const [, , , rest] = pack(MINE).split(' '), [body, end] = rest.split('.'), first = `AURAL-COPY-1:${body}:${end}`;
+    for (const t of [first, first.replace('AURAL-COPY-1', 'aural-copy-1'), first.replace('AURAL-COPY-1:', 'aural\u2013copy\u20141: '), `${body}:${end}`]) expect(unpack(t)).toEqual({ data: MINE, sure: true });
+  });
   it('reads a copy that a notes app broke into lines or that has words around it', () => {
     const t = pack(MINE);
-    expect(unpack('  my copy:\n' + t.replace(/(.{60})/g, '$1\n') + '\n')).toEqual(MINE);
+    expect(unpack('  my copy:\n' + t.replace(/(.{60})/g, '$1\n\u200b') + '\n')).toEqual({ data: MINE, sure: true });
+    expect(unpack('“' + t + '”').data).toEqual(MINE);
+  });
+  it('takes a whole copy whose closing check is lost or wrong, and says it isn’t sure', () => {
+    const t = pack(MINE);
+    expect(unpack(t.slice(0, t.lastIndexOf('.')))).toEqual({ data: MINE, sure: false });
+    expect(unpack(t.slice(0, -2) + 'zz')).toEqual({ data: MINE, sure: false });
   });
   it('refuses a bad paste', () => {
     const t = pack(MINE);
-    for (const bad of ['', 'hello', '{"gyro":{}}', t.slice(0, -40), t.slice(0, 200) + 'A' + t.slice(201), t.replace('AURAL-COPY-1', 'AURAL-COPY-9'),
+    for (const bad of ['', 'hello', 'https://example.com/a', '{"gyro":{}}', t.slice(0, -40), t.slice(0, 300), t.slice(0, 60) + t.slice(200),
       pack({}), pack({ 'evil.key': '1' }), pack({ 'aural.profile': 'not json' }), pack({ 'aural.profile': '[]' }), pack({ 'aural.name': 7 as unknown as string })]) expect(() => unpack(bad)).toThrow();
+    expect(() => unpack('https://example.com/a')).toThrow(/web link/);
+    expect(() => unpack('hello there')).toThrow(/begins with “hello there”/);
   });
   it('puts everything back when the phone won’t store the copy', () => {
     const here = { 'aural.name': 'here', 'aural.profile': '{"xp":5}', 'aural.map': 'kora' }, s = store(here, 120);
