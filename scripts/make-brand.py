@@ -58,7 +58,7 @@ out(icon,512,'public/icons/riff-mask-512.png')
 # the backdrop: the whole width, cut above the mark in the corner
 P=Image.open(os.path.join(sys.argv[1],'loading-source.png')).convert('RGB').crop((0,24,2688,1334))
 P.resize((2048,998),Image.LANCZOS).save('public/brand/squad.webp',quality=66,method=6)
-b=io.BytesIO(); P.resize((40,20),Image.LANCZOS).save(b,'WEBP',quality=40,method=6)
+b=io.BytesIO(); P.resize((40,20),Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.1)).save(b,'WEBP',quality=40,method=6)
 tiny='data:image/webp;base64,'+base64.b64encode(b.getvalue()).decode()
 
 # before the page: the same picture, framed and shaded the way index.html does it, one for each iPhone and way of holding it
