@@ -8,10 +8,11 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
-import { Fingers } from './grasp';
+import { Fingers, gripsOf, type Grips } from './grasp';
+import GRASPS from './grasps.gen.json';
 import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
-import { loadSculpted } from './sculpted';
+import { loadFull, loadSculpted } from './sculpted';
 import type { HeldGun } from './heldGun';
 import { finishOf } from '../arsenal/finishPick';
 import { airLight } from './light';
@@ -21,7 +22,7 @@ import FACTS from '../arsenal/guns.gen.json';
 /**
  * Agents: the bots and your teammates as animated characters. The figures are our own, sculpted in
  * code (scripts/agents, sculpted.ts); the shared movement comes from the Quaternius animation pack (CC0,
- * see CREDITS.md), the same for all four; what each agent does in the lobby is its own (MANNERS). An agent is one
+ * see CREDITS.md), the same for everyone; what each agent does in the lobby is its own (MANNERS). An agent is one
  * draw call, plus one for the gun in its hand.
  *
  * Animation runs in two layers: the legs (idle, walk, jog, sprint, jump) blended
@@ -44,10 +45,14 @@ export interface AgentLib {
   scales: number[];
   /** per agent: the figure in a few thousand triangles, for across the map */
   far: BufferGeometry[];
-  /** per agent: the figure at full detail, for the lobby */
-  full: BufferGeometry[];
+  /** per agent: the figure at full detail, for the lobby; null until someone has needed it */
+  full: (BufferGeometry | null)[];
+  /** fetches agent i's full figure, once */
+  sharpen(i: number): Promise<void>;
   /** per agent: clips with the pelvis height fitted to its legs */
   clips: Map<string, AnimationClip>[];
+  /** per agent and gun: both hands closed on it (scripts/agents/grasp.py); null: the common hold */
+  grips: (Grips | null)[][];
   /** per agent: how long its legs are (metres from floor to hips, as drawn): a longer leg takes a longer step */
   legs: number[];
   /** per agent: how the head sits when it looks straight ahead over a gun */
@@ -61,11 +66,15 @@ export interface AgentLib {
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-export async function loadAgents(): Promise<AgentLib> {
+/** first: whoever stands in the lobby first, with the full figure ready; the others' full figures come when they're looked at */
+export async function loadAgents(first: number): Promise<AgentLib> {
   const base = import.meta.env.BASE_URL + 'agents/';
   // the figures, the pack's animation clips, and every gun's small third-person version (scripts/guns/bake.py)
+  const full: (BufferGeometry | null)[] = AGENTS.map(() => null), asked: (Promise<void> | undefined)[] = [];
+  const sharpen = (i: number): Promise<void> => asked[i] ??= loadFull(`${base}${AGENTS[i].file}.full.agent`).then((g) => { full[i] = g; }, () => { asked[i] = undefined; });
   const [figures, anims, tp] = await Promise.all([
     Promise.all(AGENTS.map((d) => loadSculpted(`${base}${d.file}.agent`))), loader.loadAsync(base + 'anims.glb'), loader.loadAsync(import.meta.env.BASE_URL + 'guns/third-person.glb'),
+    sharpen(first),
   ]);
   // the pack's clips, with the pelvis height scaled to an agent's own legs
   const ualPelvis = 0.9167;
@@ -78,19 +87,20 @@ export async function loadAgents(): Promise<AgentLib> {
     }
     return out;
   };
-  const templates: Object3D[] = [], scales: number[] = [], full: BufferGeometry[] = [], far: BufferGeometry[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], legs: number[] = [];
+  const templates: Object3D[] = [], scales: number[] = [], far: BufferGeometry[] = [], clips: Map<string, AnimationClip>[] = [], heads: Quaternion[] = [], legs: number[] = [];
   for (const s of figures) {
     const c = fitted(s.pelvis);
     // the top of the bare head goes to the top of the hit sphere
     scales.push((BODY.headY + BODY.headRadius) / s.top);
-    templates.push(s.template); full.push(s.full); far.push(s.far); clips.push(c); legs.push(s.pelvis * scales[scales.length - 1]); heads.push(levelHead(s.template, c));
+    templates.push(s.template); far.push(s.far); clips.push(c); legs.push(s.pelvis * scales[scales.length - 1]); heads.push(levelHead(s.template, c));
   }
 
   const byKey = new Map<string, BufferGeometry>();
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])) };
+  return { defs: AGENTS, templates, full, sharpen, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])),
+    grips: AGENTS.map((d) => { const t = (GRASPS as Record<string, Record<string, number[][]>>)[d.hands]; return CATALOG.map((g) => (t?.[g.key] ? gripsOf(t[g.key]) : null)); }) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -190,8 +200,9 @@ export class Agent {
   private readonly held: Bone[] = [];
   private mixed: Quaternion[] = [];
   private gunKind = -1;
+  private grips: Grips | null = null;
   private dead = false;
-  private skin: Object3D | null = null;
+  private skin: SkinnedMesh | null = null;
   private fresh = 4;
   /** the match's own level of detail (none in the lobby, which is always at full) */
   private near: BufferGeometry | null = null;
@@ -202,6 +213,12 @@ export class Agent {
   /** how hard the shot that ended it was: a heavier one drops it faster */
   weight = 1;
   private kick = 0;
+
+  /** the full figure, at once or when its file is in */
+  private sharpen(): void {
+    const put = () => { const g = this.lib.full[this.agent]; if (g && this.skin) this.skin.geometry = g; return !!g; };
+    if (!put()) void this.lib.sharpen(this.agent).then(put);
+  }
 
   /** close: seen from near (the lobby), so at full detail */
   constructor(readonly lib: AgentLib, readonly agent: number, rim: number, rimColor: number, close = false) {
@@ -214,7 +231,7 @@ export class Agent {
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
-      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; (o as SkinnedMesh).boundingSphere = REACH.clone(); this.skin = o; if (!close) this.near = (o as SkinnedMesh).geometry; if (close) (o as SkinnedMesh).geometry = lib.full[agent]; }
+      if ((o as SkinnedMesh).isSkinnedMesh) { (o as SkinnedMesh).material = this.mat; o.frustumCulled = false; (o as SkinnedMesh).boundingSphere = REACH.clone(); this.skin = o as SkinnedMesh; if (!close) this.near = (o as SkinnedMesh).geometry; }
     });
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
       const b = this.model.getObjectByName(n);
@@ -222,6 +239,7 @@ export class Agent {
       this.held.push(b as Bone);
     }
     this.mixed = this.held.map((b) => b.quaternion.clone());
+    if (close) this.sharpen();
     const s = lib.scales[agent];
     this.model.scale.setScalar(s);
     this.model.rotation.y = Math.PI; // the bodies face +z; ours face -z
@@ -274,7 +292,7 @@ export class Agent {
   showGun(kind: number, visible: boolean, finish: number): void {
     this.setGun(kind);
     const h = this.real;
-    if (h && kind >= 0) h.show(kind, finish, GUN_IN_HAND, TP_SCALE);
+    if (h && kind >= 0) h.show(kind, finish, this.gun.matrix, TP_SCALE);
     this.gun.visible = visible && !h?.ready;
     if (h) h.root.visible = visible && h.ready;
   }
@@ -284,6 +302,9 @@ export class Agent {
     if (this.gunKind >= 0) this.raise = 1;
     this.gunKind = kind;
     this.gun.geometry = this.lib.guns[Math.max(0, Math.min(this.lib.guns.length - 1, kind))];
+    this.grips = this.lib.grips[this.agent]?.[kind] ?? null;
+    if (this.grips) { const r = this.grips.r, back = r.turn.clone().invert(); this.gun.matrix.compose(r.at.clone().negate().applyQuaternion(back), back, new Vector3(SIZE, SIZE, SIZE)); } else this.gun.matrix.copy(GUN_IN_HAND);
+    this.gun.matrixWorldNeedsUpdate = true;
   }
 
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
@@ -485,11 +506,19 @@ export class Agent {
         .add(V1.setFromMatrixPosition(uaR.matrixWorld)).sub(V1.copy(g.butt).multiplyScalar(SIZE * sc).applyQuaternion(qGun));
       at.lerp(V2, 1 - low);
     }
+    // at rest a long gun's stock is tucked against the body, wherever the body has gone
+    const st = this.relaxed && !g.pistol ? MANNERS[this.agent % MANNERS.length] : null;
+    if (st?.stock) {
+      V2.set(st.stock[0] + aim.x - st.rest.x + 0.01, st.stock[1] + aim.y - st.rest.y, st.stock[2] + aim.z - st.rest.z - 0.02).applyQuaternion(F).multiplyScalar(sc)
+        .add(V1.setFromMatrixPosition(uaR.matrixWorld)).sub(V1.copy(g.butt).multiplyScalar(SIZE * sc).applyQuaternion(qGun));
+      at.copy(V2);
+    }
     // right hand on the grip
-    qh.copy(qGun).multiply(RIGHT_HAND);
-    hp.copy(HAND_R).multiplyScalar(-sc).applyQuaternion(qh).add(at);
+    const fit = this.grips;
+    if (fit) { qh.copy(qGun).multiply(fit.r.turn); hp.copy(fit.r.at).multiplyScalar(sc).applyQuaternion(qGun).add(at); }
+    else { qh.copy(qGun).multiply(RIGHT_HAND); hp.copy(HAND_R).multiplyScalar(-sc).applyQuaternion(qh).add(at); }
     PO.set(-0.75 - this.run * 0.2, -1, -0.3).applyQuaternion(F);
-    this.shrug(clR, uaR, laR, hp, (g.pistol ? 0.36 : 0.1) * this.grip);
+    this.shrug(clR, uaR, laR, hp, (g.pistol ? (fit ? 0.12 : 0.36) : 0.1) * this.grip);
     this.arm(clR, uaR, laR, haR, hp, qh, PO);
     // left hand on the handguard (or around the pistol's grip); in a reload down to the belt and back with a magazine
     const L = V1.copy(g.left).multiplyScalar(SIZE);
@@ -499,14 +528,17 @@ export class Agent {
       V2.set(0.16, -0.62, 0.12).multiplyScalar(sc).applyQuaternion(F).add(N).sub(at).applyQuaternion(q1.copy(qGun).invert()).divideScalar(sc);
       L.lerp(V2, toBelt);
     }
-    qh.copy(qGun).multiply(g.pistol ? LEFT_CUP : LEFT_HAND);
-    hp.copy(g.pistol ? CUP_L : HAND_L).multiplyScalar(-1).applyQuaternion(g.pistol ? LEFT_CUP : LEFT_HAND).add(L);
-    if (!g.pistol) hp.y -= UNDER;
+    if (fit) { qh.copy(qGun).multiply(fit.l.turn); hp.copy(L).addScaledVector(g.left, -SIZE).add(fit.l.at); }
+    else {
+      qh.copy(qGun).multiply(g.pistol ? LEFT_CUP : LEFT_HAND);
+      hp.copy(g.pistol ? CUP_L : HAND_L).multiplyScalar(-1).applyQuaternion(g.pistol ? LEFT_CUP : LEFT_HAND).add(L);
+      if (!g.pistol) hp.y -= UNDER;
+    }
     hp.multiplyScalar(sc).applyQuaternion(qGun).add(at);
     PO.set(0.5 + this.run * 0.2, -1, 0).applyQuaternion(F);
-    this.shrug(clL, uaL, laL, hp, 0.3 * this.grip);
+    this.shrug(clL, uaL, laL, hp, (fit && g.pistol ? 0.14 : 0.3) * this.grip);
     this.arm(clL, uaL, laL, haL, hp, qh, PO);
-    this.fingers.close(g.pistol, this.grip);
+    if (fit) this.fingers.fit(fit, this.grip); else this.fingers.close(g.pistol, this.grip);
   }
 
   /** A shoulder goes some of the way (k) with an arm that reaches out, as a real one does. */
@@ -555,7 +587,7 @@ interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: B
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number; look: number; lean: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
 const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.62, nod: 0.1, tilt: -0.24, look: 0, lean: 0.1 };
-const PISTOL: Pose = { x: -0.055, y: -0.03, z: 0.43, pitch: 0, yaw: 0, roll: 0, twist: -0.05, nod: 0.05, tilt: -0.03, look: 0, lean: 0.08 };
+const PISTOL: Pose = { x: -0.055, y: -0.045, z: 0.375, pitch: 0, yaw: 0, roll: 0, twist: -0.05, nod: 0.05, tilt: -0.03, look: 0, lean: 0.08 };
 const RUN: Pose = { x: -0.13, y: -0.27, z: 0.24, pitch: 0.3, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
 const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
 /** where the stock's end sits when a long gun is aimed, from the right shoulder joint (metres) */
@@ -566,25 +598,41 @@ const POCKET = new Vector3(0.035, 0.028, 0.085);
  * there, is there, starts back and is back (seconds). look: the head turned to its left (radians, from facing you).
  */
 interface Move { at: [number, number, number, number]; to: Partial<Pose>; sway?: [keyof Pose, number, number] }
-interface Manner { rest: Pose; round: number; breath: number; moves: Move[] }
+/** stock: where the end of a long gun's stock rests, from the right shoulder joint (metres) */
+interface Manner { stock?: [number, number, number]; rest: Pose; round: number; breath: number; moves: Move[] }
 export const MANNERS: Manner[] = [
-  // Vesper: low and still. Listens to one side, then turns the gun over and looks along the chamber.
-  { rest: { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.1, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
-    { at: [2.6, 3.3, 5.6, 6.6], to: { look: 0.6, nod: -0.04, tilt: -0.12, twist: -0.02, y: -0.375 } },
-    { at: [8.2, 9.2, 11.8, 12.9], to: { x: -0.13, y: -0.24, z: 0.31, pitch: 0.12, yaw: 1.05, roll: -0.7, nod: 0.26, look: 0.12, twist: -0.06 } } ] },
-  // Kite: gun up by the shoulder, never quite still. Scans the rooftops, then gives it a little toss and a catch.
-  { rest: { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.12, tilt: 0.06, look: 0, lean: 0 }, round: 11, breath: 0.006, moves: [
-    { at: [1.6, 2.3, 5.0, 5.7], to: { nod: -0.36, pitch: 0.95, y: -0.29, look: 0 }, sway: ['look', 0.55, 2.7] },
-    { at: [7.2, 7.5, 7.7, 8.0], to: { y: -0.4, pitch: 0.5, nod: 0.02 } },
-    { at: [7.75, 8.05, 8.15, 8.7], to: { y: -0.2, pitch: 0.98, z: 0.25, nod: -0.16, tilt: 0.12 } } ] },
-  // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
-  { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.006, moves: [
-    { at: [2.8, 4.0, 6.2, 7.6], to: { y: -0.23, z: 0.33, roll: 0.55, pitch: 0.24, nod: 0.2, look: 0.05 } },
-    { at: [9.6, 10.6, 13.0, 14.2], to: { y: -0.42, pitch: -0.12, tilt: 0.14, look: -0.42, nod: -0.02, twist: -0.24 } } ] },
-  // Lumen: low and close. Raises it slowly to look down the sight at something far off, and lets it sink again.
-  { rest: { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
-    { at: [2.4, 4.4, 7.4, 9.4], to: { x: -0.085, y: -0.09, z: 0.23, pitch: 0.07, yaw: 0.42, roll: 0, twist: -0.42, nod: -0.04, tilt: -0.15, look: 0.3 } },
-    { at: [11.2, 12.2, 13.2, 14.4], to: { nod: 0.2, look: 0.15, y: -0.34 } } ] },
+  // Riff: the gun slung low like a guitar, neck up. Nods along, then leans into a solo.
+  { stock: [0.045, -0.215, 0.075], rest: { x: -0.17, y: -0.41, z: 0.2, pitch: 0.52, yaw: 0.78, roll: -0.12, twist: -0.3, nod: 0, tilt: 0.1, look: 0, lean: 0 }, round: 12, breath: 0.004, moves: [
+    { at: [1.2, 1.8, 5.2, 5.8], to: { nod: 0.1 }, sway: ['tilt', 0.12, 0.9] },
+    { at: [6.6, 7.4, 10, 10.8], to: { y: -0.38, pitch: 0.74, roll: -0.24, nod: -0.16, tilt: 0.18, lean: -0.08 } } ] },
+  // Tiffin: reads the map on his arm, then looks up for the turning.
+  { stock: [-0.008, -0.045, 0.14], rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.52, yaw: 0.42, roll: 0.06, twist: -0.4, nod: -0.02, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
+    { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.28, look: 0.4, y: -0.32, pitch: -0.34, yaw: 0.5 } },
+    { at: [7.6, 8.2, 9.8, 10.6], to: { look: -0.5, nod: -0.1 } } ] },
+  // Drizzle: muzzle to the ground, out of the wet. Holds still, then looks up to see if it's stopped.
+  { stock: [0, -0.055, 0.115], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.62, yaw: 0.5, roll: 0.08, twist: -0.36, nod: 0, tilt: -0.06, look: 0, lean: 0 }, round: 14, breath: 0.004, moves: [
+    { at: [1.8, 2.8, 5.4, 6.4], to: { nod: -0.24, look: 0.12, tilt: 0.04 } },
+    { at: [8.2, 8.8, 10.4, 11.2], to: { look: -0.5, nod: 0.08, twist: -0.28 } } ] },
+  // Nilnil: square on his line. Shifts his weight, never quite still.
+  { stock: [-0.03, -0.235, 0.115], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.1, yaw: 0.95, roll: 0.1, twist: -0.18, nod: -0.05, tilt: 0, look: 0, lean: 0 }, round: 12, breath: 0.006, moves: [
+    { at: [1.0, 1.6, 5.0, 5.6], to: { lean: 0.07, nod: 0.02 }, sway: ['tilt', 0.07, 0.8] },
+    { at: [7.4, 8.0, 9.6, 10.2], to: { look: 0.55, nod: -0.02, twist: -0.05 } } ] },
+  // Hustle: one arm up, gun to the lights. Points it at the sky on the beat.
+  { stock: [-0.02, -0.3, 0.12], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.8, yaw: 1.0, roll: -0.1, twist: -0.16, nod: -0.08, tilt: -0.1, look: 0, lean: 0 }, round: 10, breath: 0.004, moves: [
+    { at: [1.0, 1.5, 4.6, 5.2], to: { nod: 0.04 }, sway: ['tilt', 0.14, 1.0] },
+    { at: [6.2, 6.7, 8.4, 9.0], to: { pitch: 1.0, y: -0.33, look: 0.3, lean: -0.06 } } ] },
+  // Floatie: easy across the chest. Scans the water, one end to the other.
+  { stock: [-0.02, -0.15, 0.13], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.34, yaw: 0.86, roll: 0, twist: -0.24, nod: -0.02, tilt: 0.08, look: 0, lean: 0 }, round: 15, breath: 0.006, moves: [
+    { at: [1.6, 3.0, 4.4, 5.4], to: { look: 0.6, nod: -0.06 } },
+    { at: [5.6, 7.0, 9.0, 10.2], to: { look: -0.55, nod: -0.06, twist: -0.36 } } ] },
+  // Shutter: low and ready. Finds her frame, tilts, and holds it.
+  { stock: [0.01, -0.03, 0.105], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.3, yaw: 0.46, roll: 0.05, twist: -0.42, nod: 0.05, tilt: -0.08, look: 0, lean: 0 }, round: 13, breath: 0.004, moves: [
+    { at: [1.8, 2.4, 5.0, 5.8], to: { tilt: 0.24, nod: -0.05, lean: 0.06 } },
+    { at: [7.4, 8.0, 9.8, 10.6], to: { look: 0.45, tilt: -0.2, nod: -0.02 } } ] },
+  // B4: planted, humming. Leans over now and then to see what got stuck.
+  { stock: [-0.05, -0.18, 0.165], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.16, yaw: 0.92, roll: 0.12, twist: -0.16, nod: 0, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.003, moves: [
+    { at: [2.4, 3.6, 6.0, 7.2], to: { nod: 0.3, lean: 0.05, look: 0.06 } },
+    { at: [9.4, 9.8, 10.6, 11.0], to: { tilt: 0.16, look: -0.2 } } ] },
 ];
 /** the same manner with a pistol: both hands on a short grip can't reach out to the side, so it sits closer to the middle */
 function sidearm(p: Pose): void { p.yaw *= 0.45; p.x = p.x * 0.6 - 0.01; p.z += 0.06; p.roll *= 0.6; p.pitch = p.pitch * 0.7 - 0.12; }
@@ -701,6 +749,8 @@ export class AgentView {
 
   setLibrary(lib: AgentLib): void { this.lib = lib; }
   get ready(): boolean { return this.lib !== null; }
+  /** every agent's full figure, one after the other (the agents page is open) */
+  async sharpenAll(): Promise<void> { for (let i = 0; i < AGENTS.length && this.lib; i++) await this.lib.sharpen(i); }
 
   /** the agent actor i plays */
   agentOf(i: number, look = -1): number { return look >= 0 ? look % AGENTS.length : this.pin ? this.pin(i) : (i * 3 + this.seed) % AGENTS.length; }
@@ -771,13 +821,13 @@ export class AgentView {
     this.slide[i * 2] = sx; this.slide[i * 2 + 1] = sz; this.spin[i] = turn;
   }
 
-  /** Every agent once, visible, for shader warm-up. */
+  /** One agent, visible, for shader warm-up: they all share a shader. */
   warm(fn: () => void): void {
     if (!this.lib) return;
-    const tmp = AGENTS.map((_, i) => new Agent(this.lib!, i, this.rim, this.rimColor, this.relaxed));
-    for (const t of tmp) this.mesh.add(t.root);
+    const t = new Agent(this.lib, 0, this.rim, this.rimColor, this.relaxed);
+    this.mesh.add(t.root);
     fn();
-    for (const t of tmp) this.mesh.remove(t.root);
+    this.mesh.remove(t.root);
   }
 
   update(actors: readonly Actor[], alpha: number, tick: number, now: number, pick: (a: Actor) => boolean = () => true): void {

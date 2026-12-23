@@ -2,8 +2,9 @@ import { Bone, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Skeleton,
 
 /**
  * Our own agents, sculpted in code (scripts/agents) and packed small: a skeleton with each agent's own
- * proportions, and the figure at three levels of detail: a full one for the lobby, a lighter one for
- * matches, and a sparse one for across the map. One draw call each. The colour is on the corners.
+ * proportions, and the figure at two levels of detail: one for matches and a sparse one for across the map.
+ * The lobby's full figure is a file of its own (<name>.full.agent), fetched for whoever stands there. One draw
+ * call each. The colour is on the corners.
  */
 interface Head {
   name: string;
@@ -16,16 +17,19 @@ interface Head {
   lo: number; size: number;
   lods: { points: number; corners: number }[];
 }
-export interface Sculpted { template: Group; full: BufferGeometry; far: BufferGeometry; top: number; pelvis: number }
+export interface Sculpted { template: Group; far: BufferGeometry; top: number; pelvis: number }
 
-export async function loadSculpted(url: string): Promise<Sculpted> {
+export const loadSculpted = async (url: string): Promise<Sculpted> => readSculpted(await unpack(url));
+/** the lobby's figure: the same skeleton as the match's, so only its shape */
+export const loadFull = async (url: string): Promise<BufferGeometry> => figures(await unpack(url)).geos[0];
+
+async function unpack(url: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(url + ' ' + res.status);
-  const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return readSculpted(buf);
+  return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-export function readSculpted(buf: ArrayBuffer): Sculpted {
+function figures(buf: ArrayBuffer): { head: Head; geos: BufferGeometry[] } {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Head;
   let o = 4 + n;
   const geos = head.lods.map(({ points, corners }) => {
@@ -44,17 +48,22 @@ export function readSculpted(buf: ArrayBuffer): Sculpted {
     g.setIndex(new BufferAttribute(new Uint16Array(buf, o, corners), 1)); o += corners * 2 + (corners % 2) * 2;
     return g;
   });
+  return { head, geos };
+}
+
+function readSculpted(buf: ArrayBuffer): Sculpted {
+  const { head, geos } = figures(buf);
   const bones = head.bones.map((b) => { const x = new Bone(); x.name = b.n; x.position.fromArray(b.t); x.quaternion.fromArray(b.q); return x; });
   const arm = new Group(); arm.name = 'armature';
   new Matrix4().fromArray(head.root).decompose(arm.position, arm.quaternion, arm.scale);
   head.bones.forEach((b, i) => (b.p < 0 ? arm : bones[b.p]).add(bones[i]));
-  const mesh = new SkinnedMesh(geos[1]);
+  const mesh = new SkinnedMesh(geos[0]);
   mesh.name = head.name; mesh.frustumCulled = false;
   const template = new Group();
   template.add(arm, mesh);
   mesh.bind(new Skeleton(bones, head.bind.map((m) => new Matrix4().fromArray(m))), new Matrix4());
   const pel = head.bones.findIndex((b) => b.n === 'pelvis');
-  return { template, full: geos[0], far: geos[2] ?? geos[1], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
+  return { template, far: geos[1], top: head.top, pelvis: new Vector3().fromArray(head.bones[pel].t).length() };
 }
 
 const LINEAR = Uint16Array.from({ length: 256 }, (_, i) => Math.round(new Color().setRGB(i / 255, 0, 0, 'srgb').r * 65535));

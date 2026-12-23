@@ -3,6 +3,7 @@
  * the last few matches and the day's three challenges. The lobby reads it; the end of
  * every match writes to it.
  */
+import { AGENTS } from '../render/agentDefs';
 
 const KEY = 'aural.profile';
 
@@ -42,7 +43,7 @@ export function profile(): Profile {
   if (cache) return cache;
   const p = blank();
   try { Object.assign(p, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* none saved */ }
-  if (!(p.agent >= 0 && p.agent < 4)) p.agent = 0;
+  if (!(p.agent >= 0 && p.agent < AGENTS.length)) p.agent = 0;
   cache = p;
   refreshDailies(p);
   return p;

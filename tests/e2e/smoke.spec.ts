@@ -457,7 +457,7 @@ test('falls: shot from the front, both sides and behind, each goes down its own 
   expect(errors).toEqual([]);
 });
 
-test('agents: four animated agents up close, standing, moving and aiming (screenshots for review)', async ({ page }) => {
+test('agents: four at a time, up close, standing, moving and aiming (screenshots for review)', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
@@ -547,17 +547,17 @@ test('gaits: agents walk, run, sprint, crouch, strafe and turn, as strips of fra
 
 // the lobby: every agent at rest with a gun in both hands, whole and close
 test('carry: every agent in the lobby holds the gun you start with (pictures for review)', async ({ page }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(600_000);
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./');
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
   await page.waitForTimeout(800);
   await page.locator('.lb-tabs [data-tab=agents]').click();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
     await page.waitForTimeout(900);
     // moments out of each one's own round of moves
-    for (const [k, at] of [0.5, 4.2, 5.4, 7.95, 10.4, 12].entries()) {
+    for (const [k, at] of [0.5, 4.2, 8.4].entries()) {
       await page.evaluate((at) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(at); a.stepFrames(1); }, at);
       await page.screenshot({ path: `test-results/screens/carry-${i}-${k}.png` });
     }
@@ -573,26 +573,28 @@ test('holding: every agent in a match with every gun, from both sides (pictures 
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
   await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
   await page.addStyleTag({ content: 'body > *:not(#game), #hud { opacity: 0 !important }' });
-  const line = (guns: number[], yaw: number, how: { crouch?: number; move?: number; reload?: number }) => page.evaluate(([guns, yaw, how]) => {
+  const line = (guns: number[], yaw: number, how: { crouch?: number; move?: number; reload?: number }, first = 0) => page.evaluate(([guns, yaw, how, first]) => {
     const a = (window as any).__aural;
     a.tuning.bots.count = 4; a.sim.syncBots(); a.sim.you.godMode = true;
     const p = a.sim.player; p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.08);
     for (let i = 1; i <= 4; i++) {
-      const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = i - 1;
+      const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = first + i - 1;
       b.w.gun[0] = guns[i - 1]; b.w.slot = 0; b.w.reloadT = how.reload ? 1 : 0; b.w.reloadTotal = how.reload ? 2 : 0;
       b.cmd.buttons = how.crouch ? 512 : 0; b.cmd.moveX = 0; b.cmd.moveY = how.move ?? 0; b.cmd.yaw = yaw; b.cmd.pitch = 0;
       b.s.pos.set((i - 2.5) * 1.15, 0.05, 55.9); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.crouch = how.crouch ?? 0; b.s.yaw = yaw;
     }
     a.stepFrames(how.move ? 10 : 30);
-  }, [guns, yaw, how] as const);
+  }, [guns, yaw, how, first] as const);
   const shot = (n: string) => page.screenshot({ path: `test-results/screens/hold-${n}.png` });
-  // four guns at a time, each agent with a different one: the last batch starts over
+  // four guns and four agents at a time, turn about
   for (let g = 0; g < 16; g += 4) for (const [side, yaw] of [['left', 0.9], ['right', -0.9]] as const) {
-    await line([g, g + 1, g + 2, (g + 3) % 15], yaw, {});
+    await line([g, g + 1, g + 2, (g + 3) % 15], yaw, {}, (g / 4) % 2 ? 4 : 0);
     await shot(`${String(g).padStart(2, '0')}-${side}`);
   }
-  await line([0, 0, 0, 0], 0, {}); await shot('front');
-  await line([0, 0, 0, 0], Math.PI, {}); await shot('back');
+  for (const k of [0, 4]) {
+    await line([0, 0, 0, 0], 0, {}, k); await shot(`front-${k}`);
+    await line([0, 0, 0, 0], Math.PI, {}, k); await shot(`back-${k}`);
+  }
   await line([0, 1, 4, 14], 0.6, { crouch: 1 }); await shot('crouch');
   await line([0, 1, 4, 14], 0.6, { move: 1 }); await shot('run');
   await line([0, 1, 4, 14], 0.6, { reload: 1 }); await shot('reload');
@@ -635,7 +637,7 @@ test('lobby gun: Show in lobby gives your agent that gun, and it stays', async (
   expect(errors).toEqual([]);
 });
 
-test('armful: every gun in every agent\'s hands in the lobby (pictures for review)', async ({ page }) => {
+test('armful: every gun in both builds\' hands in the lobby (pictures for review)', async ({ page }) => {
   test.setTimeout(900_000);
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./');
@@ -643,7 +645,8 @@ test('armful: every gun in every agent\'s hands in the lobby (pictures for revie
   await page.waitForTimeout(500);
   await page.locator('.lb-tabs [data-tab=agents]').click();
   const clip = { x: 236, y: 20, width: 380, height: 373 };
-  for (let i = 0; i < 4; i++) {
+  // one agent of each build: the others' hands are the same
+  for (const i of [0, 1]) {
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
     await page.waitForTimeout(700);
     for (let g = 0; g < 15; g++) {
@@ -980,6 +983,12 @@ test('works offline once loaded (service worker precache)', async ({ page, conte
   expect(cached.some((u) => /index\.html/.test(u))).toBe(true);
   expect(cached.some((u) => /\.js(\?|$)/.test(u))).toBe(true);
   expect(cached.some((u) => /\.css(\?|$)/.test(u))).toBe(true);
+  // every agent, in the match and in the lobby, comes down behind the game: a match offline can show any of them
+  await expect.poll(() => page.evaluate(async () => {
+    const urls = new Set<string>();
+    for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (/\/agents\/\w+(\.full)?\.agent/.test(r.url)) urls.add(r.url.split('?')[0]);
+    return urls.size;
+  }), { timeout: 60000 }).toBe(16);
 });
 
 type View = [string, number, number, number, number, number];
@@ -1281,23 +1290,6 @@ test('effects: bullets into every kind of surface, hits, flashes and the blast (
   await page.evaluate(() => { const a = (window as any).__aural; a.fx.bits.hold = 0; a.controls.fireHeld = true; });
   await page.waitForTimeout(700);
   await page.screenshot({ path: 'test-results/screens/fx-spray.png' });
-  expect(errors).toEqual([]);
-});
-
-test('portraits: each agent alone, from the lobby (pictures for review)', async ({ page }) => {
-  await page.setViewportSize({ width: 852, height: 393 });
-  await page.goto('./?map=piazza');
-  await page.waitForFunction(() => (window as any).__aural?.bots().agents === true, null, { timeout: 30000 });
-  await page.locator('.lb-tabs [data-tab=agents]').click();
-  const BG = [[0.02, 0.07, 0.09], [0.12, 0.045, 0.02], [0.05, 0.06, 0.025], [0.11, 0.075, 0.025]];
-  for (let i = 0; i < 4; i++) {
-    await page.locator(`.lb-agent[data-agent="${i}"]`).click();
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: `test-results/screens/agent-${i}.png` });
-    await page.evaluate((c) => { (window as any).__aural.portrait(c[0], c[1], c[2]); for (const e of document.querySelectorAll<HTMLElement>('body > *:not(#game)')) if (!e.querySelector('canvas')) e.style.opacity = '0'; }, BG[i]);
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `test-results/screens/portrait-${i}.png` });
-  }
   expect(errors).toEqual([]);
 });
 
@@ -2033,8 +2025,8 @@ test('in-match hud at iPhone 15 safe-area size: the minimap keeps off the button
   // the match-over screen: everything inside the screen, the match bar hidden behind it
   await page.evaluate(() => {
     const a = (window as any).__aural;
-    const names = [['Echo', 'Kite', 17, 6], ['Dax', 'Lumen', 10, 11], ['Onyx', 'Kite', 10, 11], ['Nyx', 'Lumen', 9, 10],
-      ['You', 'Vesper', 8, 13], ['Vale', 'Vesper', 7, 7], ['Kestrel', 'Bramble', 7, 7], ['Flint', 'Bramble', 5, 8]] as const;
+    const names = [['Echo', 'Tiffin', 17, 6], ['Dax', 'Nilnil', 10, 11], ['Onyx', 'B4', 10, 11], ['Nyx', 'Shutter', 9, 10],
+      ['You', 'Riff', 8, 13], ['Vale', 'Hustle', 7, 7], ['Kestrel', 'Drizzle', 7, 7], ['Flint', 'Floatie', 5, 8]] as const;
     const rows = names.map(([name, agent, kills, deaths], i) => ({ name, agent, kills, deaths, alive: true, squad: i, you: name === 'You' }));
     a.matchHud.matchOver(0, '#5 of 8', 8, 13, 'Echo won on gun 9 of 15', rows, true);
     a.matchHud.overXp({ gain: 290, before: 640, after: 930, parts: [['Match', 120], ['8 kills', 160], ['1 headshots', 10]] });
