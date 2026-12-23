@@ -568,15 +568,14 @@ const POCKET = new Vector3(0.035, 0.028, 0.085);
 interface Move { at: [number, number, number, number]; to: Partial<Pose>; sway?: [keyof Pose, number, number] }
 interface Manner { rest: Pose; round: number; breath: number; moves: Move[] }
 export const MANNERS: Manner[] = [
-  // Vesper: low and still. Listens to one side, then turns the gun over and looks along the chamber.
-  { rest: { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.1, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
-    { at: [2.6, 3.3, 5.6, 6.6], to: { look: 0.6, nod: -0.04, tilt: -0.12, twist: -0.02, y: -0.375 } },
-    { at: [8.2, 9.2, 11.8, 12.9], to: { x: -0.13, y: -0.24, z: 0.31, pitch: 0.12, yaw: 1.05, roll: -0.7, nod: 0.26, look: 0.12, twist: -0.06 } } ] },
-  // Kite: gun up by the shoulder, never quite still. Scans the rooftops, then gives it a little toss and a catch.
-  { rest: { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.12, tilt: 0.06, look: 0, lean: 0 }, round: 11, breath: 0.006, moves: [
-    { at: [1.6, 2.3, 5.0, 5.7], to: { nod: -0.36, pitch: 0.95, y: -0.29, look: 0 }, sway: ['look', 0.55, 2.7] },
-    { at: [7.2, 7.5, 7.7, 8.0], to: { y: -0.4, pitch: 0.5, nod: 0.02 } },
-    { at: [7.75, 8.05, 8.15, 8.7], to: { y: -0.2, pitch: 0.98, z: 0.25, nod: -0.16, tilt: 0.12 } } ] },
+  // Riff: the gun slung low like a guitar, neck up. Nods along, then leans into a solo.
+  { rest: { x: -0.17, y: -0.41, z: 0.2, pitch: 0.5, yaw: 1.22, roll: -0.15, twist: -0.06, nod: 0.02, tilt: 0.1, look: 0, lean: 0 }, round: 12, breath: 0.004, moves: [
+    { at: [1.2, 1.8, 5.2, 5.8], to: { nod: 0.1 }, sway: ['tilt', 0.12, 0.9] },
+    { at: [6.6, 7.4, 10, 10.8], to: { y: -0.36, pitch: 0.72, roll: -0.3, nod: -0.2, tilt: 0.2, lean: -0.1 } } ] },
+  // Tiffin: reads the map on his arm, then looks up for the turning.
+  { rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.12, yaw: 0.95, roll: 0.1, twist: -0.1, nod: -0.04, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
+    { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.3, look: 0.4, y: -0.27, pitch: 0.05, yaw: 1.05 } },
+    { at: [7.6, 8.2, 9.8, 10.6], to: { look: -0.5, nod: -0.1 } } ] },
   // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
   { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.006, moves: [
     { at: [2.8, 4.0, 6.2, 7.6], to: { y: -0.23, z: 0.33, roll: 0.55, pitch: 0.24, nod: 0.2, look: 0.05 } },

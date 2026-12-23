@@ -1,0 +1,79 @@
+import { test, expect } from '@playwright/test';
+
+// the armoured agents in the game's own engine: a turntable in the lobby's light, close up, and in a match
+test('armour mockups', async ({ page }) => {
+  test.setTimeout(900_000);
+  page.on('console', (m) => { if (m.type() === 'error') console.log('page:', m.text()); });
+  await page.setViewportSize({ width: 852, height: 393 });
+  const snap = (n: string) => page.screenshot({ path: `test-results/screens/${n}.png` });
+  await page.goto('./?map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await page.locator('.lb-tabs [data-tab=agents]').click();
+  for (let i = 0; i < 2; i++) {
+    const n = ['riff', 'tiffin'][i];
+    await page.locator(`.lb-agent[data-agent="${i}"]`).click();
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(0.4); a.stepFrames(1); });
+    await snap(`${n}-lobby`);
+    if (i === 0) await page.addStyleTag({ content: '.bare > *:not(#game):not(canvas) { opacity: 0 !important; }' });
+    await page.evaluate(() => document.body.classList.add('bare'));
+    // turn: how far round it stands; the camera: how far off, how high, what it looks at, how wide
+    const view = async (name: string, turn: number, at: number, dist: number, y: number, look: number, hfov: number, side = 0) => {
+      const info = await page.evaluate(([turn, at, dist, y, look, hfov, side]) => {
+        const a = (window as any).__aural; a.lobbyAt(at); a.stepFrames(1);
+        let root: any = null, group: any = null;
+        a.gfx.scene.traverseVisible((o: any) => { if (o.isSkinnedMesh && !root) { let p = o; while (p.parent && p.parent.name !== 'agents') p = p.parent; root = p; group = p.parent; } });
+        const cam = a.gfx.camera, P = root.position, dx0 = cam.position.x - P.x, dz0 = cam.position.z - P.z, base = Math.atan2(dx0, dz0);
+        // the way it faces is a little off the camera: take that out, so 0 is straight on
+        const face = root.rotation.y + Math.PI, th = base - face + turn;
+        const c = Math.cos(th), s = Math.sin(th);
+        group.rotation.y = th; group.position.set(P.x - (c * P.x + s * P.z), 0, P.z - (-s * P.x + c * P.z)); group.updateMatrixWorld(true);
+        const ex = P.x + Math.sin(base) * dist + Math.cos(base) * side, ez = P.z + Math.cos(base) * dist - Math.sin(base) * side;
+        cam.position.set(ex, P.y + y, ez); cam.up.set(0, 1, 0); cam.lookAt(P.x + Math.cos(base) * side, P.y + look, P.z - Math.sin(base) * side);
+        const old = [cam.fov]; cam.fov = (2 * Math.atan(Math.tan((hfov * Math.PI) / 360) / cam.aspect) * 180) / Math.PI; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+        a.gfx.render(null);
+        const r = { tris: a.gfx.triangles, draws: a.gfx.drawCalls, at: [P.x, P.y, P.z], fov: old };
+        return r;
+      }, [turn, at, dist, y, look, hfov, side]);
+      await snap(`${n}-${name}`);
+      await page.evaluate(() => { const a = (window as any).__aural; a.gfx.scene.traverse((o: any) => { if (o.name === 'agents') { o.rotation.y = 0; o.position.set(0, 0, 0); } }); });
+      return info;
+    };
+    console.log(n, JSON.stringify(await view('front', 0, 0.4, 6.5, 1.0, 0.93, 37)));
+    await view('three', 0.65, 0.4, 6.5, 1.0, 0.93, 37);
+    await view('side', 1.57, 0.4, 6.5, 1.0, 0.93, 37);
+    await view('back', Math.PI, 0.4, 6.5, 1.0, 0.93, 37);
+    await view('backq', 2.5, 0.4, 6.5, 1.1, 0.93, 37);
+    await view('bust', 0.35, 0.4, 3.6, 1.5, 1.38, 26);
+    await view('bust2', -0.5, 0.4, 3.6, 1.5, 1.38, 26);
+    await view('head', 0.3, 0.4, 3, 1.62, 1.56, 17);
+    await view('move', 0.25, i ? 4 : 8.6, 6.5, 1.0, 0.93, 37);
+    await page.evaluate(() => { document.body.classList.remove('bare'); (window as any).__aural.stepFrames(0); });
+    await page.waitForTimeout(300);
+  }
+  // in a match, as enemies: near, across a lane, and far
+  await page.goto('./?autostart&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true && (window as any).__aural.texturesReady(), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await page.addStyleTag({ content: 'body > *:not(#game):not(canvas), #hud { opacity: 0 !important }' });
+  const stand = (d: number, guns: number[], yaws: number[], move: number, gap: number) => page.evaluate(([d, guns, yaws, move, gap]) => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 4; a.sim.syncBots(); a.sim.you.godMode = true;
+    const p = a.sim.player; p.pos.set(0, 0.1, 57 - d); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.02);
+    for (let i = 1; i <= 4; i++) {
+      const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = (i - 1) % 2;
+      b.w.gun[0] = guns[i - 1]; b.w.slot = 0; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = yaws[i - 1]; b.cmd.pitch = 0;
+      b.s.pos.set((i - 2.5) * gap, 0.05, 57); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.yaw = yaws[i - 1]; b.s.prevYaw = b.s.yaw;
+    }
+    a.stepFrames(move ? 12 : 30);
+  }, [d, guns, yaws, move, gap] as const);
+  await stand(4, [0, 0, 4, 14], [0.5, -0.5, 0.2, -0.9], 0, 1.25); await snap('match-near');
+  await stand(4, [0, 0, 1, 3], [Math.PI + 0.3, Math.PI - 0.4, 1.4, -1.4], 0, 1.25); await snap('match-behind');
+  await stand(12, [0, 0, 4, 9], [0.3, -0.3, 0.6, -0.6], 0, 1.6); await snap('match-12m');
+  await stand(12, [0, 0, 4, 9], [1.3, -1.3, 1.1, -1.1], 1, 2.2); await snap('match-run');
+  await stand(24, [0, 0, 4, 9], [0.3, -0.3, 0.6, -0.6], 0, 2); await snap('match-24m');
+  console.log('match', JSON.stringify(await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; })));
+  expect(true).toBe(true);
+});

@@ -19,8 +19,8 @@ import { finishOf, lobbyPick, pickFinish, pickLobby } from '../arsenal/finishPic
  */
 
 const ROLES = [
-  { role: 'Entry', line: 'First through the door. Vesper listens to a room, goes quiet, and is through it before the count.' },
-  { role: 'Scout', line: 'A courier off the rooftops. Kite knows every ledge, and sees the round before it happens.' },
+  { role: 'Duelist', line: 'Plays every fight by ear. The shoulder goes to eleven, and so does she.' },
+  { role: 'Sentinel', line: 'Indicates before he peeks, and always leaves a receipt.' },
   { role: 'Anchor', line: 'A siege gardener. Bramble plants himself on a site and is very hard to pull out.' },
   { role: 'Support', line: 'The lamplighter. Lumen finds the way through, and brings everyone along it.' },
 ];
