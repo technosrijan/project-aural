@@ -211,12 +211,12 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-close svg { width: 18px; height: 18px; stroke: var(--text); stroke-width: 2; fill: none; }
 .st-leave { font: 600 10.5px/1 var(--display); letter-spacing: 0.052em; text-transform: uppercase; color: var(--enemy); padding: 10px 12px; border: 1px solid rgba(255, 77, 90, 0.35); background: rgba(255, 77, 90, 0.08); clip-path: var(--cut-s); }
 .st-rail { grid-row: 2 / 4; display: flex; flex-direction: column; gap: 3px; padding: 12px 10px 12px calc(var(--sa-l) + 12px); overflow-y: auto; border-right: 1px solid var(--line); }
-.st-cat { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 10px; border: 0; background: none; color: var(--mute); text-align: left;
+.st-cat { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; color: var(--mute); text-align: left;
   font: 600 12px/1 var(--display); letter-spacing: 0.047em; text-transform: uppercase; clip-path: var(--cut-s); transition: background 0.15s, color 0.15s; }
 .st-cat svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .st-cat.on { color: var(--text); background: linear-gradient(90deg, rgba(255, 201, 74, 0.16), rgba(255, 201, 74, 0.02)); }
 .st-cat.on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; background: var(--gold); }
-.st-resetall { margin-top: auto; padding: 10px; border: 0; background: none; color: var(--faint); font: 600 10px/1.2 var(--display); letter-spacing: 0.049em; text-transform: uppercase; text-align: left; }
+.st-resetall { margin-top: auto; padding: 8px 10px; white-space: nowrap; border: 0; background: none; color: var(--faint); font: 600 10px/1.2 var(--display); letter-spacing: 0.049em; text-transform: uppercase; text-align: left; }
 .st-body { grid-row: 2; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px calc(var(--sa-r) + 18px) 24px 22px; }
 .st-head h2 { margin: 0; font: 700 22px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; }
 .st-head p { margin: 6px 0 8px; font: 500 12px/1.4 var(--display); color: var(--mute); max-width: 560px; }
@@ -254,11 +254,11 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 /* graphics presets as cards under their label */
 .st-row:has(.st-cards) { flex-wrap: wrap; }
 .st-row:has(.st-cards) .st-c { flex: 1 1 100%; }
-.st-cards { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; background: none; padding: 0; clip-path: none; }
-.st-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 11px 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); text-align: left; }
-.st-cards button b { font: 700 13px/1 var(--display); letter-spacing: 0.052em; }
-.st-cards button small { font: 500 10px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: inherit; opacity: 0.75; }
-.st-cards button.on { background: linear-gradient(180deg, rgba(255, 201, 74, 0.22), rgba(255, 201, 74, 0.06)); color: var(--text); border-color: var(--gold); }
+.st-c .st-cards { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; background: none; padding: 0; clip-path: none; }
+.st-c .st-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 11px 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); text-align: left; }
+.st-c .st-cards button b { font: 700 13px/1 var(--display); letter-spacing: 0.052em; }
+.st-c .st-cards button small { font: 500 10px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: inherit; opacity: 0.75; }
+.st-c .st-cards button.on { background: linear-gradient(180deg, rgba(255, 201, 74, 0.22), rgba(255, 201, 74, 0.06)); color: var(--text); border-color: var(--gold); }
 .st-btn { padding: 9px 14px; border: 1px solid var(--line-hi); background: rgba(255, 255, 255, 0.05); color: var(--text); font: 600 10.5px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; clip-path: var(--cut-s); }
 .st-btn.primary { border-color: transparent; background: linear-gradient(180deg, #ffd56e, var(--gold)); color: #1b1405; }
 .st-btn:active, .st-c .st-seg button:active, .st-cat:active, .st-switch:active { transform: scale(0.97); }
