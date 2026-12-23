@@ -5,7 +5,7 @@ An original tactical FPS that runs as an iPhone Home Screen web app: no app stor
 - **Seven modes:** Strike (plant or stop the charge), Retake, Duel, Team deathmatch, Deathmatch, Gun ladder and Practice, against bots or with friends.
 - **Six maps:** Piazza, Bazaar, Relay, Kora, Cayo and Hanabi.
 - **Fifteen guns**, each with its own sight, sound, recoil and three finishes.
-- **Four agents:** Vesper, Kite, Bramble and Lumen. They move the same and hit the same; each has a look and a lobby animation of their own.
+- **Eight agents**, all in full armour, no faces: Riff (guitar gear), Tiffin (delivery rider), Drizzle (raincoat), Nilnil (goalkeeper), Hustle (mirror ball), Floatie (lifeguard), Shutter (photographer) and B4 (snack machine). They move the same and are hit the same; each has a look and a lobby animation of their own.
 - **Friends:** a four-letter code or a QR picture, phone to phone, with no account and no server of ours.
 - **Touch and gyro**, with every button's place, size and opacity yours to set.
 
@@ -69,7 +69,7 @@ Every push to `main` runs the unit tests and the build and then goes live; the W
 
 After changing a map or anything that builds one, bake its light again: `node scripts/bakeLight.ts <map> 96`. A test fails if you forget.
 
-An agent is sculpted in code and packed with `scripts/agents/bake.sh <name>`; the arms, hands and head are bent round whatever gun it holds while the game runs (`hold` in `src/render/agents.ts`), so a new gun needs no new animation.
+An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit in `street.hpp` and `hard.hpp`): `suit.sh <name>` builds it at three levels of detail, `suitview.py` shows it holding any gun, and `ship.py <name>` puts it in the game. The lobby's full figure is a file of its own, fetched only for whoever stands there. Arms and head are bent round whatever gun an agent holds while the game runs (`hold` in `src/render/agents.ts`); the hands are closed on each gun ahead of time (`grasps.sh`, then `grips.py`), once per build, slim and broad, so a new gun needs that run and no new animation. The four agents before these (Vesper, Kite, Bramble and Lumen) are in the history up to commit 9b09ce4.
 
 ## How fast it runs
 

@@ -15,6 +15,10 @@ T1=T.copy()
 for k,s in spec.get('stretch',{}).items():
     for i,n in enumerate(names):
         if n==k or n in(k+'_l',k+'_r'): T1[i]=T[i]*s
+hand=spec.get('hand')  # [palm, fingers]: hands of a size to suit a pistol grip
+if hand:
+    for i,n in enumerate(names):
+        if n.split('_')[0] in('index','middle','ring','pinky','thumb'): T1[i]=T1[i]*(hand[0] if '_01_' in n else hand[1])
 def world(T): return np.array([root@w for w in fk(T)])
 W1=world(T1);f=names.index('foot_l');dy=W0[f][1,3]-W1[f][1,3]
 # the hips rise or sink so that the soles stay on the ground

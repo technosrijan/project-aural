@@ -113,10 +113,15 @@ varying float vGlow;`);
   float edge = smoothstep(${opts.line ? '0.52, 0.8' : '0.6, 0.92'}, rim);${opts.line ? `
   // how many pixels to where the surface turns away: past the first few there is no line, so it never fills the gap between arm and body
   float turn = 1.0 - rim;
-  edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : `
+  edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));
+  // a thin brim seen from its edge: its paint looks away from you all over, and all over is no outline
+  edge *= smoothstep(-0.3, -0.12, dot(vn, normalize(vViewPosition)));` : `
   // on the stage it is a lamp behind and above, off to one side: it catches shoulders, hair and sleeves, never the underside of a jaw
   edge *= (0.2 + 0.8 * smoothstep(-0.1, 0.75, dot(vn, vec3(-0.62, 0.72, -0.31)))) * smoothstep(-0.45, 0.15, vn.y);`}
-  outgoingLight += uRimColor * edge * uRim * 0.85;` : `
+${opts.line ? `
+  // the line's own colour, whatever it lies on: added to blue or white it would turn pink
+  outgoingLight = mix(outgoingLight, uRimColor * 1.15, edge * min(1.0, uRim * 1.05));` : `
+  outgoingLight += uRimColor * edge * uRim * 0.85;`}` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));
 }

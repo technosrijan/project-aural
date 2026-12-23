@@ -6,7 +6,7 @@ Apart from the packs listed below, every visual and sound in Aural is original t
 
 - The towns are built in code (`src/world`), from textures painted by `scripts/bakeTextures.ts` and skies painted by `scripts/sky`.
 - The guns, gloves and sights are modelled by the Blender scripts in `scripts/guns`.
-- The agents are original: their bodies, faces, hair, outfits and their own movement are made in code (`scripts/agents`).
+- The agents are original: their bodies, helmets, armour and lobby manners are made in code (`scripts/agents`).
 - The app icons are drawn by `scripts/make-icons.mjs`; the interface and its icons by hand (`src/hud/icons.ts`, `src/ui`).
 - Every sound is synthesised (`src/audio`).
 

@@ -79,10 +79,10 @@ test('play with friends: host a match, a second phone joins and plays it', async
   await guest.locator('.fr button[data-a="menu"]').click();
   await expect(guest.locator('.lobby .play')).toBeDisabled();
   await guest.locator('.lb-tabs [data-tab=agents]').click();
-  await guest.locator('.lb-agent[data-agent="2"]').click();
+  await guest.locator('.lb-agent[data-agent="6"]').click();
   await guest.locator('.lb-agent-pick').click();
   await guest.locator('.lb-tabs [data-tab=play]').click();
-  await expect(host.locator('.lb-slot.me').nth(1)).toContainText('Bramble', { timeout: 20000 });
+  await expect(host.locator('.lb-slot.me').nth(1)).toContainText('Shutter', { timeout: 20000 });
   await host.locator('.lobby .play').click();
   await expect(guest.locator('.lobby')).toHaveCount(0, { timeout: 60000 });
   await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client' && (window as any).__aural.sim.actors.length >= 2, null, { timeout: 60000 });
