@@ -46,6 +46,10 @@ jobs:
     # Smoke tests and a scripted perf run in WebKit. Not an iPhone: software GPU.
     needs: build
     # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     permissions:
       contents: write   # only to publish the review screenshots to the ci-shots branch
@@ -60,13 +64,13 @@ jobs:
       - run: npm run build
       # a ci/quick-* branch runs only the tests whose names match the part after "quick-" (dashes read as spaces)
       - run: |
-          if [[ "$GITHUB_REF_NAME" == ci/quick-* ]]; then G="${GITHUB_REF_NAME#ci/quick-}"; npx playwright test -g "${G//-/ }"; else npx playwright test; fi
+          if [[ "$GITHUB_REF_NAME" == ci/quick-* ]]; then G="${GITHUB_REF_NAME#ci/quick-}"; npx playwright test -g "${G//-/ }"; else npx playwright test --shard=${{ matrix.shard }}/8; fi
         env:
           BENCH_SECONDS: '20'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: webkit-report
+          name: webkit-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
@@ -79,7 +83,7 @@ jobs:
           mkdir /tmp/shots && cp test-results/screens/*.png /tmp/shots/ 2>/dev/null || true
           [ -f test-results/perf.json ] && cp test-results/perf.json /tmp/shots/
           cd /tmp/shots
-          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
+          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}-${{ matrix.shard }}"
           git init -q -b "$SHOTS"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
