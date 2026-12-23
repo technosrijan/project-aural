@@ -15,10 +15,11 @@ def turn(y,z): y=nz(y);x=nz(np.cross(y,z));return np.stack([x,y,np.cross(x,y)],1
 def ft(f,t): f,t=nz(f),nz(t);v=np.cross(f,t);k=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]);return np.eye(3)+k+k@k/(1+f@t)
 CL=np.load(HERE+'/clips.npz');CK={k:CL[k] for k in CL.files if k.split('|')[0] in('Idle_Loop','Pistol_Aim_Neutral','Jog_Fwd_Loop','Sprint_Loop','Crouch_Idle_Loop','Walk_Loop')}
 LOW=('root','pelvis','thigh','calf','foot','ball')
-RIFLE=dict(x=-.075,y=-.06,z=.23,pitch=0,yaw=0,roll=0,twist=-.62,nod=.1,tilt=-.24,look=0,lean=.1);PISTOL=dict(x=-.055,y=-.03,z=.43,pitch=0,yaw=0,roll=0,twist=-.05,nod=.05,tilt=-.03,look=0,lean=.08)
-REST=[dict(x=-.16,y=-.36,z=.2,pitch=-.5,yaw=.8,roll=.1,twist=-.14,nod=-.1),dict(x=-.13,y=-.32,z=.21,pitch=.7,yaw=.8,roll=.15,twist=-.1,nod=-.12,tilt=.06),dict(x=-.19,y=-.32,z=.26,pitch=.16,yaw=1.15,roll=.1,twist=-.12,nod=-.08),dict(x=-.15,y=-.35,z=.2,pitch=-.28,yaw=1.,roll=.1,twist=-.12,nod=-.08),dict(x=-.17,y=-.41,z=.2,pitch=.5,yaw=1.22,roll=-.15,twist=-.06,nod=.02,tilt=.1),dict(x=-.17,y=-.34,z=.22,pitch=-.12,yaw=.95,roll=.1,twist=-.1,nod=.12,look=.35)]
+RIFLE=dict(x=-.075,y=-.06,z=.23,pitch=0,yaw=0,roll=0,twist=-.62,nod=.1,tilt=-.24,look=0,lean=.1);PISTOL=dict(x=-.055,y=-.045,z=.375,pitch=0,yaw=0,roll=0,twist=-.05,nod=.05,tilt=-.03,look=0,lean=.08)
+REST=[dict(x=-.16,y=-.36,z=.2,pitch=-.5,yaw=.8,roll=.1,twist=-.14,nod=-.1),dict(x=-.13,y=-.32,z=.21,pitch=.7,yaw=.8,roll=.15,twist=-.1,nod=-.12,tilt=.06),dict(x=-.19,y=-.32,z=.26,pitch=.16,yaw=1.15,roll=.1,twist=-.12,nod=-.08),dict(x=-.15,y=-.35,z=.2,pitch=-.28,yaw=1.,roll=.1,twist=-.12,nod=-.08),dict(x=-.17,y=-.41,z=.2,pitch=.52,yaw=.78,roll=-.12,twist=-.30,nod=.02,tilt=.1,stock=(.045,-.215,.075)),dict(x=-.17,y=-.34,z=.22,pitch=-.52,yaw=.42,roll=.06,twist=-.40,nod=.06,look=.2,stock=(.02,-.04,.125))]
 RIGHT=turn((.12,-.18,1),(0,1,.18));LEFT=turn((-.62,.1,.62),(.55,.62,.55));CUP=turn((-.35,-.12,1),(.25,1,.15))
 HAND_R,HAND_L,CUP_L=np.array([-.034,.082,.012]),np.array([.042,.08,-.004]),np.array([.04,.078,.01]);TP=.72;SIZE=.84/TP;POCKET=np.array([.035,.028,.085]);UNDER=.016
+GRASP=json.load(open(os.environ['GRASP'])) if os.environ.get('GRASP') else None
 FACTS=json.load(open(HERE+'/../../src/arsenal/guns.gen.json'))
 GR=dict(index=[.35,.75,.45],middle=[1.25,1.25,.7],ring=[1.3,1.25,.7],pinky=[1.3,1.2,.7],thumb=[[.15,.1,-.25],.45,.35]);WR=dict(index=[.75,.85,.5],middle=[.85,.9,.5],ring=[.9,.9,.55],pinky=[.95,.9,.55],thumb=[[0,0,.1],.2,.2]);CP=dict(index=[1,1,.6],middle=[1.05,1.05,.6],ring=[1.1,1.05,.6],pinky=[1.1,1,.6],thumb=[[.1,0,-.1],.1,.1]);SP=dict(index=.06,middle=0,ring=-.05,pinky=-.1)
 class Ag:
@@ -52,7 +53,7 @@ class Ag:
     def shrug(s,L,G,S,p,k):
         c,u=s.ix['clavicle_'+S],s.ix['upperarm_'+S];A=G[c][:3,3];v=G[u][:3,3]-A;n=np.linalg.norm(v);to=nz(nz(p-A)*n*k+v*(1-k));s.setw(L,G,c,ft(v,to)@G[c][:3,:3])
     def hold(s,key,p,low,legs='Idle_Loop',t=.6,face=0):
-        p={**dict(tilt=0,look=0,lean=0),**p};fp=FACTS[key]['points'];g0=np.array(fp['gripR'][:3]);at_=lambda q:np.array([-(q[0]-g0[0]),q[1]-g0[1],-(q[2]-g0[2])])*TP;left=at_(fp['gripL']);pist=fp['gripL'][2]>0
+        p={**dict(tilt=0,look=0,lean=0),**p,**(json.loads(os.environ['P']) if 'P' in os.environ else {})};fp=FACTS[key]['points'];g0=np.array(fp['gripR'][:3]);at_=lambda q:np.array([-(q[0]-g0[0]),q[1]-g0[1],-(q[2]-g0[2])])*TP;left=at_(fp['gripL']);pist=fp['gripL'][2]>0
         gv=GUNS[key+'|p'];zb=gv[:,2].min();bk=gv[gv[:,2]<zb+.026];butt=np.array([0,(bk[:,1].min()+bk[:,1].max())/2,zb])
         if low and pist: p=dict(p);p['yaw']*=.45;p['x']=p['x']*.6-.01;p['z']+=.06;p['roll']*=.6;p['pitch']=p['pitch']*.7-.12
         L=s.pose(legs,t,'Pistol_Aim_Neutral',0);HEAD=s.fk(L)[s.ix['Head']][:3,:3].copy();G=s.fk(L);st=RX(p['lean']/3)@RY(p['twist']/3);Q=np.eye(3);old={n:G[s.ix[n]][:3,:3].copy() for n in('spine_01','spine_02','spine_03')}
@@ -61,21 +62,31 @@ class Ag:
         half=np.eye(3) if w<1e-6 else ax([d[2,1]-d[1,2],d[0,2]-d[2,0],d[1,0]-d[0,1]],w/2);s.setw(L,G,nk,half@G[nk][:3,:3]);s.setw(L,G,h,qn)
         N=G[nk][:3,3];qg=RY(p['yaw'])@RX(-p['pitch'])@RZ(p['roll']);at=N+np.array([p['x'],p['y'],p['z']])
         if not pist and not low: at=G[s.ix['upperarm_r']][:3,3]+POCKET-qg@(butt*SIZE)
-        qh=qg@RIGHT;hp=at-qh@HAND_R;s.shrug(L,G,'r',hp,.36 if pist else .1);s.arm(L,G,'r',hp,qh,(-.75,-1,-.3))
-        lq=CUP if pist else LEFT;lh=CUP_L if pist else HAND_L;q=left*SIZE-lq@lh-np.array([0,0 if pist else UNDER,0]);hp=qg@q+at;s.shrug(L,G,'l',hp,.3);s.arm(L,G,'l',hp,qg@lq,(.5,-1,0))
+        X=GRASP[key] if GRASP else None
+        if low and not pist and 'stock' in p: at=G[s.ix['upperarm_r']][:3,3]+np.array(p['stock'])-qg@(butt*SIZE)
+        qh=qg@(np.array(X['r']['R']) if X else RIGHT);hp=at+qg@np.array(X['r']['t']) if X else at-qh@HAND_R;s.shrug(L,G,'r',hp,.12 if pist else .1);s.arm(L,G,'r',hp,qh,(-.75,-1,-.3))
+        lq=CUP if pist else LEFT;lh=CUP_L if pist else HAND_L;q=left*SIZE-lq@lh-np.array([0,0 if pist else UNDER,0]);hp=qg@q+at
+        if X: lq=np.array(X['l']['R']);hp=at+qg@np.array(X['l']['t'])
+        s.shrug(L,G,'l',hp,.14 if pist else .3);s.arm(L,G,'l',hp,qg@lq,(.5,-1,0))
         for S,g,sd in(('l',CP if pist else WR,1),('r',GR,-1)):
             for f in('index','middle','ring','pinky','thumb'):
                 for k in(1,2,3):
-                    i=s.ix.get(f'{f}_0{k}_{S}');m=np.eye(4);R0=M([0]*3,s.Q[i])[:3,:3]
-                    if f=='thumb': a=g[f];R0=R0@(RX(a[0][0])@RY(sd*a[0][1])@RZ(sd*a[0][2]) if k==1 else RX(a[k-1]))
+                    i=s.ix.get(f'{f}_0{k}_{S}');sd2=1 if S=='l' else -1;m=np.eye(4);R0=M([0]*3,s.Q[i])[:3,:3]
+                    if X:
+                        x=X[S]['x']
+                        if f=='thumb': R0=R0@(RX(x[16])@RY(sd2*x[17])@RZ(sd2*x[18]) if k==1 else RX(x[17+k]))
+                        else: j=('index','middle','ring','pinky').index(f)*4;R0=R0@(RZ(sd2*x[j]) if k==1 else np.eye(3))@RX(x[j+k])
+                    elif f=='thumb': a=g[f];R0=R0@(RX(a[0][0])@RY(sd*a[0][1])@RZ(sd*a[0][2]) if k==1 else RX(a[k-1]))
                     else: R0=R0@(RZ(sd*SP[f]) if k==1 else np.eye(3))@RX(g[f][k-1])
                     L[i]=L[i].copy();L[i][:3,:3]=R0
-        G=s.fk(L);hm=G[s.ix['hand_r']];gm=np.eye(4);gm[:3,:3]=RIGHT.T*SIZE;gm[:3,3]=HAND_R;return G,hm@gm
+        G=s.fk(L);hm=G[s.ix['hand_r']];gm=np.eye(4);gm[:3,:3]=RIGHT.T*SIZE;gm[:3,3]=HAND_R
+        if X: g2=np.eye(4);g2[:3,:3]=np.array(X['r']['R']).T*SIZE;g2[:3,3]=-np.array(X['r']['R']).T@np.array(X['r']['t']);gm=g2
+        return G,hm@gm
     def skin(s,G):
         S=np.array([g@b for g,b in zip(G,s.ib)]);h=np.c_[s.P,np.ones(len(s.P))];p=np.zeros((len(h),3));n=np.zeros((len(h),3))
         for k in range(4): m=S[s.J[:,k]];p+=s.W[:,k:k+1]*np.einsum('nij,nj->ni',m,h)[:,:3];n+=s.W[:,k:k+1]*np.einsum('nij,nj->ni',m[:,:3,:3],s.N)
         return p,n/np.linalg.norm(n,axis=1,keepdims=True)
-GUNS=np.load('/tmp/guns.npz')
+GUNS=np.load(os.environ.get('GUNS','/tmp/guns.npz'))
 c=moderngl.create_standalone_context(backend='egl',libgl='libGLESv2.so.2',libegl='libEGL.so.1',require=430)
 pr=c.program(vertex_shader='''#version 300 es
 in vec3 p;in vec3 n;in vec4 c;uniform mat4 V,Pj;out vec3 vn,vp;out vec4 vc;void main(){vec4 q=V*vec4(p,1.);vn=n;vp=q.xyz;vc=c;gl_Position=Pj*q;}''',fragment_shader='''#version 300 es
@@ -87,7 +98,7 @@ void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=-n;float d=dot(n,sd),lit=s
  l=mix(l,a*1.7,max(vc.a,0.));l=tm(l);o=vec4(mix(pow(l,vec3(.41666))*1.055-.055,l*12.92,vec3(lessThanEqual(l,vec3(.0031308)))),1.);}''')
 def persp(f,a):
     t=1/np.tan(np.radians(f)/2);m=np.zeros((4,4));m[0,0]=t/a;m[1,1]=t;m[2,2]=-1.002;m[2,3]=-.1002;m[3,2]=-1;return m
-VW={'front':(0,0,1),'q':(.6,.02,1),'q2':(-.6,.02,1),'side':(1.57,0,1),'side2':(-1.57,0,1),'back':(3.14,.03,1),'backq':(2.5,.08,1),'low':(.35,-.16,1),'high':(.4,.35,1),'far':(.3,.02,1)}
+VW={'front':(0,0,1),'q':(.6,.02,1),'q2':(-.6,.02,1),'side':(1.57,0,1),'side2':(-1.57,0,1),'back':(3.14,.03,1),'backq':(2.5,.08,1),'low':(.35,-.16,1),'high':(.4,.35,1),'far':(.3,.02,1),'top':(.2,.9,1),'under':(.3,-.7,1),'l45':(-.8,.25,1),'r45':(.8,.25,1),'topb':(2.9,.8,1)}
 LOD=int(os.environ.get('LOD','0'));RIM=os.environ.get('RIM','.30,.29,.26');LINE=float(os.environ.get('LINE','0'));BG=[int(os.environ.get('BG','9aa3b0')[i:i+2],16)/255 for i in(0,2,4)];FACE=float(os.environ.get('FACE','0'))
 rows=[]
 for fi in files.split(','):
@@ -103,7 +114,7 @@ for fi in files.split(','):
     ims=[]
     for v in views.split(','):
         v,_,part=v.partition('@');yaw,pit,_=VW[v];hd=foc('Head')
-        at,hh={'':(np.array([0,.92,0]),1.02),'head':(hd+[0,.06,0],.24),'bust':(hd+[0,-.12,0],.42),'torso':(np.array([0,1.15,0]),.52),'legs':(np.array([0,.45,0]),.52),'hand':(foc('hand_r')+[0,0,.05],.28)}[part]
+        at,hh={'':(np.array([0,.92,0]),1.02),'head':(hd+[0,.06,0],.24),'bust':(hd+[0,-.12,0],.42),'torso':(np.array([0,1.15,0]),.52),'legs':(np.array([0,.45,0]),.52),'hand':(foc('hand_r')+[0,0,.05],.28),'hr':((foc('hand_r')+foc('middle_02_r'))/2,.115),'hl':((foc('hand_l')+foc('middle_02_l'))/2,.115),'chest':(hd+[0,-.22,0],.36),'hold':(foc('hand_r')*.6+foc('hand_l')*.4+[0,.03,0],.3)}[part]
         f=24;dist=hh/np.tan(np.radians(f)/2);w=int(H*(.62 if part=='' else 1));sz=(w*2,H*2);e=at+dist*np.array([np.sin(yaw)*np.cos(pit),np.sin(pit),np.cos(yaw)*np.cos(pit)]);z=nz(e-at);x=nz(np.cross([0,1,0],z));y=np.cross(z,x);Vm=np.eye(4);Vm[:3,:3]=[x,y,z];Vm[:3,3]=-Vm[:3,:3]@e
         fb=c.framebuffer([c.texture(sz,4)],c.depth_renderbuffer(sz));fb.use();fb.clear(*BG,1);c.enable(moderngl.DEPTH_TEST);sd=nz([np.sin(yaw+.75)*.75,.62,np.cos(yaw+.75)*.75]) if os.environ.get('SUN')=='r' else nz([np.sin(yaw-.75)*.75,.62,np.cos(yaw-.75)*.75]);pr['rimc'].value=tuple(float(x) for x in RIM.split(','));pr['line'].value=LINE
         pr['V'].write(Vm.T.astype('f4').tobytes());pr['Pj'].write(persp(f,w/H).T.astype('f4').tobytes());pr['sd'].value=tuple(sd)

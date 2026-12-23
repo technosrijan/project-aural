@@ -90,18 +90,23 @@ struct Suit:Figure{
 
   // ---------------------------------------------------------------- the suit beneath
   /** gloves in hard segments: a plate on the back of the hand and one on every finger joint, dark rubber between */
-  struct Glove{Col rubber,plate,mark;float k=1;int tris=900;};
+  struct Glove{Col rubber,plate,mark;float k=1;int tris=900;float cuff=0;Col cuffc;};
   void glove(int s,Glove o){V ha=rig["hand_l"];vector<std::array<V,4>> fg;for(string n:{"index","middle","ring","pinky"}){std::array<V,4> a;a[0]=rig[n+"_01_l"];a[1]=rig[n+"_02_l"];a[2]=rig[n+"_03_l"];a[3]=a[2]+(rig[n+"_04_leaf_l"]-a[2])*.75f;fg.push_back(a);}std::array<V,4> th{rig["thumb_01_l"],rig["thumb_02_l"],rig["thumb_03_l"],V()};th[3]=th[2]+(rig["thumb_04_leaf_l"]-th[2])*.75f;float k=o.k;V kn=(fg[0][0]+fg[1][0]+fg[2][0]+fg[3][0])*.25f;float pl=kn.x-ha.x;string S_=s>0?"_l":"_r";const Rig*r=&rig;
-    F fn=[=](V p){float d=cone(p,V(ha.x-.05f,ha.y,ha.z),V(ha.x+.005f,ha.y,ha.z+.001f),.031f*k,.028f*k);d=U(d,box(p-V(ha.x+pl*.56f,ha.y-.004f,(kn.z+ha.z)*.5f+.006f),V(pl*.50f,.0155f*k,.0405f*k),.013f*k),.016f);float F_=1e9;const float R4[4]={.0115f,.0120f,.0113f,.0100f};for(int q=0;q<4;q++){auto&a=fg[q];float g=R4[q]*k;float e=cone(p,a[0],a[1],g*1.06f,g);e=U(e,cone(p,a[1],a[2],g,g*.95f),.002f);e=U(e,cone(p,a[2],a[3],g*.95f,g*.84f),.002f);F_=min(F_,e);}d=U(d,F_,.005f);
+    F fn=[=](V p){float d=cone(p,V(ha.x-.05f,ha.y,ha.z),V(ha.x+.005f,ha.y,ha.z+.001f),.034f*k,.032f*k);d=U(d,box(p-V(ha.x+pl*.56f,ha.y-.004f,(kn.z+ha.z)*.5f+.006f),V(pl*.50f,.0155f*k,.0405f*k),.013f*k),.016f);float F_=1e9;const float R4[4]={.0115f,.0120f,.0113f,.0100f};for(int q=0;q<4;q++){auto&a=fg[q];float g=R4[q]*k;float e=cone(p,a[0],a[1],g*1.06f,g);e=U(e,cone(p,a[1],a[2],g,g*.95f),.002f);e=U(e,cone(p,a[2],a[3],g*.95f,g*.84f),.002f);F_=min(F_,e);}d=U(d,F_,.005f);
       float t=cone(p,th[0]+V(-.010f,.004f,-.008f),th[1],.0170f*k,.0135f*k);t=U(t,cone(p,th[1],th[2],.0135f*k,.0120f*k),.003f);t=U(t,cone(p,th[2],th[3],.0120f*k,.0100f*k),.003f);return U(d,t,.010f);};
     side("glove",s,fn,V(ha.x-.06f,ha.y-.10f,ha.z-.075f),V(fg[1][3].x+.02f,ha.y+.05f,ha.z+.10f),.0030f,o.tris,[=](V p,V n){(void)p;return n.y<-.55f?o.rubber*1.0f:o.rubber;},[=](V p){return r->skinAt(p,.008f);});
-    // back of the hand
-    Poly bk{{-.004f,-.031f*k},{pl*.78f,-.040f*k},{pl*.95f,-.018f*k},{pl*.95f,.020f*k},{pl*.74f,.036f*k},{-.004f,.026f*k}};
-    side("handplate",s,[=](V p){V q=p-V(ha.x+.012f,ha.y+.0195f*k,ha.z+.001f);float d2=poly(q.x,q.z,bk);float d=ext(d2,q.y,.0065f,.003f);return inset(d,poly(q.x,q.z,{{pl*.22f,-.007f},{pl*.70f,-.012f},{pl*.70f,.010f},{pl*.22f,.007f}}),.0022f,.001f);},V(ha.x,ha.y,ha.z-.05f),V(kn.x+.02f,ha.y+.035f,ha.z+.05f),.0020f,110,[=](V p,V){V q=p-V(ha.x+.012f,ha.y+.0195f*k,ha.z+.001f);return poly(q.x,q.z,{{pl*.22f,-.007f},{pl*.70f,-.012f},{pl*.70f,.010f},{pl*.22f,.007f}})<.0f&&q.y>0?o.mark:o.plate;},rigid("hand"+S_));
+    // the glove's own cuff, closing the gap between sleeve and hand however the wrist turns
+    if(o.cuff>0)side("glovecuff",s,[=](V p){V q=p-V(ha.x-.004f,ha.y-.001f,ha.z+.001f);float a=oct(q.y*1.06f,q.z*.98f,.0415f*k,.004f);return XC(a,fabsf(q.x)-o.cuff,.0045f);},V(ha.x-.05f,ha.y-.06f,ha.z-.06f),V(ha.x+.04f,ha.y+.06f,ha.z+.06f),.0024f,110,[=](V,V){return o.cuffc;},rigid("hand"+S_));
+    // back of the hand: a tapered shield, and a bar over the knuckles
+    float zc=(kn.z+ha.z)*.5f+.006f,top=ha.y+.0115f*k;
+    auto mk=[=](V p){return poly(p.x-ha.x,p.z-zc,{{pl*.34f,-.0060f*k},{pl*.68f,-.0095f*k},{pl*.68f,.0095f*k},{pl*.34f,.0060f*k}});};
+    Poly bk{{pl*.10f,-.017f*k},{pl*.24f,-.024f*k},{pl*.80f,-.031f*k},{pl*.80f,.031f*k},{pl*.24f,.024f*k},{pl*.10f,.017f*k}};
+    side("handplate",s,[=](V p){V q=p-V(ha.x,top+.0046f,zc);float d=XC(poly(q.x,q.z,bk),fabsf(q.y+fabsf(q.z)*.12f)-.0048f,.0034f);return inset(d,mk(p),.0016f,.0010f);},V(ha.x,ha.y,ha.z-.05f),V(kn.x+.02f,ha.y+.035f,ha.z+.06f),.0018f,120,[=](V p,V n){return mk(p)<.0f&&n.y>.3f?o.mark:o.plate;},rigid("hand"+S_));
+    side("knuckles",s,[=](V p){V q=p-V(kn.x-.003f,kn.y+.0118f*k,kn.z);float w=.034f*k;return XC(XC(fabsf(q.z)-w,fabsf(q.x)-.0095f*k,.0040f),fabsf(q.y+q.z*q.z*3.0f)-.0050f*k,.0030f);},V(kn.x-.03f,kn.y-.02f,kn.z-.05f),V(kn.x+.03f,kn.y+.035f,kn.z+.05f),.0018f,56,[=](V,V){return o.plate;},rigid("hand"+S_));
     const char*N[4]={"index","middle","ring","pinky"};
-    for(int q=0;q<4;q++)for(int j=0;j<2;j++){V a=fg[q][j],b=fg[q][j+1];float L=b.x-a.x,g=(q==3?.0100f:.0115f)*k;V c(a.x+L*(j?.52f:.42f),a.y+g*.80f+(b.y-a.y)*.5f,(a.z+b.z)*.5f);
-      auto&x=side(string("seg")+N[q]+char('1'+j),s,[=](V p){V u=p-c;float d=XC(fabsf(u.z)-g*.88f,fabsf(u.x)-L*.40f,.003f);return XC(d,fabsf(u.y)-.0052f*k,.0032f);},c-V(L*.6f,.012f,.016f),c+V(L*.6f,.012f,.016f),.0016f,20,[=](V,V){return j?o.plate:o.plate;},rigid(string(N[q])+(j?"_02":"_01")+S_));x.ao=.5f;x.hold=.6f;}
-    {V a=th[1],b=th[2],c=mix(a,b,.5f),dir=norm(b-a);V up=norm(V(.35f,.55f,.45f)-dir*dot(V(.35f,.55f,.45f),dir)),sd=cross(dir,up);auto&x=side("segthumb",s,[=](V p){V u=p-c-up*(.0105f*k);float d=XC(fabsf(dot(u,sd))-.0105f*k,fabsf(dot(u,dir))-.0165f,.003f);return XC(d,fabsf(dot(u,up))-.005f,.003f);},c-V(.035f,.035f,.035f),c+V(.035f,.035f,.035f),.0018f,20,[=](V,V){return o.plate;},rigid("thumb_02"+S_));x.hold=.6f;}
+    for(int q=0;q<4;q++)for(int j=0;j<2;j++){V a=fg[q][j],b=fg[q][j+1];float L=b.x-a.x,g=(q==3?.0100f:.0115f)*k,yaw=atan2f(b.z-a.z,L),cy=cosf(yaw),sy=sinf(yaw);V c(a.x+(b.x-a.x)*(j?.50f:.60f),a.y+g*.92f+(b.y-a.y)*.5f,a.z+(b.z-a.z)*(j?.50f:.60f));float hl=L*(j?.34f:.28f),hw=g*(j?.74f:.80f);
+      auto&x=side(string("seg")+N[q]+char('1'+j),s,[=](V p){V u0=p-c;V u(u0.x*cy+u0.z*sy,u0.y,u0.z*cy-u0.x*sy);return XC(XC(fabsf(u.z)-hw,fabsf(u.x)-hl,.0026f),fabsf(u.y)-.0038f*k,.0024f);},c-V(L*.6f,.012f,.018f),c+V(L*.6f,.012f,.018f),.0012f,44,[=](V,V){return o.plate;},rigid(string(N[q])+(j?"_02":"_01")+S_));x.ao=.5f;x.hold=.6f;}
+    {V a=th[1],b=th[2],c=mix(a,b,.5f),dir=norm(b-a);V up=norm(V(.35f,.55f,.45f)-dir*dot(V(.35f,.55f,.45f),dir)),sd=cross(dir,up);auto&x=side("segthumb",s,[=](V p){V u=p-c-up*(.0110f*k);float d=XC(fabsf(dot(u,sd))-.0090f*k,fabsf(dot(u,dir))-.0120f,.0026f);return XC(d,fabsf(dot(u,up))-.0038f*k,.0024f);},c-V(.035f,.035f,.035f),c+V(.035f,.035f,.035f),.0014f,44,[=](V,V){return o.plate;},rigid("thumb_02"+S_));x.hold=.6f;}
   }
 
   // ---------------------------------------------------------------- clothes: plain tapered forms with a few crisp folds where a limb bends
@@ -119,6 +124,10 @@ struct Suit:Figure{
         d-=o.fold*f;for(int k=0;k<3;k++)d-=o.stack*tri(p.y-o.end-o.cuffW-.018f-k*.036f-.012f*sinf(a*2+k*2.4f),.016f);if(p.y<o.end+o.cuffW)d-=.002f;return XC(X(X(d,p.y-(th.y+.045f),.002f),.0015f-p.x),o.end-p.y,.004f)*.9f;},V(0,o.end-.01f,th.z-.15f),V(.23f,th.y+.05f,th.z+.14f),.0042f,o.tris,[=](V p,V n){Col c=p.y<o.end+o.cuffW?o.cuff:(p.y<o.stripeTop&&fabsf(p.z-mixf(kn.z,th.z,sat((p.y-kn.y)/.4f))+.006f)<o.line&&p.x>th.x+.02f?o.stripe:o.a);return over?over(p,n,c):c;},leg(s));}
   /** the leg without its folds; plates are cut from this so that no fold comes through them */
   F legPlain(Pants o)const{V th=rig["thigh_l"],kn=rig["calf_l"],an=rig["foot_l"];return [=](V p){V k2(kn.x,kn.y+.02f,kn.z+.004f);float d=cone(p,V(th.x-.010f,th.y-.03f,th.z+.004f),k2,o.r0,o.r1);return U(d,cone(p,k2,V(an.x,an.y+.07f,an.z+.008f),o.r1,o.r2),.03f);};}
+  /** the back of the calf, for the plate that sits on it */
+  F calfPlain(Pants o)const{F l=legPlain(o);V kn=rig["calf_l"];return [=](V p){return U(l(p),ellipsoid(p-V(kn.x,kn.y-.13f,kn.z-.034f),V(o.r2*1.12f,.11f,o.r2*1.12f)),.03f);};}
+  /** a strap round a leg, over the cloth */
+  void legStrap(string n,int s,F body,float y,float slope,float h,Col c,string bone,float off=.0105f){V kn=rig["calf_l"];side(n,s,[=](V p){return XC(fabsf(body(p)-off+.004f)-.0040f,fabsf(p.y-y-slope*(p.x-kn.x))-h,.0014f)*.9f;},V(0,y-h-.03f,kn.z-.16f),V(.23f,y+h+.03f,kn.z+.13f),.0034f,130,[=](V,V){return c;},rigid(bone+(s>0?"_l":"_r")));}
   /** a plate on a leg: an outline drawn on it (sideways from `face`, up), bent to three flat faces */
   struct Plate{Poly out;float off=.014f,face=0,bevel=.006f,fold=.30f;};
   F plate(F body,V a,V b,Plate o)const{float c=cosf(o.face),s=sinf(o.face);return [=](V p){float t=sat((p.y-b.y)/(a.y-b.y));V m=mix(b,a,t);float x=p.x-m.x,z=p.z-m.z;float f=x*s+z*c,u=x*c-z*s;float d=body(p)-o.off;d=max(d,f*cosf(.0f)+0-10);float facet=max(f,f*.80f+fabsf(u)*.60f);float rr=hypotf(x,z);d=d+(rr-facet)*-o.fold;d=XC(d,poly(u,p.y,o.out),o.bevel);return max(d,.012f-f);};}
