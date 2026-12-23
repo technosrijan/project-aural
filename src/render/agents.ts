@@ -593,7 +593,7 @@ export const MANNERS: Manner[] = [
     { at: [1.2, 1.8, 5.2, 5.8], to: { nod: 0.1 }, sway: ['tilt', 0.12, 0.9] },
     { at: [6.6, 7.4, 10, 10.8], to: { y: -0.38, pitch: 0.74, roll: -0.24, nod: -0.16, tilt: 0.18, lean: -0.08 } } ] },
   // Tiffin: reads the map on his arm, then looks up for the turning.
-  { stock: [0.02, -0.04, 0.125], rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.52, yaw: 0.42, roll: 0.06, twist: -0.4, nod: -0.02, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
+  { stock: [-0.008, -0.045, 0.14], rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.52, yaw: 0.42, roll: 0.06, twist: -0.4, nod: -0.02, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
     { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.28, look: 0.4, y: -0.32, pitch: -0.34, yaw: 0.5 } },
     { at: [7.6, 8.2, 9.8, 10.6], to: { look: -0.5, nod: -0.1 } } ] },
   // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
