@@ -1423,7 +1423,7 @@ let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
 const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
 const onStage = (i: number): boolean => menuShow[i] && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
-/** the pictures for public/agents: right up to the front agent's face (tests) */
+/** right up to the front agent's face, on a plain backdrop (tests) */
 let portraitOn = false;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
