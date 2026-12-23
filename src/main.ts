@@ -299,6 +299,7 @@ applyPlayInsets();
 setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(started && !menuOpen); }, 2000);
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
+onResize(); // the phone may have been turned while all of the above was being built
 
 // ---------------------------------------------------------------- view state
 let yaw = sim.player.yaw;

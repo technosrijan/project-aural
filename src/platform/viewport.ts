@@ -8,8 +8,11 @@
  * Everything that measures the screen goes through here: vw()/vh() are the game's landscape
  * size, toGame() turns a touch point into game coordinates, rectOf() an element's box.
  */
-let rot = false;
-let portrait = false;
+// the page's first script (index.html) has already shown the turn screen, or turned the page, if the phone was upright
+// then: start from what is on the page, or a phone turned while the game loads would never be seen to have turned
+const first = typeof document === 'undefined' ? null : document.documentElement.classList;
+let rot = !!first?.contains('rot');
+let portrait = !!first?.contains('portrait');
 /** the game's height in CSS px while turned (the phone's long side) */
 let longSide = 0;
 
@@ -55,10 +58,11 @@ export function updateViewport(): boolean {
   root.style.setProperty('--rw', `${W}px`);
   root.style.setProperty('--rh', `${longSide}px`);
   const wantPrompt = upright && !want;
+  // a quick tilt and back mid-match must not leave the screen waiting to come up in landscape
+  if (!wantPrompt) { clearTimeout(promptTimer); promptTimer = 0; }
   if (wantPrompt !== portrait) {
-    clearTimeout(promptTimer);
     if (wantPrompt && promptDelay > 0) {
-      promptTimer = window.setTimeout(() => { portrait = true; root.classList.add('portrait'); }, promptDelay);
+      if (!promptTimer) promptTimer = window.setTimeout(() => { promptTimer = 0; portrait = true; root.classList.add('portrait'); }, promptDelay);
     } else { portrait = wantPrompt; root.classList.toggle('portrait', wantPrompt); }
   }
   if (want === rot) return false;
@@ -95,4 +99,28 @@ export function rectOf(el: Element): GameRect {
 /** The landscape angle the gyro should assume: turned pages are held as landscape with the island left. */
 export function gameAngle(real: number): number { return rot ? 90 : real; }
 
-updateViewport();
+/**
+ * Watches the phone from the moment this loads. iOS can still give the old size for a moment after a turn, with no
+ * second word when it corrects itself, so the size is looked at again a few times; a change goes round as a resize.
+ */
+function watch(): void {
+  const early = (window as any).__turn as (() => void) | undefined;
+  if (early) window.removeEventListener('resize', early);
+  updateViewport();
+  let W = window.innerWidth, H = window.innerHeight;
+  const look = () => {
+    const was = document.documentElement.className;
+    updateViewport();
+    if (window.innerWidth === W && window.innerHeight === H && document.documentElement.className === was) return;
+    W = window.innerWidth; H = window.innerHeight;
+    window.dispatchEvent(new Event('resize'));
+  };
+  const again = () => { for (const ms of [60, 200, 450, 900]) setTimeout(look, ms); };
+  window.addEventListener('resize', () => { W = window.innerWidth; H = window.innerHeight; updateViewport(); });
+  window.addEventListener('orientationchange', again);
+  window.addEventListener('pageshow', again);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+  if (typeof matchMedia === 'function') matchMedia('(orientation: portrait)').addEventListener?.('change', again);
+  again();
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') watch();

@@ -14,16 +14,18 @@
     <title>Aural</title>
     <script>
       // before anything paints: a touch phone held upright asks to be turned, or plays turned after Play anyway (see viewport.ts)
-      (function () {
+      // and it keeps an eye on the phone being turned while the game is still loading, until viewport.ts takes over
+      function __turn() {
         var r = document.documentElement, W = innerWidth, H = innerHeight, t = false;
         try { t = localStorage.getItem('aural.playTurned') === '1'; } catch (e) {}
         var up = H > W && (matchMedia('(pointer: coarse)').matches || window.__forceRotate || window.__forceCoarse);
         if (up && (t || window.__forceRotate)) {
           if ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) && screen.height > H) H = screen.height;
-          r.classList.add('rot');
-        } else if (up) r.classList.add('portrait');
+        }
+        r.classList.toggle('rot', !!(up && (t || window.__forceRotate))); r.classList.toggle('portrait', !!up && !r.classList.contains('rot'));
         r.style.setProperty('--rw', W + 'px'); r.style.setProperty('--rh', H + 'px');
-      })();
+      }
+      __turn(); addEventListener('resize', __turn);
     </script>
     <style>
       @font-face { font-family: 'Chakra Petch'; font-weight: 600; font-display: swap; src: url('fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }

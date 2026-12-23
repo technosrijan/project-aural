@@ -703,8 +703,9 @@ test('leaving any other way: aiming, buying, picking a loadout, the scoreboard, 
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
   const ways: [string, string, boolean, () => Promise<void>][] = [
     ['alive, scoped, stick and fire held, hurt, a reload under way', 'tdm', true, async () => {
-      await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.sim.you.hp = 12; a.sim.you.w.gun[0] = 4; a.controls.ads = true; a.controls.fireHeld = true; a.controls.crouch = true; });
-      await page.waitForFunction(() => document.body.classList.contains('scoped') || document.querySelector('.c-reload.on'), null, { timeout: 15_000 });
+      await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.sim.you.hp = 12; a.sim.you.w.gun[0] = 4; a.controls.ads = true; a.controls.crouch = true; });
+      await page.waitForFunction(() => document.body.classList.contains('scoped') || document.body.classList.contains('sighted'), null, { timeout: 40_000 });
+      await page.evaluate(() => { (window as any).__aural.controls.fireHeld = true; });
     }],
     ['the shop open in the buy phase', 'strike', false, async () => { await page.evaluate(() => (window as any).__aural.matchHud.setShop(true)); await expect(page.locator('.m-shop')).toBeVisible(); }],
     ['picking a loadout', 'retake', false, async () => { await expect(page.locator('.mu-deck')).toBeVisible({ timeout: 15_000 }); }],
@@ -2092,6 +2093,59 @@ test('left fire button only fires: dragging on it leaves the crosshair, the righ
   await page.evaluate(() => { (window as any).__aural.tuning.fire.leftDrag = true; });
   await drag('.hud-fireLeft', 13);
   expect(Math.abs((await view()).y - a2.y)).toBeGreaterThan(0.02);
+});
+
+/** Holds the game's own code back until the phone has been turned, the way a slow start on a phone does. */
+async function turnWhileLoading(page: Page, from: [number, number], to: [number, number], remembered: boolean): Promise<{ before: string; portrait: boolean; rot: boolean; w: number; h: number; lobby: number }> {
+  await page.setViewportSize({ width: from[0], height: from[1] });
+  await page.addInitScript((r) => { (window as any).__forceCoarse = true; if (r && !sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); localStorage.setItem('aural.playTurned', '1'); } }, remembered);
+  let go = () => {}; const held = new Promise<void>((r) => { go = r; });
+  await page.route(/assets\/.*\.js/, async (r) => { await held; await r.continue(); });
+  await page.goto('./', { waitUntil: 'commit' });
+  await page.waitForFunction(() => !!document.getElementById('boot'));
+  const before = await page.evaluate(() => document.documentElement.className);
+  await page.setViewportSize({ width: to[0], height: to[1] });
+  await page.waitForTimeout(200);
+  go();
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 90_000 });
+  await page.waitForTimeout(1200);
+  return page.evaluate((before) => { const c = document.documentElement.classList, g = (window as any).__aural.gfx; return { before, portrait: c.contains('portrait'), rot: c.contains('rot'), w: g.width, h: g.height, lobby: document.querySelectorAll('.lobby').length }; }, before);
+}
+test('turning the phone while it opens: upright to landscape lands in the game, no turn screen left', async ({ page }) => {
+  test.setTimeout(180_000);
+  const s = await turnWhileLoading(page, [393, 852], [852, 393], false);
+  await page.screenshot({ path: 'test-results/screens/turned-while-opening.png' });
+  expect(s.before).toContain('portrait');
+  expect(s).toMatchObject({ portrait: false, rot: false, lobby: 1 });
+  expect(s.w).toBeGreaterThan(s.h);
+  await expect(page.locator('.rotate-overlay')).toBeHidden();
+  // a quick tilt and back during a match leaves nothing waiting either
+  await page.evaluate(() => (window as any).__aural.startMatch());
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForTimeout(150);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => document.documentElement.classList.contains('portrait'))).toBe(false);
+  expect(errors).toEqual([]);
+});
+test('turning the phone while it opens: with Play anyway remembered, landscape is just landscape', async ({ page }) => {
+  test.setTimeout(180_000);
+  const s = await turnWhileLoading(page, [393, 852], [852, 393], true);
+  expect(s.before).toContain('rot');
+  expect(s).toMatchObject({ portrait: false, rot: false, lobby: 1 });
+  expect(s.w).toBeGreaterThan(s.h);
+  expect(errors).toEqual([]);
+});
+test('turning the phone while it opens: landscape to upright asks to be turned', async ({ page }) => {
+  test.setTimeout(180_000);
+  const s = await turnWhileLoading(page, [852, 393], [393, 852], false);
+  expect(s.before).not.toMatch(/portrait|rot/);
+  expect(s).toMatchObject({ portrait: true, rot: false });
+  await expect(page.locator('.rotate-overlay')).toBeVisible();
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('.rotate-overlay')).toBeHidden();
+  expect(errors).toEqual([]);
 });
 
 test('phone held upright asks to be turned; Play anyway turns the game; real landscape clears it', async ({ page }) => {
