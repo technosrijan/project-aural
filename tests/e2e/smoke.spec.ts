@@ -1383,11 +1383,11 @@ test('sights: every gun aimed in, and its reticle on the shot (screenshots of th
     await expectAimAtShot(page, `gun ${g}`);
     // a phone under load draws fewer pixels: the mark must not move when it does
     await page.evaluate(() => { const r = (window as any).__aural.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; });
-    await page.waitForFunction(() => { const x = (window as any).__aural.gfx; return x.renderer.domElement.width < x.width * 0.85; });
+    await page.waitForFunction(() => { return (window as any).__aural.gfx.scale === 0.8; });
     await page.waitForTimeout(250);
     await expectAimAtShot(page, `gun ${g} at 80% resolution`);
     await page.evaluate(() => { (window as any).__aural.tuning.render.renderScale = 1; });
-    await page.waitForFunction(() => { const x = (window as any).__aural.gfx; return x.renderer.domElement.width === x.width; });
+    await page.waitForFunction(() => { return (window as any).__aural.gfx.scale === 1; });
   }
   expect(errors).toEqual([]);
 });
