@@ -940,6 +940,7 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 // ---------------------------------------------------------------- frame
 const pacer = new Pacer(), playLog = new PlayLog();
 
+let hudCovered = false;
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
 function stepFrames(n: number, ms = 1000 / 60): void {
@@ -956,10 +957,17 @@ function frame(now: number): void {
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
   const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
+  // no match buttons, radar or crosshair behind a full menu screen, whichever one it is
+  const covered = inMenu || !!friends?.showing;
+  if (covered !== hudCovered) { hudCovered = covered; document.body.classList.toggle('no-hud', covered); }
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
   audio.setPlaying(!inMenu && !bench.running);
-  if (inMenu) { menuFrame(now); return; }
+  if (inMenu) {
+    controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0; // turning the phone here aims nothing later
+    menuFrame(now);
+    return;
+  }
   const cpu0 = performance.now();
   // even steps in time with the screen, drawing as close to the newest tick as it can (see Pacer)
   const stepMs = pacer.step(dtMs, stats.intervalMs, stats.warm, acc * 1000);

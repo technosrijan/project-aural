@@ -51,6 +51,11 @@ test('play with friends: host a match, a second phone joins and plays it', async
   for (const [p, n] of [[host, 'host'], [guest, 'guest']] as const) p.on('pageerror', (e) => console.log(`PAGEERROR ${n}:`, e.stack || e.message));
   await host.goto('./?sig=local');
   await host.locator('.ss-act[data-a="friends"]').click();
+  // no match buttons, radar or crosshair behind this screen, the room or the lobby; all of them once the match is on
+  const hud = (p: typeof host) => p.evaluate(() => ['#hud', '.radar', '#crosshair'].map((q) => getComputedStyle(document.querySelector(q)!).visibility).join());
+  const HIDDEN = 'hidden,hidden,hidden', SHOWN = 'visible,visible,visible';
+  await expect.poll(() => hud(host)).toBe(HIDDEN);
+  await host.screenshot({ path: 'test-results/screens/friends-first.png' });
   await host.locator('.fr button[data-a="host"]').click();
   const code = (await host.locator('.fr-code').textContent({ timeout: 20000 }))!.trim();
   expect(code).toMatch(/^[A-Z]{4}$/);
@@ -65,6 +70,7 @@ test('play with friends: host a match, a second phone joins and plays it', async
   try {
     await expect(host.locator('.fr-p', { hasNotText: 'host' }).filter({ hasText: /Player/ }).first()).toBeVisible({ timeout: 60000 });
   } catch (e) { console.log('GUEST SAYS', await says()); throw e; } finally { console.log(`MP guest loaded in ${t1 - t0} ms, linked in ${Date.now() - t1} ms`); }
+  expect([await hud(host), await hud(guest)]).toEqual([HIDDEN, HIDDEN]);
   await host.screenshot({ path: 'test-results/screens/lobby-host.png' });
   await guest.screenshot({ path: 'test-results/screens/lobby-guest.png' });
   // the room stays open behind the lobby, with the friend on the stage beside you and in the party's seats
@@ -83,9 +89,12 @@ test('play with friends: host a match, a second phone joins and plays it', async
   await guest.locator('.lb-agent-pick').click();
   await guest.locator('.lb-tabs [data-tab=play]').click();
   await expect(host.locator('.lb-slot.me').nth(1)).toContainText('Shutter', { timeout: 20000 });
+  expect([await hud(host), await hud(guest)]).toEqual([HIDDEN, HIDDEN]);
   await host.locator('.lobby .play').click();
   await expect(guest.locator('.lobby')).toHaveCount(0, { timeout: 60000 });
   await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client' && (window as any).__aural.sim.actors.length >= 2, null, { timeout: 60000 });
+  await expect.poll(() => hud(host), { timeout: 30000 }).toBe(SHOWN);
+  await expect.poll(() => hud(guest), { timeout: 30000 }).toBe(SHOWN);
   // let a few seconds of match go by on both
   await guest.waitForTimeout(8000);
   const h = await host.evaluate(() => { const s = (window as any).__aural.sim; return { n: s.actors.length, pos: s.actors[0].s.pos.toArray(), remote: s.actors.filter((a: any) => a.remote).length, tick: s.tick }; });

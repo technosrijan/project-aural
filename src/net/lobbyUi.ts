@@ -79,6 +79,7 @@ const css = `
 .fr-big { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 16px 18px !important; width: 100%; }
 .fr-big b { font: 700 17px/1.1 var(--display, system-ui); letter-spacing: 0.047em; }
 .fr-big small { text-transform: none; letter-spacing: 0; font: 500 12px/1.3 var(--display); color: var(--mute, #8f9bad); }
+.fr-big.go small { color: rgba(26, 19, 5, 0.82); }
 .fr-note { color: var(--mute, #8f9bad); font-size: 11.5px; margin: 6px 0 0; }
 @media (max-height: 380px) { .fr-code { font-size: 32px; } .fr-qr { width: 92px; height: 92px; } }
 `;
