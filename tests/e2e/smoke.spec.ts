@@ -2057,3 +2057,60 @@ test('first time on a phone: control setup shows once, sets the layout, gyro and
   expect(await page.evaluate(() => (window as any).__aural.tuning.gyro.mode)).toBe('ads');
   await ctx.close();
 });
+
+test('poses: a stand-in body on the new skeleton, in the lobby and in a match (numbers and pictures)', async ({ page }) => {
+  test.setTimeout(400_000);
+  const { writeFileSync } = await import('node:fs');
+  const all: unknown[] = [];
+  const grab = async (name: string) => {
+    await page.screenshot({ path: `test-results/screens/${name}.png` });
+    const d = await page.evaluate(() => {
+      const a = (window as any).__aural, out: any[] = [], arr = (x: any) => Array.from(x);
+      a.gfx.scene.traverse((o: any) => {
+        if (!o.isSkinnedMesh) return;
+        for (let q = o; q; q = q.parent) if (!q.visible) return;
+        let gun: any = null; o.parent.traverse((x: any) => { if (x.isMesh && !x.isSkinnedMesh) gun = x; });
+        const u = o.material.userData, g = gun?.geometry;
+        out.push({ name: o.name, bones: o.skeleton.bones.map((b: any) => [b.name, arr(b.matrixWorld.elements)]), bind: arr(o.bindMatrix.elements), air: arr(u.air.light), sun: u.air.sun.value, rim: u.rim.value,
+          gun: gun && o.name === 'rigtest' ? { m: arr(gun.matrixWorld.elements), pos: arr(g.attributes.position.array), col: arr(g.attributes.color.array), index: g.index ? arr(g.index.array) : null } : null });
+      });
+      const c = a.gfx.camera, sun: any[] = []; a.gfx.scene.traverse((l: any) => { if (l.isDirectionalLight) sun.push({ c: l.color.toArray(), i: l.intensity, p: l.position.toArray(), t: l.target.position.toArray() }); });
+      return { view: arr(c.matrixWorldInverse.elements), proj: arr(c.projectionMatrix.elements), sun, out };
+    });
+    await page.evaluate(() => { const a = (window as any).__aural; a.hid = []; a.gfx.scene.traverse((o: any) => { if (o.isSkinnedMesh && o.name === 'rigtest') { o.material.visible = false; a.hid.push(o.material); o.parent.traverse((x: any) => { if (x.isMesh && !x.isSkinnedMesh) { x.material.visible = false; a.hid.push(x.material); } }); } }); a.stepFrames(1, 0); });
+    await page.screenshot({ path: `test-results/screens/${name}-empty.png` });
+    await page.evaluate(() => { for (const m of (window as any).__aural.hid) m.visible = true; });
+    all.push({ name, ...d });
+    writeFileSync('test-results/perf.json', JSON.stringify(all));
+  };
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(4.2); a.stepFrames(1); });
+  await grab('pose-lobby');
+  await page.evaluate(() => (window as any).__aural.stepFrames(0));
+  await page.locator('.lb-tabs [data-tab=agents]').click();
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(0.5); a.stepFrames(1); });
+  await grab('pose-agents');
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 3; a.sim.syncBots(); a.sim.you.godMode = true;
+    const p = a.sim.player; p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.05);
+    for (let i = 1; i <= 3; i++) {
+      const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = 0;
+      b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = 0; b.cmd.yaw = [0, 0.1, -1.1, 0.75][i]; b.cmd.pitch = 0;
+      b.s.pos.set([0, 0.75, -1.3, 2.1][i], 0.1, [0, 55.6, 56.6, 57.4][i]); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.yaw = b.cmd.yaw; b.s.prevYaw = b.s.yaw;
+    }
+  });
+  await page.waitForTimeout(900);
+  await page.evaluate(() => { (window as any).__aural.sim.actors[2].cmd.moveY = 1; });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => (window as any).__aural.stepFrames(1, 0));
+  await grab('pose-match');
+  expect(errors).toEqual([]);
+});
