@@ -169,5 +169,52 @@
     ]
    }
   }
+ },
+ "moka": {
+  "body": "male",
+  "top": 1.8,
+  "stretch": {
+   "clavicle": 1.12,
+   "upperarm": 1.04,
+   "lowerarm": 1.02,
+   "thigh": 0.97,
+   "calf": 1.0
+  }
+ },
+ "riff": {
+  "body": "female",
+  "top": 1.8,
+  "stretch": {
+   "calf": 1.05,
+   "thigh": 1.03
+  },
+  "loose": {
+   "plume_l": {
+    "from": "Head",
+    "at": [
+     0,
+     1.765,
+     -0.235
+    ]
+   },
+   "plume_l2": {
+    "from": "plume_l",
+    "at": [
+     0.012,
+     1.56,
+     -0.3
+    ]
+   }
+  }
+ },
+ "tiffin": {
+  "body": "male",
+  "top": 1.8,
+  "stretch": {
+   "clavicle": 1.08,
+   "upperarm": 1.03,
+   "thigh": 1.0,
+   "calf": 1.0
+  }
  }
 }
