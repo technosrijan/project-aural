@@ -1,3 +1,4 @@
+import { showing } from '../ui/screen';
 import {
   HUD_DEFAULTS, HUD_OPTS_DEFAULTS, sanitizeLayout, saveTuningSoon,
   type CrosshairStyle, type HudItem, type JoystickMode, type SavedLayout, type Tuning,
@@ -26,6 +27,7 @@ const XH_STYLES: [CrosshairStyle, string][] = [['cross', 'Classic'], ['t', 'T'],
  */
 export class Hud implements HudLike {
   editing = false;
+  private back: (() => void) | null = null;
   /** set by main: asks iOS for motion access (must run inside a tap) */
   requestGyro: () => Promise<string> = async () => 'ok';
 
@@ -106,15 +108,19 @@ export class Hud implements HudLike {
 
   // ================================================================ play-time API
 
-  setEditing(on: boolean): void {
+  /** Customise, over whatever is up; back: what to open again when it closes (else what was up is simply there again). */
+  setEditing(on: boolean, back: (() => void) | null = null): void {
     this.editing = on;
-    document.body.classList.toggle('hud-editing', on);
+    showing('customise', on);
+    const then = this.back;
+    this.back = back;
     this.drags.clear();
     this.selected = null;
     this.cardFor = '#';
     if (on) { this.undo.length = 0; this.renderBar(); }
     else { this.modal.classList.remove('on'); this.storeActive(); saveTuningSoon(this.tuning); }
     this.layout();
+    if (!on) then?.();
   }
 
   /** Recomputes every control's position and look. Call after resize, rotation or a layout change. */

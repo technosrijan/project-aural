@@ -1634,7 +1634,7 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await page.locator('.ss-act[data-a=settings]').click();
   const st = page.locator('.settings');
   await expect(st).toBeVisible();
-  await expect(st.locator('.st-cat')).toHaveCount(6); // Developer shows only in Advanced
+  await expect(st.locator('.st-cat')).toHaveCount(7); // Developer shows only in Advanced
   await page.screenshot({ path: 'test-results/screens/settings-gameplay.png' });
   // a switch applies and saves at once, and marks the row as changed
   await st.locator('.st-row[data-id=dmg] .st-switch').click();
@@ -2495,4 +2495,147 @@ test('first time on a phone: control setup shows once, sets the layout, gyro and
   await expect(page.locator('.fs')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__aural.tuning.gyro.mode)).toBe('ads');
   await ctx.close();
+});
+
+/**
+ * What the player sees now, top to bottom: which screens show anything, and whose is each point of the screen.
+ * hud: any of the fight (buttons, radar, crosshair, score); alien: what a finger would hit that isn't the top screen's.
+ */
+async function onScreen(page: Page, top: string): Promise<{ screens: string[]; hud: boolean; alien: string[] }> {
+  return page.evaluate((top) => {
+    const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].some((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && (e as any).checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
+    const all: Record<string, string> = { lobby: '.lobby .lb-tabs, .lobby .play', friends: '.fr', settings: '.settings', customise: '.hud-editbar', over: '.m-over', setup: '.fs', restore: '.sv' };
+    const alien = new Set<string>();
+    if (top) for (let i = 1; i < 14; i++) for (let j = 1; j < 8; j++) {
+      const e = document.elementFromPoint((innerWidth * i) / 14, (innerHeight * j) / 8);
+      if (e && !e.closest(top) && e.tagName !== 'CANVAS' && e !== document.body && e !== document.documentElement) alien.add(String(e.className || e.tagName));
+    }
+    return { screens: Object.keys(all).filter((k) => shown(all[k])), hud: shown('.hud-btn') || shown('.radar') || shown('#crosshair') || shown('.m-bar') || shown('.c-status'), alien: [...alien] };
+  }, top);
+}
+const ticks = (page: Page) => page.evaluate(() => { const s = (window as any).__aural.sim; return { tick: s.tick, match: s.match?.kind ?? null }; });
+async function iphone(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
+}
+
+test('every screen from the lobby: one at a time, no match behind, and the way back is where you came from', async ({ page }) => {
+  test.setTimeout(300_000);
+  await iphone(page);
+  await page.goto('./?sig=local');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  let n = 0;
+  const see = async (name: string, top: string, screens: string[], hud = false) => {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `test-results/screens/walk-${String(++n).padStart(2, '0')}-${name}.png` });
+    expect(await onScreen(page, top), name).toEqual({ screens, hud, alien: [] });
+    expect(await ticks(page), name).toEqual({ tick: 0, match: null });
+  };
+  // the first time: the set-up card over the lobby, restore over that and back
+  await see('setup', '.fs', ['lobby', 'setup']);
+  await page.locator('.fs-restore').click();
+  await see('setup-restore', '.sv', ['lobby', 'setup', 'restore']);
+  await page.locator('.sv [data-a=close]').click();
+  await see('setup-again', '.fs', ['lobby', 'setup']);
+  await page.locator('.fs-go').click();
+  await see('lobby', '.lobby', ['lobby']);
+  for (const tab of ['agents', 'armory', 'career', 'play']) {
+    await page.locator(`.lb-tabs [data-tab=${tab}]`).dispatchEvent('click');
+    await see(tab, '.lobby', ['lobby']);
+  }
+  await page.locator('.lb-change').dispatchEvent('click');
+  await see('modes', '.lobby', ['lobby']);
+  await page.locator('.lb-done').dispatchEvent('click');
+  // Customise from the lobby's own button, and back
+  await page.locator('.ss-act[data-a=controls]').dispatchEvent('click');
+  await see('customise', '#input-layer, .hud-editbar, .hud-card, #hud', ['customise'], true);
+  await page.locator('.hud-editbar [data-a=done]').click();
+  await see('customise-done', '.lobby', ['lobby']);
+  // Settings, every section, then Customise from there: Done comes back to the same section
+  await page.locator('.ss-act[data-a=settings]').dispatchEvent('click');
+  for (const cat of ['gameplay', 'graphics', 'audio', 'interface', 'performance', 'save', 'controls']) {
+    await page.locator(`.st-cat[data-cat=${cat}]`).click();
+    await see(`settings-${cat}`, '.settings', ['lobby', 'settings']);
+  }
+  await page.locator('.st-row[data-id=layout] .st-btn').click();
+  await see('settings-customise', '#input-layer, .hud-editbar, .hud-card, #hud', ['customise'], true);
+  await page.locator('.hud-editbar [data-a=done]').click();
+  await see('settings-customise-done', '.settings', ['lobby', 'settings']);
+  await expect(page.locator('.st-cat.on')).toHaveAttribute('data-cat', 'controls');
+  await page.locator('.st-close').click();
+  await see('settings-closed', '.lobby', ['lobby']);
+  // friends: the first screen, back, a room, back with the room open, the room again, and out of it
+  await page.locator('.ss-act[data-a=friends]').first().dispatchEvent('click');
+  await page.locator('.fr [data-a=menu]').waitFor({ timeout: 20000 });
+  await see('friends', '.fr', ['friends']);
+  await expect(page.locator('.fr [data-a=menu]')).toHaveText('Back to lobby');
+  await page.locator('.fr [data-a=menu]').click();
+  await see('friends-back', '.lobby', ['lobby']);
+  await page.locator('.ss-act[data-a=friends]').first().dispatchEvent('click');
+  await page.locator('.fr [data-a=host]').click();
+  await page.locator('.fr-code').waitFor({ timeout: 20000 });
+  await see('room', '.fr', ['friends']);
+  await page.locator('.fr [data-a=menu]').click();
+  await see('room-lobby', '.lobby', ['lobby']);
+  await page.locator('.ss-act[data-a=controls]').dispatchEvent('click');
+  await see('room-customise', '#input-layer, .hud-editbar, .hud-card, #hud', ['customise'], true);
+  await page.locator('.hud-editbar [data-a=done]').click();
+  await page.locator('.lb-change').dispatchEvent('click');
+  await see('room-again', '.fr', ['friends']);
+  await page.locator('.fr [data-a=leave]').click();
+  await see('room-left', '.fr', ['friends']);
+  await page.locator('.fr [data-a=menu]').click();
+  await see('lobby-last', '.lobby', ['lobby']);
+  expect(errors).toEqual([]);
+});
+
+test('every screen from a match: settings and customise come back to it, leaving and the end go to the lobby', async ({ page }) => {
+  test.setTimeout(300_000);
+  await iphone(page);
+  await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  let n = 0;
+  const see = async (name: string, top: string, screens: string[], hud: boolean, match: string | null) => {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `test-results/screens/walk-m${String(++n).padStart(2, '0')}-${name}.png` });
+    expect(await onScreen(page, top), name).toEqual({ screens, hud, alien: [] });
+    expect((await ticks(page)).match, name).toBe(match);
+  };
+  const gear = () => page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
+  await playMode(page, 'tdm');
+  await page.waitForTimeout(1500);
+  await see('match', '', [], true, 'tdm');
+  await gear();
+  await page.locator('.st-cat[data-cat=controls]').click();
+  await see('match-settings', '.settings', ['settings'], true, 'tdm');
+  await page.locator('.st-row[data-id=layout] .st-btn').click();
+  await see('match-customise', '', ['customise'], true, 'tdm');
+  await page.locator('.hud-editbar [data-a=done]').click();
+  await see('match-back', '', [], true, 'tdm');
+  await leaveMatch(page);
+  await see('left', '.lobby', ['lobby'], false, null);
+  expect(await leftBehind(page)).toEqual([]);
+  // Customise after a match has been played: still no match, and back to the lobby
+  await page.locator('.ss-act[data-a=controls]').dispatchEvent('click');
+  await see('later-customise', '#input-layer, .hud-editbar, .hud-card, #hud', ['customise'], true, null);
+  await page.locator('.hud-editbar [data-a=done]').click();
+  await see('later-lobby', '.lobby', ['lobby'], false, null);
+  // the friends screen after a match, which had the fight behind it
+  await page.locator('.ss-act[data-a=friends]').first().dispatchEvent('click');
+  await page.locator('.fr [data-a=menu]').waitFor({ timeout: 20000 });
+  await see('later-friends', '.fr', ['friends'], false, null);
+  await page.locator('.fr [data-a=menu]').click();
+  await see('later-friends-back', '.lobby', ['lobby'], false, null);
+  // a match played to its end
+  await playMode(page, 'ffa');
+  await page.evaluate(() => { const s = (window as any).__aural.sim, m = s.match; m.phaseEnd = s.tick + 1; });
+  await expect(page.locator('.m-over')).toHaveClass(/on/, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await see('over', '', ['over'], false, 'ffa');
+  await expect(page.locator('.m-over-btns [data-a=menu]')).toHaveText('Lobby');
+  await page.locator('.m-over-btns [data-a=menu]').dispatchEvent('click');
+  await see('over-lobby', '.lobby', ['lobby'], false, null);
+  expect(await leftBehind(page)).toEqual([]);
+  expect(errors).toEqual([]);
 });

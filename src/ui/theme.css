@@ -67,8 +67,10 @@
 @keyframes ss-in-right { from { opacity: 0; transform: translateX(24px); } }
 @keyframes ss-fade { from { opacity: 0; } }
 @keyframes ss-shine { 0% { transform: translateX(-100%); } 40%, 100% { transform: translateX(100%); } }
-/* while the lobby or any other full menu screen is up, the fight HUD and controls stay hidden */
-body:is(.menu-open, .no-hud) :is(#hud, .combat, .match, #crosshair, .radar, .m-shield, .m-act, #debug) { visibility: hidden; }
+/* one screen at a time (screen.ts): nothing of the fight unless it is what's up, and Customise hides whatever it opened over */
+body:not([data-base=play]) :is(#hud, .combat, .match, #crosshair, .radar, .m-shield, .m-act, .mu-pick, .mu-deck, .intro, .joy-base, .sprint-badge, #debug) { visibility: hidden; }
+body.hud-editing :is(.lobby, .fr) { display: none !important; }
+body.hud-editing.hud-editing :is(#hud, #crosshair) { visibility: visible; }
 
 /* ---------------------------------------------------------------- match intro */
 .intro { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
@@ -195,7 +197,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
    and off, segmented buttons for a few choices, sliders with a live readout for amounts. */
 .settings { position: fixed; inset: 0; z-index: 46; display: grid; grid-template-columns: calc(var(--sa-l) + 168px) 1fr; grid-template-rows: 52px 1fr auto;
   color: var(--text); font-family: var(--display); -webkit-user-select: none; user-select: none; touch-action: pan-y;
-  background: linear-gradient(90deg, rgba(5, 8, 12, 0.98), rgba(9, 13, 20, 0.96)); }
+  background: linear-gradient(90deg, #05080c, #090d14); }
 .settings.in { animation: st-in 0.28s var(--ease) both; }
 @keyframes st-in { from { opacity: 0; transform: scale(1.015); } }
 .st-top { grid-column: 1 / 3; display: flex; align-items: center; gap: 18px; padding: 0 calc(var(--sa-r) + 14px) 0 calc(var(--sa-l) + 22px);
@@ -261,7 +263,8 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-btn.primary { border-color: transparent; background: linear-gradient(180deg, #ffd56e, var(--gold)); color: #1b1405; }
 .st-btn:active, .st-c .st-seg button:active, .st-cat:active, .st-switch:active { transform: scale(0.97); }
 .st-status { font: 500 11px/1.3 var(--display); color: var(--mute); max-width: 180px; }
-.st-resetcat { display: block; margin: 16px 0 0; padding: 8px 0; border: 0; background: none; color: var(--mute); font: 600 10px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
+.st-resetcat[hidden] { display: none; }
+.st-resetcat:not([hidden]) { display: block; margin: 16px 0 0; padding: 8px 0; border: 0; background: none; color: var(--mute); font: 600 10px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
 .st-bar { grid-column: 2; display: none; align-items: center; gap: 8px; padding: 10px calc(var(--sa-r) + 18px) calc(var(--sa-b) + 10px) 22px;
   border-top: 1px solid rgba(255, 201, 74, 0.35); background: rgba(20, 16, 6, 0.92); }
 .st-bar.on { display: flex; animation: ss-fade 0.2s both; }

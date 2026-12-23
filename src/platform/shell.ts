@@ -44,10 +44,6 @@ export const GUNS: { id: number; name: string }[] = [
   { id: 0, name: 'Rifle' }, { id: 2, name: 'SMG' }, { id: 3, name: 'Shotgun' }, { id: 4, name: 'Sniper' },
 ];
 
-/** the main menu is up: the frame loop shows the map behind it instead of playing */
-export let menuOpen = false;
-export function setMenuOpen(v: boolean): void { menuOpen = v; }
-
 export function loadChoice(): MenuChoice {
   const c: MenuChoice = { kind: 'strike', primary: 0, size: 5, length: 'quick', duelSize: 1 };
   try { Object.assign(c, JSON.parse(localStorage.getItem(MENU_KEY) || '{}')); } catch { /* none saved */ }
@@ -64,7 +60,7 @@ export interface MenuHooks {
   sfx?: (kind: 'tap' | 'select' | 'confirm' | 'whoosh') => void;
   /** open the settings panel */
   settings?: () => void;
-  /** go to the range with the controls editor open */
+  /** customise the buttons, over the lobby */
   controls?: () => void;
   /** Play with friends: host or join a match with other phones */
   friends?: () => void;

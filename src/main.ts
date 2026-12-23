@@ -61,7 +61,8 @@ import { GUN_NAMES } from './sim/weapons';
 import { clearIntro, showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
-import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { base, showing } from './ui/screen';
+import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
 import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
@@ -235,15 +236,15 @@ const panel = new SettingsScreen(tuning, {
   renderChanged: () => gfx.resize(),
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
-  // from the main menu, the layout editor opens over the practice range (as the menu's Controls button does)
-  editHud: () => { if (menuOpen) menuHooks.controls?.(); else hud.setEditing(true); },
+  // from the lobby, Done comes back here; in a match, back to the fight
+  editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
-  playing: () => started && !menuOpen,
-  inPractice: () => started && !menuOpen && !sim.match && !net,
+  playing: () => base() === 'play',
+  inPractice: () => base() === 'play' && !sim.match && !net,
   respawn: () => { if (!sim.match) sim.respawn(); },
   toMenu: () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); },
   sound: (k) => uiSound(k),
@@ -301,7 +302,7 @@ controls.onAction = (id) => {
 const onResize = () => { updateViewport(); applyPlayInsets(); gfx.resize(); hud.layout(); radar.resize(); combat.placeFeed(); };
 applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
-setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(started && !menuOpen); }, 2000);
+setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(base() !== 'lobby'); }, 2000);
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 onResize(); // the phone may have been turned while all of the above was being built
@@ -321,7 +322,6 @@ let acc = 0;
 /** what is left of the knock the last hits gave your aim (rad) */
 let flinchP = 0, flinchY = 0;
 let lastFrame = 0;
-let started = false;
 let lastEvent = 0;
 let shots = 0, hits = 0, heads = 0;
 /** damage you've done to each player since they last came back, for the death screen */
@@ -941,7 +941,6 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 // ---------------------------------------------------------------- frame
 const pacer = new Pacer(), playLog = new PlayLog();
 
-let hudCovered = false;
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
 function stepFrames(n: number, ms = 1000 / 60): void {
@@ -957,10 +956,8 @@ function frame(now: number): void {
   if (!byHand) requestAnimationFrame(frame);
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
-  const inMenu = !started || menuOpen || (friends?.showing && !net?.inMatch);
-  // no match buttons, radar or crosshair behind a full menu screen, whichever one it is
-  const covered = inMenu || !!friends?.showing;
-  if (covered !== hudCovered) { hudCovered = covered; document.body.classList.toggle('no-hud', covered); }
+  // a friends' room can be open over a match that goes on
+  const inMenu = base() === 'lobby' || (base() === 'friends' && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
   audio.setPlaying(!inMenu && !bench.running);
@@ -1398,7 +1395,7 @@ document.addEventListener('visibilitychange', () => {
 const menuHooks: MenuHooks = {
   sfx: (k) => { audio.unlock(); uiSound(k); },
   settings: () => { panel.toggle(); },
-  controls: () => { begin({ ...loadChoice(), kind: 'practice' }); hud.setEditing(true); },
+  controls: () => hud.setEditing(true),
   friends: () => { void openFriends(); },
   startParty: () => net?.start(),
   agent: (i) => { menuLead = i; vm.setArms(i); net?.setAgent(i); },
@@ -1444,7 +1441,7 @@ function scopeSway(dt: number): void {
 let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
 const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
-const onStage = (i: number): boolean => menuShow[i] && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
+const onStage = (i: number): boolean => menuShow[i] && !hud.editing && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();
@@ -1458,8 +1455,10 @@ let friends: FriendsScreen | null = null;
 async function openFriends(join?: string): Promise<void> {
   audio.unlock();
   controls.releaseAll();
+  showing('friends', true); // from now, while its code loads, so nothing of the fight shows in between
   if (!friends) {
-    const mod = await import('./net/lobbyUi');
+    const mod = await import('./net/lobbyUi').catch(() => null);
+    if (!mod) { showing('friends', false); showMenu(); return; } // no network, and never opened before
     friends = new mod.FriendsScreen({
       sim, mapId: MAP.id, mapName: MAP.name,
       sfx: (k) => uiSound(k),
@@ -1532,7 +1531,7 @@ let lastWarmMs = 0;
 function enterPlay(): void {
   closeLobby();
   restoreAfterMenu();
-  started = true;
+  showing('match', true);
   lastFrame = 0;
   warmPlay();
   hud.layout();
@@ -1560,7 +1559,7 @@ function begin(c: MenuChoice): void {
   audio.unlock();
   audio.ui('confirm');
   restoreAfterMenu();
-  started = true;
+  showing('match', true);
   lastFrame = 0;
   hud.layout();
   choice = c;
@@ -1605,12 +1604,12 @@ function begin(c: MenuChoice): void {
 requestAnimationFrame(frame);
 if (params.get('bench') === 'lab') {
   // the full performance check
-  started = true;
+  showing('match', true);
   restoreAfterMenu();
   const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
   go();
 } else if (params.get('bench') === 'auto') {
-  started = true;
+  showing('match', true);
   overlay.setVisible(true);
   startBench(Number(params.get('seconds')) || 60);
 } else if (params.has('autostart')) {
@@ -1637,15 +1636,16 @@ if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
   });
 }
 
-/** Back to the main menu (the map drifts behind it; play is paused). */
+/** Back to the lobby (the map drifts behind it; play is paused). */
 function showMenu(): void {
   clearPlay();
-  panel.hide(); if (hud.editing) hud.setEditing(false);
+  if (hud.editing) hud.setEditing(false);
+  panel.hide();
   closeLobby();
   startScreen(begin, menuHooks);
 }
 
-/** The main menu's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
+/** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
   if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;

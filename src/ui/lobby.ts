@@ -1,9 +1,10 @@
+import { showing } from './screen';
 import { rectOf, type GameRect } from '../platform/viewport';
 import { MAP } from '../sim/map';
 import { MAP_KEY, MAP_LIST, fetchMap, isFetched, prefetchMaps } from '../sim/mapList';
 import { MODE_INFO, modeMinutes, type StrikeLength } from '../sim/modes';
 import { isIOS, isStandalone } from '../platform/device';
-import { GUNS, LENGTHS, MENU_KEY, MODES, loadChoice, setMenuOpen, type MenuChoice, type MenuHooks, type ModeKind } from '../platform/shell';
+import { GUNS, LENGTHS, MENU_KEY, MODES, loadChoice, type MenuChoice, type MenuHooks, type ModeKind } from '../platform/shell';
 import { logoMark } from './logo';
 import './lobby.css';
 import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
@@ -430,13 +431,12 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   syncDaily(); sync(); syncSquad();
   setTimeout(() => { void prefetchMaps(MAP.id); }, 2500);
   document.body.appendChild(el);
-  document.body.classList.add('menu-open');
-  setMenuOpen(true);
+  showing('lobby', true);
   requestAnimationFrame(moveBar);
   live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
   let done = false;
   const close = () => {
-    el.remove(); document.body.classList.remove('menu-open'); setMenuOpen(false);
+    el.remove(); showing('lobby', false);
     if (live?.el === el) live = null;
     hooks.armory?.(-1, 0);
   };
@@ -447,7 +447,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     if (act) {
       e.preventDefault(); sfx('tap');
       if (act.dataset.a === 'settings') hooks.settings?.();
-      if (act.dataset.a === 'controls' && hooks.controls && !done) { done = true; close(); hooks.controls(); }
+      if (act.dataset.a === 'controls') hooks.controls?.();
       if (act.dataset.a === 'friends' && hooks.friends && !done) { done = true; close(); hooks.friends(); }
       return;
     }

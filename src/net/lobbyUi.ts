@@ -1,3 +1,4 @@
+import { showing } from '../ui/screen';
 import qrcode from 'qrcode-generator';
 import type { Sim } from '../sim/sim';
 import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
@@ -107,11 +108,12 @@ export class FriendsScreen {
   show(joinCode?: string): void {
     if (!this.el.isConnected) document.body.appendChild(this.el);
     this.el.style.display = '';
+    showing('friends', true);
     if (joinCode && !this.net) { void this.join(joinCode); return; }
     this.render();
   }
 
-  hide(): void { this.el.style.display = 'none'; }
+  hide(): void { this.el.style.display = 'none'; showing('friends', false); }
   get showing(): boolean { return this.el.isConnected && this.el.style.display !== 'none'; }
 
   private hooks() {
