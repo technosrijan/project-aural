@@ -45,11 +45,11 @@ export class HeldGun {
           if (name === 'action') { mesh.position.x -= a.pivot[0]; mesh.position.y -= a.pivot[1]; mesh.position.z -= a.pivot[2]; holder.position.set(...a.pivot); }
           this.root.add(holder);
         }
-        const g = a.points.gripR, k = new Vector3(size, size, size);
-        this.root.matrix.copy(at).multiply(new Matrix4().makeRotationY(Math.PI).scale(k)).multiply(new Matrix4().makeTranslation(-g[0], -g[1], -g[2]));
-        this.root.matrixWorldNeedsUpdate = true;
         this.gun = id;
       }
+      const g = a.points.gripR, k = new Vector3(size, size, size);
+      this.root.matrix.copy(at).multiply(new Matrix4().makeRotationY(Math.PI).scale(k)).multiply(new Matrix4().makeTranslation(-g[0], -g[1], -g[2]));
+      this.root.matrixWorldNeedsUpdate = true;
       this.mat.setFinish(id, finish); this.decal.setFinish(id, finish);
       this.root.visible = true;
     }).catch(() => { if (this.want === id) this.want = this.gun; });

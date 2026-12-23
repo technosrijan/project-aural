@@ -8,7 +8,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
-import { Fingers } from './grasp';
+import { Fingers, gripsOf, type Grips } from './grasp';
+import GRASPS from './grasps.gen.json';
 import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
 import { loadSculpted } from './sculpted';
@@ -48,6 +49,8 @@ export interface AgentLib {
   full: BufferGeometry[];
   /** per agent: clips with the pelvis height fitted to its legs */
   clips: Map<string, AnimationClip>[];
+  /** per agent and gun: both hands closed on it (scripts/agents/grasp.py); null: the common hold */
+  grips: (Grips | null)[][];
   /** per agent: how long its legs are (metres from floor to hips, as drawn): a longer leg takes a longer step */
   legs: number[];
   /** per agent: how the head sits when it looks straight ahead over a gun */
@@ -90,7 +93,8 @@ export async function loadAgents(): Promise<AgentLib> {
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])) };
+  return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])),
+    grips: AGENTS.map((d) => { const t = (GRASPS as Record<string, Record<string, number[][]>>)[d.name.toLowerCase()]; return CATALOG.map((g) => (t?.[g.key] ? gripsOf(t[g.key]) : null)); }) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -190,6 +194,7 @@ export class Agent {
   private readonly held: Bone[] = [];
   private mixed: Quaternion[] = [];
   private gunKind = -1;
+  private grips: Grips | null = null;
   private dead = false;
   private skin: Object3D | null = null;
   private fresh = 4;
@@ -274,7 +279,7 @@ export class Agent {
   showGun(kind: number, visible: boolean, finish: number): void {
     this.setGun(kind);
     const h = this.real;
-    if (h && kind >= 0) h.show(kind, finish, GUN_IN_HAND, TP_SCALE);
+    if (h && kind >= 0) h.show(kind, finish, this.gun.matrix, TP_SCALE);
     this.gun.visible = visible && !h?.ready;
     if (h) h.root.visible = visible && h.ready;
   }
@@ -284,6 +289,9 @@ export class Agent {
     if (this.gunKind >= 0) this.raise = 1;
     this.gunKind = kind;
     this.gun.geometry = this.lib.guns[Math.max(0, Math.min(this.lib.guns.length - 1, kind))];
+    this.grips = this.lib.grips[this.agent]?.[kind] ?? null;
+    if (this.grips) { const r = this.grips.r, back = r.turn.clone().invert(); this.gun.matrix.compose(r.at.clone().negate().applyQuaternion(back), back, new Vector3(SIZE, SIZE, SIZE)); } else this.gun.matrix.copy(GUN_IN_HAND);
+    this.gun.matrixWorldNeedsUpdate = true;
   }
 
   /** speed m/s along the ground; legYaw: legs relative to aim; pitch: aim pitch (rad); step 0..1: the feet are turning on the spot */
@@ -485,11 +493,19 @@ export class Agent {
         .add(V1.setFromMatrixPosition(uaR.matrixWorld)).sub(V1.copy(g.butt).multiplyScalar(SIZE * sc).applyQuaternion(qGun));
       at.lerp(V2, 1 - low);
     }
+    // at rest a long gun's stock is tucked against the body, wherever the body has gone
+    const st = this.relaxed && !g.pistol ? MANNERS[this.agent % MANNERS.length] : null;
+    if (st?.stock) {
+      V2.set(st.stock[0] + aim.x - st.rest.x + 0.01, st.stock[1] + aim.y - st.rest.y, st.stock[2] + aim.z - st.rest.z - 0.02).applyQuaternion(F).multiplyScalar(sc)
+        .add(V1.setFromMatrixPosition(uaR.matrixWorld)).sub(V1.copy(g.butt).multiplyScalar(SIZE * sc).applyQuaternion(qGun));
+      at.copy(V2);
+    }
     // right hand on the grip
-    qh.copy(qGun).multiply(RIGHT_HAND);
-    hp.copy(HAND_R).multiplyScalar(-sc).applyQuaternion(qh).add(at);
+    const fit = this.grips;
+    if (fit) { qh.copy(qGun).multiply(fit.r.turn); hp.copy(fit.r.at).multiplyScalar(sc).applyQuaternion(qGun).add(at); }
+    else { qh.copy(qGun).multiply(RIGHT_HAND); hp.copy(HAND_R).multiplyScalar(-sc).applyQuaternion(qh).add(at); }
     PO.set(-0.75 - this.run * 0.2, -1, -0.3).applyQuaternion(F);
-    this.shrug(clR, uaR, laR, hp, (g.pistol ? 0.36 : 0.1) * this.grip);
+    this.shrug(clR, uaR, laR, hp, (g.pistol ? (fit ? 0.12 : 0.36) : 0.1) * this.grip);
     this.arm(clR, uaR, laR, haR, hp, qh, PO);
     // left hand on the handguard (or around the pistol's grip); in a reload down to the belt and back with a magazine
     const L = V1.copy(g.left).multiplyScalar(SIZE);
@@ -499,14 +515,17 @@ export class Agent {
       V2.set(0.16, -0.62, 0.12).multiplyScalar(sc).applyQuaternion(F).add(N).sub(at).applyQuaternion(q1.copy(qGun).invert()).divideScalar(sc);
       L.lerp(V2, toBelt);
     }
-    qh.copy(qGun).multiply(g.pistol ? LEFT_CUP : LEFT_HAND);
-    hp.copy(g.pistol ? CUP_L : HAND_L).multiplyScalar(-1).applyQuaternion(g.pistol ? LEFT_CUP : LEFT_HAND).add(L);
-    if (!g.pistol) hp.y -= UNDER;
+    if (fit) { qh.copy(qGun).multiply(fit.l.turn); hp.copy(L).addScaledVector(g.left, -SIZE).add(fit.l.at); }
+    else {
+      qh.copy(qGun).multiply(g.pistol ? LEFT_CUP : LEFT_HAND);
+      hp.copy(g.pistol ? CUP_L : HAND_L).multiplyScalar(-1).applyQuaternion(g.pistol ? LEFT_CUP : LEFT_HAND).add(L);
+      if (!g.pistol) hp.y -= UNDER;
+    }
     hp.multiplyScalar(sc).applyQuaternion(qGun).add(at);
     PO.set(0.5 + this.run * 0.2, -1, 0).applyQuaternion(F);
-    this.shrug(clL, uaL, laL, hp, 0.3 * this.grip);
+    this.shrug(clL, uaL, laL, hp, (fit && g.pistol ? 0.14 : 0.3) * this.grip);
     this.arm(clL, uaL, laL, haL, hp, qh, PO);
-    this.fingers.close(g.pistol, this.grip);
+    if (fit) this.fingers.fit(fit, this.grip); else this.fingers.close(g.pistol, this.grip);
   }
 
   /** A shoulder goes some of the way (k) with an arm that reaches out, as a real one does. */
@@ -555,7 +574,7 @@ interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: B
 interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number; look: number; lean: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
 const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.62, nod: 0.1, tilt: -0.24, look: 0, lean: 0.1 };
-const PISTOL: Pose = { x: -0.055, y: -0.03, z: 0.43, pitch: 0, yaw: 0, roll: 0, twist: -0.05, nod: 0.05, tilt: -0.03, look: 0, lean: 0.08 };
+const PISTOL: Pose = { x: -0.055, y: -0.045, z: 0.375, pitch: 0, yaw: 0, roll: 0, twist: -0.05, nod: 0.05, tilt: -0.03, look: 0, lean: 0.08 };
 const RUN: Pose = { x: -0.13, y: -0.27, z: 0.24, pitch: 0.3, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
 const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
 /** where the stock's end sits when a long gun is aimed, from the right shoulder joint (metres) */
@@ -566,15 +585,16 @@ const POCKET = new Vector3(0.035, 0.028, 0.085);
  * there, is there, starts back and is back (seconds). look: the head turned to its left (radians, from facing you).
  */
 interface Move { at: [number, number, number, number]; to: Partial<Pose>; sway?: [keyof Pose, number, number] }
-interface Manner { rest: Pose; round: number; breath: number; moves: Move[] }
+/** stock: where the end of a long gun's stock rests, from the right shoulder joint (metres) */
+interface Manner { stock?: [number, number, number]; rest: Pose; round: number; breath: number; moves: Move[] }
 export const MANNERS: Manner[] = [
   // Riff: the gun slung low like a guitar, neck up. Nods along, then leans into a solo.
-  { rest: { x: -0.17, y: -0.41, z: 0.2, pitch: 0.5, yaw: 1.22, roll: -0.15, twist: -0.06, nod: 0.02, tilt: 0.1, look: 0, lean: 0 }, round: 12, breath: 0.004, moves: [
+  { stock: [0.045, -0.215, 0.075], rest: { x: -0.17, y: -0.41, z: 0.2, pitch: 0.52, yaw: 0.78, roll: -0.12, twist: -0.3, nod: 0, tilt: 0.1, look: 0, lean: 0 }, round: 12, breath: 0.004, moves: [
     { at: [1.2, 1.8, 5.2, 5.8], to: { nod: 0.1 }, sway: ['tilt', 0.12, 0.9] },
-    { at: [6.6, 7.4, 10, 10.8], to: { y: -0.36, pitch: 0.72, roll: -0.3, nod: -0.2, tilt: 0.2, lean: -0.1 } } ] },
+    { at: [6.6, 7.4, 10, 10.8], to: { y: -0.38, pitch: 0.74, roll: -0.24, nod: -0.16, tilt: 0.18, lean: -0.08 } } ] },
   // Tiffin: reads the map on his arm, then looks up for the turning.
-  { rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.12, yaw: 0.95, roll: 0.1, twist: -0.1, nod: -0.04, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
-    { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.3, look: 0.4, y: -0.27, pitch: 0.05, yaw: 1.05 } },
+  { stock: [0.02, -0.04, 0.125], rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.52, yaw: 0.42, roll: 0.06, twist: -0.4, nod: -0.02, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
+    { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.28, look: 0.4, y: -0.32, pitch: -0.34, yaw: 0.5 } },
     { at: [7.6, 8.2, 9.8, 10.6], to: { look: -0.5, nod: -0.1 } } ] },
   // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
   { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.006, moves: [

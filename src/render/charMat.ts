@@ -116,7 +116,10 @@ varying float vGlow;`);
   edge *= 1.0 - smoothstep(4.0, 8.0, turn / max(fwidth(turn), 1e-4));` : `
   // on the stage it is a lamp behind and above, off to one side: it catches shoulders, hair and sleeves, never the underside of a jaw
   edge *= (0.2 + 0.8 * smoothstep(-0.1, 0.75, dot(vn, vec3(-0.62, 0.72, -0.31)))) * smoothstep(-0.45, 0.15, vn.y);`}
-  outgoingLight += uRimColor * edge * uRim * 0.85;` : `
+${opts.line ? `
+  // the line's own colour, whatever it lies on: added to blue or white it would turn pink
+  outgoingLight = mix(outgoingLight, uRimColor * 1.15, min(1.0, edge * uRim * 0.95));` : `
+  outgoingLight += uRimColor * edge * uRim * 0.85;`}` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));
 }

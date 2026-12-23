@@ -48,6 +48,17 @@ test('armour mockups', async ({ page }) => {
     await view('bust', 0.35, 0.4, 3.6, 1.5, 1.38, 26);
     await view('bust2', -0.5, 0.4, 3.6, 1.5, 1.38, 26);
     await view('head', 0.3, 0.4, 3, 1.62, 1.56, 17);
+    // the hold, on every kind of gun, from both sides
+    for (const [g, gun] of [[0, 'rifle'], [2, 'smg'], [4, 'sniper'], [1, 'pistol']] as const) {
+      await page.evaluate((g) => { (window as any).__aural.lobbyHold(g); (window as any).__aural.stepFrames(1); }, g);
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => (window as any).__aural.stepFrames(2));
+      await view(`hold-${gun}`, 0.2, 0.4, 3.6, 1.35, 1.2, 25);
+      await view(`hands-${gun}`, -0.55, 0.4, 3, 1.35, i ? 1.1 : 1.22, 15);
+      await view(`hands2-${gun}`, 0.75, 0.4, 3, 1.3, i ? 1.1 : 1.22, 15);
+    }
+    await page.evaluate(() => { (window as any).__aural.lobbyHold(0); (window as any).__aural.stepFrames(2); });
+    await page.waitForTimeout(500);
     await view('move', 0.25, i ? 4 : 8.6, 6.5, 1.0, 0.93, 37);
     await page.evaluate(() => { document.body.classList.remove('bare'); (window as any).__aural.stepFrames(0); });
     await page.waitForTimeout(300);
@@ -64,11 +75,22 @@ test('armour mockups', async ({ page }) => {
     const p = a.sim.player; p.pos.set(0, 0.1, 57 - d); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.02);
     for (let i = 1; i <= 4; i++) {
       const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = (i - 1) % 2;
-      b.w.gun[0] = guns[i - 1]; b.w.slot = 0; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = yaws[i - 1]; b.cmd.pitch = 0;
+      const one = guns[i - 1] === 1 ? 1 : 0; b.w.gun[one] = guns[i - 1]; b.w.slot = one; b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = yaws[i - 1]; b.cmd.pitch = 0;
       b.s.pos.set((i - 2.5) * gap, 0.05, 57); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.yaw = yaws[i - 1]; b.s.prevYaw = b.s.yaw;
     }
     a.stepFrames(move ? 12 : 30);
   }, [d, guns, yaws, move, gap] as const);
+  // aiming, close by, on every kind of gun: the match's own lighter figures and guns
+  for (const [g, gun] of [[0, 'rifle'], [2, 'smg'], [4, 'sniper'], [1, 'pistol']] as const) {
+    await stand(3.4, [g, g, g, g], [1.15, 1.15, -1.15, -1.15], 0, 1.7); await snap(`aim-${gun}`);
+    for (const w of [1, 2]) {
+      await page.evaluate((w) => {
+        const a = (window as any).__aural, cam = a.gfx.camera, P = a.sim.actors[w].s.pos;
+        cam.position.set(P.x + (w === 1 ? -1.1 : -0.9), 1.55, P.z - 1.5); cam.lookAt(P.x + 0.12, 1.34, P.z); cam.updateMatrixWorld(true); a.gfx.render(null);
+      }, w);
+      await snap(`aim-${gun}-${w === 1 ? 'riff' : 'tiffin'}`);
+    }
+  }
   await stand(4, [0, 0, 4, 14], [0.5, -0.5, 0.2, -0.9], 0, 1.25); await snap('match-near');
   await stand(4, [0, 0, 1, 3], [Math.PI + 0.3, Math.PI - 0.4, 1.4, -1.4], 0, 1.25); await snap('match-behind');
   await stand(12, [0, 0, 4, 9], [0.3, -0.3, 0.6, -0.6], 0, 1.6); await snap('match-12m');
