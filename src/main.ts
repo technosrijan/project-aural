@@ -35,6 +35,7 @@ import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
 import { BlobShadows, BotView } from './render/bots';
 import { AgentView, loadAgents } from './render/agents';
+import { HeldGun } from './render/heldGun';
 import { LOOK } from './render/look';
 import { lightState } from './render/light';
 import { Effects } from './render/effects';
@@ -137,6 +138,7 @@ enemyAgents.roomFor = allyAgents.roomFor = (x, y, z, dx, dz, far) => {
 // the main menu's stage: you, alone or with the friends in your room, in the middle of the map's vista under a soft rim light
 const menuAgents = new AgentView(sunTest, 0.75, -1);
 menuAgents.relaxed = true;
+menuAgents.armourer = () => new HeldGun(gfx.renderer);
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = '';
 // your agent stands on the stage (the Agents tab puts whoever you're looking at there)

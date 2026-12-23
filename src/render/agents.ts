@@ -12,6 +12,8 @@ import { Slot } from '../sim/weapons';
 import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
 import { loadSculpted } from './sculpted';
+import type { HeldGun } from './heldGun';
+import { finishOf } from '../arsenal/finishPick';
 import { airLight } from './light';
 import { CATALOG } from '../arsenal/catalog';
 import FACTS from '../arsenal/guns.gen.json';
@@ -258,6 +260,18 @@ export class Agent {
     if (gain !== 1) for (let k = 0; k < 18; k++) this.air.light[k] *= gain;
     this.air.sun.value = sun;
     this.gunAir.light.set(this.air.light); this.gunAir.sun.value = sun;
+  }
+
+  /** the lobby: the gun in full detail, in place of the small one, once its file is here */
+  private real: HeldGun | null = null;
+  give(g: HeldGun): void { this.real = g; this.gun.parent!.add(g.root); }
+  /** yours: with the finish you picked */
+  showGun(kind: number, visible: boolean, yours: boolean): void {
+    this.setGun(kind);
+    const h = this.real;
+    if (h && kind >= 0) h.show(kind, yours ? finishOf(kind) : 0, GUN_IN_HAND, TP_SCALE);
+    this.gun.visible = visible && !h?.ready;
+    if (h) h.root.visible = visible && h.ready;
   }
 
   setGun(kind: number): void {
@@ -641,6 +655,8 @@ export class AgentView {
 
   /** the lobby's squad carries its guns low */
   relaxed = false;
+  /** hands each of them a gun in full detail (the lobby) */
+  armourer: (() => HeldGun) | null = null;
   /** and lit like a stage: always in the sun, and this much brighter than the street round them */
   lamps = 1.35;
 
@@ -723,6 +739,7 @@ export class AgentView {
         if (ag) this.mesh.remove(ag.root);
         ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor, this.relaxed);
         ag.relaxed = this.relaxed;
+        if (this.armourer) ag.give(this.armourer());
         this.mesh.add(ag.root);
       }
       const st = a.s;
@@ -775,9 +792,8 @@ export class AgentView {
       ag.root.rotation.set(0, yaw + (a.alive ? this.legYaw[i] : this.legYaw[i] * (1 - go) + this.spin[i] * go), 0);
       if (this.eye) ag.distance(Math.hypot(x - this.eye.x, z - this.eye.z) / this.reach);
       if (this.relaxed) ag.front = i === 1 ? 1 : 0;
-      ag.setGun(a.w.current);
       // the gun it dropped is on the floor, so not in its hand as well
-      ag.gun.visible = a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle);
+      ag.showGun(a.w.current, a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle), i === 1);
       if (a.lastShotTick !== this.lastShot[i]) { if (this.lastShot[i] >= 0 && a.lastShotTick > 0) ag.shot(); this.lastShot[i] = a.lastShotTick; }
       ag.update(dt, a, speed, dir, this.legYaw[i], step, this.hitPending[i] === 1);
       this.hitPending[i] = 0;
