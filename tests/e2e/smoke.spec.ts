@@ -2159,6 +2159,12 @@ test('vesper: pictures to look over, in the lobby and in a match, from every sid
     await page.evaluate((t) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(t); a.stepFrames(2); }, t);
     await shot(n);
   }
+  // the face up close, by looking at a small part of the same picture
+  for (const [n, t, x, y, w] of [['face', 0.4, 356, 42, 130], ['face-side', 4.4, 356, 42, 130], ['upper', 0.4, 300, 30, 330], ['hands', 10.5, 330, 90, 200]] as const) {
+    await page.evaluate(([t, x, y, w]) => { const a = (window as any).__aural; a.gfx.camera.setViewOffset(852, 393, x, y, w, (w * 393) / 852); a.lobbyAt(t); a.stepFrames(2); }, [t, x, y, w] as const);
+    await page.screenshot({ path: `test-results/screens/v-${n}.png` });
+  }
+  await page.evaluate(() => (window as any).__aural.gfx.camera.clearViewOffset());
   await page.evaluate(() => { const a = (window as any).__aural; a.lobbyHold(1); a.stepFrames(1); }); await page.waitForTimeout(1500);
   await page.evaluate(() => { const a = (window as any).__aural; a.lobbyAt(0.4); a.stepFrames(3); }); await shot('lobby-pistol');
   await page.evaluate(() => (window as any).__aural.stepFrames(0));

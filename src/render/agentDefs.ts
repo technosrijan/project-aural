@@ -13,8 +13,8 @@ export interface AgentPalette {
 export interface AgentDef { name: string; file: string; turn: number; pal: AgentPalette }
 
 export const AGENTS: AgentDef[] = [
-  // Entry: a long split coat that swallows sound, an ivory mantle on one shoulder
-  { name: 'Vesper', file: 'vesper', turn: 0.42, pal: { glove: 0x262833, guard: 0x5c6272, sleeve: 0x363f5c, cuff: 0x1c7f80, glow: 0x46e0d2 } },
+  // Entry: a teal field jacket with its collar up, a plate on one shoulder, undercut hair with a streak of light
+  { name: 'Vesper', file: 'vesper', turn: 0.42, pal: { glove: 0x23252d, guard: 0x5a5f69, sleeve: 0x2a4f57, cuff: 0x1f3a42, glow: 0x46e0d2 } },
   // Scout: a rooftop courier with goggles, a wind scarf and a folded glider
   { name: 'Kite', file: 'kite', turn: 0.34, pal: { glove: 0x30333b, guard: 0xb85424, sleeve: 0x3c414d, cuff: 0xe2662a, glow: 0xffab3d } },
   // Anchor: a siege gardener in plate, with seed canisters on his back
