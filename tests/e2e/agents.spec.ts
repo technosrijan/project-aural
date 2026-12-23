@@ -140,7 +140,7 @@ test('eight: all of them in the lobby with a gun, and as enemies', async ({ page
   for (const k of [0, 4]) {
     await stand(4.6, [0, 2, 0, 4], [0.5, -0.4, 0.3, -0.6], 0, 1.3, k); await snap(`near-${k}`);
     await stand(12, [0, 0, 2, 4], [0.4, -0.3, 0.5, -0.5], 0, 1.5, k); await snap(`12m-${k}`);
-    await stand(33, [0, 0, 2, 4], [0.4, -0.3, 0.5, -0.5], 0, 1.8, k); await snap(`far-${k}`);
+    await stand(24, [0, 0, 2, 4], [0.4, -0.3, 0.5, -0.5], 0, 1.8, k); await snap(`far-${k}`);
     console.log('eight', k, JSON.stringify(await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; })));
   }
 });
