@@ -156,7 +156,7 @@
 .lb-agent small { font: 600 8.5px/1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--mute); }
 .lb-agent.on { transform: none; background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 30%, rgba(10, 14, 21, 0.9)), rgba(10, 14, 21, 0.7));
   box-shadow: inset 3px 0 0 var(--ac), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.lb-agent.mine::after { content: 'You'; position: absolute; right: 5px; top: 5px; font: 700 7.5px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase;
+.lb-agent.mine::after { content: 'You'; position: absolute; left: 5px; bottom: 5px; font: 700 7.5px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase;
   color: #1b1405; background: var(--gold); padding: 3px 4px; }
 .lb-agent-info { position: absolute; right: var(--r); bottom: calc(var(--b) + 4px); width: min(300px, calc(36 * var(--vw))); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .lb-agent-info.swap > * { animation: lb-right 0.4s var(--ease) both; }
