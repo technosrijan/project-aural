@@ -19,7 +19,7 @@ async function load(mapId: string) {
     sim.startMatch(bots, 'normal', s.rules, { kind: 'tdm', allies, primary: 0, humans });
     return sim;
   };
-  return { ...S, Phase, CollisionWorld, start };
+  return { ...S, LIVE: Phase.Live as number, OVER: Phase.Over as number, CollisionWorld, start };
 }
 type Loaded = Awaited<ReturnType<typeof load>>;
 type SimT = InstanceType<Loaded['Sim']>;
@@ -42,15 +42,15 @@ describe('agents keep their own space', () => {
       const L = await load(mapId);
       const sim = L.start(4, 5);
       let min = Infinity, who = '', walls = 0;
-      for (let k = 0; k < L.TICK_RATE * 60 * 8 && sim.match!.phase !== L.Phase.Over; k++) {
+      for (let k = 0; k < L.TICK_RATE * 60 * 8 && sim.match!.phase !== L.OVER; k++) {
         // the person runs about, turning as they go
         sim.step(sim.commands.write(sim.tick + 1, 0, 1, Math.sin(k * 0.004) * 3, 0, 0, 0));
-        if (sim.match!.phase !== L.Phase.Live) continue;
+        if (sim.match!.phase !== L.LIVE) continue;
         const [d, w] = closest(sim);
         if (d < min) { min = d; who = w; }
         if (k % 20 === 0) for (const a of sim.actors) if (a.alive && sim.world.overlapsCapsule(a.s.pos, 0.31, 1.75)) walls++;
       }
-      expect(sim.match!.phase).toBe(L.Phase.Over);
+      expect(sim.match!.phase).toBe(L.OVER);
       expect(min, `closest: ${who}`).toBeGreaterThan(NEVER);
       expect(walls, 'agents inside a wall').toBe(0);
       // nobody was held up so long that it had to be lifted back onto its path
@@ -68,7 +68,7 @@ describe('agents keep their own space', () => {
     for (const a of sim.actors) { a.s.pos.set(15 - a.index, 0, 15); a.s.vel.set(0, 0, 0); a.s.grounded = true; a.guardUntil = 1e9; }
   }
   const put = (sim: SimT, i: number, x: number, z: number, yaw = 0) => { const s = sim.actors[i].s; s.pos.set(x, 0, z); s.prevPos.copy(s.pos); s.vel.set(0, 0, 0); s.yaw = yaw; };
-  const warm = (L: Loaded, sim: SimT) => { while (sim.match!.phase !== L.Phase.Live) sim.step(sim.commands.write(sim.tick + 1, 0, 0, 0, 0, 0, 0)); };
+  const warm = (L: Loaded, sim: SimT) => { while (sim.match!.phase !== L.LIVE) sim.step(sim.commands.write(sim.tick + 1, 0, 0, 0, 0, 0, 0)); };
 
   it('a teammate in a doorway gives way to you', async () => {
     const L = await load('piazza');
