@@ -538,8 +538,10 @@ function finishBench(): void {
     maxBotsInView: bench.maxBotsInView,
     slowFrames: bench.rec.spikes,
     rafHz: +(1000 / stats.intervalMs).toFixed(1),
-    drawCalls: gfx.drawCalls,
-    triangles: gfx.triangles,
+    // the most drawn in any one frame of the run, and the average
+    drawCalls: bench.rec.mostDraws,
+    triangles: bench.rec.mostTris,
+    trianglesMean: bench.rec.meanTris,
     backing: `${gfx.width}x${gfx.height} @dpr ${gfx.dpr}`,
     renderer: gfx.rendererName,
     gpu: gfx.gpuName,
@@ -1212,6 +1214,7 @@ function frame(now: number): void {
   if (bench.running) {
     if (dtMs > 25) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
     bench.rec.push(dtMs, gfx.scale);
+    bench.rec.drew(gfx.drawCalls, gfx.triangles);
     if (bench.done) finishBench();
   }
 

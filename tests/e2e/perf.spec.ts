@@ -17,7 +17,10 @@ test('scripted benchmark run', async ({ page }) => {
   expect(result.frames).toBeGreaterThan(6);
   expect(Number.isFinite(result.p95Ms)).toBe(true);
   expect(result.drawCalls).toBeLessThanOrEqual(100);
-  expect(result.triangles).toBeLessThanOrEqual(250000);
+  // the number used to be whatever the last frame drew; now it's the whole run: its average, and its heaviest frame (the same limit as any view)
+  expect(result.trianglesMean).toBeGreaterThan(10_000);
+  expect(result.trianglesMean).toBeLessThanOrEqual(250_000);
+  expect(result.triangles).toBeLessThanOrEqual(320_000);
 });
 
 test('full performance check: every part runs, the page reloads itself once, and the result comes up', async ({ page }) => {

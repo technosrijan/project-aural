@@ -75,7 +75,11 @@ export class RunRecorder {
   }
   /** slow frames, with what happened on the frame before them (that frame's work shows up in this delta) */
   readonly spikes: { atS: number; ms: number; cpuMs: number; before: string }[] = [];
-  reset(): void { this.n = 0; this.spikes.length = 0; }
+  /** what was drawn: the most in one frame, and the sum over all of them */
+  mostDraws = 0; mostTris = 0; private tris = 0; private drawn = 0;
+  get meanTris(): number { return this.drawn ? Math.round(this.tris / this.drawn) : 0; }
+  drew(draws: number, tris: number): void { this.mostDraws = Math.max(this.mostDraws, draws); this.mostTris = Math.max(this.mostTris, tris); this.tris += tris; this.drawn++; }
+  reset(): void { this.n = 0; this.spikes.length = 0; this.mostDraws = this.mostTris = this.tris = this.drawn = 0; }
   spike(atS: number, ms: number, cpuMs: number, before: string): void {
     if (this.spikes.length < 20) this.spikes.push({ atS: +atS.toFixed(2), ms: +ms.toFixed(1), cpuMs: +cpuMs.toFixed(1), before });
   }

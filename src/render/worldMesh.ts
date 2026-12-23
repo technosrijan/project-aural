@@ -497,9 +497,11 @@ const FINE_PART = 14;
 const FINE = 22;
 /** and the tiniest of those (glazing bars, bolts, slivers under 4 cm) stop at this distance already */
 const TINY = 9;
+/** narrow pieces up to a hand wide (sills, frames, rungs) stay in their part's own list, at its end, and stop with a part whose near edge is this far off */
+const NARROW = 30;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
-function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[] } {
-  const tiny = new Set<number>();
+function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[]; coarse: Mesh[] } {
+  const tiny = new Set<number>(), narrow = new Set<number>();
   const pos = g.getAttribute('position').array as Float32Array, lists = new Map<number, number[]>();
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, x = (pos[a] + pos[b] + pos[c]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
@@ -511,13 +513,15 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
       const wide = area / Math.min(Math.max(p, q), Math.max(q, r), Math.max(r, p));
       if (area < 0.008 || wide < 0.04) tiny.add(t);
       if (area < 0.03 || wide < 0.066) key = 500 + Math.floor((x + 48) / FINE_PART) * 16 + Math.floor((z + 80) / FINE_PART);
+      else if (area < 0.07 || wide < 0.1) narrow.add(t);
     }
     const l = lists.get(key); if (l) l.push(t); else lists.set(key, [t]);
   }
-  const fine: Mesh[] = [];
+  const fine: Mesh[] = [], coarse: Mesh[] = [];
   const all = [...lists].map(([key, l]) => {
     // the tiniest last, so that a shorter run of the same list leaves them out
-    if (key >= 500 && key < 1000) l.sort((a, b) => +tiny.has(a) - +tiny.has(b));
+    const small = key >= 500 && key < 1000, last = small ? tiny : narrow;
+    l.sort((a, b) => +last.has(a) - +last.has(b));
     const own = new Uint32Array(l.length * 3), q = new BufferGeometry(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), v = new Vector3();
     l.forEach((t, k) => { for (let j = 0; j < 3; j++) { const i = own[k * 3 + j] = idx[t + j]; v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); lo.min(v); hi.max(v); } });
     for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
@@ -525,10 +529,10 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
     q.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
     const m = new Mesh(q, mat);
     m.matrixAutoUpdate = false; m.name = 'world';
-    if (key >= 500 && key < 1000) { fine.push(m); m.userData.most = l.reduce((k, t) => k + (tiny.has(t) ? 0 : 3), 0); }
+    if (key < 1000) { (small ? fine : coarse).push(m); m.userData.most = l.reduce((k, t) => k + (last.has(t) ? 0 : 3), 0); }
     return m;
   });
-  return { all, fine };
+  return { all, fine, coarse };
 }
 
 /**
@@ -618,7 +622,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
       }, 1500);
     });
   };
-  const { all: world, fine } = parted(g, idx, mat, w.index.length);
+  const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length);
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
   mesh.add(...world, foliage.mesh);
@@ -674,11 +678,15 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer
-    const reach = FINE * Math.max(1, 0.55 / Math.tan((eye.fov * Math.PI) / 360));
+    const near = Math.max(1, 0.55 / Math.tan((eye.fov * Math.PI) / 360)), reach = FINE * near;
     for (const m of fine) {
       const s = m.geometry.boundingSphere!, off = Math.hypot(s.center.x - eye.position.x, s.center.z - eye.position.z) - s.radius;
       m.visible = off < reach;
       if (m.visible) m.geometry.setDrawRange(0, off < reach * (TINY / FINE) ? Infinity : m.userData.most as number);
+    }
+    for (const m of coarse) {
+      const s = m.geometry.boundingSphere!, off = Math.hypot(s.center.x - eye.position.x, s.center.z - eye.position.z) - s.radius;
+      m.geometry.setDrawRange(0, off < NARROW * near ? Infinity : m.userData.most as number);
     }
   },
     flash: (x: number, y: number, z: number, k: number) => { (mat.uniforms.uFlash.value as Vector4).set(x, y, z, k); } };
