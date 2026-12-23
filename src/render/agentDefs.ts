@@ -16,9 +16,9 @@ export const AGENTS: AgentDef[] = [
   // Entry: a long split coat that swallows sound, an ivory mantle on one shoulder
   { name: 'Vesper', file: 'vesper', turn: 0.42, pal: { glove: 0x262833, guard: 0x5c6272, sleeve: 0x363f5c, cuff: 0x1c7f80, glow: 0x46e0d2 } },
   // Scout: a rooftop courier with goggles, a wind scarf and a folded glider
-  { name: 'Kite', file: 'kite', turn: -0.38, pal: { glove: 0x30333b, guard: 0xb85424, sleeve: 0x3c414d, cuff: 0xe2662a, glow: 0xffab3d } },
+  { name: 'Kite', file: 'kite', turn: 0.34, pal: { glove: 0x30333b, guard: 0xb85424, sleeve: 0x3c414d, cuff: 0xe2662a, glow: 0xffab3d } },
   // Anchor: a siege gardener in plate, with seed canisters on his back
   { name: 'Bramble', file: 'bramble', turn: 0.3, pal: { glove: 0x4a372a, guard: 0x5f665f, sleeve: 0x666848, cuff: 0x9a6236, glow: 0xb6f04a } },
   // Support: a lamplighter in white and plum, a broken ring of light behind her shoulders
-  { name: 'Lumen', file: 'lumen', turn: -0.4, pal: { glove: 0x55425f, guard: 0xa88848, sleeve: 0x55425f, cuff: 0xc9a159, glow: 0xffd980 } },
+  { name: 'Lumen', file: 'lumen', turn: 0.4, pal: { glove: 0x55425f, guard: 0xa88848, sleeve: 0x55425f, cuff: 0xc9a159, glow: 0xffd980 } },
 ];

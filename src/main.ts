@@ -34,7 +34,7 @@ import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
 import { BlobShadows, BotView } from './render/bots';
-import { CARRIES, AgentView, loadAgents } from './render/agents';
+import { AgentView, loadAgents } from './render/agents';
 import { LOOK } from './render/look';
 import { lightState } from './render/light';
 import { Effects } from './render/effects';
@@ -906,6 +906,7 @@ const pacer = new Pacer();
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
 function stepFrames(n: number, ms = 1000 / 60): void {
+  if (!n) { byHand = false; requestAnimationFrame(frame); return; }
   byHand = handing = true;
   let t = lastFrame;
   for (let i = 0; i < n; i++) { t += ms; frame(t); }
@@ -1540,7 +1541,7 @@ function begin(c: MenuChoice): void {
     sky.mesh.scale.setScalar(0);
   },
   /** hold or release the plant/defuse button */
-  act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, carries: CARRIES,
+  act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, lobbyAt: (t: number) => menuAgents.skipTo(t),
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,

@@ -363,6 +363,7 @@ export class Agent {
   }
   private powered = 1;
 
+  at(t: number): void { this.t = t; }
   /** how far off it is, in units of the distance where fewer triangles will do */
   distance(d: number): void {
     const away = this.away ? d > 0.9 : d > 1;
@@ -375,6 +376,8 @@ export class Agent {
 
   /** the lobby: the gun carried low across the body instead of aimed */
   relaxed = false;
+  /** 1 for whoever stands in front, turned a little from the camera with the face brought back to it */
+  front = 0;
   private grip = 1;
   private sinceShot = 9;
   private run = 0;
@@ -402,7 +405,8 @@ export class Agent {
     const rel = a.w.reloadT > 0 && a.w.reloadTotal > 0 ? 1 - a.w.reloadT / a.w.reloadTotal : -1;
     const tip = rel >= 0 ? smooth(rel, 0, 0.16) * (1 - smooth(rel, 0.84, 1)) : 0;
     const low = this.relaxed ? 1 : this.run;
-    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : this.relaxed ? CARRIES[this.agent % CARRIES.length] : RUN, low);
+    const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : RUN, low);
+    if (this.relaxed) { Object.assign(P0, manner(this.agent, this.t)); P0.look = P0.look - AGENTS[this.agent].turn * this.front; } else P0.look = 0;
     const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : low * 0.8)), lean = a.s.lean;
     // breathing, the step, and the shot's push into the shoulder
     const sway = Math.min(1, speed / 6), bx = Math.sin(this.stride) * 0.008 * sway, by = Math.sin(this.t * 1.7) * 0.003 + Math.abs(Math.cos(this.stride)) * 0.008 * sway;
@@ -428,6 +432,7 @@ export class Agent {
     const nk = neck.quaternion, hd = head.quaternion;
     qn.copy(F).multiply(this.lib.heads[this.agent]);
     AX.set(1, 0, 0).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, -pitch * 0.85 + aim.nod));
+    if (aim.look) qn.premultiply(q1.setFromAxisAngle(UP, aim.look));
     AX.set(0, 0, 1).applyQuaternion(F); qn.premultiply(q1.setFromAxisAngle(AX, aim.tilt + lean * 0.3));
     q1.copy(qp).multiply(nk).multiply(hd);   // where it would end up by itself
     q2.copy(q1).slerp(qn, 0.5).normalize();           // half in the neck
@@ -500,19 +505,53 @@ const HANGS: Record<string, Hang> = {
 };
 interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: Bone; a: number; a2: number }
 
-interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number }
+interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number; look: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
-const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: -0.02, tilt: -0.16 };
-const PISTOL: Pose = { x: -0.03, y: -0.05, z: 0.44, pitch: 0, yaw: 0, roll: 0, twist: -0.12, nod: 0.04, tilt: 0 };
-const RUN: Pose = { x: -0.13, y: -0.24, z: 0.22, pitch: 0.28, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0 };
-const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0 };
-/** in the lobby, each agent's own way of holding a gun at rest, both hands on it: low and pointed away, up beside the shoulder, square across the chest, low and close */
-export const CARRIES: Pose[] = [
-  { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.2, tilt: 0 },
-  { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.2, tilt: 0 },
-  { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.2, tilt: 0 },
-  { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.2, tilt: 0 },
+const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: -0.02, tilt: -0.16, look: 0 };
+const PISTOL: Pose = { x: -0.03, y: -0.05, z: 0.44, pitch: 0, yaw: 0, roll: 0, twist: -0.12, nod: 0.04, tilt: 0, look: 0 };
+const RUN: Pose = { x: -0.13, y: -0.24, z: 0.22, pitch: 0.28, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0, look: 0 };
+const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0, look: 0 };
+/**
+ * The lobby: each agent rests with a gun in both hands in a manner of their own, and now and then does something
+ * with it. A move is the pose it goes to (only what differs from the rest), when in the round it starts to go
+ * there, is there, starts back and is back (seconds). look: the head turned to its left (radians, from facing you).
+ */
+interface Move { at: [number, number, number, number]; to: Partial<Pose>; sway?: [keyof Pose, number, number] }
+interface Manner { rest: Pose; round: number; breath: number; moves: Move[] }
+export const MANNERS: Manner[] = [
+  // Vesper: low and still. Listens to one side, then turns the gun over and looks along the chamber.
+  { rest: { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.1, tilt: 0, look: 0 }, round: 15, breath: 0.004, moves: [
+    { at: [2.6, 3.3, 5.6, 6.6], to: { look: 0.6, nod: -0.04, tilt: -0.12, twist: -0.02, y: -0.375 } },
+    { at: [8.2, 9.2, 11.8, 12.9], to: { x: -0.13, y: -0.24, z: 0.31, pitch: 0.12, yaw: 1.05, roll: -0.7, nod: 0.26, look: 0.12, twist: -0.06 } } ] },
+  // Kite: gun up by the shoulder, never quite still. Scans the rooftops, then gives it a little toss and a catch.
+  { rest: { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.12, tilt: 0.06, look: 0 }, round: 11, breath: 0.006, moves: [
+    { at: [1.6, 2.3, 5.0, 5.7], to: { nod: -0.36, pitch: 0.95, y: -0.29, look: 0 }, sway: ['look', 0.55, 2.7] },
+    { at: [7.2, 7.5, 7.7, 8.0], to: { y: -0.4, pitch: 0.5, nod: 0.02 } },
+    { at: [7.75, 8.05, 8.15, 8.7], to: { y: -0.2, pitch: 0.98, z: 0.25, nod: -0.16, tilt: 0.12 } } ] },
+  // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
+  { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0 }, round: 16, breath: 0.006, moves: [
+    { at: [2.8, 4.0, 6.2, 7.6], to: { y: -0.23, z: 0.33, roll: 0.55, pitch: 0.24, nod: 0.2, look: 0.05 } },
+    { at: [9.6, 10.6, 13.0, 14.2], to: { y: -0.42, pitch: -0.12, tilt: 0.14, look: -0.42, nod: -0.02, twist: -0.24 } } ] },
+  // Lumen: low and close. Raises it slowly to look down the sight at something far off, and lets it sink again.
+  { rest: { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0 }, round: 15, breath: 0.004, moves: [
+    { at: [2.4, 4.4, 7.4, 9.4], to: { x: -0.085, y: -0.09, z: 0.23, pitch: 0.07, yaw: 0.42, roll: 0, twist: -0.42, nod: -0.04, tilt: -0.15, look: 0.3 } },
+    { at: [11.2, 12.2, 13.2, 14.4], to: { nod: 0.2, look: 0.15, y: -0.34 } } ] },
 ];
+const PM: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, twist: 0, nod: 0, tilt: 0, look: 0 };
+/** how agent n holds its gun t seconds into the lobby */
+export function manner(n: number, t: number): Pose {
+  const m = MANNERS[n % MANNERS.length], u = t % m.round;
+  Object.assign(PM, m.rest); PM.look = 0;
+  PM.y += Math.sin(t * 1.55) * m.breath; PM.pitch += Math.sin(t * 1.55 - 0.6) * m.breath * 3;
+  PM.look += Math.sin(t * 0.43) * 0.05; PM.twist += Math.sin(t * 0.31 + 1) * 0.025;
+  for (const v of m.moves) {
+    const k = smooth(u, v.at[0], v.at[1]) * (1 - smooth(u, v.at[2], v.at[3]));
+    if (k <= 0) continue;
+    for (const q of Object.keys(v.to) as (keyof Pose)[]) PM[q] = PM[q] + (v.to[q]! - PM[q]) * k;
+    if (v.sway) PM[v.sway[0]] = PM[v.sway[0]] + Math.sin((u - v.at[0]) * (2 * Math.PI) / v.sway[2]) * v.sway[1] * k;
+  }
+  return PM;
+}
 /** the leg cycles: how far a pair of steps goes for a leg one metre long, and where in the cycle the left foot is furthest ahead */
 const GAIT = { walk: { far: 1.45, lead: 0.025 }, jog: { far: 6.08, lead: 0.882 }, sprint: { far: 6.4, lead: 0.899 }, crouch: { far: 1.64, lead: 0.025 } };
 const GAITS: [A, { far: number; lead: number }][] = [[A.Walk, GAIT.walk], [A.Jog, GAIT.jog], [A.Sprint, GAIT.sprint], [A.CrouchFwd, GAIT.crouch]];
@@ -609,6 +648,8 @@ export class AgentView {
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
+  /** the lobby's agents, so many seconds into their round (tests) */
+  skipTo(t: number): void { for (const a of this.agents) a?.at(t); }
   /** where it is all seen from, and how far off a sparser figure looks the same (a scope brings it nearer) */
   eye: Vector3 | null = null;
   reach = 24;
@@ -729,6 +770,7 @@ export class AgentView {
       ag.root.position.set(x + this.slide[i * 2] * go, y - sink, z + this.slide[i * 2 + 1] * go);
       ag.root.rotation.set(0, yaw + (a.alive ? this.legYaw[i] : this.legYaw[i] * (1 - go) + this.spin[i] * go), 0);
       if (this.eye) ag.distance(Math.hypot(x - this.eye.x, z - this.eye.z) / this.reach);
+      if (this.relaxed) ag.front = i === 1 ? 1 : 0;
       ag.setGun(a.w.current);
       // the gun it dropped is on the floor, so not in its hand as well
       ag.gun.visible = a.alive || a.w.slot !== Slot.Rifle || a.w.has(Slot.Rifle);

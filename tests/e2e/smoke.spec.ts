@@ -555,8 +555,13 @@ test('carry: every agent in the lobby holds the gun you start with (pictures for
   await page.locator('.lb-tabs [data-tab=agents]').click();
   for (let i = 0; i < 4; i++) {
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: `test-results/screens/carry-${i}.png` });
+    await page.waitForTimeout(900);
+    // moments out of each one's own round of moves
+    for (const [k, at] of [0.5, 4.2, 5.4, 7.95, 10.4, 12].entries()) {
+      await page.evaluate((at) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(at); a.stepFrames(1); }, at);
+      await page.screenshot({ path: `test-results/screens/carry-${i}-${k}.png` });
+    }
+    await page.evaluate(() => (window as any).__aural.stepFrames(0));
   }
   expect(errors).toEqual([]);
 });
