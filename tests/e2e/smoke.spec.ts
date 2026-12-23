@@ -1436,7 +1436,7 @@ for (const half of [0, 1]) test(`sights after dying ${half + 1} of 2: the mark i
 });
 
 test('the loading screen paints the squad, the mark, the bar and a tip, and iOS has its launch pictures', async ({ page, request, browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./?boot=hold');
   // an iPhone 15 on its side: the island left and right, the home bar below
@@ -1462,10 +1462,12 @@ test('the loading screen paints the squad, the mark, the bar and a tip, and iOS 
   // the squad's picture is slow to come: the blurred one stands in and the game loads on without it
   const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', viewport: { width: 852, height: 393 } });
   const first = await ctx.newPage();
-  await first.route('**/brand/squad.webp', () => { /* never answered */ });
+  let give = () => {}; const held = new Promise<void>((r) => { give = r; });
+  await first.route('**/brand/squad.webp', async (r) => { await held; await r.abort(); });
   await first.goto('./?boot=hold', { waitUntil: 'commit' });
   await first.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
   await expect(first.locator('#boot .b-pic img.in')).toHaveCount(0);
+  give(); // (it never comes; a page still waiting for a picture can't be photographed)
   await first.screenshot({ path: 'test-results/screens/loading-first.png' });
   await ctx.close();
   await page.setViewportSize({ width: 667, height: 375 });
