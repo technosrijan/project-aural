@@ -45,8 +45,8 @@ export class PlayLog {
       if (k === 0) continue;
       if (this.scale[i] !== this.scale[j]) resized++;
       if (this.drags[j] > 0 || this.drags[i] > 0) { if (this.drags[i] === 0) none++; else if (this.drags[i] > 1) two++; }
-      // a turn already under way: how much one frame's step differs from the last, as a share of the step
-      if (Math.abs(this.turn[i]) > 0.25 && Math.abs(this.turn[j]) > 0.25) {
+      // a turn already under way, on frames that came in time: how much one frame's step differs from the last
+      if (this.dt[i] < 25 && this.dt[j] < 25 && Math.abs(this.turn[i]) > 0.25 && Math.abs(this.turn[j]) > 0.25) {
         turned++;
         const d = this.turn[i] - this.turn[j], w = (this.rate[i] * (this.behind[i] - this.behind[j]) - this.rate[j] * (this.behind[j] - this.behind[at(k - 2 < 0 ? 0 : k - 2)])) / 1000;
         even.push(d); raw.push(d + w);
