@@ -53,8 +53,8 @@ int main(int c,char**v){static Suit f;f.name="tiffin";f.rig.load("out/tiffin.fit
        if(u.y<-.128f+0&&u.y>-.150f)return off;if(u.y<-.150f)return coal;return fade(mari,p.y,1.12f,1.40f,.88f);},chestW);
    f.add("boxgrip",[=](V p){V u=p-b-V(0,.186f,0);float d=XC(max(fabsf(u.x)-.052f,fabsf(u.y-.012f)-.013f),fabsf(u.z)-.012f,.004f);return SC(d,max(max(fabsf(u.x)-.036f,fabsf(u.y-.004f)-.010f),fabsf(u.z)-.03f),.002f);},b+V(-.06f,.17f,-.02f),b+V(.06f,.22f,.02f),.0026f,80,[=](V,V){return coalD;},chestW);}
   // ---------------------------------------------------------------- arms
-  f.arm("sleeve",1,{.0720f,.0630f,.0510f,-.100f,.93f,.0075f,coal,coalD,coalD,.026f,.0020f,760},[=](V p,V n,Col a){return a;});
-  f.arm("sleeve",-1,{.0720f,.0630f,.0510f,-.100f,.93f,.0075f,mari,coalD,coalD,.026f,.0020f,760},[=](V p,V n,Col a){if(a.z!=mari.z)return a;float x=fabsf(p.x);if(x>sh.x+.150f&&x<sh.x+.178f)return off;return x>sh.x+.178f?coal:a;});
+  f.arm("sleeve",1,{.0720f,.0630f,.0510f,-.100f,.93f,.0042f,coal,coalD,coalD,.026f,.0020f,760},[=](V p,V n,Col a){return a;});
+  f.arm("sleeve",-1,{.0720f,.0630f,.0510f,-.100f,.93f,.0042f,mari,coalD,coalD,.026f,.0020f,760},[=](V p,V n,Col a){if(a.z!=mari.z)return a;float x=fabsf(p.x);if(x>sh.x+.150f&&x<sh.x+.178f)return off;return x>sh.x+.178f?coal:a;});
   auto roof=[](float y,float z,float a){return max(y,y*cosf(a)+fabsf(z)*sinf(a));};
   for(int s:{1,-1}){string S_=s>0?"_l":"_r";auto W=f.two("upperarm"+S_,"clavicle"+S_,.22f);V s0(sh.x+.022f,sh.y+.006f,sh.z+.002f);
     // two shingles: the upper one over the lower

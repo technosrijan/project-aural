@@ -43,8 +43,8 @@ int main(int c,char**v){static Suit f;f.name="riff";f.rig.load("out/riff.fit");c
   // the little amplifier she carries: a speaker across the back
   {V a(0,1.330f,-.178f);f.add("amp",[=](V p){V u=p-a;u=rx(u,-.06f);float d=XC(poly(u.x,u.y,mirror({{0,.112f},{.072f,.112f},{.094f,.088f},{.094f,-.080f},{.074f,-.104f},{0,-.104f}})),fabsf(u.z)-.036f,.008f);float r=hypotf(u.x,u.y+.018f);if(u.z<0){d=inset(d,r-.0700f,.010f,.002f);if(r<.069f){float cone_=-.026f-(-.010f)*sat((r-.022f)/.044f)*-1.0f;(void)cone_;float cz=u.z+.036f;float h=r<.022f?.0125f-.18f*r*r/.022f:(.0195f-.012f*sat((r-.022f)/.034f));h=r>.058f?.0055f:h;d=max(d,h-cz);}d=inset(d,poly(u.x,u.y,{{-.076f,.066f},{.076f,.066f},{.076f,.096f},{-.076f,.096f}}),.003f,.0015f);for(int k=0;k<4;k++){V w=u-V(-.054f+k*.036f,.081f,-.040f);d=min(d,XC(hypotf(w.x,w.y)-.0098f,fabsf(w.z)-.0085f,.002f));}}return d;},a-V(.105f,.125f,.065f),a+V(.105f,.125f,.055f),.0028f,1150,[=](V p,V n){V u=rx(p-a,-.06f);float r=hypotf(u.x,u.y+.018f);if(u.z<-.020f){for(int k=0;k<4;k++)if(hypotf(u.x+.054f-k*.036f,u.y-.081f)<.0103f)return u.z<-.040f&&fabsf(u.x+.054f-k*.036f)<.002f&&u.y>.081f?pink:white;if(r<.0225f)return pink;if(r<.0570f)return inkL;if(r<.0700f)return inkD;if(u.y>.0665f&&u.y<.0955f&&fabsf(u.x)<.0755f)return inkD;}return fabsf(u.z)<.010f?white:cob;},chestW);}
   // ---------------------------------------------------------------- arms: one long sleeve, one cut short
-  f.arm("sleeve",1,{.0650f,.0535f,.0440f,-.085f,.93f,.0065f,cob,ink,ink,.028f,.0020f,760},[=](V p,V n,Col a){if(a.z==cob.z&&p.x>el.x+.055f&&p.x<el.x+.085f)return white;return a;});
-  f.arm("sleeve",-1,{.0650f,.0590f,.0520f,-.085f,.34f,.0060f,white,cob,ink,.020f,.0030f,420});
+  f.arm("sleeve",1,{.0650f,.0535f,.0440f,-.085f,.93f,.0042f,cob,ink,ink,.028f,.0020f,760},[=](V p,V n,Col a){if(a.z==cob.z&&p.x>el.x+.055f&&p.x<el.x+.085f)return white;return a;});
+  f.arm("sleeve",-1,{.0650f,.0590f,.0520f,-.085f,.34f,.0042f,white,cob,ink,.020f,.0030f,420});
   f.arm("under",-1,{.0465f,.0425f,.0330f,.105f,.97f,.0022f,ink,ink,ink,0,0,420});
   auto roof=[](float y,float z,float a){return max(y,y*cosf(a)+fabsf(z)*sinf(a));};
   // the shoulder that goes to eleven
