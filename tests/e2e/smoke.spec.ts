@@ -2159,12 +2159,14 @@ test('vesper: pictures to look over, in the lobby and in a match, from every sid
     await page.evaluate((t) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(t); a.stepFrames(2); }, t);
     await shot(n);
   }
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.lobby')!.style.opacity = '0'; });
   // the face up close, by looking at a small part of the same picture
   for (const [n, t, x, y, w] of [['face', 0.4, 356, 42, 130], ['face-side', 4.4, 356, 42, 130], ['upper', 0.4, 300, 30, 330], ['hands', 10.5, 330, 90, 200]] as const) {
     await page.evaluate(([t, x, y, w]) => { const a = (window as any).__aural; a.gfx.camera.setViewOffset(852, 393, x, y, w, (w * 393) / 852); a.lobbyAt(t); a.stepFrames(2); }, [t, x, y, w] as const);
     await page.screenshot({ path: `test-results/screens/v-${n}.png` });
   }
   await page.evaluate(() => (window as any).__aural.gfx.camera.clearViewOffset());
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.lobby')!.style.opacity = ''; });
   await page.evaluate(() => { const a = (window as any).__aural; a.lobbyHold(1); a.stepFrames(1); }); await page.waitForTimeout(1500);
   await page.evaluate(() => { const a = (window as any).__aural; a.lobbyAt(0.4); a.stepFrames(3); }); await shot('lobby-pistol');
   await page.evaluate(() => (window as any).__aural.stepFrames(0));
@@ -2182,7 +2184,7 @@ test('vesper: pictures to look over, in the lobby and in a match, from every sid
       for (let i = 1; i <= 3; i++) {
         const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = 0;
         b.w.gun[0] = (guns as readonly number[])[i - 1]; b.w.slot = 0;
-        b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = [0, 0.05, -1.4, 1.3][i] + (move ? 0 : 0); b.cmd.pitch = 0;
+        b.cmd.buttons = crouch ? 512 : 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = [0, 0.05, -1.4, 1.3][i] + (move ? 0 : 0); b.cmd.pitch = 0;
         b.s.pos.set([0, 0, -1.7, 1.7][i], 0.05, 53 + [0, 2.6, 3.0, 3.0][i]); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.crouch = crouch; b.s.yaw = b.cmd.yaw;
       }
       a.stepFrames(move ? 14 : 45);
