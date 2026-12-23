@@ -1435,13 +1435,92 @@ for (const half of [0, 1]) test(`sights after dying ${half + 1} of 2: the mark i
   expect(errors).toEqual([]);
 });
 
-test('the loading screen paints the mark, the bar and a tip', async ({ page }) => {
+test('the loading screen paints the squad, the mark, the bar and a tip, and iOS has its launch pictures', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./?boot=hold');
+  // an iPhone 15 on its side: the island left and right, the home bar below
+  await page.addStyleTag({ content: ':root { --sa-l: 59px; --sa-r: 59px; --sa-b: 21px; }' });
   await expect(page.locator('#boot h1')).toHaveText('AURAL');
+  await expect(page.locator('#boot .b-pic img.in')).toHaveCount(1);
   await page.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
   await page.waitForTimeout(1800);
   await expect(page.locator('#boot-tip')).toContainText('TIP');
   await page.screenshot({ path: 'test-results/screens/loading.png' });
+  // nothing at the bottom runs into anything else
+  const box = await page.evaluate(() => ['.b-mid', '.b-tip', '.b-load'].map((q) => document.querySelector('#boot ' + q)!.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
+  expect(box[0][2]).toBeLessThan(box[1][0]);
+  expect(Math.max(box[0][3], box[1][3])).toBeLessThanOrEqual(box[2][1] + 1);
+  const files = await page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel=apple-touch-startup-image], link[rel=apple-touch-icon], link[rel=manifest]')].map((l) => [l.href, l.media]));
+  expect(files.length).toBe(24);
+  for (const [href] of files) expect((await request.get(href)).ok(), href).toBe(true);
+  // the picture for this phone is there, and only one fits
+  const fits = await page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel=apple-touch-startup-image]')].filter((l) => /device-width: 393px.*height: 852px.*landscape/.test(l.media)).map((l) => l.href));
+  expect(fits).toHaveLength(1); expect(fits[0]).toContain('2556x1179');
+  // the squad's picture is slow to come: the blurred one stands in and the game loads on without it
+  await page.route('**/brand/squad.webp', () => { /* never answered */ });
+  await page.goto('./?boot=hold&slow', { waitUntil: 'commit' });
+  await page.waitForFunction(() => (window as any).__aural?.texturesReady?.(), null, { timeout: 60000 });
+  await page.screenshot({ path: 'test-results/screens/loading-first.png' });
+  await page.unroute('**/brand/squad.webp');
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto('./?boot=hold');
+  await expect(page.locator('#boot .b-pic img.in')).toHaveCount(1);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/loading-small.png' });
+  expect(errors.filter((e) => !/squad/.test(e))).toEqual([]);
+});
+
+test('new icon: everything is copied in the old Aural and pasted in a fresh one, and a bad paste changes nothing', async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  const mine: Record<string, string> = {
+    'aural.setup': '1', 'aural.name': 'Sriracha', 'aural.finishes': '{"0":2}', 'aural.map': 'kora',
+    'aural.profile': JSON.stringify({ agent: 5, xp: 9000, seenXp: 9000, matches: 41, wins: 22, kills: 300, deaths: 200, heads: 90, rounds: 0, best: 20, mvps: 3, modes: {}, recent: [], daily: { day: '', list: [] } }),
+  };
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript((m) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); for (const k in m) localStorage.setItem(k, m[k]); } }, mine);
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.evaluate(() => { const t = (window as any).__aural.tuning; t.gyro.sensitivity = 3.1; });
+  await page.locator('.ss-act[data-a=settings]').click();
+  await page.locator('.settings .st-row', { hasText: 'Copy everything' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/screens/carry-settings.png' });
+  await page.locator('.settings .st-row', { hasText: 'Copy everything' }).locator('button').click();
+  await expect(page.locator('.carry p')).toContainText('41 matches');
+  await page.screenshot({ path: 'test-results/screens/carry-copy.png' });
+  const text = await page.locator('.carry textarea').inputValue();
+  const old = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('aural.'))));
+
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 852, height: 393 }, baseURL: test.info().project.use.baseURL });
+  const fresh = await ctx.newPage(), bad: string[] = [];
+  fresh.on('pageerror', (e) => bad.push(e.message));
+  await fresh.goto('./');
+  await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await fresh.locator('.fs-carry').click();
+  const go = fresh.locator('.carry [data-a=paste]'), box = fresh.locator('.carry textarea');
+  const held = () => fresh.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const before = await held();
+  for (const wrong of ['hello', text.slice(0, -30), text.slice(0, 90) + (text[90] === 'A' ? 'B' : 'A') + text.slice(91)]) {
+    await box.fill(wrong);
+    await expect(fresh.locator('.carry .bad')).toBeVisible();
+    await go.click();
+    expect(await held()).toBe(before);
+  }
+  await fresh.screenshot({ path: 'test-results/screens/carry-bad.png' });
+  await box.fill(text);
+  await expect(fresh.locator('.cy-say')).toContainText('Sriracha');
+  await expect(go).toHaveText('Replace with the copy');
+  await fresh.screenshot({ path: 'test-results/screens/carry-paste.png' });
+  await Promise.all([fresh.waitForEvent('load', { timeout: 60000 }), go.click()]);
+  await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 90000 });
+  await expect(fresh.locator('.fs')).toHaveCount(0);
+  await expect(fresh.locator('.lb-me-txt b')).toHaveText('Sriracha');
+  const now = await fresh.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('aural.'))));
+  for (const k in old) if (k !== 'aural.profile') expect(now[k], k).toBe(old[k]);
+  const p = JSON.parse(now['aural.profile']); expect([p.xp, p.matches, p.agent, p.kills]).toEqual([9000, 41, 5, 300]);
+  await fresh.screenshot({ path: 'test-results/screens/carry-after.png' });
+  expect(bad).toEqual([]);
+  await ctx.close();
   expect(errors).toEqual([]);
 });
 

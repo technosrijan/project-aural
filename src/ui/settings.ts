@@ -1,4 +1,5 @@
 import { CATALOG } from '../arsenal/catalog';
+import { copyEverything, pasteEverything } from './carryUi';
 import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
 
 /**
@@ -415,6 +416,9 @@ export class SettingsScreen {
           { kind: 'head', id: 'g-fb', label: 'Shot feedback', paths: [] },
           { kind: 'toggle', id: 'dmg', label: 'Damage numbers', desc: 'Show how much damage each hit did, next to the target.', paths: ['game.damageNumbers'] },
           { kind: 'toggle', id: 'spread', label: 'Spread circle', desc: 'A ring around the crosshair showing where your next shot can land.', paths: ['game.spreadCircle'] },
+          { kind: 'head', id: 'g-carry', label: 'Move to a new icon', paths: [] },
+          { kind: 'action', id: 'carry-out', label: 'Copy everything', desc: 'Your level, challenges, settings, buttons, guns and finishes, as text to paste into a newly added Aural.', button: 'Copy', paths: [], run: () => void copyEverything() },
+          { kind: 'action', id: 'carry-in', label: 'Paste a copy', desc: 'Puts a copy from another Aural in place of what this one has. You see what’s in it first.', button: 'Paste', paths: [], run: () => pasteEverything() },
           { kind: 'head', id: 'g-adv', label: 'Match rules and recoil', adv: true, paths: [] },
           { kind: 'slider', id: 'buy', adv: true, label: 'Buy phase', desc: 'Seconds to shop at the start of each round in round-based modes.', paths: ['match.buyS'], min: 5, max: 40, step: 1, fmt: (v) => `${v} s` },
           { kind: 'slider', id: 'round', adv: true, label: 'Round time', desc: 'The round clock in round-based modes.', paths: ['match.roundS'], min: 30, max: 180, step: 5, fmt: (v) => `${v} s` },

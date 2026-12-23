@@ -36,28 +36,28 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icons/apple-touch-icon.png'],
+      includeAssets: ['icons/riff-180.png'],
       manifest: {
         name: 'Aural',
         short_name: 'Aural',
         description: 'Original tactical shooter prototype for iPhone',
         display: 'standalone',
         orientation: 'landscape',
-        background_color: '#0b0e14',
+        background_color: '#07060f',
         theme_color: '#0b0e14',
         start_url: '.',
         scope: '.',
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/riff-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/riff-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/riff-mask-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2}'],
         // a map's own big files (textures, models) download when the map is first played, then stay for offline play
         // (and the sharp texture set, which the game fetches itself a moment after it starts)
-        globIgnores: ['maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*'],
+        globIgnores: ['icons/*512*', 'maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*'],
         runtimeCaching: [
           // each map's sky and baked light: named by content, so a copy once fetched is good for ever
           { urlPattern: /\/assets\/(?:sky|light)-.+\.(?:webp|bin)$/, handler: 'CacheFirst', options: { cacheName: 'aural-light', expiration: { maxEntries: 24 } } },
