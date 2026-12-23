@@ -498,7 +498,7 @@ const FINE = 22;
 /** and the tiniest of those (glazing bars, bolts, slivers under 4 cm) stop at this distance already */
 const TINY = 9;
 /** narrow pieces up to a hand wide (sills, frames, rungs) stay in their part's own list, at its end, and stop with a part whose near edge is this far off */
-const NARROW = 30;
+const NARROW = 26;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
 function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[]; coarse: Mesh[] } {
   const tiny = new Set<number>(), narrow = new Set<number>();
