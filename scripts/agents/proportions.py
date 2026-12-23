@@ -15,10 +15,21 @@ def warp(name,P,j):
     return np.stack([x,y,z],1)
 def touch(name,P,C,head):
     x,y,z=P.T;ax=abs(x)
+    if name=='vesper': # the seat of the trousers ends where the legs part, with nothing hanging below
+        m=(C[:,:3].max(1)<.36)&(ax<.115)&(y<.935)&(y>.84)&(z>-.13)&(z<.12);P[m,1]+=((.935-y)*.72*ss(.115,.05,ax))[m]
+    if name=='lumen': # the back panel runs under the sash, not through it
+        m=(C[:,1]<C[:,0]-.02)&(C[:,1]<C[:,2]-.03)&(C[:,:3].max(1)<.6)&(C[:,2]>C[:,0]-.02)&(z<-.03);P[m,2]-=(.013*ss(.975,.995,y)*ss(1.13,1.09,y))[m]
     if name=='kite': # the goggles' strap lies on the hair all the way round, not in it
         m=head&(C[:,0]>.30)&(C[:,0]<.52)&(C[:,2]>.17)&(C[:,0]-C[:,2]<.24)&(y>1.66)&(y<1.76)&(z<.085);q=1+.075*ss(.085,.05,z);P[m,0]*=q[m];P[m,2]=-.02+(z[m]+.02)*q[m]
     if name=='bramble': # the beard sits on the cheek
         m=head&(C[:,:3].max(1)<.22)&(y<1.70)&(y>1.48)&(z>-.06);P[m,0]*=(1-.09*ss(.045,.075,ax)*ss(1.70,1.66,y))[m]
+CROTCH={'vesper':.865,'kite':.83,'bramble':.83,'lumen':.835}
+def seat(name,P,J,W,names):
+    # between the legs the trousers stay with the hips, so a wide stance never pulls them open
+    J=J.copy();w=W/255.;pe,tl,tr=(names.index(k) for k in('pelvis','thigh_l','thigh_r'));leg=(J==tl)|(J==tr);only=np.where(leg|(J==pe),w,0).sum(1)>.93;c=CROTCH[name]
+    k=np.where(only,ss(c-.035,c+.03,P[:,1])*ss(.125,.025,abs(P[:,0])),0);move=np.where(leg,w,0)*k[:,None];w=w-move;got=move.sum(1);at=np.where((J==pe).any(1),(J==pe).argmax(1),w.argmin(1));i=np.arange(len(P));sel=got>0
+    lost=np.where(J[i,at]==pe,0,w[i,at]);J[i[sel],at[sel]]=pe;w[i[sel],at[sel]]=np.where(lost[sel]>0,0,w[i[sel],at[sel]])+got[sel]+lost[sel]
+    q=np.floor(w/w.sum(1,keepdims=True)*255+1e-6).astype(int);q[i,q.argmax(1)]+=255-q.sum(1);return np.where(sel[:,None],J,J),np.where(sel[:,None],q,W)
 def run(src,dst):
     d=gzip.open(src).read();n=struct.unpack('<I',d[:4])[0];h=json.loads(d[4:4+n]);body=bytearray(d[4+n:]);name=h['name'];names=[b['n'] for b in h['bones']]
     B=np.array(h['bind']).reshape(-1,4,4).transpose(0,2,1);W=np.linalg.inv(B);j={a:W[i][:3,3].copy() for i,a in enumerate(names)};W2=W.copy();W2[:,:3,3]=warp(name,W[:,:3,3],j)
@@ -33,7 +44,8 @@ def run(src,dst):
         P2=warp(name,P,j);e=1e-4
         C=np.frombuffer(body,'u1',k*4,o+k*12).reshape(k,4)/255.;head=np.frombuffer(body,'u1',k*4,o+k*16).reshape(k,4)[:,0]==names.index('Head')
         # normals through the same change (inverse transpose, by differences)
-        J=np.stack([(warp(name,P+np.eye(3)[a]*e,j)-P2)/e for a in range(3)],2);N2=np.linalg.solve(J.transpose(0,2,1),N[:,:,None])[:,:,0];N2/=np.linalg.norm(N2,axis=1,keepdims=True)+1e-9;touch(name,P2,C,head);L.append((o,k,P2,N2));o+=k*24+l['corners']*2+(l['corners']%2)*2
+        J=np.stack([(warp(name,P+np.eye(3)[a]*e,j)-P2)/e for a in range(3)],2);Jb,Wb=(np.frombuffer(bytes(body[o+k*a:o+k*(a+4)]),'u1').reshape(k,4) for a in(16,20));Jb,Wb=seat(name,P,Jb,Wb,names);body[o+k*16:o+k*20]=Jb.astype('u1').tobytes();body[o+k*20:o+k*24]=Wb.astype('u1').tobytes()
+        N2=np.linalg.solve(J.transpose(0,2,1),N[:,:,None])[:,:,0];N2/=np.linalg.norm(N2,axis=1,keepdims=True)+1e-9;touch(name,P2,C,head);L.append((o,k,P2,N2));o+=k*24+l['corners']*2+(l['corners']%2)*2
     lo=min(a[2].min() for a in L);sz=max(a[2].max() for a in L)-lo
     for o,k,P,N in L:
         q=np.zeros((k,4),'<u2');q[:,:3]=np.round((P-lo)/sz*65535);body[o:o+k*8]=q.tobytes();m=np.zeros((k,4),'i1');m[:,:3]=np.round(N*127);body[o+k*8:o+k*12]=m.tobytes()

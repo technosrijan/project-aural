@@ -21,7 +21,7 @@ def order(I,nv):
 H=os.path.dirname(os.path.abspath(__file__));d=gzip.decompress(open(sys.argv[1],'rb').read());n=struct.unpack('<I',d[:4])[0];head=json.loads(d[4:4+n]);blob=d[4+n:];assert len(head['lods'])==2
 head.pop('clips',None);a,b=head['lods'];o=a['points']*24+a['corners']*2+(a['corners']%2)*2;N=b['points'];r=lambda t,k,at:np.frombuffer(blob,t,N*k,o+at*N).reshape(N,k)
 q=r('<u2',4,0);col=r('u1',4,12);J=r('u1',4,16);W=r('u1',4,20);I=np.frombuffer(blob,'<u2',b['corners'],o+24*N);P=(head['lo']+q[:,:3]/65535*head['size']).astype('<f4')
-open(H+'/out/far.in','wb').write(struct.pack('<II',N,len(I))+P.tobytes()+I.astype('<u4').tobytes());subprocess.check_call([H+'/out/far.exe',H+'/out/far.in',H+'/out/far.out',sys.argv[3] if len(sys.argv)>3 else '3600'])
+open(H+'/out/far.in','wb').write(struct.pack('<II',N,len(I))+P.tobytes()+I.astype('<u4').tobytes());subprocess.check_call([H+'/out/far.exe',H+'/out/far.in',H+'/out/far.out',sys.argv[3] if len(sys.argv)>3 else '5000'])
 f=open(H+'/out/far.out','rb').read();k,m=struct.unpack('<II',f[:8]);x=8;p=np.frombuffer(f,'<f4',k*3,x).reshape(k,3);x+=12*k;nn=np.frombuffer(f,'<f4',k*3,x).reshape(k,3);x+=12*k;s=np.frombuffer(f,'<i4',k,x);x+=4*k;i=np.frombuffer(f,'<u4',m,x)
 i,pm=order(i,k);p,nn,s=p[pm],nn[pm],s[pm];k=len(p);Q=np.zeros((k,4),'<u2');Q[:,:3]=np.round((p-head['lo'])/head['size']*65535).clip(0,65535);B=np.zeros((k,4),'i1');B[:,:3]=np.round(nn*127)
 # each corner's colour is what the skin around it shows on average, not what one corner happened to be
