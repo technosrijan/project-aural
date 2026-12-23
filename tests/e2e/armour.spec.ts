@@ -14,7 +14,7 @@ test('armour mockups', async ({ page }) => {
   // everyone but the first two with a gun that suits them
   const OWN = [0, 0, 2, 3, 8, 12, 13, 14];
   for (let i = 0; i < 8; i++) {
-    const n = NAMES[i];
+    const n = NAMES[i]; if (![1, 4, 6].includes(i)) continue;
     await page.locator(`.lb-agent[data-agent="${i}"]`).click();
     await page.waitForTimeout(2500);
     await page.evaluate((g) => { (window as any).__aural.lobbyHold(g); (window as any).__aural.stepFrames(1); }, OWN[i]);
@@ -22,7 +22,7 @@ test('armour mockups', async ({ page }) => {
     await page.evaluate(() => (window as any).__aural.stepFrames(40));
     await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(0.4); a.stepFrames(1); });
     await snap(`${n}-lobby`);
-    if (i === 0) await page.addStyleTag({ content: '.bare > *:not(#game):not(canvas) { opacity: 0 !important; }' });
+    if (i === 1) await page.addStyleTag({ content: '.bare > *:not(#game):not(canvas) { opacity: 0 !important; }' });
     await page.evaluate(() => document.body.classList.add('bare'));
     // turn: how far round it stands; the camera: how far off, how high, what it looks at, how wide
     const view = async (name: string, turn: number, at: number, dist: number, y: number, look: number, hfov: number, side = 0) => {

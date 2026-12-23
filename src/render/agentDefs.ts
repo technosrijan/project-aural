@@ -26,7 +26,7 @@ export const AGENTS: AgentDef[] = [
   // Sentinel: a lifeguard, and a duck
   { name: 'Floatie', file: 'floatie', turn: 0.36, hands: 'broad', pal: { glove: 0x101e33, guard: 0xf6f2ea, sleeve: 0x1d3350, cuff: 0x12b3d6, glow: 0x4fd8f5 } },
   // Initiator: a photographer with a lens for a face
-  { name: 'Shutter', file: 'shutter', turn: 0.36, hands: 'slim', pal: { glove: 0x1c1a20, guard: 0xfaf7f0, sleeve: 0xf0e4cb, cuff: 0xc2452d, glow: 0xff7a52 } },
+  { name: 'Shutter', file: 'shutter', turn: 0.36, hands: 'slim', pal: { glove: 0x1c1a20, guard: 0xfaf7f0, sleeve: 0xf0e4cb, cuff: 0xa8643a, glow: 0x8dffd8 } },
   // Controller: a snack machine
   { name: 'B4', file: 'b4', turn: 0.36, hands: 'broad', pal: { glove: 0x21161a, guard: 0xf7f3ea, sleeve: 0x3a2629, cuff: 0x86dcbc, glow: 0x9cf0cf } },
 ];
