@@ -1,4 +1,5 @@
 import { firstRun, needsFirstRun } from './ui/firstRun';
+import { welcomeBack } from './ui/saveUi';
 import { rectOf, setPromptDelay, updateViewport, vh } from './platform/viewport';
 import { MAP } from './sim/map';
 import './style.css';
@@ -113,7 +114,8 @@ const bootStep = () => {
   boot.set(0.4 + (bootGot.tex ? 0.3 : 0) + (bootGot.agents ? 0.22 : 0), !bootGot.tex ? 'Painting the map' : !bootGot.agents ? 'Waking the agents' : 'Lighting the scene');
 };
 bootStep();
-const bootDone = () => boot?.done();
+let welcomed = false;
+const bootDone = () => { boot?.done(); if (!welcomed) { welcomed = true; welcomeBack(); } };
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);

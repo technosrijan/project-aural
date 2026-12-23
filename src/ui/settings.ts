@@ -1,5 +1,5 @@
 import { CATALOG } from '../arsenal/catalog';
-import { copyEverything, pasteEverything } from './carryUi';
+import { backUp, hereCard, lastBackup, openRestore } from './saveUi';
 import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
 
 /**
@@ -84,6 +84,7 @@ const ICON: Record<string, string> = {
   audio: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
   interface: '<circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>',
   performance: '<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/>',
+  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
   developer: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
 };
 
@@ -96,6 +97,7 @@ export class SettingsScreen {
   private readonly pending = new Map<string, any>();
   private revertTimer = 0;
   private gyroStatus = '';
+  private backedUp = '';
   private readonly body: HTMLDivElement;
   private readonly rail: HTMLDivElement;
   private readonly bar: HTMLDivElement;
@@ -131,6 +133,7 @@ export class SettingsScreen {
 
   get open(): boolean { return this.el.style.display !== 'none'; }
   show(): void {
+    this.backedUp = '';
     this.el.style.display = '';
     this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
     this.render();
@@ -270,6 +273,7 @@ export class SettingsScreen {
       group!.appendChild(this.rowEl(r));
     }
     const rc = document.createElement('button');
+    rc.hidden = !c.rows.some((r) => r.paths.length);
     rc.className = 'st-resetcat';
     rc.textContent = `Reset ${c.name} to defaults`;
     rc.addEventListener('click', () => { this.resetRows(c.rows); this.hooks.sound('confirm'); this.render(); });
@@ -416,9 +420,6 @@ export class SettingsScreen {
           { kind: 'head', id: 'g-fb', label: 'Shot feedback', paths: [] },
           { kind: 'toggle', id: 'dmg', label: 'Damage numbers', desc: 'Show how much damage each hit did, next to the target.', paths: ['game.damageNumbers'] },
           { kind: 'toggle', id: 'spread', label: 'Spread circle', desc: 'A ring around the crosshair showing where your next shot can land.', paths: ['game.spreadCircle'] },
-          { kind: 'head', id: 'g-carry', label: 'Move to a new icon', paths: [] },
-          { kind: 'action', id: 'carry-out', label: 'Copy everything', desc: 'Your level, challenges, settings, buttons, guns and finishes, as text to paste into a newly added Aural.', button: 'Copy', paths: [], run: () => void copyEverything() },
-          { kind: 'action', id: 'carry-in', label: 'Paste a copy', desc: 'Puts a copy from another Aural in place of what this one has. You see what’s in it first.', button: 'Paste', paths: [], run: () => pasteEverything() },
           { kind: 'head', id: 'g-adv', label: 'Match rules and recoil', adv: true, paths: [] },
           { kind: 'slider', id: 'buy', adv: true, label: 'Buy phase', desc: 'Seconds to shop at the start of each round in round-based modes.', paths: ['match.buyS'], min: 5, max: 40, step: 1, fmt: (v) => `${v} s` },
           { kind: 'slider', id: 'round', adv: true, label: 'Round time', desc: 'The round clock in round-based modes.', paths: ['match.roundS'], min: 30, max: 180, step: 5, fmt: (v) => `${v} s` },
@@ -533,6 +534,14 @@ export class SettingsScreen {
           { kind: 'action', id: 'minute', label: 'Your last minute of play', desc: 'How evenly the last minute of a match ran on this phone, gyro included. Play first, then open this.', button: 'Show figures', paths: [], run: () => { this.hide(); h.lastMinute(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
+        ],
+      },
+      {
+        id: 'save', name: 'Save data', icon: 'save', blurb: 'Your progress lives on this phone only, and deleting Aural deletes it. A backup brings everything back.',
+        rows: [
+          { kind: 'custom', id: 'save-now', label: '', paths: [], build: () => { const d = document.createElement('div'); d.className = 'sv-card sv-now'; d.innerHTML = hereCard(); return d; } },
+          { kind: 'action', id: 'back-up', label: 'Back up', desc: 'Puts your level, challenges, settings, buttons, guns and finishes in one save file. Choose Save to Files to keep it in iCloud Drive or on this phone.', button: 'Back up', paths: [], status: () => this.backedUp || lastBackup(), run: async () => { this.backedUp = await backUp(); } },
+          { kind: 'action', id: 'restore', label: 'Restore', desc: 'Opens a save file and shows what’s in it before anything changes.', button: 'Restore', paths: [], run: () => openRestore((k) => h.sound(k)) },
         ],
       },
       {

@@ -1479,56 +1479,87 @@ test('the loading screen paints the squad, the mark, the bar and a tip, and iOS 
   expect(errors).toEqual([]);
 });
 
-test('new icon: everything is copied in the old Aural and pasted in a fresh one, and a bad paste changes nothing', async ({ page, browser }) => {
+test('save data: a backup file brings everything back on a new install, and a bad file changes nothing', async ({ page, browser }) => {
   test.setTimeout(300_000);
+  const at = Date.UTC(2026, 11, 23, 12);
   const mine: Record<string, string> = {
     'aural.setup': '1', 'aural.name': 'Sriracha', 'aural.finishes': '{"0":2}', 'aural.map': 'kora',
-    'aural.profile': JSON.stringify({ agent: 5, xp: 9000, seenXp: 9000, matches: 41, wins: 22, kills: 300, deaths: 200, heads: 90, rounds: 0, best: 20, mvps: 3, modes: {}, recent: [], daily: { day: '', list: [] } }),
+    'aural.profile': JSON.stringify({ agent: 5, xp: 9000, seenXp: 9000, matches: 41, wins: 22, kills: 300, deaths: 200, heads: 90, rounds: 0, best: 20, mvps: 3, modes: {}, recent: [{ kind: 'ffa', map: 'kora', won: 1, k: 20, d: 9, at }], daily: { day: '', list: [] } }),
   };
   await page.setViewportSize({ width: 852, height: 393 });
-  await page.addInitScript((m) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); for (const k in m) localStorage.setItem(k, m[k]); } }, mine);
+  await page.addInitScript((m) => {
+    if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); for (const k in m) localStorage.setItem(k, m[k]); }
+    // the share sheet, which a test browser hasn't got
+    const w = window as any; w.__shared = []; w.__cancel = false;
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d: { files: File[] }) => { if (w.__cancel) throw new DOMException('', 'AbortError'); w.__shared.push([Object.keys(d).join(), d.files[0].name, await d.files[0].text()]); } });
+  }, mine);
   await page.goto('./');
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
   await page.evaluate(() => { const t = (window as any).__aural.tuning; t.gyro.sensitivity = 3.1; });
   await page.locator('.ss-act[data-a=settings]').click();
-  await page.locator('.settings .st-row', { hasText: 'Copy everything' }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'test-results/screens/carry-settings.png' });
-  await page.locator('.settings .st-row', { hasText: 'Copy everything' }).locator('button').click();
-  await expect(page.locator('.carry p')).toContainText('41 matches');
-  await page.screenshot({ path: 'test-results/screens/carry-copy.png' });
-  const text = await page.locator('.carry textarea').inputValue();
-  const old = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('aural.'))));
+  await page.locator('.st-cat[data-cat=save]').click();
+  const row = page.locator('.settings .st-row[data-id=back-up]');
+  await expect(page.locator('.settings .sv-now')).toContainText('Sriracha');
+  await expect(row.locator('.st-status')).toHaveText('No backup yet');
+  await expect(page.locator('.settings .st-resetcat')).toBeHidden();
+  await page.screenshot({ path: 'test-results/screens/save-settings.png' });
+  await page.evaluate(() => { (window as any).__cancel = true; });
+  await row.locator('button').click();
+  await expect(row.locator('.st-status')).toHaveText('Not saved');
+  await page.evaluate(() => { (window as any).__cancel = false; });
+  await row.locator('button').click();
+  await expect(row.locator('.st-status')).toContainText('Last backup');
+  await page.screenshot({ path: 'test-results/screens/save-done.png' });
+  const [[keys, name, text]] = await page.evaluate(() => (window as any).__shared as string[][]);
+  expect(keys).toBe('files');
+  expect(name).toMatch(/^Aural save \d{4}-\d\d-\d\d\.json$/);
+  const old: Record<string, string> = JSON.parse(text).data;
 
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 852, height: 393 }, baseURL: test.info().project.use.baseURL });
   const fresh = await ctx.newPage(), bad: string[] = [];
   fresh.on('pageerror', (e) => bad.push(e.message));
   await fresh.goto('./');
   await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
-  await fresh.locator('.fs-carry').click();
-  const go = fresh.locator('.carry [data-a=paste]'), box = fresh.locator('.carry textarea');
+  await fresh.screenshot({ path: 'test-results/screens/save-first.png' });
+  await fresh.locator('.fs-restore').click();
+  await fresh.screenshot({ path: 'test-results/screens/save-empty.png' });
   const held = () => fresh.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
   const before = await held();
-  for (const wrong of ['hello', text.slice(0, -30), 'https://example.com/']) {
-    await box.fill(wrong);
-    await expect(fresh.locator('.carry .bad')).toBeVisible();
-    await go.click();
+  const pick = async (body: string) => {
+    const [ch] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.locator('.sv-save [data-a=pick]').click()]);
+    await ch.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) });
+  };
+  for (const wrong of ['hello', text.slice(0, -60)]) {
+    await pick(wrong);
+    await expect(fresh.locator('.sv .bad')).toBeVisible();
+    await expect(fresh.locator('.sv [data-a=go]')).toBeHidden();
     expect(await held()).toBe(before);
   }
-  await fresh.screenshot({ path: 'test-results/screens/carry-bad.png' });
-  // as an iPhone handed the first version's copies back: its start taken for a web address and put in small letters
-  const [body, end] = text.split(' ').pop()!.split('.');
-  await box.fill(`aural-copy-1:${body}:${end}`);
-  await expect(fresh.locator('.cy-say')).toContainText('Sriracha');
-  await expect(go).toHaveText('Replace with the copy');
-  await fresh.screenshot({ path: 'test-results/screens/carry-paste.png' });
-  await Promise.all([fresh.waitForEvent('load', { timeout: 60000 }), go.click()]);
+  await fresh.screenshot({ path: 'test-results/screens/save-bad.png' });
+  // a text copy from before save files, as an iPhone handed it back: its start in small letters
+  await fresh.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => { throw new Error('no'); } } }); });
+  await fresh.locator('.sv [data-a=old]').click();
+  await fresh.locator('.sv-line').fill('aural-copy-1:' + Buffer.from(JSON.stringify(old)).toString('base64'));
+  await expect(fresh.locator('.sv-save')).toContainText('Sriracha');
+  await expect(fresh.locator('.sv footer p')).toContainText('small error');
+  await fresh.locator('.sv [data-a=close]').click();
+  expect(await held()).toBe(before);
+
+  await fresh.locator('.fs-restore').click();
+  await pick(text);
+  await expect(fresh.locator('.sv-save')).toContainText('Sriracha');
+  await fresh.screenshot({ path: 'test-results/screens/save-ready.png' });
+  await Promise.all([fresh.waitForEvent('load', { timeout: 60000 }), fresh.locator('.sv [data-a=go]').click()]);
   await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 90000 });
+  await expect(fresh.locator('.sv-toast')).toContainText('Welcome back, Sriracha');
+  await fresh.screenshot({ path: 'test-results/screens/save-after.png' });
   await expect(fresh.locator('.fs')).toHaveCount(0);
   await expect(fresh.locator('.lb-me-txt b')).toHaveText('Sriracha');
   const now = await fresh.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('aural.'))));
   for (const k in old) if (k !== 'aural.profile') expect(now[k], k).toBe(old[k]);
+  expect(Number(now['aural.backup'])).toBe(Date.parse(JSON.parse(text).savedAt));
   const p = JSON.parse(now['aural.profile']); expect([p.xp, p.matches, p.agent, p.kills]).toEqual([9000, 41, 5, 300]);
-  await fresh.screenshot({ path: 'test-results/screens/carry-after.png' });
   expect(bad).toEqual([]);
   await ctx.close();
   expect(errors).toEqual([]);

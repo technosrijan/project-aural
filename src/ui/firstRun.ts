@@ -1,5 +1,5 @@
 import { PRESETS } from '../hud/presets';
-import { pasteEverything } from './carryUi';
+import { openRestore } from './saveUi';
 import type { Tuning } from '../config/tuning';
 
 /**
@@ -48,12 +48,11 @@ export function firstRun(t: Tuning, h: FirstRunHooks): void {
     '<div class="fs-holds" data-k="hold">' + HOLDS.map((o) => `<button data-v="${o.id}"${o.id === hold ? ' class="on"' : ''}>${phone(o.id)}<b>${o.name}</b><small>${o.line}</small></button>`).join('') + '</div>' +
     `<div class="fs-row"><span>Turn the phone to aim</span>${seg('gyro', GYRO, gyro)}</div>` +
     `<div class="fs-row"><span>Look speed</span>${seg('speed', SPEEDS, speed)}</div>` +
-    '<div class="fs-foot"><small>You can change all of this in Settings.</small><button class="fs-carry">I have a copy to paste</button><button class="fs-go">Ready</button></div></div>';
+    '<div class="fs-foot"><small>You can change all of this in Settings.</small><button class="fs-restore">Restore my progress</button><button class="fs-go">Ready</button></div></div>';
   el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
-    // a new Home Screen icon, with everything still in the old one
-    if (b.classList.contains('fs-carry')) { h.sfx('tap'); pasteEverything(); return; }
+    if (b.classList.contains('fs-restore')) { h.sfx('tap'); openRestore(h.sfx); return; }
     if (b.classList.contains('fs-go')) {
       h.sfx('confirm');
       h.preset(PRESETS.findIndex((p) => p.id === hold));
