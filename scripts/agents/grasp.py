@@ -52,21 +52,25 @@ def solve(h,g,R0,p0,x0,want,fix=None,palm=None,wR=.35,wx=.10,wp=.4,tipw=None,tou
     a0=1 if h.S=='r' else 0;wn=.45
     def res(v,full=False):
         R=R0@ax(v[:3],np.linalg.norm(v[:3])) if np.linalg.norm(v[:3])>1e-9 else R0;t=p0+v[3:6];x=v[6:];F=h.fk(x);r=[]
-        pal=look(g,(R@h.palm.T).T+t)-.0190*k;r+=[60*np.minimum(0,pal)*4/4]
+        pal=look(g,(R@h.palm.T).T+t)-.0190*k;r+=[80*np.minimum(0,pal)]
         inner=(R@(np.array([[sgn*.0195*k,y*h.pl,z] for y,z in palm or [(.55,.012),(.8,.0)]]).T)).T+t;dp=look(g,inner);r+=[14*dp]
         for f in F:
             P=(R@F[f].T).T+t;rad=(RAD[f] if f!='thumb' else .0125)*k
             q=np.concatenate([P[j]+(P[j+1]-P[j])*np.linspace(0 if j else .35,1,5)[:,None] for j in range(3)]);rr=np.linspace(1,.86,len(q))*rad
-            d=look(g,q)-rr;r+=[(60 if not(f=='index' and h.S=='r') else 18)*np.minimum(0,d)]
+            d=look(g,q)-rr;r+=[(95 if not(f=='index' and h.S=='r') else 20)*np.minimum(0,d)]
             if touch is None or f in touch: seg=d[[7,12,14]] if f!='thumb' else d[[12,14]];r+=[9*np.maximum(0,seg)]
             for j,pt,w in want.get(f,[]): r+=[w*(P[j]-pt)]
         r+=[wR*v[:3],wp*10*v[3:6],wx*(x-x0),.2*np.minimum(0,x-lo)*10,.2*np.maximum(0,x-hi)*10,.5*(x[[3,7,11,15]]-.62*x[[2,6,10,14]]),wn*np.diff(x[1:16:4])[a0:],wn*np.diff(x[2:16:4])[a0:],.3*(x[1:16:4]-x[2:16:4])[a0:]*.5]
         r=np.concatenate(r);return r
-    v=np.r_[np.zeros(6),x0]
-    v=least_squares(res,v,method='trf',max_nfev=60).x
+    best=None
+    for m,out in((1,0),(.55,.010),(.75,.018),(.35,.028),(.6,.030)):
+        a=x0.copy();a[1:16]*=m;a[[0,4,8,12]]=x0[[0,4,8,12]];w=least_squares(res,np.r_[np.zeros(3),-out*(R0[:,0]*sgn),a],method='trf',max_nfev=45)
+        if best is None or w.cost<best.cost: best=w
+    v=best.x
     R=R0@(ax(v[:3],np.linalg.norm(v[:3])) if np.linalg.norm(v[:3])>1e-9 else np.eye(3));F=h.fk(v[6:]);pen=0
     for f in F:
-        P=(R@F[f].T).T+p0+v[3:6];pen=max(pen,-(look(g,P[1:])-RAD.get(f,.0125)*k*.9).min())
+        P=(R@F[f].T).T+p0+v[3:6];q=np.concatenate([P[j]+(P[j+1]-P[j])*np.linspace(.35,1,6)[:,None] for j in range(3)]);e=-(look(g,q)-RAD.get(f,.0125)*k*.86).min()
+        if not(f=='index' and h.S=='r'): pen=max(pen,e)
     return R,p0+v[3:6],v[6:],pen
 if __name__=='__main__':
     A=Ag(ARGS[1]);k=dict(riff=.90,tiffin=.99)[os.path.basename(ARGS[1])[:-6]];out={}
@@ -77,7 +81,7 @@ if __name__=='__main__':
             x,y,z,w=q[3:7];return toA(np.array(q[:3])+M([0]*3,[x,y,z,w])[:3,:3]@np.array(pt))
         gr=sdf(P,I,np.array([-.09,-.11,-.09]),np.array([.09,.08,.13]))
         gR=lambda p:grip(p,fp['gripR'])
-        H=Hand(A,'r',k);R0=turn((.10,-.16,1),(0,1,.20));p0=-R0@np.array([-.0195*k-.0105,H.pl*1.0,.007])
+        H=Hand(A,'r',k);R0=turn((.10,-.16,1),(0,1,.20));half=next((w for w in np.arange(.006,.032,.001) if look(gr,np.array([[-w,0,0]]))[0]>0),.0105);p0=-R0@np.array([-.0195*k-half,H.pl*1.0,.007])
         x0=[.03,.35,.7,.4]+[0,1.2,1.25,.7]+[-.03,1.25,1.25,.7]+[-.08,1.3,1.2,.7]+[.15,.1,-.25,.45,.35]
         ty,tz=TRG[key];tr=toA((0,ty,tz))+np.array([0,0,.0112*k]);want=dict(index=[(3,tr+np.array([.004,0,0]),16),(2,tr+np.array([-.022,.002,-.008]),8)],thumb=[(3,gR((-.030,.036,-.014)),3)],middle=[(0,gR((.032,.013,-.010)),2)])
         R,t,x,e=solve(H,gr,R0,p0,x0,want,palm=[(.45,.004),(.75,-.004)],touch=('middle','ring','pinky'),wR=2.5,wp=2.5)

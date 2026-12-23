@@ -99,9 +99,9 @@ struct Suit:Figure{
     if(o.cuff>0)side("glovecuff",s,[=](V p){V q=p-V(ha.x-.004f,ha.y-.001f,ha.z+.001f);float a=oct(q.y*1.06f,q.z*.98f,.0415f*k,.004f);return XC(a,fabsf(q.x)-o.cuff,.0045f);},V(ha.x-.05f,ha.y-.06f,ha.z-.06f),V(ha.x+.04f,ha.y+.06f,ha.z+.06f),.0024f,110,[=](V,V){return o.cuffc;},rigid("hand"+S_));
     // back of the hand: a tapered shield, and a bar over the knuckles
     float zc=(kn.z+ha.z)*.5f+.006f,top=ha.y+.0115f*k;
-    auto mk=[=](V p){return poly(p.x-ha.x,p.z-zc,{{pl*.34f,-.0060f*k},{pl*.68f,-.0095f*k},{pl*.68f,.0095f*k},{pl*.34f,.0060f*k}});};
-    Poly bk{{pl*.10f,-.017f*k},{pl*.24f,-.024f*k},{pl*.80f,-.031f*k},{pl*.80f,.031f*k},{pl*.24f,.024f*k},{pl*.10f,.017f*k}};
-    side("handplate",s,[=](V p){V q=p-V(ha.x,mixf(top+.0050f,kn.y+.0122f*k+.0052f,sat((p.x-ha.x)/pl)),zc);float d=XC(poly(q.x,q.z,bk),fabsf(q.y+fabsf(q.z)*.12f)-.0048f,.0034f);return inset(d,mk(p),.0016f,.0010f);},V(ha.x,ha.y,ha.z-.05f),V(kn.x+.02f,ha.y+.035f,ha.z+.06f),.0018f,120,[=](V p,V n){return mk(p)<.0f&&n.y>.3f?o.mark:o.plate;},rigid("hand"+S_));
+    auto mk=[=](V p){return poly(p.x-ha.x,p.z-zc,{{pl*.46f,-.0065f*k},{pl*.69f,-.0095f*k},{pl*.69f,.0095f*k},{pl*.46f,.0065f*k}});};
+    Poly bk{{pl*.28f,-.016f*k},{pl*.38f,-.023f*k},{pl*.80f,-.031f*k},{pl*.80f,.031f*k},{pl*.38f,.023f*k},{pl*.28f,.016f*k}};
+    side("handplate",s,[=](V p){V q=p-V(ha.x,mixf(top+.0062f,kn.y+.0122f*k+.0052f,sat((p.x-ha.x)/pl)),zc);float d=XC(poly(q.x,q.z,bk),fabsf(q.y+fabsf(q.z)*.12f)-.0048f,.0034f);return inset(d,mk(p),.0016f,.0010f);},V(ha.x,ha.y,ha.z-.05f),V(kn.x+.02f,ha.y+.035f,ha.z+.06f),.0018f,120,[=](V p,V n){return mk(p)<.0f&&n.y>.3f?o.mark:o.plate;},rigid("hand"+S_));
     side("knuckles",s,[=](V p){V q=p-V(kn.x-.003f,kn.y+.0152f*k,kn.z);float w=.034f*k;return XC(XC(fabsf(q.z)-w,fabsf(q.x)-.0095f*k,.0040f),fabsf(q.y+q.z*q.z*3.0f)-.0050f*k,.0030f);},V(kn.x-.03f,kn.y-.02f,kn.z-.05f),V(kn.x+.03f,kn.y+.035f,kn.z+.05f),.0018f,56,[=](V,V){return o.plate;},rigid("hand"+S_));
     const char*N[4]={"index","middle","ring","pinky"};
     for(int q=0;q<4;q++)for(int j=0;j<2;j++){V a=fg[q][j],b=fg[q][j+1];float L=b.x-a.x,g=(q==3?.0100f:.0115f)*k,yaw=atan2f(b.z-a.z,L),cy=cosf(yaw),sy=sinf(yaw);V c(a.x+(b.x-a.x)*(j?.50f:.60f),a.y+g*1.03f+(b.y-a.y)*.5f,a.z+(b.z-a.z)*(j?.50f:.60f));float hl=L*(j?.34f:.28f),hw=g*(j?.74f:.80f);
