@@ -38,7 +38,7 @@ export class Pacer {
     const T = Pacer.TICK_MS;
     if (!warm || dtMs > 100 || !(intervalMs > 4)) { this.reset(); return dtMs; }
     const ticks = Math.round(intervalMs / T);
-    this.locked = ticks >= 1 && ticks <= 2 && Math.abs(intervalMs / T - ticks) < 0.07 * ticks;
+    this.locked = ticks >= 1 && ticks <= 2 && Math.abs(intervalMs / T - ticks) < 0.12 * ticks;
     if (!this.locked) return this.smoothed(dtMs, intervalMs);
     const iv = ticks * T;
     // refreshes this frame covers. A late callback is followed by an early one, so what one frame

@@ -1474,7 +1474,7 @@ test('smoothness: the switch reopens the game the other way, both ways draw a ma
     a.tuning.gyro.mode = 'always'; a.tuning.gyro.sensitivity = 1; a.controls.gyroActive = true; a.gfx.forceScale = 0.15;
     let off = 0;
     for (let i = 0; i < 330; i++) {
-      const next = [0, 4, 1, 3, 0, 2][i % 6], ms = T + next - off; off = next;
+      const next = [1, 1, 3, 3, 4, 4, 2, 2, 0, 0][i % 10], ms = T + next - off; off = next;
       a.controls.gyroRs.push(a.lastFrame() + ms - next - 3, 100, 0);
       const y0 = a.viewNow().yaw; a.stepFrames(1, ms); let d = a.viewNow().yaw - y0; if (d < -3) d += 2 * Math.PI;
       if (i > 150) out.push((d * 180) / Math.PI);
