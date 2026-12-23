@@ -118,7 +118,7 @@ varying float vGlow;`);
   edge *= (0.2 + 0.8 * smoothstep(-0.1, 0.75, dot(vn, vec3(-0.62, 0.72, -0.31)))) * smoothstep(-0.45, 0.15, vn.y);`}
 ${opts.line ? `
   // the line's own colour, whatever it lies on: added to blue or white it would turn pink
-  outgoingLight = mix(outgoingLight, uRimColor * 1.15, edge * min(1.0, uRim * 0.85));` : `
+  outgoingLight = mix(outgoingLight, uRimColor * 1.15, edge * min(1.0, uRim * 1.05));` : `
   outgoingLight += uRimColor * edge * uRim * 0.85;`}` : `
   outgoingLight += uRimColor * (rim * rim * rim) * uRim;`}
   outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlowK, max(vGlow, 0.0));

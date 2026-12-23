@@ -472,7 +472,7 @@ function startMatch(): void {
   if (choice.kind === 'practice') { startPractice(); return; }
   clearPlay();
   // a new match: everyone may play a different agent
-  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
+  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * AGENTS.length);
   const m = tuning.match;
   const setup = setupMode(choice.kind as ModeId, { size: choice.kind === 'duel' ? choice.duelSize : choice.size, length: choice.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const kind = setup.kind;
@@ -1523,7 +1523,7 @@ function enterPlay(): void {
 function hostNetMatch(cfg: HostStartConfig): void {
   enterPlay();
   clearPlay();
-  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
+  enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * AGENTS.length);
   const m = tuning.match;
   const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
   const mine = cfg.humans.filter((h) => h.squad === 0).length, theirs = cfg.humans.length - mine;

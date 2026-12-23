@@ -94,7 +94,7 @@ export async function loadAgents(): Promise<AgentLib> {
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
   return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])),
-    grips: AGENTS.map((d) => { const t = (GRASPS as Record<string, Record<string, number[][]>>)[d.name.toLowerCase()]; return CATALOG.map((g) => (t?.[g.key] ? gripsOf(t[g.key]) : null)); }) };
+    grips: AGENTS.map((d) => { const t = (GRASPS as Record<string, Record<string, number[][]>>)[d.hands]; return CATALOG.map((g) => (t?.[g.key] ? gripsOf(t[g.key]) : null)); }) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -596,14 +596,30 @@ export const MANNERS: Manner[] = [
   { stock: [-0.008, -0.045, 0.14], rest: { x: -0.17, y: -0.34, z: 0.22, pitch: -0.52, yaw: 0.42, roll: 0.06, twist: -0.4, nod: -0.02, tilt: 0, look: 0, lean: 0 }, round: 13, breath: 0.006, moves: [
     { at: [1.6, 2.3, 5.4, 6.2], to: { nod: 0.28, look: 0.4, y: -0.32, pitch: -0.34, yaw: 0.5 } },
     { at: [7.6, 8.2, 9.8, 10.6], to: { look: -0.5, nod: -0.1 } } ] },
-  // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
-  { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.006, moves: [
-    { at: [2.8, 4.0, 6.2, 7.6], to: { y: -0.23, z: 0.33, roll: 0.55, pitch: 0.24, nod: 0.2, look: 0.05 } },
-    { at: [9.6, 10.6, 13.0, 14.2], to: { y: -0.42, pitch: -0.12, tilt: 0.14, look: -0.42, nod: -0.02, twist: -0.24 } } ] },
-  // Lumen: low and close. Raises it slowly to look down the sight at something far off, and lets it sink again.
-  { rest: { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
-    { at: [2.4, 4.4, 7.4, 9.4], to: { x: -0.085, y: -0.09, z: 0.23, pitch: 0.07, yaw: 0.42, roll: 0, twist: -0.42, nod: -0.04, tilt: -0.15, look: 0.3 } },
-    { at: [11.2, 12.2, 13.2, 14.4], to: { nod: 0.2, look: 0.15, y: -0.34 } } ] },
+  // Drizzle: muzzle to the ground, out of the wet. Holds still, then looks up to see if it's stopped.
+  { stock: [0, -0.055, 0.115], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.62, yaw: 0.5, roll: 0.08, twist: -0.36, nod: 0, tilt: -0.06, look: 0, lean: 0 }, round: 14, breath: 0.004, moves: [
+    { at: [1.8, 2.8, 5.4, 6.4], to: { nod: -0.24, look: 0.12, tilt: 0.04 } },
+    { at: [8.2, 8.8, 10.4, 11.2], to: { look: -0.5, nod: 0.08, twist: -0.28 } } ] },
+  // Nilnil: square on his line. Shifts his weight, never quite still.
+  { stock: [-0.03, -0.235, 0.115], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.1, yaw: 0.95, roll: 0.1, twist: -0.18, nod: -0.05, tilt: 0, look: 0, lean: 0 }, round: 12, breath: 0.006, moves: [
+    { at: [1.0, 1.6, 5.0, 5.6], to: { lean: 0.07, nod: 0.02 }, sway: ['tilt', 0.07, 0.8] },
+    { at: [7.4, 8.0, 9.6, 10.2], to: { look: 0.55, nod: -0.02, twist: -0.05 } } ] },
+  // Hustle: one arm up, gun to the lights. Points it at the sky on the beat.
+  { stock: [-0.02, -0.3, 0.12], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.8, yaw: 1.0, roll: -0.1, twist: -0.16, nod: -0.08, tilt: -0.1, look: 0, lean: 0 }, round: 10, breath: 0.004, moves: [
+    { at: [1.0, 1.5, 4.6, 5.2], to: { nod: 0.04 }, sway: ['tilt', 0.14, 1.0] },
+    { at: [6.2, 6.7, 8.4, 9.0], to: { pitch: 1.0, y: -0.33, look: 0.3, lean: -0.06 } } ] },
+  // Floatie: easy across the chest. Scans the water, one end to the other.
+  { stock: [-0.02, -0.15, 0.13], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: 0.34, yaw: 0.86, roll: 0, twist: -0.24, nod: -0.02, tilt: 0.08, look: 0, lean: 0 }, round: 15, breath: 0.006, moves: [
+    { at: [1.6, 3.0, 4.4, 5.4], to: { look: 0.6, nod: -0.06 } },
+    { at: [5.6, 7.0, 9.0, 10.2], to: { look: -0.55, nod: -0.06, twist: -0.36 } } ] },
+  // Shutter: low and ready. Finds her frame, tilts, and holds it.
+  { stock: [0.01, -0.03, 0.105], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.3, yaw: 0.46, roll: 0.05, twist: -0.42, nod: 0.05, tilt: -0.08, look: 0, lean: 0 }, round: 13, breath: 0.004, moves: [
+    { at: [1.8, 2.4, 5.0, 5.8], to: { tilt: 0.24, nod: -0.05, lean: 0.06 } },
+    { at: [7.4, 8.0, 9.8, 10.6], to: { look: 0.45, tilt: -0.2, nod: -0.02 } } ] },
+  // B4: planted, humming. Leans over now and then to see what got stuck.
+  { stock: [-0.05, -0.18, 0.165], rest: { x: -0.17, y: -0.36, z: 0.2, pitch: -0.16, yaw: 0.92, roll: 0.12, twist: -0.16, nod: 0, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.003, moves: [
+    { at: [2.4, 3.6, 6.0, 7.2], to: { nod: 0.3, lean: 0.05, look: 0.06 } },
+    { at: [9.4, 9.8, 10.6, 11.0], to: { tilt: 0.16, look: -0.2 } } ] },
 ];
 /** the same manner with a pistol: both hands on a short grip can't reach out to the side, so it sits closer to the middle */
 function sidearm(p: Pose): void { p.yaw *= 0.45; p.x = p.x * 0.6 - 0.01; p.z += 0.06; p.roll *= 0.6; p.pitch = p.pitch * 0.7 - 0.12; }

@@ -21,8 +21,12 @@ import { finishOf, lobbyPick, pickFinish, pickLobby } from '../arsenal/finishPic
 const ROLES = [
   { role: 'Duelist', line: 'Plays every fight by ear. The shoulder goes to eleven, and so does she.' },
   { role: 'Sentinel', line: 'Indicates before he peeks, and always leaves a receipt.' },
-  { role: 'Anchor', line: 'A siege gardener. Bramble plants himself on a site and is very hard to pull out.' },
-  { role: 'Support', line: 'The lamplighter. Lumen finds the way through, and brings everyone along it.' },
+  { role: 'Controller', line: 'Brings the weather with her. The wiper is on, the visibility is yours to worry about.' },
+  { role: 'Initiator', line: 'Has never let one in. Throws the ball first, asks for the replay later.' },
+  { role: 'Duelist', line: 'Last one off the floor. Every bullet she fires has a beat to it.' },
+  { role: 'Sentinel', line: 'On duty wherever there is no water. The duck sees everything.' },
+  { role: 'Initiator', line: 'Never misses the moment. If you saw the flash, you are already in the picture.' },
+  { role: 'Controller', line: 'A snack machine that walked out of the staff room. Exact change only.' },
 ];
 const CLS: Record<GunClass, string> = { sidearm: 'Sidearm', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Rifle', sniper: 'Sniper', heavy: 'Heavy' };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
