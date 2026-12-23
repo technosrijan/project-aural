@@ -201,7 +201,12 @@ export class Audio {
       g.connect(v); v.connect(this.verbSend);
     }
     s.start(at > 0 ? c.currentTime + at : 0);
+    // what is still to come or runs on for a while can be called off when you leave the match
+    if (at > 0.02 || buf.duration > 0.9) { this.pending.add(s); s.onended = () => { this.pending.delete(s); }; }
   }
+  private readonly pending = new Set<AudioBufferSourceNode>();
+  /** You left the match: a reload halfway, a round's jingle, a blast rolling in, none of it follows you out. */
+  hush(): void { for (const s of this.pending) { s.onended = null; try { s.stop(); } catch { /* not started yet, or over */ } } this.pending.clear(); }
 
   /** Builds a gun's sounds if they aren't built yet. */
   prepareGun(id: number): void {

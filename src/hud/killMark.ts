@@ -50,6 +50,8 @@ export class KillMark {
     this.draw(t);
   }
 
+  stop(): void { this.at = -1; this.el.style.visibility = 'hidden'; }
+
   draw(t: number): void {
     const c = this.c; if (!c) return;
     const hue = this.head ? GOLD : HOT, leave = clamp((t - (this.life - 190)) / 190);

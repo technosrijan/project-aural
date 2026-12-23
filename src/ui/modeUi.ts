@@ -105,6 +105,9 @@ export class ModeUi {
     if (left !== this.deckLeft) { this.deckLeft = left; this.deckClock.textContent = `Round starts in ${left}`; }
   }
 
+  /** Leaving a match, whatever state it is in: both screens go. */
+  clear(): void { this.deathPicker(false, Item.None); this.cards(false, null, null, -1, 0); }
+
   private setDeckPick(i: number): void {
     this.deckPick = i;
     this.deckCards.forEach((b, k) => b.classList.toggle('sel', k === i));

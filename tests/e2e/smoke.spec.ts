@@ -627,6 +627,105 @@ test('armful: every gun in every agent\'s hands in the lobby (pictures for revie
   expect(errors).toEqual([]);
 });
 
+/** What a match may leave on screen, and must not once you're back in the lobby. */
+async function leftBehind(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const c of ['dead', 'dead-card', 'scoped', 'sighted', 'picking', 'deck-open', 'shop-open', 'in-match', 'over-open', 'board-open', 'hud-editing']) if (document.body.classList.contains(c)) out.push('body.' + c);
+    const shown = (e: HTMLElement) => { const r = e.getBoundingClientRect(), v = (e as any).checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true; return v && r.width > 1 && r.height > 1; };
+    for (const q of ['.mu-pick', '.mu-deck', '.m-board', '.m-over', '.m-shop', '.m-act', '.m-banner', '.m-obj', '.m-veil', '.m-smokes', '.intro', '.c-scope', '.c-death', '.c-feed-row', '.c-callout', '.c-notice', '.c-marker', '.c-reload', '.joy-base', '.sprint-badge', '.settings', '.radar', '#hud'])
+      for (const e of document.querySelectorAll<HTMLElement>(q)) if (shown(e)) { out.push(q); break; }
+    // nothing lies over the lobby anywhere
+    for (let i = 1; i < 14; i++) for (let j = 1; j < 8; j++) {
+      const e = document.elementFromPoint((innerWidth * i) / 14, (innerHeight * j) / 8);
+      if (e && !e.closest('.lobby') && e.tagName !== 'CANVAS' && e !== document.body && e !== document.documentElement) out.push(`over the lobby: ${e.className || e.tagName}`);
+    }
+    return [...new Set(out)];
+  });
+}
+/** Lobby, pick a mode, Play; then straight into the live part. */
+async function playMode(page: Page, kind: string, live = true): Promise<void> {
+  await page.locator('.lb-change').dispatchEvent('click');
+  await page.locator(`.mode-card[data-kind=${kind}]`).dispatchEvent('click');
+  await page.locator('.lb-done').dispatchEvent('click');
+  await page.locator('.start-btn.play').dispatchEvent('click');
+  await page.waitForFunction((k) => (window as any).__aural.sim.match?.kind === k && !document.querySelector('.lobby'), kind, { timeout: 20_000 });
+  if (live) {
+    await page.evaluate(() => { const s = (window as any).__aural.sim; if (s.match.phase === 0) s.match.phaseEnd = s.tick + 1; });
+    await page.waitForFunction(() => (window as any).__aural.sim.match.phase === 1, null, { timeout: 20_000 });
+  }
+}
+/** You go down: a fall out of the map, which counts in every mode. */
+async function die(page: Page): Promise<void> {
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.player.pos.y = -30; });
+  await page.waitForFunction(() => !(window as any).__aural.sim.you.alive && document.body.classList.contains('dead'), null, { timeout: 10_000 });
+}
+/** Settings, Leave this match, Leave: the way a player goes. */
+async function leaveMatch(page: Page): Promise<void> {
+  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
+  await page.locator('.st-leave').dispatchEvent('click');
+  await page.locator('.st-modal [data-a=yes]').dispatchEvent('click');
+  await expect(page.locator('.lobby')).toHaveCount(1);
+  await page.waitForTimeout(400);
+}
+
+for (const kind of ['tdm', 'ffa', 'ladder', 'strike', 'retake', 'duel']) {
+  test(`leaving dead: ${kind} leaves nothing on the lobby, and the next match starts clean`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 852, height: 393 });
+    await page.goto('./');
+    await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+    await playMode(page, kind);
+    await die(page);
+    if (kind === 'tdm' || kind === 'ffa') await expect(page.locator('.mu-pick')).toBeVisible();
+    // pick a gun on the way out: it must not reach the next match
+    if (kind === 'tdm') await page.locator('.mu-gun').nth(5).dispatchEvent('pointerdown');
+    await leaveMatch(page);
+    await page.screenshot({ path: `test-results/screens/left-dead-${kind}.png` });
+    expect(await leftBehind(page)).toEqual([]);
+    // straight into the next one
+    await playMode(page, kind, false);
+    await page.waitForTimeout(300);
+    const s = await page.evaluate(() => { const a = (window as any).__aural; return { alive: a.sim.you.alive, dead: document.body.className, picker: document.querySelector('.mu-pick')!.classList.contains('on'), feed: document.querySelectorAll('.c-feed-row:not(.gone):not(.old)').length, over: document.querySelector('.m-over')!.classList.contains('on'), low: a.gfx.lowHealth }; });
+    expect(s).toMatchObject({ alive: true, picker: false, over: false });
+    expect(s.dead).not.toMatch(/dead|picking|scoped|over-open|board-open/);
+    expect(s.low).toBeLessThan(0.05);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('leaving any other way: aiming, buying, picking a loadout, the scoreboard, the result', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  const ways: [string, string, boolean, () => Promise<void>][] = [
+    ['alive, scoped, stick and fire held, hurt, a reload under way', 'tdm', true, async () => {
+      await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.sim.you.hp = 12; a.sim.you.w.gun[0] = 4; a.controls.ads = true; a.controls.fireHeld = true; a.controls.crouch = true; });
+      await page.waitForFunction(() => document.body.classList.contains('scoped') || document.querySelector('.c-reload.on'), null, { timeout: 15_000 });
+    }],
+    ['the shop open in the buy phase', 'strike', false, async () => { await page.evaluate(() => (window as any).__aural.matchHud.setShop(true)); await expect(page.locator('.m-shop')).toBeVisible(); }],
+    ['picking a loadout', 'retake', false, async () => { await expect(page.locator('.mu-deck')).toBeVisible({ timeout: 15_000 }); }],
+    ['the scoreboard up', 'ffa', true, async () => { await page.evaluate(() => (window as any).__aural.matchHud.onBoard()); await expect(page.locator('.m-board')).toBeVisible(); }],
+    ['the act button held', 'strike', true, async () => { await page.evaluate(() => { const m = (window as any).__aural.matchHud; m.setAct(1, 0.4); m.actHeld = true; }); }],
+  ];
+  for (const [what, kind, live, act] of ways) {
+    await playMode(page, kind, live);
+    await act();
+    await leaveMatch(page);
+    expect(await leftBehind(page), what).toEqual([]);
+    expect(await page.evaluate(() => { const a = (window as any).__aural, c = a.controls; return c.ads || c.fireHeld || c.crouch || a.matchHud.actHeld || a.gfx.lowHealth > 0 || a.gfx.hurt > 0; }), what + ': something still held').toBe(false);
+  }
+  // the result screen's own Menu button
+  await playMode(page, 'tdm');
+  await page.evaluate(() => { const s = (window as any).__aural.sim; s.match.phaseEnd = s.tick + 1; });
+  await expect(page.locator('.m-over')).toBeVisible({ timeout: 20_000 });
+  await page.locator('.m-over [data-a=menu]').dispatchEvent('click');
+  await page.waitForTimeout(400);
+  expect(await leftBehind(page), 'the result').toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page }) => {
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);

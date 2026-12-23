@@ -56,7 +56,7 @@ import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platfor
 import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
-import { showIntro } from './ui/intro';
+import { clearIntro, showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { loadChoice, menuOpen, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
@@ -447,11 +447,29 @@ const overlayInfo: OverlayInfo = {
   pxPerCm: '', build: __BUILD_ID__, standalone: isStandalone,
 };
 
+/**
+ * Clears away everything a match has on: panels, lines and marks on the screen, held buttons and aim, picks on
+ * their way to the sim, sounds still to come, and how hurt you looked. Called on every way out of a match and
+ * into one, because the frame loop that keeps these up to date stops the moment the lobby is up.
+ */
+function clearPlay(): void {
+  controls.releaseAll(); controls.dropAds(); controls.rescopePending = controls.relockPending = false;
+  matchHud.clear(); combat.clear(); modeUi.clear(); clearIntro();
+  audio.hush();
+  pendingButtons = pendingBuy = 0;
+  hurtFlash = 0; gfx.hurt = 0; gfx.lowHealth = 0; flinchP = flinchY = 0; deathEye = 0; leanRoll = 0;
+  flashI = 0; world.flash(0, 0, 0, 0);
+  unscopeAt = 0; scopedNow = false; swayX = swayY = scopeHeld = 0;
+  specIdx = -1; specFirePrev = firingPrev = false; streak = 0; dealt.clear(); spottedUntil.fill(0);
+  crosshair.style.visibility = '';
+  lastEvent = sim.events.written; // nothing the old match still had to say is told in the next one
+  acc = 0;
+}
+
 function startMatch(): void {
   world.sharpen();
   if (choice.kind === 'practice') { startPractice(); return; }
-  controls.releaseAll();
-  matchHud.hideOver();
+  clearPlay();
   // a new match: everyone may play a different agent
   enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
   const m = tuning.match;
@@ -488,8 +506,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
 }
 
 function startPractice(): void {
-  controls.releaseAll();
-  matchHud.hideOver();
+  clearPlay();
   sim.startPractice();
   matchHud.setMatch(false);
   matchHud.showBanner(performance.now(), 'PRACTICE RANGE', 'Dummies behind spawn · bots on the map · smokes recharge', 'info');
@@ -1428,6 +1445,7 @@ async function openFriends(join?: string): Promise<void> {
       hostStart: (cfg) => hostNetMatch(cfg),
       guestStart: (kind) => {
         enterPlay();
+        clearPlay();
         afterMatchStart(kind, sim.match!.rules);
       },
       matchGone: (why) => {
@@ -1503,8 +1521,7 @@ function enterPlay(): void {
 /** Host: the lobby's match on this phone, people on other phones in bots' seats. */
 function hostNetMatch(cfg: HostStartConfig): void {
   enterPlay();
-  controls.releaseAll();
-  matchHud.hideOver();
+  clearPlay();
   enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * 4);
   const m = tuning.match;
   const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
@@ -1607,8 +1624,8 @@ if (!params.has('bench') && !labResumes() && !params.has('autostart') && needsFi
 
 /** Back to the main menu (the map drifts behind it; play is paused). */
 function showMenu(): void {
-  controls.releaseAll();
-  matchHud.hideOver();
+  clearPlay();
+  panel.hide(); if (hud.editing) hud.setEditing(false);
   closeLobby();
   startScreen(begin, menuHooks);
 }

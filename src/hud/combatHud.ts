@@ -263,6 +263,17 @@ export class CombatHud {
       (d.agent ? `<div class="c-death-duel"><span><b>${d.dealt}</b>You dealt</span><span class="${d.left <= 35 ? 'close' : ''}"><b>${Math.max(0, d.left)}</b>Their health</span></div>` : '');
   }
 
+  /** Leaving a match, whatever state it is in: the death screen, feed, marks, scope and flashes all go. */
+  clear(): void {
+    this.dead(false, 0); this.scope(false); this.sighted(false); this.reloading(-1);
+    this.deathText.innerHTML = '';
+    this.mark.stop();
+    this.calloutUntil = this.noticeUntil = this.markerUntil = this.dmgUntil = 0;
+    this.calloutEl.className = 'c-callout'; this.noticeEl.className = 'c-notice'; this.marker.className = 'c-marker'; this.dmgText.className = 'c-dmg';
+    this.hurtAt = -1e9; this.vignette.style.opacity = this.arrow.style.opacity = '0';
+    this.feedRows.forEach((r, i) => { this.feedText[i] = ''; this.feedMine[i] = false; this.feedAt[i] = 0; r.innerHTML = ''; r.className = 'c-feed-row gone'; });
+  }
+
   private cardUp = false;
   private cardSince = 0;
   private showCard(on: boolean): void {

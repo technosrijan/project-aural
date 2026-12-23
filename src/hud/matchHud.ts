@@ -202,6 +202,17 @@ export class MatchHud {
     this.bannerUntil = now + ms;
   }
 
+  /** Leaving a match, whatever state it is in: every panel, line and held button it put up goes, and the next one starts blank. */
+  clear(): void {
+    this.setShop(false); this.hideOver(); this.hideBoard();
+    this.actHeld = false; this.actPointer = -1; this.setAct(0, 0);
+    this.bannerUntil = 0; this.banner.className = 'm-banner';
+    this.obj = this.label = ''; this.objUntil = this.labelUntil = 0;
+    this.objEl.classList.remove('on'); this.phaseLbl.classList.remove('on'); this.money.classList.remove('on');
+    this.planted = false; this.clock.classList.remove('planted', 'low'); this.clockS = -9; this.phase = -1;
+    this.smokeHint(false); this.smokeVeil(0);
+  }
+
   /** outcome: 1 won, 0 lost, -1 draw. scoreLine: big line under the title; extra: a line above the stats. */
   matchOver(outcome: number, scoreLine: string, kills: number, deaths: number, extra = '', rows: ScoreRow[] = [], ffa = false): void {
     this.setShop(false);
