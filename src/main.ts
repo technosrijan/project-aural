@@ -1087,7 +1087,7 @@ function frame(now: number): void {
     targets[k + 2] = sim.dummyPrev[i * 2 + 1] + (sim.dummyPos[i * 2 + 1] - sim.dummyPrev[i * 2 + 1]) * alpha;
   }
   const foes = foeView(), mates = allyViewNow();
-  enemyAgents.reach = allyAgents.reach = 24 * Math.max(1, 0.55 / Math.tan((gfx.camera.fov * DEG) / 2));
+  enemyAgents.reach = allyAgents.reach = 30 * Math.max(1, 0.55 / Math.tan((gfx.camera.fov * DEG) / 2));
   foes.update(sim.actors, alpha, sim.tick, now, isFoe);
   // the teammate you're watching isn't drawn (you're looking out of their eyes)
   mates.update(sim.actors, alpha, sim.tick, now, spec ? (a) => isAlly(a) && a.index !== specIdx : isAlly);

@@ -1,7 +1,6 @@
 import {
   AnimationAction, AnimationClip, AnimationMixer, Bone, BufferGeometry, Color, Float32BufferAttribute,
   Group, LoopOnce, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, SkinnedMesh, Sphere, Vector3, type KeyframeTrack,
-  type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -9,6 +8,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Actor } from '../sim/sim';
 import { BODY } from '../sim/body';
 import { Slot } from '../sim/weapons';
+import { Fingers } from './grasp';
 import { AGENTS, type AgentDef } from './agentDefs';
 import { airOf, characterMaterial, type Air } from './charMat';
 import { loadSculpted } from './sculpted';
@@ -44,8 +44,6 @@ export interface AgentLib {
   scales: number[];
   /** per agent: the figure in a few thousand triangles, for across the map */
   far: BufferGeometry[];
-  /** per agent: the picture a painted model wears; null for a sculpted one */
-  pictures: (Texture | null)[];
   /** per agent: the figure at full detail, for the lobby */
   full: BufferGeometry[];
   /** per agent: clips with the pelvis height fitted to its legs */
@@ -92,7 +90,7 @@ export async function loadAgents(): Promise<AgentLib> {
   tp.scene.updateMatrixWorld(true);
   for (const node of tp.scene.children) node.traverse((o) => { if ((o as Mesh).isMesh) byKey.set(node.name, floatGeometry((o as Mesh).geometry, o.matrixWorld)); });
   const guns = CATALOG.map((g) => { const m = byKey.get(g.key); if (!m) throw new Error('no third-person ' + g.key); return m; });
-  return { defs: AGENTS, pictures: figures.map((s) => s.picture), templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g) => holdOf(g.key)) };
+  return { defs: AGENTS, templates, full, far, scales, clips, legs, guns, heads, holds: CATALOG.map((g, i) => holdOf(g.key, guns[i])) };
 }
 
 /** A loaded (quantized) gun mesh as plain floats with its node's place baked in, glow split out for the character shader. */
@@ -122,16 +120,20 @@ function levelHead(body: Object3D, clips: Map<string, AnimationClip>): Quaternio
 }
 
 /** Where a gun is held, from its own model's points (scripts/guns), in the third-person gun's space: grip at the origin, muzzle toward +z. */
-export interface Hold { left: Vector3; mag: Vector3; pistol: boolean }
+export interface Hold { left: Vector3; mag: Vector3; butt: Vector3; pistol: boolean }
 /** the third-person models are drawn a little smaller than the first-person ones (bake.py's TP_SCALE) */
 const TP_SCALE = 0.72;
-function holdOf(key: string): Hold {
+function holdOf(key: string, mesh: BufferGeometry): Hold {
   const p = (FACTS as unknown as Record<string, { points: Record<string, number[]> }>)[key].points;
   const g = p.gripR, at = (q: number[]) => new Vector3(-(q[0] - g[0]) * TP_SCALE, (q[1] - g[1]) * TP_SCALE, -(q[2] - g[2]) * TP_SCALE);
   const left = at(p.gripL);
   const mag = p.magWell ? at(p.magWell) : left.clone();
   mag.y -= 0.05;
-  return { left, mag, pistol: p.gripL[2] > 0 };
+  // the stock's end: the middle of the last few centimetres at the back
+  const v = mesh.attributes.position; let z = Infinity, lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < v.count; i++) z = Math.min(z, v.getZ(i));
+  for (let i = 0; i < v.count; i++) if (v.getZ(i) < z + 0.026) { lo = Math.min(lo, v.getY(i)); hi = Math.max(hi, v.getY(i)); }
+  return { left, mag, butt: new Vector3(0, (lo + hi) / 2, z), pistol: p.gripL[2] > 0 };
 }
 
 // ---------------------------------------------------------------- one agent on screen
@@ -183,6 +185,7 @@ export class Agent {
   private readonly w = new Float32Array(A.N);
   /** the weights it is easing toward */
   private readonly T = new Float32Array(A.N);
+  private readonly fingers: Fingers;
   /** the bones hold() moves, from the pelvis up */
   private readonly held: Bone[] = [];
   private mixed: Quaternion[] = [];
@@ -206,8 +209,8 @@ export class Agent {
     const line = rimColor >= 0;
     if (rimColor < 0) { const g = AGENTS[agent].pal.glow; rimColor = (((((g >> 16) & 255) + 255 * 2) / 3) << 16) | (((((g >> 8) & 255) + 255 * 2) / 3) << 8) | ((((g & 255) + 255 * 2) / 3) | 0); }
     this.model = cloneSkinned(lib.templates[agent]);
-    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true, painted: !!lib.pictures[agent] });
-    this.mat.map = lib.pictures[agent];
+    this.mat = characterMaterial({ rim, rimColor, line, glow: 1.7, air: true });
+    this.fingers = new Fingers(this.model);
     this.air = airOf(this.mat);
     this.mat.vertexColors = true;
     this.model.traverse((o) => {
@@ -423,7 +426,7 @@ export class Agent {
     const tip = rel >= 0 ? smooth(rel, 0, 0.16) * (1 - smooth(rel, 0.84, 1)) : 0;
     const low = this.relaxed ? 1 : this.run;
     const aim = mixPose(P0, g.pistol ? PISTOL : RIFLE, g.pistol ? PISTOL_LOW : RUN, low);
-    if (this.relaxed) { Object.assign(P0, manner(this.agent, this.t)); if (g.pistol) sidearm(P0); P0.look = P0.look - AGENTS[this.agent].turn * this.front; } else P0.look = 0;
+    if (this.relaxed) { Object.assign(P0, manner(this.agent, this.t)); P0.x -= 0.01; P0.z += 0.02; P0.nod += 0.06; if (g.pistol) sidearm(P0); P0.look = P0.look - AGENTS[this.agent].turn * this.front; } else P0.look = 0;
     const pitch = a.s.pitch * (1 - (this.relaxed ? 1 : low * 0.8)), lean = a.s.lean;
     // breathing, the step, and the shot's push into the shoulder
     const sway = Math.min(1, speed / 6), bx = Math.sin(this.stride) * 0.008 * sway, by = Math.sin(this.t * 1.7) * 0.003 + Math.abs(Math.cos(this.stride)) * 0.008 * sway;
@@ -433,7 +436,7 @@ export class Agent {
     F.setFromAxisAngle(UP, yaw);
     // the spine: back from the legs to the aim, turned side-on to the gun, bent with the view and leaned for a peek
     qBack.setFromAxisAngle(UP, (turnBack + aim.twist) / 3);
-    AX.set(1, 0, 0).applyQuaternion(F); qPitch.setFromAxisAngle(AX, -pitch * 0.18 - this.kick * 0.018);
+    AX.set(1, 0, 0).applyQuaternion(F); qPitch.setFromAxisAngle(AX, -pitch * 0.18 - this.kick * 0.018 + aim.lean / 3);
     AX.set(0, 0, 1).applyQuaternion(F); qLean.setFromAxisAngle(AX, lean * 0.15);
     qStep.copy(qLean).multiply(qPitch).multiply(qBack);
     worldQ(pelvis, qp); // the pelvis as it stands
@@ -468,25 +471,44 @@ export class Agent {
     at.applyQuaternion(q1.setFromAxisAngle(X, -pitch));
     qGun.premultiply(F);
     at.multiplyScalar(sc).applyQuaternion(F).add(N);
+    // aimed, the stock's end sits in the shoulder, wherever the body has taken it
+    if (!g.pistol && low < 0.999) {
+      V2.set(POCKET.x + bx, POCKET.y + by - tip * 0.05 - this.raise * 0.18, POCKET.z - k * 0.028 - tip * 0.03).applyQuaternion(q1.setFromAxisAngle(X, -pitch)).applyQuaternion(F).multiplyScalar(sc)
+        .add(V1.setFromMatrixPosition(uaR.matrixWorld)).sub(V1.copy(g.butt).multiplyScalar(SIZE * sc).applyQuaternion(qGun));
+      at.lerp(V2, 1 - low);
+    }
     // right hand on the grip
     qh.copy(qGun).multiply(RIGHT_HAND);
     hp.copy(HAND_R).multiplyScalar(-sc).applyQuaternion(qh).add(at);
     PO.set(-0.75 - this.run * 0.2, -1, -0.3).applyQuaternion(F);
+    this.shrug(clR, uaR, laR, hp, (g.pistol ? 0.36 : 0.1) * this.grip);
     this.arm(clR, uaR, laR, haR, hp, qh, PO);
     // left hand on the handguard (or around the pistol's grip); in a reload down to the belt and back with a magazine
-    const L = V1.copy(g.left);
+    const L = V1.copy(g.left).multiplyScalar(SIZE);
     if (rel >= 0) {
       const toMag = smooth(rel, 0.05, 0.2) * (1 - smooth(rel, 0.72, 0.86)), toBelt = smooth(rel, 0.24, 0.38) * (1 - smooth(rel, 0.46, 0.62));
-      L.lerp(g.mag, toMag);
+      L.lerp(V2.copy(g.mag).multiplyScalar(SIZE), toMag);
       V2.set(0.16, -0.62, 0.12).multiplyScalar(sc).applyQuaternion(F).add(N).sub(at).applyQuaternion(q1.copy(qGun).invert()).divideScalar(sc);
       L.lerp(V2, toBelt);
     }
     qh.copy(qGun).multiply(g.pistol ? LEFT_CUP : LEFT_HAND);
     hp.copy(g.pistol ? CUP_L : HAND_L).multiplyScalar(-1).applyQuaternion(g.pistol ? LEFT_CUP : LEFT_HAND).add(L);
-    if (!g.pistol) hp.y -= 0.03;
+    if (!g.pistol) hp.y -= UNDER;
     hp.multiplyScalar(sc).applyQuaternion(qGun).add(at);
     PO.set(0.5 + this.run * 0.2, -1, 0).applyQuaternion(F);
+    this.shrug(clL, uaL, laL, hp, 0.3 * this.grip);
     this.arm(clL, uaL, laL, haL, hp, qh, PO);
+    this.fingers.close(g.pistol, this.grip);
+  }
+
+  /** A shoulder goes some of the way (k) with an arm that reaches out, as a real one does. */
+  private shrug(cl: Bone, ua: Bone, la: Bone, p: Vector3, k: number): void {
+    const A = SA.setFromMatrixPosition(cl.matrixWorld), v = SB.setFromMatrixPosition(ua.matrixWorld).sub(A), n = v.length();
+    const to = SC.copy(p).sub(A).normalize().multiplyScalar(n * k).addScaledVector(v, 1 - k).normalize();
+    worldQ(cl, q1).premultiply(q2.setFromUnitVectors(v.normalize(), to));
+    worldQ(cl.parent!, q3);
+    cl.quaternion.copy(q3.invert().multiply(q1));
+    place(cl); place(ua); place(la);
   }
 
   /** Bends an arm so that the hand lands at p with the turn q, the elbow toward `pole`. */
@@ -522,12 +544,14 @@ const HANGS: Record<string, Hang> = {
 };
 interface Loose { bone: Bone; tip: Bone; hang: Hang; thigh: Bone | null; knee: Bone; a: number; a2: number }
 
-interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number; look: number }
+interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; twist: number; nod: number; tilt: number; look: number; lean: number }
 /** the gun's grip measured from the base of the neck (metres), and how it and the body are turned (radians) */
-const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.5, nod: -0.02, tilt: -0.16, look: 0 };
-const PISTOL: Pose = { x: -0.03, y: -0.05, z: 0.44, pitch: 0, yaw: 0, roll: 0, twist: -0.12, nod: 0.04, tilt: 0, look: 0 };
-const RUN: Pose = { x: -0.13, y: -0.24, z: 0.22, pitch: 0.28, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0, look: 0 };
-const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0, look: 0 };
+const RIFLE: Pose = { x: -0.075, y: -0.06, z: 0.23, pitch: 0, yaw: 0, roll: 0, twist: -0.62, nod: 0.1, tilt: -0.24, look: 0, lean: 0.1 };
+const PISTOL: Pose = { x: -0.055, y: -0.03, z: 0.43, pitch: 0, yaw: 0, roll: 0, twist: -0.05, nod: 0.05, tilt: -0.03, look: 0, lean: 0.08 };
+const RUN: Pose = { x: -0.13, y: -0.27, z: 0.24, pitch: 0.3, yaw: 0.95, roll: 0.1, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
+const PISTOL_LOW: Pose = { x: -0.1, y: -0.32, z: 0.3, pitch: -0.9, yaw: 0.35, roll: 0, twist: -0.1, nod: 0, tilt: 0, look: 0, lean: 0 };
+/** where the stock's end sits when a long gun is aimed, from the right shoulder joint (metres) */
+const POCKET = new Vector3(0.035, 0.028, 0.085);
 /**
  * The lobby: each agent rests with a gun in both hands in a manner of their own, and now and then does something
  * with it. A move is the pose it goes to (only what differs from the rest), when in the round it starts to go
@@ -537,26 +561,26 @@ interface Move { at: [number, number, number, number]; to: Partial<Pose>; sway?:
 interface Manner { rest: Pose; round: number; breath: number; moves: Move[] }
 export const MANNERS: Manner[] = [
   // Vesper: low and still. Listens to one side, then turns the gun over and looks along the chamber.
-  { rest: { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.1, tilt: 0, look: 0 }, round: 15, breath: 0.004, moves: [
+  { rest: { x: -0.16, y: -0.36, z: 0.2, pitch: -0.5, yaw: 0.8, roll: 0.1, twist: -0.14, nod: -0.1, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
     { at: [2.6, 3.3, 5.6, 6.6], to: { look: 0.6, nod: -0.04, tilt: -0.12, twist: -0.02, y: -0.375 } },
     { at: [8.2, 9.2, 11.8, 12.9], to: { x: -0.13, y: -0.24, z: 0.31, pitch: 0.12, yaw: 1.05, roll: -0.7, nod: 0.26, look: 0.12, twist: -0.06 } } ] },
   // Kite: gun up by the shoulder, never quite still. Scans the rooftops, then gives it a little toss and a catch.
-  { rest: { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.12, tilt: 0.06, look: 0 }, round: 11, breath: 0.006, moves: [
+  { rest: { x: -0.13, y: -0.32, z: 0.21, pitch: 0.7, yaw: 0.8, roll: 0.15, twist: -0.1, nod: -0.12, tilt: 0.06, look: 0, lean: 0 }, round: 11, breath: 0.006, moves: [
     { at: [1.6, 2.3, 5.0, 5.7], to: { nod: -0.36, pitch: 0.95, y: -0.29, look: 0 }, sway: ['look', 0.55, 2.7] },
     { at: [7.2, 7.5, 7.7, 8.0], to: { y: -0.4, pitch: 0.5, nod: 0.02 } },
     { at: [7.75, 8.05, 8.15, 8.7], to: { y: -0.2, pitch: 0.98, z: 0.25, nod: -0.16, tilt: 0.12 } } ] },
   // Bramble: square across the chest. Weighs it, settles it lower, rolls a shoulder.
-  { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0 }, round: 16, breath: 0.006, moves: [
+  { rest: { x: -0.19, y: -0.32, z: 0.26, pitch: 0.16, yaw: 1.15, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 16, breath: 0.006, moves: [
     { at: [2.8, 4.0, 6.2, 7.6], to: { y: -0.23, z: 0.33, roll: 0.55, pitch: 0.24, nod: 0.2, look: 0.05 } },
     { at: [9.6, 10.6, 13.0, 14.2], to: { y: -0.42, pitch: -0.12, tilt: 0.14, look: -0.42, nod: -0.02, twist: -0.24 } } ] },
   // Lumen: low and close. Raises it slowly to look down the sight at something far off, and lets it sink again.
-  { rest: { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0 }, round: 15, breath: 0.004, moves: [
+  { rest: { x: -0.15, y: -0.35, z: 0.2, pitch: -0.28, yaw: 1.0, roll: 0.1, twist: -0.12, nod: -0.08, tilt: 0, look: 0, lean: 0 }, round: 15, breath: 0.004, moves: [
     { at: [2.4, 4.4, 7.4, 9.4], to: { x: -0.085, y: -0.09, z: 0.23, pitch: 0.07, yaw: 0.42, roll: 0, twist: -0.42, nod: -0.04, tilt: -0.15, look: 0.3 } },
     { at: [11.2, 12.2, 13.2, 14.4], to: { nod: 0.2, look: 0.15, y: -0.34 } } ] },
 ];
 /** the same manner with a pistol: both hands on a short grip can't reach out to the side, so it sits closer to the middle */
 function sidearm(p: Pose): void { p.yaw *= 0.45; p.x = p.x * 0.6 - 0.01; p.z += 0.06; p.roll *= 0.6; p.pitch = p.pitch * 0.7 - 0.12; }
-const PM: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, twist: 0, nod: 0, tilt: 0, look: 0 };
+const PM: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, twist: 0, nod: 0, tilt: 0, look: 0, lean: 0 };
 /** how agent n holds its gun t seconds into the lobby */
 export function manner(n: number, t: number): Pose {
   const m = MANNERS[n % MANNERS.length], u = t % m.round;
@@ -588,13 +612,17 @@ function handTurn(y: Vector3, z: Vector3): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(Xx, Y, Zz));
 }
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
-const RIGHT_HAND = handTurn(new Vector3(0.18, -0.1, 1), new Vector3(0, 1, 0.25));
-const LEFT_HAND = handTurn(new Vector3(-0.55, 0.12, 0.8), new Vector3(0.8, 0.25, 0.5));
-const LEFT_CUP = handTurn(new Vector3(-0.45, 0.05, 1), new Vector3(0.4, 1, 0.2));
+const RIGHT_HAND = handTurn(new Vector3(0.12, -0.18, 1), new Vector3(0, 1, 0.18));
+const LEFT_HAND = handTurn(new Vector3(-0.62, 0.1, 0.62), new Vector3(0.55, 0.62, 0.55));
+const LEFT_CUP = handTurn(new Vector3(-0.35, -0.12, 1), new Vector3(0.25, 1, 0.15));
 /** from each wrist to the middle of what its fingers close on, in the hand's own space */
-const HAND_R = new Vector3(0.028, 0.085, 0.018), HAND_L = new Vector3(0.03, 0.085, 0), CUP_L = new Vector3(0.03, 0.075, 0);
+const HAND_R = new Vector3(-0.034, 0.082, 0.012), HAND_L = new Vector3(0.042, 0.08, -0.004), CUP_L = new Vector3(0.04, 0.078, 0.01);
+/** how far below the handguard's middle the left hand sits */
+const UNDER = 0.016;
+/** a gun in an agent's hands, beside its small third-person model */
+const SIZE = 0.84 / TP_SCALE;
 /** the gun as a child of the right hand */
-const GUN_IN_HAND = new Matrix4().compose(HAND_R, RIGHT_HAND.clone().invert(), new Vector3(1, 1, 1));
+const GUN_IN_HAND = new Matrix4().compose(HAND_R, RIGHT_HAND.clone().invert(), new Vector3(SIZE, SIZE, SIZE));
 
 const F2 = new Quaternion();
 const F = new Quaternion(), Q = new Quaternion(), old = new Quaternion(), qp = new Quaternion(), qn = new Quaternion(), qh = new Quaternion(), qGun = new Quaternion();
@@ -675,7 +703,7 @@ export class AgentView {
   skipTo(t: number): void { for (const a of this.agents) a?.at(t); }
   /** where it is all seen from, and how far off a sparser figure looks the same (a scope brings it nearer) */
   eye: Vector3 | null = null;
-  reach = 24;
+  reach = 30;
   flash(actor: number, now: number, head: boolean, kill = false): void {
     if (actor < 0 || actor >= MAXA) return;
     this.flashUntil[actor] = now + (kill ? 130 : 90);

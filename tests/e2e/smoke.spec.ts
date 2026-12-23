@@ -566,6 +566,39 @@ test('carry: every agent in the lobby holds the gun you start with (pictures for
   expect(errors).toEqual([]);
 });
 
+test('holding: every agent in a match with every gun, from both sides (pictures for review)', async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.addStyleTag({ content: 'body > *:not(#game), #hud { opacity: 0 !important }' });
+  const line = (guns: number[], yaw: number, how: { crouch?: number; move?: number; reload?: number }) => page.evaluate(([guns, yaw, how]) => {
+    const a = (window as any).__aural;
+    a.tuning.bots.count = 4; a.sim.syncBots(); a.sim.you.godMode = true;
+    const p = a.sim.player; p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.08);
+    for (let i = 1; i <= 4; i++) {
+      const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = i - 1;
+      b.w.gun[0] = guns[i - 1]; b.w.slot = 0; b.w.reloadT = how.reload ? 1 : 0; b.w.reloadTotal = how.reload ? 2 : 0;
+      b.cmd.buttons = how.crouch ? 512 : 0; b.cmd.moveX = 0; b.cmd.moveY = how.move ?? 0; b.cmd.yaw = yaw; b.cmd.pitch = 0;
+      b.s.pos.set((i - 2.5) * 1.15, 0.05, 55.9); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.crouch = how.crouch ?? 0; b.s.yaw = yaw;
+    }
+    a.stepFrames(how.move ? 10 : 30);
+  }, [guns, yaw, how] as const);
+  const shot = (n: string) => page.screenshot({ path: `test-results/screens/hold-${n}.png` });
+  // four guns at a time, each agent with a different one: the last batch starts over
+  for (let g = 0; g < 16; g += 4) for (const [side, yaw] of [['left', 0.9], ['right', -0.9]] as const) {
+    await line([g, g + 1, g + 2, (g + 3) % 15], yaw, {});
+    await shot(`${String(g).padStart(2, '0')}-${side}`);
+  }
+  await line([0, 0, 0, 0], 0, {}); await shot('front');
+  await line([0, 0, 0, 0], Math.PI, {}); await shot('back');
+  await line([0, 1, 4, 14], 0.6, { crouch: 1 }); await shot('crouch');
+  await line([0, 1, 4, 14], 0.6, { move: 1 }); await shot('run');
+  await line([0, 1, 4, 14], 0.6, { reload: 1 }); await shot('reload');
+  expect(errors).toEqual([]);
+});
+
 test('lobby gun: Show in lobby gives your agent that gun, and it stays', async ({ page }) => {
   test.setTimeout(200_000);
   await page.setViewportSize({ width: 852, height: 393 });
