@@ -98,6 +98,8 @@ export class SettingsScreen {
   private revertTimer = 0;
   private gyroStatus = '';
   private backedUp = '';
+  /** what a setting was before its Reset was pressed, until Settings is closed */
+  private readonly undo = new Map<string, any[]>();
   private readonly body: HTMLDivElement;
   private readonly rail: HTMLDivElement;
   private readonly bar: HTMLDivElement;
@@ -134,6 +136,7 @@ export class SettingsScreen {
   get open(): boolean { return this.el.style.display !== 'none'; }
   show(): void {
     this.backedUp = '';
+    this.undo.clear();
     this.el.style.display = '';
     this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
     this.render();
@@ -179,9 +182,19 @@ export class SettingsScreen {
   private resetRows(rows: Row[]): void {
     for (const r of rows) for (const p of r.paths) setP(this.t, p, structuredClone(getP(this.def, p)));
     this.pending.clear();
+    this.undo.clear();
     saveTuningSoon(this.t);
     this.hooks.layoutChanged(); this.hooks.renderChanged(); this.hooks.audioChanged();
     this.hooks.setOverlay(this.t.debug.overlay);
+  }
+
+  /** One setting back to how the game came, or, right after that, back to what it was. Graphics wait for Apply as ever. */
+  private resetRow(r: Row & Base): void {
+    const was = this.changed(r) ? undefined : this.undo.get(r.id);
+    if (was) this.undo.delete(r.id); else this.undo.set(r.id, r.paths.map((p) => structuredClone(this.val(p))));
+    r.paths.forEach((p, i) => this.put(r, p, was ? was[i] : structuredClone(getP(this.def, p))));
+    if (!r.stage) { this.hooks.layoutChanged(); this.hooks.renderChanged(); this.hooks.audioChanged(); this.hooks.setOverlay(this.t.debug.overlay); }
+    this.render();
   }
 
   // ------------------------------------------------------------------ graphics apply / revert
@@ -231,15 +244,13 @@ export class SettingsScreen {
     this.el.classList.toggle('adv', adv);
     this.el.querySelectorAll<HTMLElement>('.st-mode button').forEach((b) => b.classList.toggle('on', (b.dataset.m === 'adv') === adv));
     (this.el.querySelector('.st-leave') as HTMLElement).style.display = this.hooks.playing() ? '' : 'none';
-    // rail: categories with a count of changed settings
     this.rail.innerHTML = '';
     for (const c of this.cats) {
       if (c.adv && !adv) continue;
-      const n = c.rows.filter((r) => r.kind !== 'head' && r.kind !== 'action' && this.visible(r) && this.changed(r)).length;
       const b = document.createElement('button');
       b.className = 'st-cat' + (c.id === this.cat ? ' on' : '');
       b.dataset.cat = c.id;
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[c.id] ?? ''}</svg><span>${c.name}</span>${n ? `<i>${n}</i>` : ''}`;
+      b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[c.id] ?? ''}</svg><span>${c.name}</span>`;
       b.addEventListener('click', () => {
         if (this.pending.size && c.id !== this.cat) { this.confirm('Apply graphics changes?', 'You changed graphics settings that haven’t been applied yet.', 'Apply', () => { this.apply(); this.cat = c.id; this.render(); }, 'Discard', () => { this.pending.clear(); this.cat = c.id; this.render(); }); return; }
         this.cat = c.id; this.hooks.sound('tap'); this.render(); this.body.scrollTop = 0;
@@ -293,8 +304,11 @@ export class SettingsScreen {
     const row = document.createElement('div');
     row.className = `st-row st-${r.kind}` + (this.changed(r) ? ' mod' : '') + (r.stage && r.paths.some((p) => this.pending.has(p)) ? ' pend' : '');
     row.dataset.id = r.id;
+    // a setting that isn't as the game came says so with a way back, and once pressed, with a way to take that back
+    const undo = !this.changed(r) && this.undo.has(r.id);
+    const reset = r.paths.length ? `<button class="st-reset${undo ? ' undo' : ''}" aria-label="${undo ? 'Undo' : 'Reset'} ${r.label}"><svg viewBox="0 0 24 24"><path d="M5 5v5h5"/><path d="M5.5 10a7.5 7.5 0 111 6.5"/></svg>${undo ? 'Undo' : 'Reset'}</button>` : '';
     const tags = (r.restart ? '<em class="st-tag">Restart</em>' : '') + (r.adv ? '' : '');
-    const label = `<div class="st-l"><b><i class="st-dot"></i>${r.label}${tags}</b>${r.desc ? `<small>${r.desc}</small>` : ''}</div>`;
+    const label = `<div class="st-l"><b>${r.label}${tags}${reset}</b>${r.desc ? `<small>${r.desc}</small>` : ''}</div>`;
     const done = () => { r.after?.(); this.render(); };
     switch (r.kind) {
       case 'slider': {
@@ -314,7 +328,7 @@ export class SettingsScreen {
       case 'toggle': {
         const on = r.get ? r.get() : !!this.val(r.paths[0]);
         row.innerHTML = label + `<div class="st-c"><button class="st-switch${on ? ' on' : ''}" role="switch" aria-checked="${on}"><i></i></button></div>`;
-        row.querySelector('button')!.addEventListener('click', () => {
+        row.querySelector('.st-c button')!.addEventListener('click', () => {
           if (r.set) r.set(!on); else this.put(r, r.paths[0], !on);
           if (!r.stage) saveTuningSoon(this.t);
           this.hooks.sound('select'); done();
@@ -327,7 +341,7 @@ export class SettingsScreen {
         row.innerHTML = label + `<div class="st-c"><div class="st-seg${cards ? ' st-cards' : ''}">` + r.options.map((o) =>
           `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"><b>${o.label}</b>${cards?.[String(o.v)] ? `<small>${cards[String(o.v)]}</small>` : ''}</button>`).join('') +
           (r.options.some((o) => same(o.v, cur)) ? '' : '<span class="st-custom">Custom</span>') + '</div></div>';
-        row.querySelectorAll<HTMLButtonElement>('.st-seg button').forEach((b, i) => b.addEventListener('click', () => {
+        row.querySelectorAll<HTMLButtonElement>('.st-c .st-seg button').forEach((b, i) => b.addEventListener('click', () => {
           const v = r.options[i].v;
           if (r.set) r.set(v); else this.put(r, r.paths[0], v);
           if (!r.stage) saveTuningSoon(this.t);
@@ -337,7 +351,7 @@ export class SettingsScreen {
       }
       case 'action': {
         row.innerHTML = label + `<div class="st-c"><button class="st-btn">${r.button}</button>${r.status ? `<span class="st-status">${r.status()}</span>` : ''}</div>`;
-        row.querySelector('button')!.addEventListener('click', async () => { this.hooks.sound('tap'); await r.run(); if (this.open) this.render(); });
+        row.querySelector('.st-c button')!.addEventListener('click', async () => { this.hooks.sound('tap'); await r.run(); if (this.open) this.render(); });
         break;
       }
       case 'custom': {
@@ -346,6 +360,7 @@ export class SettingsScreen {
         break;
       }
     }
+    row.querySelector('.st-reset')?.addEventListener('click', () => { this.hooks.sound('select'); this.resetRow(r); });
     return row;
   }
 

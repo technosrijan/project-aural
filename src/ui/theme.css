@@ -213,7 +213,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-cat { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 10px; border: 0; background: none; color: var(--mute); text-align: left;
   font: 600 12px/1 var(--display); letter-spacing: 0.047em; text-transform: uppercase; clip-path: var(--cut-s); transition: background 0.15s, color 0.15s; }
 .st-cat svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.st-cat i { margin-left: auto; font: 700 10.3px/1 var(--display); font-style: normal; color: #1a1406; background: var(--gold); padding: 3px 5px; }
 .st-cat.on { color: var(--text); background: linear-gradient(90deg, rgba(255, 201, 74, 0.16), rgba(255, 201, 74, 0.02)); }
 .st-cat.on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; background: var(--gold); }
 .st-resetall { margin-top: auto; padding: 10px; border: 0; background: none; color: var(--faint); font: 600 10px/1.2 var(--display); letter-spacing: 0.049em; text-transform: uppercase; text-align: left; }
@@ -229,8 +228,12 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-l { flex: 1; min-width: 0; }
 .st-l b { display: flex; align-items: center; gap: 7px; font: 600 13px/1.2 var(--display); letter-spacing: 0.05em; }
 .st-l small { display: block; margin-top: 3px; font: 500 11px/1.35 var(--display); color: var(--mute); }
-.st-dot { order: 2; width: 6px; height: 6px; flex: none; background: transparent; transform: rotate(45deg); }
-.st-row.mod .st-dot { background: var(--gold); }
+/* the way back for a changed setting: small to look at, a thumb wide to press, and no taller than its line */
+.st-reset { position: relative; display: none; align-items: center; gap: 4px; flex: none; height: 16px; margin: 0 0 0 3px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--gold); font: 600 11px/1 var(--display); letter-spacing: 0.03em; }
+.st-row.mod .st-reset, .st-reset.undo { display: inline-flex; }
+.st-reset.undo { color: var(--ally); }
+.st-reset::after { content: ''; position: absolute; inset: -14px -10px; }
+.st-reset svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .st-tag { font: 700 9.5px/1 var(--display); font-style: normal; letter-spacing: 0.054em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 201, 74, 0.45); padding: 2px 4px; }
 .st-c { flex: none; display: flex; align-items: center; gap: 10px; }
 .st-slider .st-c { width: min(44%, 300px); }
@@ -243,9 +246,9 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-switch i { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; background: var(--mute); transition: transform 0.18s var(--ease), background 0.18s; clip-path: polygon(25% 0, 100% 0, 100% 75%, 75% 100%, 0 100%, 0 25%); }
 .st-switch.on { background: rgba(63, 224, 200, 0.35); }
 .st-switch.on i { transform: translateX(24px); background: var(--ally); }
-.st-seg { display: flex; align-items: center; gap: 3px; padding: 3px; background: rgba(0, 0, 0, 0.35); clip-path: var(--cut-s); }
-.st-seg button { border: 0; background: none; color: var(--mute); padding: 8px 11px; font: 600 10.5px/1 var(--display); letter-spacing: 0.049em; text-transform: uppercase; clip-path: var(--cut-s); transition: background 0.15s, color 0.15s; }
-.st-seg button.on { background: var(--text); color: #10141c; }
+.st-c .st-seg { display: flex; align-items: center; gap: 3px; padding: 3px; background: rgba(0, 0, 0, 0.35); clip-path: var(--cut-s); }
+.st-c .st-seg button { border: 0; background: none; color: var(--mute); padding: 8px 11px; font: 600 10.5px/1 var(--display); letter-spacing: 0.049em; text-transform: uppercase; clip-path: var(--cut-s); transition: background 0.15s, color 0.15s; }
+.st-c .st-seg button.on { background: var(--text); color: #10141c; }
 .st-custom { padding: 0 8px; font: 600 10.3px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; color: var(--gold); }
 /* graphics presets as cards under their label */
 .st-row:has(.st-cards) { flex-wrap: wrap; }
@@ -257,7 +260,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-cards button.on { background: linear-gradient(180deg, rgba(255, 201, 74, 0.22), rgba(255, 201, 74, 0.06)); color: var(--text); border-color: var(--gold); }
 .st-btn { padding: 9px 14px; border: 1px solid var(--line-hi); background: rgba(255, 255, 255, 0.05); color: var(--text); font: 600 10.5px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; clip-path: var(--cut-s); }
 .st-btn.primary { border-color: transparent; background: linear-gradient(180deg, #ffd56e, var(--gold)); color: #1b1405; }
-.st-btn:active, .st-seg button:active, .st-cat:active, .st-switch:active { transform: scale(0.97); }
+.st-btn:active, .st-c .st-seg button:active, .st-cat:active, .st-switch:active { transform: scale(0.97); }
 .st-status { font: 500 11px/1.3 var(--display); color: var(--mute); max-width: 180px; }
 .st-resetcat { display: block; margin: 16px 0 0; padding: 8px 0; border: 0; background: none; color: var(--mute); font: 600 10px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
 .st-bar { grid-column: 2; display: none; align-items: center; gap: 8px; padding: 10px calc(var(--sa-r) + 18px) calc(var(--sa-b) + 10px) 22px;

@@ -1640,7 +1640,17 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await st.locator('.st-row[data-id=dmg] .st-switch').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(false);
   await expect(st.locator('.st-row[data-id=dmg]')).toHaveClass(/mod/);
-  await expect(st.locator('.st-cat[data-cat=gameplay] i')).toHaveText('1');
+  // a changed setting has its own way back, and a way to take that back
+  const dmg = st.locator('.st-row[data-id=dmg]');
+  await page.screenshot({ path: 'test-results/screens/settings-reset.png' });
+  await expect(dmg.locator('.st-reset')).toHaveText('Reset');
+  await dmg.locator('.st-reset').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(true);
+  await expect(dmg.locator('.st-reset')).toHaveText('Undo');
+  await page.screenshot({ path: 'test-results/screens/settings-undo.png' });
+  await dmg.locator('.st-reset').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(false);
+  await expect(st.locator('.st-row[data-id=spread] .st-reset')).toBeHidden();
   // graphics: a preset waits for Apply, then asks to be kept
   await st.locator('.st-cat[data-cat=graphics]').click();
   await st.locator('.st-row[data-id=quality] button[data-v=low]').click();
@@ -1657,6 +1667,12 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await st.locator('.st-bar [data-a=apply]').click();
   await st.locator('.st-modal [data-a=keep]').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.render.msaa)).toBe(false);
+  // its Reset waits for Apply like any graphics change
+  await st.locator('.st-row[data-id=quality] .st-reset').click();
+  await expect(st.locator('.st-bar')).toHaveClass(/on/);
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.msaa)).toBe(false);
+  await st.locator('.st-row[data-id=quality] .st-reset').click();
+  await expect(st.locator('.st-bar')).not.toHaveClass(/on/);
   // a slider: field of view
   const fov = st.locator('.st-row[data-id=fov] input');
   await fov.evaluate((el: HTMLInputElement) => { el.value = '110'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
@@ -1664,7 +1680,7 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   // advanced: the granular rows and the Developer page appear
   await st.locator('.st-mode button[data-m=adv]').click();
   await expect(st.locator('.st-row[data-id=dpr]')).toBeVisible();
-  await expect(st.locator('.st-cat')).toHaveCount(7);
+  await expect(st.locator('.st-cat')).toHaveCount(8);
   await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced.png' });
   await st.locator('.st-cat[data-cat=controls]').click();
   await page.screenshot({ path: 'test-results/screens/settings-controls-advanced.png' });
