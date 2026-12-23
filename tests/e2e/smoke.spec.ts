@@ -2148,6 +2148,45 @@ test('turning the phone while it opens: landscape to upright asks to be turned',
   expect(errors).toEqual([]);
 });
 
+test('vesper: pictures to look over, in the lobby and in a match, from every side', async ({ page }) => {
+  test.setTimeout(500_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  const shot = async (n: string) => { await page.screenshot({ path: `test-results/screens/v-${n}.png` }); };
+  await page.evaluate(() => { const l = document.querySelector<HTMLElement>('.lb-agent[data-agent="0"]'); l?.click(); });
+  for (const [n, t] of [['lobby', 0.4], ['lobby-look', 4.4], ['lobby-check', 10.5]] as const) {
+    await page.evaluate((t) => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(t); a.stepFrames(2); }, t);
+    await shot(n);
+  }
+  await page.evaluate(() => { const a = (window as any).__aural; a.lobbyHold(1); a.stepFrames(1); }); await page.waitForTimeout(1500);
+  await page.evaluate(() => { const a = (window as any).__aural; a.lobbyAt(0.4); a.stepFrames(3); }); await shot('lobby-pistol');
+  await page.evaluate(() => (window as any).__aural.stepFrames(0));
+  await page.locator('.lb-tabs [data-tab=agents]').click(); await page.waitForTimeout(1500);
+  await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(1); a.lobbyAt(0.5); a.stepFrames(2); }); await shot('agents');
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
+  await page.waitForFunction(() => (window as any).__aural.bots().agents === true, null, { timeout: 30000 });
+  await page.addStyleTag({ content: '#hud, .radar, .m-top, .c-cross, .crosshair, .hud-btn, .joy-base { visibility: hidden !important }' });
+  for (const [n, guns, crouch, move] of [['match-rifle', [0, 0, 0], 0, 0], ['match-pistol', [1, 1, 1], 0, 0], ['match-crouch', [0, 0, 0], 1, 0], ['match-run', [0, 0, 0], 0, 1], ['match-guns', [4, 3, 2], 0, 0]] as const) {
+    await page.evaluate(([guns, crouch, move]) => {
+      const a = (window as any).__aural;
+      a.tuning.bots.count = 3; a.sim.syncBots(); a.sim.you.godMode = true;
+      const p = a.sim.player; p.pos.set(0, 0.1, 53); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(Math.PI, -0.06);
+      for (let i = 1; i <= 3; i++) {
+        const b = a.sim.actors[i]; b.brain = null; b.godMode = true; b.look = 0;
+        b.w.gun[0] = (guns as readonly number[])[i - 1]; b.w.slot = 0;
+        b.cmd.buttons = 0; b.cmd.moveX = 0; b.cmd.moveY = move; b.cmd.yaw = [0, 0.05, -1.4, 1.3][i] + (move ? 0 : 0); b.cmd.pitch = 0;
+        b.s.pos.set([0, 0, -1.7, 1.7][i], 0.05, 53 + [0, 2.6, 3.0, 3.0][i]); b.s.prevPos.copy(b.s.pos); b.s.vel.set(0, 0, 0); b.s.crouch = crouch; b.s.yaw = b.cmd.yaw;
+      }
+      a.stepFrames(move ? 14 : 45);
+    }, [guns, crouch, move] as const);
+    await shot(n);
+    if (!move) { await page.evaluate(() => { const a = (window as any).__aural; for (let i = 1; i <= 3; i++) { const b = a.sim.actors[i]; b.cmd.yaw += Math.PI; b.s.yaw = b.cmd.yaw; } a.stepFrames(40); }); await shot(n + '-back'); }
+  }
+  expect(errors).toEqual([]);
+});
+
 test('phone held upright asks to be turned; Play anyway turns the game; real landscape clears it', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 393, height: 852 });
