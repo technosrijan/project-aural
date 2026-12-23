@@ -265,6 +265,7 @@ matchHud.onPlayAgain = () => {
   startMatch();
 };
 matchHud.onPractice = () => { if (!net) startPractice(); };
+matchHud.withFriends = () => !!net;
 matchHud.onMenu = () => { if (net) { void openFriends(); return; } startPractice(); showMenu(); };
 matchHud.onBoard = () => {
   const m = sim.match;
@@ -889,7 +890,7 @@ function showResults(): void {
     const order = [...sim.actors].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const rank = order.indexOf(you) + 1, top = order[0];
     matchHud.matchOver(m.winner === 0 ? 1 : m.winner < 0 ? -1 : 0, `#${rank} of ${order.length}`, you.kills, you.deaths,
-      m.winner < 0 ? `Level at the top on ${top.kills} kills` : m.winner === 0 ? 'Most kills in the lobby' : `${top.name} won with ${top.kills}`, rows, ffa);
+      m.winner < 0 ? `Level at the top on ${top.kills} kills` : m.winner === 0 ? 'Most kills in the match' : `${top.name} won with ${top.kills}`, rows, ffa);
   }
   audio.ui('whoosh');  // career, level and the day's challenges (bots-only matches and friends' matches both count; the benchmark doesn't)
   if (!bench.running) {

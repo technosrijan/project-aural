@@ -48,6 +48,8 @@ export class MatchHud {
   onPlayAgain: () => void = () => {};
   onPractice: () => void = () => {};
   onMenu: () => void = () => {};
+  /** in a friends' room, which is where leaving the match goes back to */
+  withFriends: () => boolean = () => false;
   /** the score bar was tapped: show the scoreboard */
   onBoard: () => void = () => {};
   /** the shop opened or closed (controls should let go of held touches) */
@@ -232,7 +234,8 @@ export class MatchHud {
       `<div class="m-over-card ${cls}${rows.length ? '' : ' solo'}"><div class="m-over-l"><div class="m-over-head"><h1>${title}</h1>` +
       `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p class="m-over-you">You · ${kills} kills · ${deaths} deaths</p></div>` +
       mvpCard +
-      '<div class="m-over-btns"><button data-a="menu">Menu</button><button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>' +
+      `<div class="m-over-btns"><button data-a="menu">${this.withFriends() ? 'Room' : 'Lobby'}</button>` +
+      '<button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>' +
       (rows.length ? `<div class="m-over-r">${scoreTables(rows, ffa)}</div>` : '') + '</div>';
     document.body.classList.add('over-open');
     this.over.classList.add('on');

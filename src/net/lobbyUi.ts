@@ -163,7 +163,7 @@ export class FriendsScreen {
 
   private top(sub: string, start = ''): string {
     return `<header class="fr-top"><div><h2>Play with friends</h2><small>${sub}</small></div>
-      <div class="fr-row">${start}${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">${this.net && !this.net.inMatch ? 'Back to the lobby' : 'Menu'}</button></div></header>`;
+      <div class="fr-row">${start}${this.net ? '<button data-a="leave">Leave room</button>' : ''}<button data-a="menu">Back to lobby</button></div></header>`;
   }
 
   private renderStart(): void {
@@ -245,7 +245,7 @@ export class FriendsScreen {
           <div class="fr-row" style="margin-top:6px">${host
             ? (s.playing ? '<button data-a="stop">End the match for everyone</button>' : '')
             : '<span class="fr-note">Waiting for the host to start…</span>'}</div>
-          <p class="fr-note">Map: ${esc(this.mapLabel(s.map))}${host ? ' · pick another map in the main menu before hosting' : ''}</p>
+          <p class="fr-note">Map: ${esc(this.mapLabel(s.map))}${host ? ' · pick another map in the lobby before hosting' : ''}</p>
         </div>
       </div>
       <div class="fr-status${this.statusOk ? ' ok' : ''}">${esc(this.status)}</div>`;
