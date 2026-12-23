@@ -48,7 +48,7 @@ import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
-import { PerfLab, labResumes, labWantsCopy } from './game/perfLab';
+import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
 import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
@@ -95,7 +95,7 @@ rotateOverlay();
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
-const gfx = new GameRenderer(canvas, tuning, !labWantsCopy() && !params.has('copy') && tuning.render.smoothness !== 'b');
+const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
@@ -238,8 +238,6 @@ const panel = new SettingsScreen(tuning, {
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
-  // the picture is set up once, when the game opens; in a match or a room it waits for the next time
-  smoothnessChanged: () => { saveTuningSoon(tuning); if ((!started || menuOpen) && !net && !friends?.showing) setTimeout(() => location.reload(), 500); },
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => started && !menuOpen,
@@ -595,7 +593,7 @@ function benchSummary(r: Record<string, number>): string {
 }
 
 function showPlayLog(): void {
-  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, smoothness: tuning.render.smoothness, ...playLog.summary(), standalone: isStandalone });
+  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...playLog.summary(), standalone: isStandalone });
 }
 function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
 
@@ -1603,8 +1601,8 @@ function begin(c: MenuChoice): void {
 };
 
 requestAnimationFrame(frame);
-if (params.get('bench') === 'lab' || labResumes()) {
-  // the full performance check (it reloads the page once and carries on here)
+if (params.get('bench') === 'lab') {
+  // the full performance check
   started = true;
   restoreAfterMenu();
   const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
@@ -1630,7 +1628,7 @@ if (params.get('bench') === 'lab' || labResumes()) {
   startScreen(begin, menuHooks);
 }
 // first time on this phone: ask how they hold it, over the lobby or a friend's room
-if (!params.has('bench') && !labResumes() && !params.has('autostart') && needsFirstRun()) {
+if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
   firstRun(tuning, {
     preset: (i) => hud.usePreset(i), requestGyro: () => void controls.requestGyro(),
     save: () => saveTuningSoon(tuning), sfx: (k) => { audio.unlock(); uiSound(k); },

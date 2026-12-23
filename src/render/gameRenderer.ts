@@ -2,7 +2,7 @@ import { vh, vw } from '../platform/viewport';
 import {
   Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, WebGLRenderer,
-  Vector2, WebGLRenderTarget, ShaderMaterial, CustomBlending, OneFactor, SrcAlphaFactor, ZeroFactor,
+  Vector2, WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
 import { LOOK } from './look';
@@ -11,14 +11,11 @@ import type { Camera, Object3D } from 'three';
 /**
  * Owns the WebGL2 renderer, the scene and dynamic resolution.
  *
- * The scene draws straight to an antialiased canvas, CSS size x min(devicePixelRatio, maxDpr)
- * x the render scale: an iPhone's GPU then keeps the whole frame in its tile memory and writes
- * it out once. When the scale drops, the canvas gets fewer pixels (in steps of a tenth, since
- * each step reallocates it) and the screen's own compositor stretches it. The hit flash,
- * low health and vignette are one blended quad at the end of the same pass.
- *
- * The older way (?copy, and the performance check's last parts) draws into a multisampled
- * picture and copies it to the canvas with sharpening.
+ * The scene draws into a multisampled picture, CSS size x min(devicePixelRatio, maxDpr), of which the
+ * render scale says how much is used, and that picture is copied to the canvas, sharpened, with the hit
+ * flash, low health and vignette laid on in the same step. The canvas itself never changes size, so a
+ * change of resolution costs nothing. Drawing straight to an antialiased canvas is about 2 ms lighter,
+ * but on the iPhone it plays less smoothly: compared by hand on 23 Dec 2026, this way won.
  */
 export class GameRenderer {
   readonly renderer: WebGLRenderer;
@@ -53,24 +50,6 @@ export class GameRenderer {
   /** 0..1: the red flash of a hit, and how low your health is (the picture drains toward grey) */
   hurt = 0;
   lowHealth = 0;
-  /** what goes over the picture at the end of the direct pass: rgb is added, alpha says how much of the picture is kept */
-  private readonly overMat = new ShaderMaterial({
-    uniforms: { uHurt: this.hurtU, uLow: this.lowU, uVig: this.vigU },
-    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `varying vec2 vP; uniform float uHurt, uLow, uVig;
-      void main() {
-        float edge = smoothstep(0.22, 0.62, length(vP * vec2(0.5, 0.375)));
-        float keep = 1.0 - uVig * 0.32 * clamp((length(vP) * 0.7071 - 0.58) / 0.42, 0.0, 1.0);
-        keep *= 1.0 - uLow * (0.1 + 0.4 * edge);
-        float h = clamp(uHurt * (0.2 + 0.8 * edge), 0.0, 1.0);
-        gl_FragColor = vec4(vec3(0.62, 0.05, 0.04) * h * 0.75 + vec3(0.30, 0.02, 0.03) * uLow * edge * 0.35, keep * (1.0 - 0.62 * h));
-      }`,
-    depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
-    blending: CustomBlending, blendSrc: OneFactor, blendDst: SrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-  });
-  private readonly overScene = new Scene();
-  /** the canvas's own share of the full resolution right now */
-  private canvasScale = 1;
   private holdResolve = false;
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
@@ -78,14 +57,13 @@ export class GameRenderer {
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
 
-  /** direct: draw straight to the antialiased canvas, with no picture in between */
-  constructor(canvas: HTMLCanvasElement, tuning: Tuning, readonly direct = true) {
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
     this.tuning = tuning;
     this.msaa = tuning.render.msaa;
     this.renderer = new WebGLRenderer({
       canvas,
-      antialias: direct && tuning.render.msaa,
+      antialias: false, // the picture is antialiased, not the canvas
       powerPreference: 'high-performance',
       stencil: false,
       alpha: false,
@@ -154,9 +132,6 @@ export class GameRenderer {
     const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
     quad.frustumCulled = false;
     this.blitScene.add(quad);
-    const over = new Mesh(quad.geometry, this.overMat);
-    over.frustumCulled = false;
-    this.overScene.add(over);
 
     this.resize();
   }
@@ -167,13 +142,11 @@ export class GameRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, this.tuning.render.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
-    this.sizeCanvas();
+    this.renderer.setSize(this.width, this.height, false);
     this.canvas.style.width = cssW + 'px';
     this.canvas.style.height = cssH + 'px';
     this.rt?.dispose();
     this.rt = null;
-    this.updateProjection(false);
-    if (this.direct) return;
     this.rt = new WebGLRenderTarget(this.width, this.height, {
       samples: this.msaa ? 4 : 0,
       colorSpace: SRGBColorSpace,
@@ -192,14 +165,6 @@ export class GameRenderer {
     this.rt.texture.matrixAutoUpdate = true;
     this.blitMat.needsUpdate = true;
     this.updateProjection(false);
-  }
-
-  /** gives the canvas its pixels for the current scale (direct drawing only shrinks in whole tenths) */
-  private sizeCanvas(): void {
-    const s = this.direct ? Math.round((this.forceScale || this.scale) * 10 + 0.001) / 10 : 1;
-    const w = Math.max(1, Math.round(this.width * s)), h = Math.max(1, Math.round(this.height * s));
-    this.canvasScale = s;
-    if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false);
   }
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
@@ -243,14 +208,13 @@ export class GameRenderer {
     });
     touch(this.scene);
     if (overlay) touch(overlay.scene);
-    const rt = this.rt;
-    if (rt) { rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height); }
+    const rt = this.rt!;
+    rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height);
     r.setRenderTarget(rt);
     try {
       r.render(this.scene, this.camera);
       r.autoClear = false;
       if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
-      if (!rt) r.render(this.overScene, this.blitCamera);
     } catch (e) { console.warn('warm draw', e); }
     r.autoClear = true;
     r.setRenderTarget(null);
@@ -265,17 +229,6 @@ export class GameRenderer {
     this.hurtU.value = this.hurt;
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
-    if (this.direct) {
-      if (Math.abs(s - this.canvasScale) > 0.049) this.sizeCanvas();
-      r.setRenderTarget(null);
-      r.render(this.scene, this.camera);
-      r.autoClear = false;
-      if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
-      if (this.vignette + this.hurt + this.lowHealth > 0.004) r.render(this.overScene, this.blitCamera);
-      r.autoClear = true;
-      this.drawCalls = r.info.render.calls; this.triangles = r.info.render.triangles;
-      return;
-    }
     const sharpen = this.tuning.render.sharpen ?? 0;
     this.sharpU.value = sharpen * 1.6;
     const rt = this.rt!;

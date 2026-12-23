@@ -23,7 +23,7 @@ test('scripted benchmark run', async ({ page }) => {
   expect(result.triangles).toBeLessThanOrEqual(320_000);
 });
 
-test('full performance check: every part runs, the page reloads itself once, and the result comes up', async ({ page }) => {
+test('full performance check: every part runs and the result comes up', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -33,6 +33,6 @@ test('full performance check: every part runs, the page reloads itself once, and
   console.log('LAB', JSON.stringify(r));
   mkdirSync('test-results/screens', { recursive: true });
   await page.screenshot({ path: 'test-results/screens/perf-check.png' });
-  expect(r.parts.map((p: any) => p.id)).toEqual(['normal', 'noHud', 'noRadar', 'noAgents', 'noGun', 'flatPaint', 'scale70', 'allPixels', 'copy', 'copyNoHud']);
+  expect(r.parts.map((p: any) => p.id)).toEqual(['normal', 'noHud', 'noRadar', 'noAgents', 'noGun', 'flatPaint', 'scale70']);
   expect(errors).toEqual([]);
 });

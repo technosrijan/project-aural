@@ -168,8 +168,6 @@ export interface Tuning {
     msaa: boolean;
     /** sharpening on the final picture, 0 off to 1 strong */
     sharpen: number;
-    /** which way a finished frame gets to the screen: a draws straight to it, b into a picture that is then copied and sharpened */
-    smoothness: 'a' | 'b';
   };
   device: {
     /** 0 = auto-detect from the iPhone model table */
@@ -282,7 +280,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45, smoothness: 'a' },
+    render: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,

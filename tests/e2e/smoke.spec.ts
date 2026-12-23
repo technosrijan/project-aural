@@ -1453,21 +1453,11 @@ test('the loading screen paints the mark, the bar and a tip', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test('smoothness: the switch reopens the game the other way, both ways draw a match, and the last minute has its figures', async ({ page }) => {
+test('smoothness: the gyro turns the view evenly, and the last minute of play has its figures', async ({ page }) => {
   test.setTimeout(700_000);
   await page.setViewportSize({ width: 852, height: 393 });
-  await page.goto('./');
-  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
-  expect(await page.evaluate(() => (window as any).__aural.gfx.direct)).toBe(true);
-  await page.locator('.ss-act[data-a=settings]').click();
-  await page.locator('.settings .st-cat[data-cat=performance]').click();
-  await page.screenshot({ path: 'test-results/screens/smoothness-settings.png' });
-  await page.locator('.settings .st-seg button', { hasText: 'Smoothness B' }).click();
-  await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.gfx.direct === false, null, { timeout: 90000 });
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 90000 });
-  expect(await page.evaluate(() => (window as any).__aural.gfx.direct)).toBe(false);
-  await page.screenshot({ path: 'test-results/screens/smoothness-b.png' });
   // the gyro turns the view evenly although the frames' own times wobble
   const steps = await page.evaluate(() => {
     const a = (window as any).__aural, out: number[] = [], T = 1000 / 60;
