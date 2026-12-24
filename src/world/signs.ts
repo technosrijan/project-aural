@@ -21,8 +21,10 @@ export interface SignPlate {
 /** how a shop sign is painted. icon: one of the pictures in render/signIcons.ts; square: a hanging sign, the picture over the name; poster: a big picture with the name along the foot */
 export interface SignLook { text: string; /** the same name in the town's own writing, set before it on a board */ own?: string; icon?: string; bg: number; fg: number; square?: boolean; poster?: boolean; /** widest it is drawn, metres */ w?: number; /** how many shops came before it: neighbours are built differently by it */ turn?: number }
 
+/** how many letters wide a word stands: vowel signs and other marks sit on their letter and take no room of their own */
+export const letters = (s: string): number => [...s.replace(/\p{M}/gu, '')].length;
 /** width over height of a name board that fits its words */
-export const boardAspect = (l: SignLook) => 0.7 + (l.icon ? 0.95 : 0) + [...l.text].length * 0.62 + (l.own ? [...l.own].length * 0.78 + 0.3 : 0);
+export const boardAspect = (l: SignLook) => 0.7 + (l.icon ? 0.95 : 0) + [...l.text].length * 0.62 + (l.own ? letters(l.own) * 0.78 + 0.3 : 0);
 
 export const SIGN_H = 0.5;
 export const SIGN_Y = 3.02;

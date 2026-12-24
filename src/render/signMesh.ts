@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, SRGBColorSpace,
 } from 'three';
-import { boardAspect, type SignLook, type SignPlate } from '../world/signs';
+import { boardAspect, letters, type SignLook, type SignPlate } from '../world/signs';
 import { drawIcon } from './signIcons';
 
 /**
@@ -131,11 +131,13 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 const FONT = '"Chakra Petch", system-ui, sans-serif';
-/** words spread to fit a width: as big as they go up to a size, letters set a little apart */
+/** scripts whose letters join up or carry marks (Devanagari and its neighbours): only ever drawn as whole words */
+const JOINED = /[\u0900-\u0dff]/;
+/** words spread to fit a width: as big as they go up to a size, letters set a little apart (but never letters that join) */
 function words(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, w: number, size: number): void {
   const sp = 0.05;
   ctx.font = `700 ${Math.round(size)}px ${FONT}`; ctx.textBaseline = 'middle';
-  const ch = [...text], width = () => ch.reduce((a, c) => a + ctx.measureText(c).width, 0) + sp * size * (ch.length - 1);
+  const ch = JOINED.test(text) ? [text] : [...text], width = () => ch.reduce((a, c) => a + ctx.measureText(c).width, 0) + sp * size * (ch.length - 1);
   let tw = width();
   if (tw > w) { size *= w / tw; ctx.font = `700 ${size.toFixed(1)}px ${FONT}`; tw = width(); }
   let x = cx - tw / 2;
@@ -171,7 +173,7 @@ export function paintShop(ctx: CanvasRenderingContext2D, l: SignLook, x: number,
     const ix = l.icon ? h * 0.95 : 0;
     if (l.icon) drawIcon(ctx, l.icon, x + h * 0.66, y + h / 2, h * 0.31, fg, bg);
     ctx.fillStyle = fg;
-    const ow = l.own ? h * ([...l.own].length * 0.78 + 0.15) : 0;
+    const ow = l.own ? h * (letters(l.own) * 0.78 + 0.15) : 0;
     if (l.own) words(ctx, l.own, x + ix + ow / 2 + h * 0.08, y + h / 2 + 2, ow - h * 0.1, h * 0.6);
     words(ctx, l.text, x + ix + ow + (w - ix - ow) / 2 + (l.icon ? h * 0.04 : 0) - (ow ? h * 0.06 : 0), y + h / 2 + 2, w - ix - ow - h * 0.5, h * 0.58);
   }

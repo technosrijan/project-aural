@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /** Fires a pointer event the way a finger would, with its own pointerId. */
@@ -1186,6 +1187,16 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
       await page.screenshot({ path: `test-results/screens/postcard-${mapId}-${name}.png` });
     }
   }
+  expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
+});
+
+test('shop signs in Hindi, just as they are painted (picture for review)', async ({ page }) => {
+  await page.goto('./?autostart&map=jantar');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
+  await page.waitForTimeout(1500); // the lettering's font lands a moment after start
+  const url = await page.evaluate(() => { const m = (window as any).__aural.gfx.scene.getObjectByName('signs'); return (m.material.map.image as HTMLCanvasElement).toDataURL('image/png'); });
+  mkdirSync('test-results/screens', { recursive: true });
+  writeFileSync('test-results/screens/jantar-signs.png', Buffer.from(url.split(',')[1], 'base64'));
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
