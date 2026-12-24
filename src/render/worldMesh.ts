@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
+import { ownSet } from '../world/ownTextures';
 import { loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
 import { HI_LAYERS } from '../world/atlas';
 import { buildSignMesh } from './signMesh';
@@ -601,7 +602,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
       uFlash: { value: new Vector4(0, 0, 0, 0) },
     },
   });
-  const textures = loadWorldTextures(maxAnisotropy).then((t) => {
+  const textures = loadWorldTextures(maxAnisotropy, ownSet(MAP.id)).then((t) => {
     mat.uniforms.uTex.value = t;
     // leaves need their cut-outs for the shadow pass
     drawShadow();

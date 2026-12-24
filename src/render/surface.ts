@@ -13,6 +13,7 @@ import type { Parts } from '../world/rows';
  * its dust, read from the same painted colours the walls are drawn and lit with.
  */
 const kindOf = (l: L): Surface => {
+  if (own.includes(l)) return Surface.Stone; // painted plaster and marble
   switch (l) {
     case L.Wood: case L.Siding: return Surface.Wood;
     case L.Metal: case L.Panel: case L.Grate: case L.Hazard: return Surface.Metal;
@@ -21,6 +22,7 @@ const kindOf = (l: L): Surface => {
     default: return Surface.Stone;
   }
 };
+let own: number[] = [];
 const from = new Vector3(), dir = new Vector3();
 let gi: ReturnType<typeof giScene> | null = null, layers: number[] = [], tints: Color[] = [], skin: Skin | null = null, parts: ReadonlyMap<Box, Parts> | undefined;
 
@@ -31,7 +33,7 @@ export const stood = { off: 0 };
 
 /** Fills colour and returns the kind of surface at a hit point facing nx..nz. */
 export function surfaceAt(world: CollisionWorld, x: number, y: number, z: number, nx: number, ny: number, nz: number, colour: Color): Surface {
-  if (!gi) { gi = giScene(parts); const k = matLook(); layers = k.layer; tints = k.tint; }
+  if (!gi) { gi = giScene(parts); const k = matLook(); layers = k.layer; tints = k.tint; own = Object.values(MAP.look.own ?? {}).filter((l) => l! >= L.Hazard) as number[]; }
   stood.off = 0;
   world.raycast(from.set(x + nx * 0.08, y + ny * 0.08, z + nz * 0.08), dir.set(-nx, -ny, -nz), 0.2);
   const b = world.hitBox >= 0 ? world.solid[world.hitBox] : null;

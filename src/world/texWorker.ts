@@ -1,16 +1,22 @@
 /// <reference lib="webworker" />
 import { mipLevels } from './mips';
+import { putOwn, type OwnSet } from './ownTextures';
 // Decodes a baked texture set (colour image + alpha image, layers in a grid) into
 // layer-major RGBA bytes off the main thread, so loading textures never stalls a frame.
-self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: number; count: number; cols: number; mips: boolean }>) => {
-  const { albedo, mask, size, count, cols, mips } = e.data;
+self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: number; count: number; cols: number; mips: boolean; own?: OwnSet | null }>) => {
+  const { albedo, mask, size, count, cols, mips, own } = e.data;
   try {
-    const [a, m] = await Promise.all([albedo, mask].map(async (u) => {
+    const [a, m, mine] = await Promise.all([albedo, mask, ...(own ? [own.url] : [])].map(async (u) => {
       const r = await fetch(u);
       if (!r.ok) throw new Error(`${u}: ${r.status}`);
       return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     }));
     const data = unpack(a, m, size, count, cols);
+    if (own && mine) {
+      const c = new OffscreenCanvas(size * 2, size * 2), g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(mine, 0, 0); mine.close();
+      putOwn(data, g.getImageData(0, 0, size * 2, size * 2).data, size, own.layers);
+    }
     const levels = mips ? mipLevels(data, size, count) : [data];
     (self as unknown as Worker).postMessage({ levels }, levels.map((l) => l.buffer));
   } catch (err) {

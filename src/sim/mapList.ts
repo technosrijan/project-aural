@@ -12,7 +12,7 @@ export const MAP_LIST: readonly MapInfo[] = [
   { id: 'kora', name: 'Kora', line: 'Cliff monastery · sunrise' },
   { id: 'cayo', name: 'Cayo', line: 'Island fort · noon' },
   { id: 'hanabi', name: 'Hanabi', line: 'Festival night · TDM' },
-  { id: 'jantar', name: 'Jantar', line: 'Jaipur observatory · 3 pm' },
+  { id: 'jantar', name: 'Jantar', line: 'Pink city, Jaipur · 9 am' },
 ];
 
 export const DEFAULT_MAP = 'piazza';

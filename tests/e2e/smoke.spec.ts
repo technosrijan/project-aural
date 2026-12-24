@@ -1071,6 +1071,27 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
     ],
   },
+  jantar: {
+    prefix: 'jantar',
+    views: [
+      ['spawn', 9, 0.1, 45, 0.25, 0.08],
+      ['walk', 3, 0.1, 24, 0.05, 0.1],
+      ['sundial', 11.5, 0.1, 11, 0.62, 0.2],
+      ['landing', 0, 3.5, 2.6, 0, 0.12],
+      ['west-dial', -13, 0.1, 3, -0.75, 0.16],
+      ['north-court', 13.5, 0.1, -15.5, 2.2, 0.16],
+      ['hawa-mahal', 37.5, 0.1, -30, 1.5, 0.22],
+      ['wind-square', 25, 0.1, -17.5, 0.35, 0.18],
+      ['inside', 14.5, 0.1, -25, 0, 0.02],
+      ['yantra-court', -20, 0.1, -18, 0.75, 0.08],
+      ['a-main', -26, 0.1, 2, 0, 0.06],
+      ['peacock', -1, 0.1, -30, 0.7, 0.1],
+      ['johari', 34, 0.1, 42, 0, 0.08],
+      ['jewellers', 36, 0.1, 5.5, 1.35, 0.08],
+      ['kite-street', -34, 0.1, 42, 0, 0.08],
+      ['def-spawn', 0, 0.1, -68, Math.PI, 0.08],
+    ],
+  },
   hanabi: {
     prefix: 'hanabi',
     views: [
@@ -1142,7 +1163,7 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
 }
 
 // two views per map, without the gun or the HUD, for the lobby's map cards
-const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']], ['hanabi', ['tree', 'court']]];
+const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']], ['hanabi', ['tree', 'court']], ['jantar', ['hawa-mahal', 'landing']]];
 test('lobby art: map postcards (screenshots for the map cards)', async ({ page }) => {
   test.setTimeout(400_000);
   for (const [mapId, names] of POSTCARDS) {
@@ -1739,7 +1760,7 @@ test('the start screen on every map, at iPhone 15 size with its notch margins (s
   await page.addInitScript(() => { localStorage.setItem('aural.menu', JSON.stringify({ kind: 'tdm', size: 5 })); });
   // a phone held sideways, Dynamic Island on the left: iOS reports 59 px each side and 21 px at the bottom
   await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
-  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi']) {
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar']) {
     await page.goto(`./?map=${id}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
     await page.waitForTimeout(1500);

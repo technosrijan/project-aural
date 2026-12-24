@@ -88,18 +88,27 @@ export function samratShape(m: LandmarkDef) {
   const wide = 1.0, clear = Math.acos((H - 3.5) / (R * c)), tip = cx + half + R;
   return { half, cx, foot, slope, lat, R, H, zc, at, wide, clear, pier: (sg: number): Rect => (sg > 0 ? [tip, zc - 1.5, tip + 1.6, zc + 1.5] : [2 * cx - tip - 1.6, zc - 1.5, 2 * cx - tip, zc + 1.5]) };
 }
-/** what of the dials stands on the ground: the masonry under each, in slices, as [x0, z0, x1, z1, height] */
-export function samratFeet(m: LandmarkDef): CoverDef[] {
-  const S = samratShape(m), out: CoverDef[] = [], n = 9;
+/**
+ * The stone of the dials, as [x0, z0, x1, z1, top, bottom]: slices along each curve and three across it (a
+ * dial leans with the pole, so its north edge stands higher), and past the place where you can walk under
+ * it only the band itself. Last on each side, the pier.
+ */
+export function samratStone(m: LandmarkDef): [number, number, number, number, number, number][] {
+  const S = samratShape(m), out: [number, number, number, number, number, number][] = [], n = 9, over = 5, w = S.wide + 0.05;
   for (const sg of [-1, 1]) {
-    for (let k = 0; k < n; k++) {
-      const a0 = (S.clear * k) / n, a1 = (S.clear * (k + 1)) / n, p = S.at(sg, a0), q = S.at(sg, a1), z = (p[2] + q[2]) / 2, y = (p[1] + q[1]) / 2, hw = S.wide * Math.cos(S.lat);
-      out.push([Math.min(p[0], q[0]), z - hw, Math.max(p[0], q[0]), z + hw, Math.max(0.3, y)]);
+    for (let k = 0; k < n + over; k++) {
+      const low = k < n, at = (i: number) => (i <= n ? (S.clear * i) / n : S.clear + ((Math.PI / 2 - 0.12 - S.clear) * (i - n)) / over), a0 = at(k), a1 = at(k + 1);
+      for (let j = 0; j < 3; j++) {
+        const w0 = -w + (2 * w * j) / 3, w1 = -w + (2 * w * (j + 1)) / 3, p = S.at(sg, a0, w0), q = S.at(sg, a1, w0), r = S.at(sg, a0, w1), t = S.at(sg, a1, w1);
+        out.push([Math.min(p[0], q[0]), Math.min(r[2], t[2]), Math.max(p[0], q[0]), Math.max(p[2], q[2]), low ? r[1] + (t[1] - r[1]) * 0.6 + 0.05 : t[1], low ? 0 : p[1] - 0.45]);
+      }
     }
-    out.push([...S.pier(sg), S.H]);
+    out.push([...S.pier(sg), S.H, 0]);
   }
   return out;
 }
+/** what of that stands on the ground */
+export const samratFeet = (m: LandmarkDef): CoverDef[] => samratStone(m).filter((b) => b[5] === 0).map(([a, b, c, d, h]) => [a, b, c, d, h] as const);
 
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {

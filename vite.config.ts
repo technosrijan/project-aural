@@ -57,10 +57,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2}'],
         // a map's own big files (textures, models) download when the map is first played, then stay for offline play
         // (and the sharp texture set, which the game fetches itself a moment after it starts)
-        globIgnores: ['icons/*512*', 'maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*'],
+        globIgnores: ['icons/*512*', 'maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*', 'assets/own-*'],
         runtimeCaching: [
-          // each map's sky and baked light: named by content, so a copy once fetched is good for ever
-          { urlPattern: /\/assets\/(?:sky|light)-.+\.(?:webp|bin)$/, handler: 'CacheFirst', options: { cacheName: 'aural-light', expiration: { maxEntries: 24 } } },
+          // each map's sky, baked light and own textures: named by content, so a copy once fetched is good for ever
+          { urlPattern: /\/assets\/(?:sky|light|own)-.+\.(?:webp|bin)$/, handler: 'CacheFirst', options: { cacheName: 'aural-light', expiration: { maxEntries: 24 } } },
           { urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } },
           { urlPattern: /\/world\/hi-[a-z]+\.webp\?v=\w+$/, handler: 'CacheFirst', options: { cacheName: 'aural-sharp-v', expiration: { maxEntries: 4 } } },
         ],

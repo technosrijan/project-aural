@@ -2,37 +2,38 @@ import { buildMap } from '../fromLayout';
 import type { Layout } from '../layouts';
 import { Mat, type MapDef } from '../mapTypes';
 
-// Jantar: the old observatory of Jaipur at three in the afternoon. The great sundial fills the middle
-// court; its slanting edge points at the pole and its shadow lies on the three o'clock line of the east
+// Jantar: the old observatory of Jaipur at nine in the morning. The great sundial fills the middle
+// court; its slanting edge points at the pole and its shadow lies on the nine o'clock line of the west
 // dial, as it does there. As in the city: Tripolia Bazaar and its gate to the south, the City Palace to
 // the north, Johari Bazaar running up the east side to the square under the Hawa Mahal.
 // The idea of the map: climb the sundial's own stair to a landing over the court, or pass under it.
 const LOOK: MapDef['look'] = {
-  // three o'clock at an equinox, 27 degrees north: the sun is 45 degrees of hour angle west of the meridian
+  // nine o'clock at an equinox, 27 degrees north: the sun is 45 degrees of hour angle east of the meridian, and
+  // full on the front of the Hawa Mahal
   light: {
-    sunDir: [-0.7071, 0.6290, 0.3239],
-    sun: [0xffe6bc, 1.5], sky: [0x92bdf0, 0.64], ground: [0xe8bfa0, 0.42], bounce: [0xffc4a4, 0.26],
+    sunDir: [0.7071, 0.6290, 0.3239],
+    sun: [0xffe6bc, 1.5], sky: [0x9cc4f4, 0.76], ground: [0xe4ccb6, 0.42], bounce: [0xffdcc8, 0.22],
     fog: 0xf0dccb, fogNear: 90, fogFar: 380, zenith: 0x2b6fc4, horizon: 0xf6e2cc, sunGlow: 0xffdca4,
   },
   // the pink city: rose, terracotta rose, salmon, and a few in ochre and cream
   palette: [[0.92, 0.56, 0.46], [0.87, 0.48, 0.39], [0.94, 0.63, 0.51], [0.90, 0.53, 0.44], [0.95, 0.70, 0.50], [0.85, 0.46, 0.38], [0.93, 0.59, 0.49], [0.96, 0.78, 0.60]],
   paletteMix: 0.78,
   mats: {
-    [Mat.Stone]: 0xe9c99a,    // stone: the observatory's ochre lime
+    [Mat.Stone]: 0xf0dfbf,    // stone: the observatory's ochre lime
     [Mat.Accent]: 0x1f7f7a,   // accent: peacock green
-    [Mat.Roof]: 0xe7a088,
+    [Mat.Roof]: 0xe6c4a4,      // the ceilings: smooth lime
     [Mat.Lamp]: 0xffcf7a,
     [Mat.Metal]: 0x8a7a5c,    // brass gone dull
     [Mat.Trim]: 0xecd3a8,     // steps and copings: pale sandstone
-    [Mat.Plank]: 0x8c5a38,
+    [Mat.Plank]: 0xa87a4e, [Mat.Cover]: 0xe2b684, [Mat.Bark]: 0x8a6a4c,
     [Mat.Frame]: 0xfff8ee,    // the painted white borders, and marble
     [Mat.RoofTile]: 0xd98a72,
     [Mat.Vent]: 0xffffff, [Mat.Solar]: 0xffffff, [Mat.Hazard]: 0xffffff, [Mat.Case]: 0xffffff,
   },
-  // jharokha window, dial scale, painted flowers, peacock gate
-  own: { [Mat.Vent]: 20, [Mat.Solar]: 23, [Mat.Hazard]: 19, [Mat.Case]: 22 },
+  // jharokha window, dial scale, painted flowers, peacock gate; and ceilings of smooth cut stone in place of tiles
+  own: { [Mat.Roof]: 15, [Mat.Vent]: 20, [Mat.Solar]: 23, [Mat.Hazard]: 19, [Mat.Case]: 22 },
   floor: 'paving', inlay: 0xc06a4e, cladding: 0xb9705a,
-  ground: [[-16, -20, 16, 14]], groundTint: [1.35, 1.12, 0.92], groundGrass: 0.3,
+  ground: [[-16, -20, 16, 14]], groundTint: [1.22, 1.14, 1.0], groundGrass: 0.6,
   menuView: [11, 2.2, 11, 0.62, 0.16],
   rugs: [],
   wallUnder: 'stone',
@@ -43,7 +44,7 @@ const LOOK: MapDef['look'] = {
   backdrop: 'town',
   attackZ: 34, defendZ: -56, aX: -18, bX: 17,
   walls: { attack: [0.93, 0.58, 0.47], defend: [0.95, 0.72, 0.55], a: [0.93, 0.62, 0.48], b: [0.90, 0.52, 0.44], mid: [0.94, 0.62, 0.50] },
-  accents: { attack: [0.90, 0.58, 0.12], defend: [0.10, 0.42, 0.44], a: [0.16, 0.38, 0.70], b: [0.80, 0.14, 0.30], mid: [0.12, 0.50, 0.42] },
+  accents: { attack: [0.90, 0.58, 0.12], defend: [0.16, 0.26, 0.56], a: [0.10, 0.42, 0.46], b: [0.78, 0.14, 0.28], mid: [0.84, 0.36, 0.10] },
   siteA: 0xf0ddb8, siteB: 0xe8b8a0,
   siteRectA: [-38, -46, -20, -18], siteRectB: [20.5, -46, 38, -20],
   cobbleA: [0.95, 0.87, 0.72], cobbleB: [0.93, 0.80, 0.72], borderA: [0.12, 0.42, 0.44], borderB: [0.74, 0.20, 0.22],
@@ -97,7 +98,7 @@ const LAYOUT: Layout = {
     // A Main, the Astronomers' House
     [-29, -5, -26.5, -2.5, 2.2], [-21.5, -9, -19, -7, 1.1],
     // the Yantra Court
-    [-24.6, -48.5, -21.4, -46, 2.2], [-20.5, -30, -18.2, -27, 2.2], [-39.5, -21, -37, -18.5, 1.1], [-28, -44, -25.5, -41.5, 1.1],
+    [-24.6, -48.5, -21.4, -46, 2.2], [-20.5, -30, -18.2, -27, 2.2], [-40, -21, -37.6, -18.5, 1.1], [-28, -44, -25.5, -41.5, 1.1],
     // the Peacock Court
     [-9.8, -33.5, -6, -31, 2.2], [-11, -45.5, -8, -43, 2.2], [-2, -39, 1.5, -35.5, 2.4],
     // inside the Hawa Mahal
@@ -105,7 +106,7 @@ const LAYOUT: Layout = {
     // Johari Bazaar, the corner and B Main
     [30, 30, 32.5, 32.5, 1.1], [35.5, 4, 38, 6.5, 1.1], [27.5, 7, 30.5, 9.5, 2.2], [22, -9.5, 24.4, -7, 2.2],
     // the square: flower stalls and crates
-    [20, -22, 23, -19.5, 2.2], [36.8, -24, 39.5, -21, 2.2], [21.5, -47.5, 24.5, -45, 1.1], [27, -46.8, 30, -44.4, 2.2], [32.5, -41, 35, -38.5, 1.1], [22, -39, 24.5, -36.5, 1.1],
+    [20, -22, 23, -19.5, 2.2], [37.4, -24, 40, -21, 2.2], [21.5, -47.5, 24.5, -45, 1.1], [27, -46.8, 30, -44.4, 2.2], [32.5, -41, 35, -38.5, 1.1], [22, -39, 24.5, -36.5, 1.1],
   ],
   window: [[17, -36.5, 18.5, -34.5], [17, -31, 18.5, -29], [17, -26.5, 18.5, -24.5]],   // the Hawa Mahal's low windows, onto the square
   plat: [
@@ -116,7 +117,7 @@ const LAYOUT: Layout = {
   stairs: [[-1.6, 3.4, 1.6, 10], [-39, -44, -35.5, -40.5], [36, -46, 39.5, -42]],
   roof: [[12, -44, 17, -24], [-23, -9, -16, -3], [16, -6, 22, 0]],
   canopy: [],
-  bridges: [[-2.5, 26, 2.5, 30]],              // Tripolia Gate
+  bridges: [[-2.5, 26, 2.5, 30], [-10, -24.5, -5, -22], [-16.5, -43, -14, -37]],   // Tripolia Gate, the Moon Gate, the Peacock Gate
   landmarks: [
     { kind: 'samrat', r: [-1.6, -17, 1.6, -2.6], h: 13.91 },
     { kind: 'hawamahal', r: [17, -47, 18.5, -19], h: 16 },
@@ -156,6 +157,10 @@ const LAYOUT: Layout = {
     { name: 'BTERR', x: 33, z: -48, watch: [25, -16], post: true },
     { name: 'BFOUNT', x: 25, z: -33, watch: [25, -16], post: true },
     { name: 'BWIND', x: 15.5, z: -34.5, watch: [25, -20], post: true },
+    { name: 'AGATE', x: -27.5, z: -17 },
+    { name: 'BGATE', x: 26.5, z: -19 },
+    { name: 'MGATE', x: -7.5, z: -26.5 },
+    { name: 'WGATE', x: 13, z: -22 },
     { name: 'KITE', x: -34, z: 28 },
     { name: 'KYARD', x: -33, z: 8.5 },
     { name: 'AMAIN', x: -25, z: -6 },

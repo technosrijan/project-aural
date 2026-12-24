@@ -37,6 +37,8 @@ const ROOMS: Record<string, Room> = {
   kora: { decay: 0.17, dark: 0.2, bright: 0.45, slaps: [[0.022, 0.5], [0.045, 0.3], [0.46, 0.3], [0.83, 0.15]], level: 0.9 },
   // fort walls open to the sea
   cayo: { decay: 0.21, dark: 0.18, bright: 0.5, slaps: [[0.021, 0.5], [0.04, 0.34], [0.074, 0.22], [0.31, 0.12]], level: 0.85 },
+  // tall lime walls round paved courts: bright, with a slap back off the great sundial
+  jantar: { decay: 0.23, dark: 0.22, bright: 0.54, slaps: [[0.018, 0.55], [0.037, 0.4], [0.071, 0.3], [0.112, 0.16]], level: 0.95 },
   // timber fronts on a narrow street at night
   hanabi: { decay: 0.19, dark: 0.16, bright: 0.42, slaps: [[0.016, 0.55], [0.029, 0.42], [0.052, 0.26]], level: 0.95 },
 };
@@ -202,6 +204,16 @@ export function makeAmbience(map: string): [Float32Array, Float32Array] {
       // crickets: trains of short pulses, each on its own side
       for (const [hz, side, a, ph] of [[4300, -0.7, 0.007, 0], [4720, 0.6, 0.006, 0.35]] as const) put(0, AMBIENCE_S, side, a, (t) => { const c = (t + ph) % 0.875; return c < 0.34 ? Math.sin(TAU * hz * t) * Math.max(0, Math.sin(TAU * 26 * t)) * bump(c, 0.34) : 0; });
       { const f = new Band(75, sr, 0.5); put(6.2, 1.8, 0.2, 0.22, (t) => f.run(r()) * Math.exp(-t / 0.4) * Math.min(1, t / 0.01)); }
+      break;
+    }
+    case 'jantar': {
+      bed(200, 460, 0.11, 2, 3); crowd(0.032, 5);
+      // a peacock, twice: a cry that leaps up and slides back down, thick with overtones
+      for (const [at, side, g] of [[2.2, 0.7, 0.011], [2.95, 0.7, 0.009], [10.4, -0.6, 0.006]] as const) { let ph = 0; put(at, 0.62, side, g, (t) => { const u = t / 0.62; ph += TAU * (u < 0.3 ? 620 + 1300 * u : 1010 - 520 * (u - 0.3)) / sr; return (Math.sin(ph) + 0.7 * Math.sin(2 * ph) + 0.55 * Math.sin(3 * ph) + 0.3 * Math.sin(4 * ph)) * bump(t, 0.62) ** 0.7; }); }
+      // pigeons on the ledges
+      for (const [at, side] of [[5.4, -0.4], [6.1, -0.4], [6.8, -0.4], [12.2, 0.3], [12.9, 0.3]] as const) { let ph = 0; put(at, 0.5, side, 0.014, (t) => { ph += TAU * (330 + 60 * Math.sin(Math.PI * t / 0.5)) / sr; return Math.sin(ph) * bump(t, 0.5) * (0.7 + 0.3 * Math.sin(TAU * 24 * t)); }); }
+      // a temple bell, some streets away
+      put(8.3, 3.4, -0.7, 0.01, (t) => (Math.sin(TAU * 523 * t) + 0.7 * Math.sin(TAU * 1420 * t) * Math.exp(-t / 0.5) + 0.35 * Math.sin(TAU * 2790 * t) * Math.exp(-t / 0.2)) * Math.exp(-t / 1.1) * Math.min(1, t / 0.004));
       break;
     }
     default:

@@ -10,7 +10,7 @@ import type { Planter } from './props';
  * prayer stones. Every one fills its block to the edge, so what you see is what stops a bullet; trims
  * stand out by less than a hand. No shop signs: those hang on shops.
  */
-type Kind = 'ashlar' | 'hedge' | 'crates' | 'fountain' | 'barrels' | 'pots' | 'mudbrick' | 'rugs' | 'vending' | 'plant' | 'concrete' | 'mani' | 'wheels' | 'firewood' | 'stall' | 'sake' | 'bamboo' | 'pier';
+type Kind = 'ashlar' | 'hedge' | 'crates' | 'fountain' | 'barrels' | 'pots' | 'mudbrick' | 'rugs' | 'vending' | 'plant' | 'concrete' | 'mani' | 'wheels' | 'firewood' | 'stall' | 'sake' | 'bamboo' | 'painted' | 'pier';
 const KINDS: Record<Town, readonly Kind[]> = {
   hill: ['hedge', 'ashlar', 'crates', 'fountain', 'barrels', 'hedge'],
   harbour: ['crates', 'pots', 'barrels', 'ashlar', 'hedge'],
@@ -18,6 +18,7 @@ const KINDS: Record<Town, readonly Kind[]> = {
   transit: ['vending', 'plant', 'concrete', 'plant'],
   monastery: ['mani', 'wheels', 'firewood', 'mani'],
   festival: ['stall', 'sake', 'bamboo', 'stall'],
+  pinkcity: ['painted', 'crates', 'pots', 'painted', 'fountain', 'hedge', 'rugs'],
 };
 const hash = (x: number, z: number): number => Math.abs(Math.sin(x * 3.91 + z * 7.77) * 4713.3) % 1;
 
@@ -34,7 +35,7 @@ export function coverKinds(boxes: readonly Box[], town: Town): Kind[] {
     for (let j = 0; j < list.length; j++) {
       const k = list[(i0 + j) % list.length];
       // a long wall is a wall; a market stall and a rack need some depth to them
-      if (hi > 7 && !['ashlar', 'mudbrick', 'mani', 'plant', 'bamboo', 'hedge', 'concrete'].includes(k)) continue;
+      if (hi > 7 && !['ashlar', 'mudbrick', 'mani', 'plant', 'bamboo', 'hedge', 'concrete', 'painted'].includes(k)) continue;
       const d = Math.min(99, ...done.map((q) => (q.k === k ? Math.hypot(q.b.cx - b.cx, q.b.cz - b.cz) : 99)));
       if (d > far) { far = d; best = k; }
       if (far > 16) break;
@@ -122,6 +123,16 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
         for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) if ((k + r) % 2) box(f, -hs + w * k, -hs + w * (k + 1), y + 0.12 + r * 0.13, y + 0.23 + r * 0.13, 0, 0.03, Mat.Trim);
       });
       lid(top - 0.1, top + 0.03, O, Mat.Stone); break;
+    }
+    case 'painted': {
+      // a rose garden wall with flowers painted in white between its piers
+      ring(0, 0.28, 0.05, Mat.Stone, 0.6);
+      each(({ f, hs }) => {
+        const n = Math.max(1, Math.round((2 * hs) / 1.45)), w = (2 * hs) / n, y0 = 0.36, y1 = top - 0.24;
+        for (let k = 0; k < n; k++) { const s = -hs + w * (k + 0.5), q = Math.min(w / 2 - 0.09, (y1 - y0) * 0.62); g.quad(f.p(s - q, y0, 0.02), f.p(s + q, y0, 0.02), f.p(s + q, y1, 0.02), f.p(s - q, y1, 0.02), f.dir(0, 0, 1), Mat.Hazard, [[1, 0], [0, 0], [0, 1], [1, 1]]); }
+        for (let k = 0; k <= n; k++) { const s = -hs + w * k, a = Math.max(-hs - 0.045, s - 0.07), e = Math.min(hs + 0.045, s + 0.07); if (w - Math.min(w, (y1 - y0) * 1.24) > 0.12 || k === 0 || k === n) box(f, a, e, 0.28, top - 0.14, 0, 0.045, Mat.Frame, 1 | 4 | 8); }
+      });
+      ring(top - 0.2, top - 0.14, 0.04, Mat.Frame); lid(top - 0.14, top + 0.03, O + 0.02, Mat.Stone); break;
     }
     case 'pier': {
       const m = town === 'transit' ? Mat.Metal : town === 'festival' ? Mat.Plank : Mat.Stone;

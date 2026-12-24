@@ -112,7 +112,7 @@ export interface MapLook {
   /** the pink city: rose limewash with white painted borders, cusped arches, jharokha bays and domed kiosks (with flat roofs) */
   pink?: boolean;
   /**
-   * The map's own painted textures (public/maps/<id>/own.webp, two by two at 512 px): they take the places
+   * The map's own painted textures (src/world/ownTextures.ts): they take the places
    * of layers this map never shows, so they cost no extra memory. Which material shows which layer.
    */
   own?: Partial<Record<number, number>>;

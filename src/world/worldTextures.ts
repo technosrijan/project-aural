@@ -2,14 +2,15 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrappin
 import { mipLevels } from './mips';
 import { ATLAS_COLS, HI_LAYERS, HI_TEX } from './atlas';
 import { LAYER_COUNT, TEX_BASE } from './tex';
+import { putOwn, type OwnSet } from './ownTextures';
 
 /**
  * Loads the baked world textures (scripts/bakeTextures.ts) into one texture array:
  * colour from albedo.webp, alpha (paint chips, leaf cut-outs) from mask.webp. Colour
  * and alpha come from separate opaque images so the browser never premultiplies them.
  */
-export function loadWorldTextures(maxAnisotropy: number): Promise<DataArrayTexture> {
-  return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy);
+export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = null): Promise<DataArrayTexture> {
+  return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy, own);
 }
 
 /**
@@ -60,8 +61,8 @@ async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size:
   return t;
 }
 
-async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number): Promise<DataArrayTexture> {
-  const [data] = await loadLevels(prefix, TEX, LAYER_COUNT, false);
+async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number, own: OwnSet | null): Promise<DataArrayTexture> {
+  const [data] = await loadLevels(prefix, TEX, LAYER_COUNT, false, own);
   const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, TEX, TEX, LAYER_COUNT);
   // colour is sRGB; alpha is linear either way
   t.colorSpace = SRGBColorSpace;
@@ -76,23 +77,23 @@ async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnis
 }
 
 /** The set's bytes, layer after layer; with `mips`, every smaller size after it. */
-async function loadLevels(prefix: string, TEX: number, LAYER_COUNT: number, mips: boolean): Promise<Uint8Array[]> {
+async function loadLevels(prefix: string, TEX: number, LAYER_COUNT: number, mips: boolean, own: OwnSet | null = null): Promise<Uint8Array[]> {
   const base = new URL(import.meta.env.BASE_URL + 'world/', location.href).href;
   const v = prefix ? `?v=${__SHARP_V__}` : ''; // the small set is replaced whole with each version of the game
   const albedo = base + `${prefix}albedo.webp${v}`, mask = base + `${prefix}mask.webp${v}`;
   // decode in a worker where the browser can (OffscreenCanvas); on the main thread otherwise
-  const here = async () => { const d = await decodeHere(albedo, mask, TEX, LAYER_COUNT); return mips ? mipLevels(d, TEX, LAYER_COUNT) : [d]; };
+  const here = async () => { const d = await decodeHere(albedo, mask, TEX, LAYER_COUNT, own); return mips ? mipLevels(d, TEX, LAYER_COUNT) : [d]; };
   if (typeof OffscreenCanvas === 'undefined') return here();
   return new Promise<Uint8Array[]>((resolve, reject) => {
     const w = new Worker(new URL('./texWorker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<{ levels?: Uint8Array[]; error?: string }>) => { w.terminate(); if (e.data.levels) resolve(e.data.levels); else reject(new Error(e.data.error)); };
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-    w.postMessage({ albedo, mask, size: TEX, count: LAYER_COUNT, cols: ATLAS_COLS, mips });
+    w.postMessage({ albedo, mask, size: TEX, count: LAYER_COUNT, cols: ATLAS_COLS, mips, own });
   }).catch(here);
 }
 
-async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER_COUNT: number): Promise<Uint8Array> {
-  const [albedo, mask] = await Promise.all([albedoUrl, maskUrl].map(async (u) => {
+async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER_COUNT: number, own: OwnSet | null): Promise<Uint8Array> {
+  const [albedo, mask, mine] = await Promise.all([albedoUrl, maskUrl, ...(own ? [own.url] : [])].map(async (u) => {
     const r = await fetch(u);
     if (!r.ok) throw new Error(`${u}: ${r.status}`);
     return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -117,5 +118,6 @@ async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER
       }
     }
   }
+  if (own && mine) { c.width = c.height = TEX * 2; g.drawImage(mine, 0, 0); putOwn(data, g.getImageData(0, 0, TEX * 2, TEX * 2).data, TEX, own.layers); mine.close(); }
   return data;
 }

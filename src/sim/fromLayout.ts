@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { DECK_T, bellPosts, blockers, chakraPosts, landmarkFeet, ramPillars, samratFeet, samratShape, toriiPosts, type LandmarkDef, type Layout } from './layouts';
+import { DECK_T, bellPosts, blockers, chakraPosts, landmarkFeet, ramPillars, samratShape, samratStone, toriiPosts, type LandmarkDef, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -412,7 +412,7 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
       // the wall climbs in slices under its slanting edge; the masonry of the dials either side (all dressed)
       const S = samratShape(m), n = 9;
       for (let k = 0; k < n; k++) { const a = z0 + ((z1 - z0) * k) / n, e = z0 + ((z1 - z0) * (k + 1)) / n; b.hidden(x0, a, x1, e, (S.foot - (a + e) / 2) * S.slope); }
-      for (const f of samratFeet(m)) b.hidden(f[0], f[1], f[2], f[3], f[4]);
+      for (const f of samratStone(m)) b.hidden(f[0], f[1], f[2], f[3], f[4] - f[5], f[5]);
     } else if (m.kind === 'ramyantra') {
       for (const p of ramPillars(m)) b.hidden(p[0], p[1], p[2], p[3], m.h);
     } else if (m.kind === 'chakra') {
