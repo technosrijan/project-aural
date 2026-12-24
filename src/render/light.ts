@@ -11,6 +11,7 @@ const FILES: Record<string, () => string> = {
   kora: () => new URL('../world/light/light-kora.bin', import.meta.url).href,
   cayo: () => new URL('../world/light/light-cayo.bin', import.meta.url).href,
   hanabi: () => new URL('../world/light/light-hanabi.bin', import.meta.url).href,
+  jantar: () => new URL('../world/light/light-jantar.bin', import.meta.url).href,
 };
 export const LIGHT_MAGIC = 0x4c475431;
 

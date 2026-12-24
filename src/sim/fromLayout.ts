@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { DECK_T, bellPosts, blockers, landmarkFeet, toriiPosts, type LandmarkDef, type Layout } from './layouts';
+import { DECK_T, bellPosts, blockers, chakraPosts, landmarkFeet, ramPillars, samratFeet, samratShape, toriiPosts, type LandmarkDef, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -408,7 +408,24 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
     } else if (m.kind === 'torii') {
       // two round posts (dressed); the lintels pass high overhead
       for (const p of toriiPosts(m)) b.hidden(p[0], p[1], p[2], p[3], m.h - 0.6);
-    } else if (m.kind === 'pagoda') {
+    } else if (m.kind === 'samrat') {
+      // the wall climbs in slices under its slanting edge; the masonry of the dials either side (all dressed)
+      const S = samratShape(m), n = 9;
+      for (let k = 0; k < n; k++) { const a = z0 + ((z1 - z0) * k) / n, e = z0 + ((z1 - z0) * (k + 1)) / n; b.hidden(x0, a, x1, e, (S.foot - (a + e) / 2) * S.slope); }
+      for (const f of samratFeet(m)) b.hidden(f[0], f[1], f[2], f[3], f[4]);
+    } else if (m.kind === 'ramyantra') {
+      for (const p of ramPillars(m)) b.hidden(p[0], p[1], p[2], p[3], m.h);
+    } else if (m.kind === 'chakra') {
+      for (const p of chakraPosts(m)) b.hidden(p[0], p[1], p[2], p[3], m.h);
+    } else if (m.kind === 'rashi') {
+      // a wedge climbing north, in three steps
+      for (let k = 0; k < 3; k++) b.hidden(x0, z0 + ((z1 - z0) * k) / 3, x1, z0 + ((z1 - z0) * (k + 1)) / 3, m.h * (1 - k * 0.27));
+    } else if (m.kind === 'bowl') {
+      b.hidden(x0, z0, x1, z1, m.h);
+    } else if (m.kind === 'rickshaw') {
+      // a low nose, then the cabin
+      const zm = z0 + (z1 - z0) * 0.72; b.hidden(x0, z0, x1, zm, m.h); b.hidden(x0, zm, x1, z1, 1.05);
+    } else if (m.kind === 'pagoda' || m.kind === 'hawamahal') {
       // it rises out of the town blocks round it, which are its collision
     } else if (m.kind === 'toro') {
       // a stone lantern: cover about chest high (all dressed)

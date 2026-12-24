@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 /** Agents keep their own space: a full match on every map, then doorways, corners, stairs and friends. */
-const MAPS = ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi'];
+const MAPS = ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar'];
 /** closest two living agents may ever be, centre to centre (they aim for 0.8) */
 const NEVER = 0.7;
 

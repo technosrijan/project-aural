@@ -27,8 +27,17 @@ export const DECK_T = 0.35;
  *  - torii: a shrine gate across a doorway, long along x (h is its top); only the posts block
  *  - toro: a stone lantern (h is its top)
  *  - pagoda: a five-storey pagoda standing among the houses (h is its spire's top); the houses are its collision
+ * Jaipur's observatory (drawn by src/world/jaipur.ts):
+ *  - samrat: the great sundial's wall north of its landing (h is its north end's top), with a curved
+ *    dial either side; the layout's own stairs and deck are its lower half
+ *  - hawamahal: the front of the palace of winds on the east face of a wall (no collision of its own)
+ *  - ramyantra: twelve pillars in a ring with a post in the middle, open to walk through
+ *  - rashi: one of the small zodiac dials, a stepped wedge long along z
+ *  - bowl: a marble bowl sunk in a plinth
+ *  - chakra: a brass ring hung between two pillars, long along x
+ *  - rickshaw: a parked auto-rickshaw, long along z
  */
-export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon' | 'sakura' | 'torii' | 'toro' | 'pagoda';
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon' | 'sakura' | 'torii' | 'toro' | 'pagoda' | 'samrat' | 'hawamahal' | 'ramyantra' | 'rashi' | 'bowl' | 'chakra' | 'rickshaw';
 export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
 
 /** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
@@ -48,6 +57,50 @@ export function toriiPosts(m: LandmarkDef): Rect[] {
   return [[x0 + i, cz - p, x0 + i + TORII_POST, cz + p], [x1 - i - TORII_POST, cz - p, x1 - i, cz + p]];
 }
 
+/** the ring of a ram yantra: twelve square pillars and the post in the middle */
+export const RAM_PILLAR = 0.62;
+export function ramPillars(m: LandmarkDef): Rect[] {
+  const cx = (m.r[0] + m.r[2]) / 2, cz = (m.r[1] + m.r[3]) / 2, p = RAM_PILLAR / 2, R = Math.min(m.r[2] - m.r[0], m.r[3] - m.r[1]) / 2 - p;
+  const out: Rect[] = Array.from({ length: 12 }, (_, k) => { const a = ((k + 0.5) / 12) * Math.PI * 2, x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R; return [x - p, z - p, x + p, z + p] as const; });
+  return [...out, [cx - 0.2, cz - 0.2, cx + 0.2, cz + 0.2]];
+}
+
+/** a chakra yantra's two pillars, at the ends of its footprint (long along x) */
+export function chakraPosts(m: LandmarkDef): Rect[] {
+  const [x0, z0, x1, z1] = m.r, w = 0.6;
+  return [[x0, z0, x0 + w, z1], [x1 - w, z0, x1, z1]];
+}
+
+/**
+ * The great sundial. Its top edge climbs north from `foot` at the latitude of Jaipur, so it points at the
+ * pole; each dial is a quarter circle about a point on that edge, square to it, and the edge's shadow
+ * crosses it once a day. a: hours from noon as an angle, 0 at the foot of the wall, a right angle at the tip.
+ */
+export function samratShape(m: LandmarkDef) {
+  const half = (m.r[2] - m.r[0]) / 2, cx = (m.r[0] + m.r[2]) / 2, foot = 10, slope = m.h / (foot - m.r[1]);
+  const lat = Math.atan(slope), c = Math.cos(lat), s = Math.sin(lat), zc = -9, H = (foot - zc) * slope, R = (H - 0.25) / c;
+  /** a point of the dial's face: sg +1 east, -1 west; a the angle; w metres along the axis from its middle; d metres off the face, into the stone */
+  const at = (sg: number, a: number, w = 0, d = 0): [number, number, number] => {
+    const q = R + d, k = Math.cos(a) * q;
+    return [cx + sg * (half + Math.sin(a) * q), H - k * c + w * s, zc - k * s - w * c];
+  };
+  /** the dial's half width along the axis; the angle past which you can walk under it; the pier its tip leans on */
+  const wide = 1.0, clear = Math.acos((H - 3.5) / (R * c)), tip = cx + half + R;
+  return { half, cx, foot, slope, lat, R, H, zc, at, wide, clear, pier: (sg: number): Rect => (sg > 0 ? [tip, zc - 1.5, tip + 1.6, zc + 1.5] : [2 * cx - tip - 1.6, zc - 1.5, 2 * cx - tip, zc + 1.5]) };
+}
+/** what of the dials stands on the ground: the masonry under each, in slices, as [x0, z0, x1, z1, height] */
+export function samratFeet(m: LandmarkDef): CoverDef[] {
+  const S = samratShape(m), out: CoverDef[] = [], n = 9;
+  for (const sg of [-1, 1]) {
+    for (let k = 0; k < n; k++) {
+      const a0 = (S.clear * k) / n, a1 = (S.clear * (k + 1)) / n, p = S.at(sg, a0), q = S.at(sg, a1), z = (p[2] + q[2]) / 2, y = (p[1] + q[1]) / 2, hw = S.wide * Math.cos(S.lat);
+      out.push([Math.min(p[0], q[0]), z - hw, Math.max(p[0], q[0]), z + hw, Math.max(0.3, y)]);
+    }
+    out.push([...S.pier(sg), S.H]);
+  }
+  return out;
+}
+
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {
   return [...L.cover, ...(L.landmarks ?? []).flatMap((m) => landmarkFeet(m))];
@@ -58,7 +111,10 @@ export function landmarkFeet(m: LandmarkDef): CoverDef[] {
   const [x0, z0, x1, z1] = m.r;
   // a bell house stands on four posts; the bell hangs above head height
   if (m.kind === 'bellhouse') return bellPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
-  if (m.kind === 'pagoda') return [];
+  if (m.kind === 'pagoda' || m.kind === 'hawamahal') return [];
+  if (m.kind === 'ramyantra') return ramPillars(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
+  if (m.kind === 'chakra') return chakraPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
+  if (m.kind === 'samrat') return [[x0, z0, x1, z1, m.h], ...samratFeet(m)];
   if (m.kind === 'torii') return toriiPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind !== 'billboard') return [[x0, z0, x1, z1, m.h]];
   const alongX = x1 - x0 >= z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = (alongX ? x1 - x0 : z1 - z0) / 2 - 0.6;
