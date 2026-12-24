@@ -370,7 +370,7 @@ export function gateOver(g: Geo, r: readonly number[], wall: number): void {
   for (const sg of [-1, 1]) {
     const f = alongX ? new Frame(o, [sg, 0, 0], [0, 0, sg]) : new Frame(o, [0, 0, -sg], [sg, 0, 0]), n = f.dir(0, 0, 1);
     for (let k = 0; k + 1 < pts.length; k++) {
-      const p = pts[k], q = pts[k + 1], ox = -(q[1] - p[1]), oy = q[0] - p[0], l = Math.hypot(ox, oy) || 1, uv = (e: P2): P2 => [e[0] / 1.6, e[1] / 1.6];
+      const p = pts[k], q = pts[k + 1], ox = -(q[1] - p[1]), oy = q[0] - p[0], l = Math.hypot(ox, oy) || 1, uv = (e: P2): P2 => [e[0] / 2.7, e[1] / 2.7];
       // spandrels in peacock feathers up to the eave, a white moulding round the arch
       g.quad(f.p(p[0], p[1], d), f.p(q[0], q[1], d), f.p(q[0], top, d), f.p(p[0], top, d), n, PEACOCK, [uv(p), uv(q), uv([q[0], top]), uv([p[0], top])]);
       const w = 0.16, g2 = (e: P2): P2 => [e[0] * (1 + w / span), e[1] + w];
