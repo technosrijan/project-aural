@@ -174,7 +174,7 @@ export function paintShop(ctx: CanvasRenderingContext2D, l: SignLook, x: number,
     if (l.icon) drawIcon(ctx, l.icon, x + h * 0.66, y + h / 2, h * 0.31, fg, bg);
     ctx.fillStyle = fg;
     const ow = l.own ? h * (letters(l.own) * 0.78 + 0.15) : 0;
-    if (l.own) words(ctx, l.own, x + ix + ow / 2 + h * 0.08, y + h / 2 + 2, ow - h * 0.1, h * 0.6);
+    if (l.own) words(ctx, l.own, x + ix + ow / 2 + h * 0.08, y + h / 2 + 2, ow - h * 0.1, h * (JOINED.test(l.own) ? 0.52 : 0.6));
     words(ctx, l.text, x + ix + ow + (w - ix - ow) / 2 + (l.icon ? h * 0.04 : 0) - (ow ? h * 0.06 : 0), y + h / 2 + 2, w - ix - ow - h * 0.5, h * 0.58);
   }
   ctx.restore();
