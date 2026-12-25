@@ -36,7 +36,10 @@ export class GameRenderer {
   private rt: WebGLRenderTarget | null = null;
   private readonly blitScene = new Scene();
   private readonly blitCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /** the copy onto the screen: one for a match, and the lobby's own, so a match carries nothing of the lobby's work */
   private readonly blitMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
+  private readonly lobbyMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
+  private readonly blitQuad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
   private tuning: Tuning;
   private msaa: boolean;
   private readonly sharpU = { value: 0 };
@@ -56,7 +59,7 @@ export class GameRenderer {
 
   /** the lobby: drawn at the screen's own full sharpness, which a match can't afford */
   private fine = false;
-  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.resize(); } }
+  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.blitQuad.material = on ? this.lobbyMat : this.blitMat; this.resize(); } }
 
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
@@ -107,7 +110,7 @@ export class GameRenderer {
     this.scene.add(sun);
 
     // the final copy sharpens: each pixel pushed away from its four neighbours, held inside their range so no edge rings
-    this.blitMat.onBeforeCompile = (sh) => {
+    for (const lobby of [false, true]) (lobby ? this.lobbyMat : this.blitMat).onBeforeCompile = (sh) => {
       sh.uniforms.uSharp = this.sharpU;
       sh.uniforms.uTexel = this.texelU;
       sh.uniforms.uHurt = this.hurtU;
@@ -116,28 +119,28 @@ export class GameRenderer {
       sh.uniforms.uVig = this.vigU;
       sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
-        if (uSharp < 0.0) {
-          // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted
-          // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one
-          const vec3 K = vec3(0.299, 0.587, 0.114);
-          vec2 h = uTexel * 0.5;
-          float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
-          float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
-          float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
-          if (hi - lo > max(0.06, hi * 0.12)) {
-            vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
-            d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
-            vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
-            vec3 b = a * 0.5 + 0.25 * (texture2D(map, vMapUv - d * 0.5).rgb + texture2D(map, vMapUv + d * 0.5).rgb);
-            float l = sqrt(dot(b, K));
-            sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
-          }
-        } else {
-          vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
-          vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
-          vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
-          sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        ${lobby ? `
+        // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted
+        // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one
+        const vec3 K = vec3(0.299, 0.587, 0.114);
+        vec2 h = uTexel * 0.5;
+        float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
+        float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
+        float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+        if (hi - lo > max(0.06, hi * 0.12)) {
+          vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
+          d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
+          vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
+          vec3 b = a * 0.5 + 0.25 * (texture2D(map, vMapUv - d * 0.5).rgb + texture2D(map, vMapUv + d * 0.5).rgb);
+          float l = sqrt(dot(b, K));
+          sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
         }
+        ` : `
+        vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
+        vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
+        vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
+        sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        `}
         // taking damage: a red bloom in from the edges; low health: the colour drains and the edges darken
         vec3 c0 = sampledDiffuseColor.rgb;
         if (uLow + uHurt > 0.004) {
@@ -155,9 +158,11 @@ export class GameRenderer {
         sampledDiffuseColor.rgb = c0;
         diffuseColor *= sampledDiffuseColor;`);
     };
-    const quad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
-    quad.frustumCulled = false;
-    this.blitScene.add(quad);
+    // both come from the same lines above, so three.js needs telling that they are two shaders
+    this.lobbyMat.customProgramCacheKey = () => 'copy-lobby';
+    this.blitMat.customProgramCacheKey = () => 'copy-match';
+    this.blitQuad.frustumCulled = false;
+    this.blitScene.add(this.blitQuad);
 
     this.resize();
   }
@@ -185,11 +190,10 @@ export class GameRenderer {
       resolveStencilBuffer: false,
       storeMultisampledDepthBuffer: false,
     });
-    this.blitMat.map = this.rt.texture;
+    for (const m of [this.blitMat, this.lobbyMat]) { m.map = this.rt.texture; m.needsUpdate = true; }
     this.texelU.value.set(1 / this.width, 1 / this.height);
     this.resU.value.set(this.width, this.height);
     this.rt.texture.matrixAutoUpdate = true;
-    this.blitMat.needsUpdate = true;
     this.updateProjection(false);
   }
 
@@ -253,9 +257,11 @@ export class GameRenderer {
       // and in a corner of the canvas: the copy, and the gun, which is drawn over the copy once the resolution drops
       r.setRenderTarget(null);
       r.setScissor(0, 0, 2, 2); r.setScissorTest(true);
+      this.blitQuad.material = this.blitMat; // a match's, whatever is up now
       r.render(this.blitScene, this.blitCamera);
       if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
     } catch (e) { console.warn('warm draw', e); }
+    this.blitQuad.material = this.fine ? this.lobbyMat : this.blitMat;
     r.setScissorTest(false);
     r.autoClear = true;
     r.setRenderTarget(null);
@@ -271,7 +277,7 @@ export class GameRenderer {
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
     const sharpen = this.tuning.render.sharpen ?? 0;
-    this.sharpU.value = this.fine ? -1 : sharpen * 1.6;
+    this.sharpU.value = sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);
