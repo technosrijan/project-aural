@@ -11,7 +11,7 @@ const LOOK: MapDef['look'] = {
   // a winter morning, the sun a little south of east and low: on the gate's face and the tomb's right side
   light: {
     sunDir: [0.6409, 0.5000, 0.5824],
-    sun: [0xffe2c8, 1.5], sky: [0xc0cff4, 1.0], ground: [0xecd0c0, 0.5], bounce: [0xffd8c4, 0.26],
+    sun: [0xffe2c8, 1.5], sky: [0xc8d4f6, 1.18], ground: [0xf0dcd2, 0.6], bounce: [0xffe0d0, 0.3],
     fog: 0xf3d9d2, fogNear: 110, fogFar: 560, zenith: 0x5a8fd0, horizon: 0xfbdccb, sunGlow: 0xffd2a0,
   },
   // red sandstone, three quarries of it, with limewashed, buff and ochre houses between
