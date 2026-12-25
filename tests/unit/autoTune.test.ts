@@ -99,11 +99,16 @@ describe('a lock each phone can hold', () => {
     expect(onTime(r.shown, 1000 / a.fps)).toBeGreaterThan(0.95);
   });
   it('steps up only at a calm moment, and at most once a match', () => {
-    const a = new AutoTune('Adreno (TM) 650'), r = play(a, { hz: steady(120), cost: () => 5 }, 1500, 300);
+    const a = new AutoTune('Adreno (TM) 740', '', { v: 1, gpu: 'Adreno (TM) 740', build: '', level: 1, fps: 60, refresh: 120, fails: {} }), r = play(a, { hz: steady(120), cost: () => 5 }, 1500, 300);
     const ups = r.log;
     expect(ups.every((x) => x.calm), JSON.stringify(ups)).toBe(true);
     for (let m = 0; m < 5; m++) expect(ups.filter((x) => x.s >= m * 300 && x.s < (m + 1) * 300).length).toBeLessThanOrEqual(1);
     expect(a.fps).toBe(120); expect(a.level).toBe(0);
+  });
+  it('does not try for more than 60 on a phone that is no flagship, unless the player picks it', () => {
+    const a = new AutoTune('Adreno (TM) 650'); play(a, { hz: steady(120), cost: () => 9 }, 1500);
+    expect(a.fps).toBe(60); expect(a.level).toBe(0);
+    a.choose({ graphics: true, fps: 120 }); expect(a.fps).toBe(120);
   });
   it('Low Power Mode halves the screen: 30 without blaming the graphics, and 60 again after it', () => {
     const a = new AutoTune('Apple GPU'), r = play(a, { hz: (s) => (s > 200 && s < 500 ? 30 : 60), cost: (_, k) => 9 + 6 * k * k }, 900);

@@ -218,7 +218,8 @@ export class AutoTune {
   private next(): { level: number; fps: number } | null {
     const r = this.rates, faster = this.choice.fps ? 0 : r[r.indexOf(this.own) - 1] ?? 0, gfx = this.choice.graphics;
     if (faster && this.own < 58) return { level: this.level, fps: faster };
-    const crisp = !gfx || this.level <= CRISP;
+    // more than 60 only where the GPU is known to be a fast one: elsewhere the try itself would be a few seconds of stutter
+    const crisp = (!gfx || this.level <= CRISP) && guessLevel(this.gpu) === 0;
     if (gfx && this.level > 0) {
       const up = { level: this.level - 1, fps: this.fps };
       // where the better picture didn't hold, more frames with the crisp one we have is still worth a try
