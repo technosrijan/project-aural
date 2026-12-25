@@ -453,7 +453,7 @@ function agra(kind: Kind, c: Ctx, start: number): void {
   }, start);
   F.flat(a + 0.02, b - 0.02, 2.93, 2.99, 0.014, LINE);
   if (two) {
-    if (c.ok(a + 0.1, b - 0.1, 3.05, 3.7, 0.9) && len > 1.6) chhajja(g, f, a + 0.02, b - 0.02, 3.62, 0.8); else F.cornice(a, b, 3.4, 0.16, 0.12, Mat.Stone);
+    if (c.ok(a + 0.1, b - 0.1, 3.05, 3.7, 0.9) && len > 1.6) chhajja(g, f, a + 0.02, b - 0.02, 3.62, 0.8, Mat.Stone, true); else F.cornice(a, b, 3.4, 0.16, 0.12, Mat.Stone);
     F.b(a, b, 3.66, 3.76, 0, 0.05, LINE, 1 | 16 | 32);
     upper(c, 4.25, 2.7, 1.55, lime ? 2.6 : 2.2, 0.75, (s, y, fl, i) => {
       if (lime && (i + fl) % 2 === start % 2 && c.ok(s - 1.0, s + 1.0, y - 0.6, y + 2.6, 0.95) && y + 2.3 < top + 0.4) { jharokha(g, f, s, y + 0.1, 1.55, 1.35, 0.62, Mat.Stone, { top: 'dome' }); c.anchor('balcony', s, y); F.take(s - 1.0, s + 1.0, y - 0.6, y + 2.4); }
@@ -491,7 +491,7 @@ function pink(kind: Kind, c: Ctx, start: number): void {
   // the white line over the shops and the long eave that shades them
   F.flat(a + 0.02, b - 0.02, 2.93, 2.99, 0.014, Mat.Frame);
   if (two) {
-    if (c.ok(a + 0.1, b - 0.1, 3.05, 3.7, 0.8) && len > 1.6) chhajja(g, f, a + 0.02, b - 0.02, 3.62, 0.72); else F.cornice(a, b, 3.4, 0.16, 0.12, Mat.Stone);
+    if (c.ok(a + 0.1, b - 0.1, 3.05, 3.7, 0.8) && len > 1.6) chhajja(g, f, a + 0.02, b - 0.02, 3.62, 0.72, Mat.Stone, true); else F.cornice(a, b, 3.4, 0.16, 0.12, Mat.Stone);
     F.b(a, b, 3.66, 3.76, 0, 0.05, Mat.Frame, 1 | 16 | 32);
     const pitch = kind === 'jharokha' ? 2.5 : kind === 'dukan' ? 2.1 : 2.7;
     upper(c, 4.25, 2.7, 1.55, pitch, 0.75, (s, y, fl, i, n) => {

@@ -147,7 +147,7 @@ function garden(g: Geo): void {
   quad(-7, -128, 7, -140, y + 0.3, MARBLE); quad(-4.6, -129.5, 4.6, -138.5, y + 0.34, Mat.Sign);
   for (const sg of [-1, 1]) for (let k = 0; k < 14; k++) { const z = p0 - 2 - k * 6.4; if (z < -126 && z > -142) continue; turn(g, sg * 7.3, z, [[0.5, 0.05], [1.0, 1.4], [0.8, 3.6], [0, 6.6]], 5, Mat.Hedge, k); }
   let s = 1; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let k = 0; k < 22; k++) { const sg = k % 2 ? 1 : -1, x = sg * (17 + R() * 75), z = -92 - R() * 84, r = 4.0 + R() * 3.0, h = 3 + R() * 3.5; R(); round(g, x, z, [[r * 0.72, h * 0.4], [r, h], [r * 0.7, h + r * 0.74], [0, h + r * 1.06]], 7, Mat.Hedge); }
+  for (let k = 0; k < 19; k++) { const sg = k % 2 ? 1 : -1, x = sg * (17 + R() * 75), z = -92 - R() * 84, r = 4.0 + R() * 3.0, h = 3 + R() * 3.5; R(); round(g, x, z, [[r * 0.72, h * 0.4], [r, h], [r * 0.7, h + r * 0.74], [0, h + r * 1.06]], 7, Mat.Hedge); }
 }
 
 /** The tomb: a marble plinth with a minaret at each corner, the great cube with its corners cut, four kiosks and the dome. Its north side is never seen, so it isn't drawn. */
@@ -190,7 +190,7 @@ function taj(g: Geo, cx: number, cz: number): void {
   turn(g, cx, cz, [[0.35, t + 2.6], [1.0, t + 3.5], [0.35, t + 4.4], [0.75, t + 5.2], [0.25, t + 6.0], [0.2, t + 8], [0, t + 9.6]], 8, Mat.Lamp);
   // the minarets: three stages, a balcony at the head of each, a kiosk at the top
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    const x = cx + sx * (P - 3.4), z = cz + sz * (P - 3.4), nS = 12;
+    const x = cx + sx * (P - 3.4), z = cz + sz * (P - 3.4), nS = 11;
     turn(g, x, z, [[3.3, Y], [3.3, Y + 1.2]], 8, MARBLE); round(g, x, z, [[2.9, Y + 1.2], [2.6, Y + 12]], nS, MARBLE); round(g, x, z, [[2.45, Y + 12.8], [2.2, Y + 23.4]], nS, MARBLE); round(g, x, z, [[2.1, Y + 24.2], [1.85, Y + 33.4]], nS, MARBLE);
     for (const [h, r] of [[12, 2.6], [23.4, 2.2], [33.4, 1.85]]) turn(g, x, z, [[r, Y + h - 1.1], [r + 1.15, Y + h], [r + 1.15, Y + h + 0.8], [r - 0.1, Y + h + 0.8]], nS, MARBLE);
     kiosk(g, x, z, Y + 34.2, 1.75);
@@ -246,7 +246,7 @@ function dalan(g: Geo, m: LandmarkDef): void {
     }
   }
   // the eave, then the parapet: a row of stars between white lines, small battlements over it
-  chhajja(g, f, -L, L, top + 0.32, 0.95, RED);
+  chhajja(g, f, -L, L, top + 0.32, 0.95, RED, true);
   f.box(g, -L, L, top, top + 1.5, -h, h, RED, { skip: 4 | 8 }); f.box(g, -L - 0.02, L + 0.02, top + 0.42, top + 0.48, h - 0.02, h + 0.03, MARBLE, { skip: 1 | 16 | 32 }); f.box(g, -L - 0.02, L + 0.02, top + 1.34, top + 1.5, -h - 0.04, h + 0.06, MARBLE, {});
   { const n = Math.round((2 * L) / 0.8), w = (2 * L) / n; for (let k = 0; k < n; k++) { const s = -L + w * k; g.quad(f.p(s, top + 0.52, h + 0.012), f.p(s + w, top + 0.52, h + 0.012), f.p(s + w, top + 1.3, h + 0.012), f.p(s, top + 1.3, h + 0.012), f.dir(0, 0, 1), STARS, [[k * 0.5, 0], [k * 0.5 + 0.5, 0], [k * 0.5 + 0.5, 0.5], [k * 0.5, 0.5]]); } }
   kangura(g, f, -L, L, top + 1.5, 0.42, 0.42, h - 0.1, RED);

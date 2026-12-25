@@ -98,14 +98,21 @@ export function jharokha(g: Geo, f: Frame, s: number, y: number, w: number, h: n
 }
 
 /** a stone eave right along a front, on small brackets */
-export function chhajja(g: Geo, f: Frame, a: number, b: number, y: number, out: number, mat: number = Mat.Stone): void {
+export function chhajja(g: Geo, f: Frame, a: number, b: number, y: number, out: number, mat: number = Mat.Stone, solid = false): void {
   const uv: [number, number][] = [[a / 2, 0], [b / 2, 0], [b / 2, out / 2], [a / 2, out / 2]], dn = out * 0.32;
   g.quad(f.p(a, y, 0.01), f.p(b, y, 0.01), f.p(b, y - dn, out), f.p(a, y - dn, out), f.dir(0, out, dn), mat, uv);
   g.quad(f.p(a, y - 0.07, 0.01), f.p(b, y - 0.07, 0.01), f.p(b, y - dn - 0.05, out), f.p(a, y - dn - 0.05, out), f.dir(0, -out, -dn), mat, uv, 0.5);
   g.quad(f.p(a, y - dn - 0.05, out), f.p(b, y - dn - 0.05, out), f.p(b, y - dn, out), f.p(a, y - dn, out), f.dir(0, 0, 1), WHITE, uv);
   for (const [s, sg] of [[a, -1], [b, 1]] as const) g.tri(f.p(s, y, 0.01), f.p(s, y - dn, out), f.p(s, y - dn - 0.05, 0.01), f.dir(sg, 0, 0), mat, [[0, 0], [0.4, 0.1], [0, 0.1]], 0.8);
   const n = Math.max(1, Math.round((b - a) / 1.5));
-  for (let k = 0; k < n; k++) { const s = a + ((b - a) * (k + 0.5)) / n; g.tri(f.p(s, y - 0.08, 0.01), f.p(s, y - dn * 0.8 - 0.08, out * 0.55), f.p(s, y - 0.5, 0.01), f.t, WHITE, [[0, 0], [0.3, 0], [0, 0.3]], 0.8); g.tri(f.p(s, y - 0.08, 0.01), f.p(s, y - dn * 0.8 - 0.08, out * 0.55), f.p(s, y - 0.5, 0.01), [-f.t[0], 0, -f.t[2]], WHITE, [[0, 0], [0.3, 0], [0, 0.3]], 0.8); }
+  // brackets under it: cut from the block, with an edge you can see, or just their outline
+  if (solid) for (let k = 0; k < n; k++) {
+    const s = a + ((b - a) * (k + 0.5)) / n, w = 0.09, tip = out * 0.7, y0 = y - 0.08, y1 = y - dn * 0.7 - 0.06, lo = y - 0.58;
+    for (const sg of [-1, 1]) g.quad(f.p(s + sg * w, y0, 0.01), f.p(s + sg * w, y1, tip), f.p(s + sg * w, y1 - 0.1, tip), f.p(s + sg * w, lo, 0.01), f.dir(sg, 0, 0), mat, [[0, 0], [0.3, 0], [0.3, 0.05], [0, 0.25]], 0.8);
+    g.quad(f.p(s - w, lo, 0.01), f.p(s + w, lo, 0.01), f.p(s + w, y1 - 0.1, tip), f.p(s - w, y1 - 0.1, tip), f.dir(0, -tip, y1 - 0.1 - lo), mat, [[0, 0], [0.1, 0], [0.1, 0.3], [0, 0.3]], 0.75);
+    g.quad(f.p(s - w, y1 - 0.1, tip), f.p(s + w, y1 - 0.1, tip), f.p(s + w, y1, tip), f.p(s - w, y1, tip), f.dir(0, 0, 1), mat, [[0, 0], [0.1, 0], [0.1, 0.05], [0, 0.05]]);
+  }
+  else for (let k = 0; k < n; k++) { const s = a + ((b - a) * (k + 0.5)) / n; g.tri(f.p(s, y - 0.08, 0.01), f.p(s, y - dn * 0.8 - 0.08, out * 0.55), f.p(s, y - 0.5, 0.01), f.t, WHITE, [[0, 0], [0.3, 0], [0, 0.3]], 0.8); g.tri(f.p(s, y - 0.08, 0.01), f.p(s, y - dn * 0.8 - 0.08, out * 0.55), f.p(s, y - 0.5, 0.01), [-f.t[0], 0, -f.t[2]], WHITE, [[0, 0], [0.3, 0], [0, 0.3]], 0.8); }
 }
 
 /** the pieces of Jaipur a layout asks for; false for any other kind. gaps: openings in walls, which dressing keeps off */
