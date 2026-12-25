@@ -56,7 +56,8 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   // whoever was aiming with the aim button still is, in every mode of it
   for (const mode of ['tap', 'hold', 'mixed']) {
     await set('right', mode); await gun('Tempest');
-    await play('+ ads', 2); if (mode !== 'hold') await play('- ads');
+    // (down and up in one go: on a slow machine a tap over two calls is a long press)
+    if (mode === 'hold') await play('+ ads'); else await play('+ ads', '- ads');
     expect(await play(20, '+ fire', 2)).toMatchObject({ mag: 24, ads: true });
     expect((await play('- fire', 40)).ads).toBe(true);
     if (mode === 'hold') await play('- ads'); else await play('+ ads', '- ads');
