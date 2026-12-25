@@ -76,12 +76,18 @@ function groundGlsl(): string {
         float gW = step(keep * 1.5, gin + (n - 0.5) * 1.6);
         vec3 earth = texG(uv, ${L.Dirt}.0, gx, gy).rgb * ${v3(K.groundTint)};
         ${K.groundGrass > 0 ? `float gn = texture(uTex, vec3(vPos.xz * 0.05, ${L.Siding}.0)).a;
-        vec3 grass = texG(uv, ${L.Grass}.0, gx, gy).rgb;
-        grass = mix(vec3(dot(grass, vec3(0.33))), grass, 0.7) * vec3(0.9, 0.95, 0.78);
-        earth = mix(earth, grass, smoothstep(0.42, 0.62, gn) * smoothstep(0.6, 2.0, gin) * ${f1(K.groundGrass)});` : ''}
+        // turned off the streets' own directions, so a metre of lawn repeating never lines up with anything
+        const mat2 TURN = mat2(0.82, 0.57, -0.57, 0.82);
+        vec3 grass = texG(TURN * uv, ${L.Grass}.0, TURN * gx, TURN * gy).rgb;
+        // it grows out over the earth blade by blade: the light tips reach furthest. Far off, where blades are too small to tell, it thins evenly
+        float grown = smoothstep(0.42, 0.62, gn) * smoothstep(0.6, 2.0, gin) * ${f1(Math.min(1.25, K.groundGrass * 2.1))};
+        float blade = smoothstep(0.0, 0.16, grown - 1.0 + smoothstep(0.1, 0.42, grass.g));
+        blade = mix(blade, min(grown * 0.85, 1.0), smoothstep(5.0, 14.0, viewD));
+        earth = mix(earth, grass * mix(vec3(1.3, 1.06, 1.2), vec3(1.05, 0.98, 1.25), smoothstep(0.3, 0.7, n)), blade);` : ''}
         // a packed, lighter track down the middle of each patch
         earth *= 1.0 + 0.07 * smoothstep(1.6, 3.4, gin);
         albedo = mix(albedo, earth, gW);
+        paved = 1.0 - gW;
       }
     }`;
 }
@@ -329,6 +335,7 @@ void main() {
       }
     }
   }
+  float paved = 1.0; // 0 on open ground
   bool street = m == ${Mat.Floor} && N.y > 0.5;
   if (street) {
     // spawn rooms: wooden decking
@@ -411,7 +418,7 @@ ${rugGlsl()}
   // fine grain up close: the surface's own texture again at a finer scale, so it stays crisp at arm's length
   if (!box) {
     float nearK = 1.0 - smoothstep(3.0, 12.0, viewD);
-    if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.3 * nearK;
+    if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.3 * nearK * paved; // the paving's own grain, not on earth or grass
   }
   // a broad painted wash across every surface so no repeat of a texture reads twice
   if (!box) albedo *= 0.92 + 0.14 * smoothstep(0.25, 0.75, macro.a);

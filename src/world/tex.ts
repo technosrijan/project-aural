@@ -49,7 +49,7 @@ export const enum L {
 export const LAYER_COUNT = 24;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [3, 2, 3, 2, 2, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3, 4, 4, 2, 1, 1, 2.4, 1, 1];
+export const LAYER_METRES: readonly number[] = [3, 2, 3, 2, 2, 2, 5, 4, 1, 1, 1, 1, 1, 1, 1, 3, 4, 4, 2, 1, 1, 2.4, 1, 1];
 
 // ---------------------------------------------------------------- noise
 
@@ -439,18 +439,57 @@ function dirt(): Layer {
   return L;
 }
 
+/**
+ * A lawn seen from above: tufts of broad, bent blades, each its own green, darkest where it grows and lightest at
+ * the tip, with a lit side, a shaded side and a small shadow on the blades under it. One repeat is a metre, so a
+ * blade is as sharp as the screen in the base set already. No tuft or bare spot stands out, or the repeat would
+ * show; the ground's own broad patches (worldMesh.ts) give it its variety.
+ */
 function grass(): Layer {
-  const L = new Layer();
-  L.each((u, v, i) => {
-    const n = fbm(u, v, 5, 5, 91);
-    const blades = fbm(u, v * 0.3, 96, 2, 92);
-    L.h[i] = n * 0.4 + blades * 0.3;
-    const base = lerp3(hex(0x4f8a35), hex(0x8ab048), n);
-    const dry = sstep(0.62, 0.75, fbm(u, v, 3, 3, 93));
-    L.set(i, lerp3(base, hex(0xa8a85a), dry * 0.5));
-  });
-  L.shade(0.4, 0.15, 0.08);
-  L.strokes(0.12, 94, 1);
+  const L = new Layer(), N = TEX, SEG = 7;
+  L.each((_u, _v, i) => L.set(i, hex(0x5f7834)));
+  const side = 7, tufts = side * side, layers = 3;
+  const px = new Float32Array(SEG + 1), py = new Float32Array(SEG + 1);
+  for (let q = 0; q < layers; q++) for (let k = 0; k < tufts; k++) {
+    // an even scatter: one tuft to a cell of a grid that shifts with each layer
+    const cx = ((k % side) + hash(k, q, 201) + q * 0.37) / side, cy = (Math.floor(k / side) + hash(k, q, 202) + q * 0.61) / side;
+    const blades = 5 + Math.floor(hash(k, q, 203) * 3), turn = hash(k, q, 204) * 6.283;
+    for (let j = 0; j < blades; j++) {
+      const r = (n: number) => hash(k * 16 + j, q, 210 + n);
+      let ang = turn + (j + (r(0) - 0.5) * 0.7) / blades * 6.283;
+      const len = 0.1 + 0.06 * r(1), bend = (r(2) - 0.5) * 1.3, w0 = 0.0105 + 0.004 * r(3);
+      px[0] = cx + Math.cos(ang) * 0.006; py[0] = cy + Math.sin(ang) * 0.006;
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (let n = 0; n <= SEG; n++) {
+        if (n) { px[n] = px[n - 1] + Math.cos(ang) * len / SEG; py[n] = py[n - 1] + Math.sin(ang) * len / SEG; ang += bend / SEG; }
+        x0 = Math.min(x0, px[n]); x1 = Math.max(x1, px[n]); y0 = Math.min(y0, py[n]); y1 = Math.max(y1, py[n]);
+      }
+      const tone = 0.88 + 0.06 * q + 0.08 * (r(4) - 0.5), hue = r(5);
+      const root = lerp3(hex(0x5f8034), hex(0x6c8439), hue), tip = lerp3(hex(0x97b450), hex(0xaeb85e), hue * hue);
+      // the shadow first, a little down and to the right, then the blade
+      for (let pass = 0; pass < 2; pass++) {
+        const ox = pass ? 0 : 0.0045, oy = pass ? 0 : -0.0045, m = 0.012;
+        for (let y = Math.floor((y0 + oy - m) * N); y <= (y1 + oy + m) * N; y++) for (let x = Math.floor((x0 + ox - m) * N); x <= (x1 + ox + m) * N; x++) {
+          const u = (x + 0.5) / N - ox, v = (y + 0.5) / N - oy;
+          let best = -9, t = 0, s = 0, nx = 0, ny = 0;
+          for (let n = 0; n < SEG; n++) {
+            const ex = px[n + 1] - px[n], ey = py[n + 1] - py[n], l2 = ex * ex + ey * ey, dx = u - px[n], dy = v - py[n];
+            const f = clamp01((dx * ex + dy * ey) / l2), at = (n + f) / SEG, d = Math.hypot(dx - ex * f, dy - ey * f);
+            const c = w0 * (1 - at ** 2.4) * (0.55 + 0.45 * sstep(0, 0.4, at)) - d;
+            if (c > best) { best = c; t = at; const e = Math.sqrt(l2); nx = -ey / e; ny = ex / e; s = dx * nx + dy * ny; }
+          }
+          const cov = pass ? clamp01(best * N + 0.5) : sstep(-0.006, 0.003, best) * 0.3 * sstep(0.05, 0.4, t);
+          if (cov <= 0) continue;
+          const i = (((y % N) + N) % N) * N + (((x % N) + N) % N);
+          if (!pass) { const k2 = 1 - cov; L.r[i] *= k2; L.g[i] *= k2; L.b[i] *= k2; continue; }
+          // folded along its middle: the half that faces the light, up and to the left, is the brighter
+          const lit = sstep(-0.0009, 0.0009, s) * 2 - 1, face = (ny - nx) * 0.707 * lit;
+          const b = tone * (1 + 0.075 * face), c = lerp3(root, tip, sstep(0.05, 0.95, t));
+          L.r[i] = mix(L.r[i], c[0] * b, cov); L.g[i] = mix(L.g[i], c[1] * b, cov); L.b[i] = mix(L.b[i], c[2] * b, cov);
+        }
+      }
+    }
+  }
   return L;
 }
 
