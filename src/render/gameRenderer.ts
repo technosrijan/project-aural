@@ -54,6 +54,10 @@ export class GameRenderer {
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
+  /** the lobby: drawn at the screen's own full sharpness, which a match can't afford */
+  private fine = false;
+  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.resize(); } }
+
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
 
@@ -112,10 +116,28 @@ export class GameRenderer {
       sh.uniforms.uVig = this.vigU;
       sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
-        vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
-        vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
-        vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
-        sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        if (uSharp < 0.0) {
+          // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted
+          // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one
+          const vec3 K = vec3(0.299, 0.587, 0.114);
+          vec2 h = uTexel * 0.5;
+          float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
+          float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
+          float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+          if (hi - lo > max(0.06, hi * 0.12)) {
+            vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
+            d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
+            vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
+            vec3 b = a * 0.5 + 0.25 * (texture2D(map, vMapUv - d * 0.5).rgb + texture2D(map, vMapUv + d * 0.5).rgb);
+            float l = sqrt(dot(b, K));
+            sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
+          }
+        } else {
+          vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
+          vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
+          vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
+          sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        }
         // taking damage: a red bloom in from the edges; low health: the colour drains and the edges darken
         vec3 c0 = sampledDiffuseColor.rgb;
         if (uLow + uHurt > 0.004) {
@@ -143,7 +165,7 @@ export class GameRenderer {
   /** Call on resize / orientation change. Reallocates the render target. */
   resize(): void {
     const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.tuning.render.maxDpr);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? 3 : this.tuning.render.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     this.renderer.setSize(this.width, this.height, false);
@@ -249,7 +271,7 @@ export class GameRenderer {
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
     const sharpen = this.tuning.render.sharpen ?? 0;
-    this.sharpU.value = sharpen * 1.6;
+    this.sharpU.value = this.fine ? -1 : sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);

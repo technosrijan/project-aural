@@ -137,7 +137,7 @@ def paint(name):
         col[np.ix_(np.arange(r0, r1), ii)] = mix(col[np.ix_(np.arange(r0, r1), ii)], c, al)
     land(name, C, col, az, el, S, haze, glow)
     # a last soft veil right on the horizon
-    veil = np.exp(-((np.degrees(EL) - 0.0) / 2.2) ** 2)[..., None] * 0.35
+    veil = np.exp(-((np.degrees(EL) - 0.0) / 2.2) ** 2)[..., None] * (0.12 if C['land'] in ('hills', 'islands') else 0.35)
     col = mix(col, haze, veil)
     # below the horizon: haze, so nothing under it ever shows an edge
     col = mix(col, haze * 0.97, sst(1.6, -1.2, np.degrees(EL))[..., None])
@@ -173,6 +173,9 @@ def land(name, C, col, az, el, S, haze, glow):
             return (t * 0.5 + mesa) * P[2] * sst(P[0], P[0] * 2, np.hypot(X, Z))
         if kind == 'islands':
             return np.maximum(0, mix(m, r, 0.4) - 0.47) * 3.2 * P[2] * sst(P[0], P[0] * 1.5, np.hypot(X, Z)) - 0.012
+        if kind == 'hills':
+            # rounded shoulders cut by gullies, so each hill has a lit side and a shaded one
+            return np.maximum(0.02, mix(m, r, 0.35) - 0.2 + (ridged(C['seed'] + 9, X * 1.5 + 40, Z * 1.5 + 40, 4, 0.45) - 0.45) * 0.2) * P[2] * 1.5 * sst(P[0], P[0] * 2.2, np.hypot(X, Z))
         return np.maximum(0.02, mix(m, r, 0.35) - 0.2) * P[2] * 1.5 * sst(P[0], P[0] * 2.2, np.hypot(X, Z))
     h = hgt(X, Z); e = 0.012
     nx = (h - hgt(X + e, Z)) / e; nz = (h - hgt(X, Z + e)) / e; l = np.sqrt(nx * nx + nz * nz + 1)
@@ -182,6 +185,17 @@ def land(name, C, col, az, el, S, haze, glow):
     n2 = fbm(C['seed'] + 70, X * 6 + 80, Z * 6 + 80, 4)
     lum = 0.42 + 0.75 * ndl
     sunc = mix(np.ones(3), glow, 0.55)
+    def painted():
+        """country painted in flat shapes with clean edges: meadow, darker woods in clumps, bare rock where it's steep"""
+        grove = fbm(C['seed'] + 81, X * 7 + 70, Z * 7 + 70, 4, gain=0.62)
+        field = fbm(C['seed'] + 91, X * 1.7 + 20, Z * 1.7 + 20, 2)
+        g = mix(near * 1.12, near * np.array([1.38, 1.22, 0.92]), sst(0.5, 0.53, field)[..., None])
+        g = mix(g, near * np.array([0.5, 0.64, 0.56]), sst(0.545, 0.565, grove)[..., None])
+        return mix(g, rock * 1.05, sst(0.46, 0.54, steep + (grove - 0.5) * 0.35)[..., None])
+    def light():
+        """a lit side and a cool shaded side, with little between them"""
+        k = sst(0.42, 0.72, ndl)[..., None]
+        return mix(np.array([0.42, 0.52, 0.72]), sunc * 1.12, k)
     if kind == 'peaks':
         snow = sst(0.10, 0.34, h / P[2] * 1.5 + (n2 - 0.5) * 0.22 - steep * 0.16)
         base = mix(rock * 0.75, np.array([0.86, 0.90, 0.97]), snow[..., None])
@@ -193,8 +207,11 @@ def land(name, C, col, az, el, S, haze, glow):
         c = mix(c, haze, (np.clip(1 - np.exp(-(d / 7) ** 1.2), 0, 0.93))[None, :, None])
     elif kind == 'islands':
         beach = sst(0.03, 0.0, h)[..., None]
-        c = mix(mix(near, rock, sst(0.35, 0.7, steep)[..., None]) * (0.7 + 0.55 * n2)[..., None], np.array([0.86, 0.78, 0.6]), beach) * lum[..., None] * sunc
-        c = mix(c, haze, (np.clip(1 - np.exp(-(d / 9) ** 1.2), 0, 0.9))[None, :, None])
+        c = mix(painted(), np.array([0.86, 0.78, 0.6]), beach) * light()
+        c = mix(c, haze, (np.clip(1 - np.exp(-(d / 12) ** 1.4), 0, 0.82))[None, :, None])
+    elif kind == 'hills':
+        c = painted() * light()
+        c = mix(c, haze, (np.clip(1 - np.exp(-(d / 9.5) ** 1.5), 0, 0.84))[None, :, None])
     else:
         c = mix(near, rock, sst(0.2, 0.6, steep)[..., None]) * (0.75 + 0.5 * n2)[..., None] * ((lum if not C.get('night') else 0.5 + 0.5 * ndl)[..., None]) * (sunc if not C.get('night') else 1)
         c = mix(c, haze, (np.clip(1 - np.exp(-(d / (5.5 if not C.get('night') else 9)) ** 1.15), 0, 0.92))[None, :, None])

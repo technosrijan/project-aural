@@ -63,7 +63,7 @@ import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { base, showing } from './ui/screen';
 import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
-import { AHEAD, EYE } from './world/terrace';
+import { LobbyShadow } from './render/lobbyShadow';
 import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
@@ -338,6 +338,11 @@ let lastClock = -1;
 // the menu hid the characters and props; they come back when play starts
 let menuHidden = false;
 let menuFrames = 0;
+/** when the start screen was last seen over the lobby */
+let lobbySince = performance.now();
+/** how much of the screen's sharpness the lobby is drawn at (see lobbyPace) */
+let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
+let stageShadow: LobbyShadow | null = null;
 let menuRest = false, lastTouchAt = 0;
 window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
 function restoreAfterMenu(): void {
@@ -347,27 +352,33 @@ function restoreAfterMenu(): void {
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
   menuAgents.mesh.visible = false;
-  if (world.stage) world.stage.visible = false;
+  if (stageShadow) stageShadow.mesh.visible = false;
+  gfx.setFine(false);
+  gfx.scale = lobbyScale = 1;
 }
 
 /**
- * Stands the squad on the lobby's terrace (src/world/terrace.ts), high over the map with the best thing on it
- * rising behind: your agent in front, friends a step behind to each side and turned in a little, each with
- * their own gun. A map that names no spot of its own gets one over its menu viewpoint.
+ * Stands the squad in the street its map names for the lobby, with the best thing on that map behind them: your
+ * agent in front, friends a step behind to each side and turned in a little, each with their own gun. The camera
+ * is low, the way a poster is shot, so there is room above their heads for a tower.
  */
-const STAGE = MAP.look.lobby ?? [MAP.look.menuView[0], 12, MAP.look.menuView[2], MAP.look.menuView[3]] as const;
-const [, , , stageYaw] = STAGE, stageX = -Math.sin(stageYaw), stageZ = -Math.cos(stageYaw);
+const STAGE = MAP.look.lobby ?? [MAP.look.menuView[0], 0, MAP.look.menuView[2], MAP.look.menuView[3]] as const;
+/** the camera's height over the floor, how far ahead your agent stands (metres), and how far up it looks (radians) */
+const EYE = 0.5, AHEAD = 4.2, TILT = 0.13;
+const stageYaw = STAGE[3], stageX = -Math.sin(stageYaw), stageZ = -Math.cos(stageYaw);
+/** how much further off the squad stands, to make room for friends */
+let stageBack = 0;
 function placeMenuSquad(): void {
   // side (m, + right), ahead (m), turn (rad)
-  const SPOTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.6, -0.35], [-0.7, 0.6, 0.35]], guns = [0, 2, 4];
+  const SPOTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.6, -0.35], [-0.7, 0.6, 0.35]], guns = [0, 2, 4], first = !menuSquadPlaced;
   SPOTS.forEach(([side, back, turn], k) => {
-    const a = menuSquad[k + 1], d = AHEAD + back;
+    const a = menuSquad[k + 1], d = AHEAD + back + stageBack;
     menuShow[k + 1] = true;
     a.alive = true; a.acting = false;
-    a.s.pos.set(STAGE[0] + stageX * d - stageZ * side, STAGE[1] - EYE, STAGE[2] + stageZ * d + stageX * side);
+    a.s.pos.set(STAGE[0] + stageX * d - stageZ * side, STAGE[1], STAGE[2] + stageZ * d + stageX * side);
     a.s.prevPos.copy(a.s.pos); a.s.vel.set(0, 0, 0);
     a.s.yaw = a.s.prevYaw = stageYaw + Math.PI + turn; a.s.pitch = -0.05; a.s.grounded = true;
-    a.w.gun[a.w.slot] = guns[k];
+    if (first) a.w.gun[a.w.slot] = guns[k];
   });
   menuSquadPlaced = true;
 }
@@ -1381,7 +1392,7 @@ let menuWide = 0;
 const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = stageYaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
 const onStage = (i: number): boolean => menuShow[i] && !hud.editing && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
 /** the lobby's lens, degrees across */
-const STAGE_LENS = 60;
+const STAGE_LENS = 62;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();
@@ -1587,11 +1598,27 @@ function showMenu(): void {
   startScreen(begin, menuHooks);
 }
 
+/**
+ * The lobby is drawn at the screen's full sharpness. If a phone can't keep that up, it goes down a step at a time
+ * and stays there until the next match; the menu's own words are never touched by this.
+ */
+function lobbyPace(now: number): void {
+  gfx.setFine(true);
+  const dt = now - lobbyAt;
+  lobbyAt = now;
+  // only while it draws every refresh, and once it has settled in
+  if (boot?.finished === false || menuFrames < 120 || now - lastTouchAt > 6000 || dt > 250) return;
+  lobbySlow = Math.max(0, lobbySlow + (dt > 26 ? 1 : -0.08));
+  if (lobbySlow > 8 && lobbyScale > 0.68) { lobbyScale = Math.max(0.67, lobbyScale - 0.11); lobbySlow = 0; }
+  gfx.scale = lobbyScale;
+}
+
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
   if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
   const squad = agentsReady;
+  lobbyPace(now);
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
   // It steps back as friends join you, so the picture behind stays as it is; the Agents tab steps closer
   // to whoever stands in front.
@@ -1600,31 +1627,33 @@ function menuFrame(now: number): void {
   menuClose += (close - menuClose) * Math.min(1, since / 220);
   const wide = close ? 0 : Math.min(2, menuFriends.length);
   menuWide += (wide - menuWide) * Math.min(1, since / 260);
-  if (squad && !menuSquadPlaced) placeMenuSquad();
-  const back = 1.1 * Math.min(1, menuWide) + 0.7 * Math.max(0, menuWide - 1) - 0.8 * menuClose, dist = AHEAD + back;
-  const lens = Math.tan((STAGE_LENS * Math.PI) / 360), tall = lens / gfx.camera.aspect;
-  // feet a little over the bottom edge, whatever the screen's shape; closed in, the chest in the middle
-  const feet = -Math.atan(EYE / dist) + Math.atan(0.84 * tall), chest = Math.atan((1.32 - EYE) / dist);
-  const pitch = feet + (chest - feet) * menuClose;
+  // friends: the squad steps back, so the picture behind stays as it is; the Agents tab: the camera steps up to whoever stands in front
+  const back = 0.9 * Math.min(1, menuWide) + 0.5 * Math.max(0, menuWide - 1);
+  if (squad && (!menuSquadPlaced || Math.abs(back - stageBack) > 1e-3)) { stageBack = back; placeMenuSquad(); }
+  const near = 0.8 * menuClose, lens = Math.tan((STAGE_LENS * Math.PI) / 360), tall = lens / gfx.camera.aspect;
+  // feet a little over the bottom edge on any shape of screen, but never looking so high that they'd leave it
+  const feet = -Math.atan(EYE / (AHEAD + back)) + Math.atan(0.86 * tall), chest = Math.atan((1.32 - EYE) / (AHEAD - near));
+  const pitch = Math.min(TILT, feet) * (1 - menuClose) + chest * menuClose;
   // the front agent a little left of centre (the gap between the daily list and the match card); centred on the Agents tab
   // (with one friend, the pair sits in the middle of the gap)
   const at = 0.487 + 0.013 * menuClose - 0.045 * Math.max(0, 1 - Math.abs(menuWide - 1));
   const yaw = stageYaw - Math.atan((0.5 - at) * 2 * lens), fov = STAGE_LENS - tuning.camera.hfov;
-  gfx.camera.position.set(STAGE[0] - stageX * back, STAGE[1], STAGE[2] - stageZ * back);
+  gfx.camera.position.set(STAGE[0] + stageX * near, STAGE[1] + EYE, STAGE[2] + stageZ * near);
   gfx.camera.rotation.set(pitch, yaw, 0);
   gfx.updateProjection(false, fov);
   for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, chargeView.mesh, dropView.group]) o.visible = false;
   menuAgents.mesh.visible = shadows.mesh.visible = squad;
-  if (world.stage) world.stage.visible = true;
   if (squad) {
     menuAgents.update(menuSquad, 1, 0, now, (a) => onStage(menuSquad.indexOf(a)));
-    // each pair of boots darkens the floor under it, and the body over them a little more widely
+    // the shadow they cast, and the closer dark right under their boots
+    const p = menuSquad[1].s.pos;
+    if (!stageShadow) { stageShadow = new LobbyShadow(LOOK.sunDir, world.sunMap); gfx.scene.add(stageShadow.mesh); }
+    stageShadow.update(gfx.renderer, menuAgents.mesh, p.x, p.y, p.z);
     shadows.begin();
     for (let i = 0; i < menuAgents.feetCount; i++) shadows.add(menuAgents.feet[i * 4], menuAgents.feet[i * 4 + 1], menuAgents.feet[i * 4 + 2], menuAgents.feet[i * 4 + 3]);
-    for (let k = 1; k <= 3; k++) if (onStage(k)) shadows.add(menuSquad[k].s.pos.x, menuSquad[k].s.pos.y, menuSquad[k].s.pos.z, 0.55);
     shadows.end();
   }
-  // the wind in the trees, and what's too small to see from up here left out
+  // the wind in the trees, and what's too small to see from here left out
   world.tick(now / 1000, gfx.camera);
   sky.update(gfx.camera.position);
   gfx.vignette = 0;
@@ -1653,5 +1682,8 @@ function menuFrame(now: number): void {
   }
   menuHidden = true;
   menuFrames++;
+  // the walls round you up close: the sharp pictures, once the lobby is up and still
+  if (boot?.finished === false) lobbySince = now;
+  else if (now - lobbySince > 1500) world.sharpen();
   if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();
 }

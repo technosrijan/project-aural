@@ -2711,24 +2711,30 @@ test('lawn: the grass and earth on every map that has it, straight down and acro
   expect(errors).toEqual([]);
 });
 
-test('terrace: the lobby on every map, alone, with friends and up close (pictures for review)', async ({ page }) => {
-  test.setTimeout(600_000);
+test('staged: the lobby on every map, alone, with friends and up close (pictures for review)', async ({ page }) => {
+  test.setTimeout(1500_000);
   await iphone(page);
   for (const map of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     await page.goto(`./?map=${map}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
     if (await page.locator('.fr-skip, .fr-later').count()) await page.locator('.fr-skip, .fr-later').first().click();
-    const shot = async (name: string) => { await page.waitForTimeout(1500); await page.screenshot({ path: `test-results/screens/terrace-${map}-${name}.png` }); };
+    const shot = async (name: string) => { const n = await page.evaluate(() => (window as any).__aural.menuFrames()); await page.waitForFunction((k) => (window as any).__aural.menuFrames() > k, n + 12, { timeout: 90000 }); await page.screenshot({ path: `test-results/screens/staged-${map}-${name}.png` }); };
+    await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && o.material.uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
     await shot('alone');
     const d = await page.evaluate(() => (window as any).__aural.draws());
     console.log(`lobby ${map}: ${d.draws} draws, ${d.tris} triangles`);
     expect(d.tris).toBeLessThan(420_000);
-    // the terrace is the lobby's alone
-    expect(await page.evaluate(() => { let on = 0; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'stage' && o.visible) on++; }); return on; })).toBe(1);
+    // drawn at the screen's own sharpness, with the sharp pictures in and a shadow under your agent
+    expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; let on = 0; g.scene.traverse((o: any) => { if (o.name === 'lobby-shadow' && o.visible) on++; }); return [g.width / innerWidth, on]; })).toEqual([3, 1]);
     await page.evaluate(() => (window as any).__aural.lobbyParty([4, 6]));
     await shot('friends');
     await page.evaluate(() => (window as any).__aural.lobbyParty([]));
     if (map === 'jantar' || map === 'relay') { await page.locator('.lb-tabs [data-tab=agents]').click(); await shot('agents'); }
   }
+  // a match is drawn as it always was, and has none of this in it
+  await page.locator('.lb-tabs [data-tab=play]').click();
+  await page.locator('.lobby .play').click();
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5, null, { timeout: 120000 });
+  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; let on = 0; g.scene.traverse((o: any) => { if (o.name === 'lobby-shadow' && o.visible) on++; }); return [g.width / innerWidth, on]; })).toEqual([2, 0]);
   expect(errors).toEqual([]);
 });
