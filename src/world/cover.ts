@@ -139,12 +139,6 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
       ring(0, 0.4, 0.06, m, 0.6); ring(0.4, 0.46, 0.035, m);
       if (town !== 'transit' && town !== 'festival') each(({ f, hs }) => courses(f, hs, 0.46, top - 0.3, Mat.Stone, 0.4, 0.62));
       else each(({ f, hs }) => { for (const e of [-1, 1]) f.box(g, e * hs - 0.09, e * hs + 0.09, 0.46, top - 0.3, -0.03, 0.03, m, { skip: 1 | 4 | 8 }); });
-      // in the souk a band of tiles runs round it under the head
-      if (town === 'market') each(({ f, hs }) => {
-        const n = Math.max(3, Math.round((2 * hs) / 0.2)), w = (2 * hs) / n, y = top - 0.62;
-        for (let k = 0; k < n; k++) box(f, -hs + w * k, -hs + w * (k + 1), y, y + 0.24, 0, 0.045, k % 2 ? Mat.Accent : Mat.Frame);
-        for (const q of [y - 0.04, y + 0.24]) f.box(g, -hs - 0.055, hs + 0.055, q, q + 0.04, 0, 0.055, m, { skip: 1 | 16 | 32 });
-      });
       ring(top - 0.3, top - 0.24, 0.035, m); lid(top - 0.24, top + 0.03, 0.06, m); break;
     }
     case 'crates': {
@@ -266,17 +260,6 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
           box(f, a + 0.02, e - 0.02, 0.32, top - 0.24, 0, 0.022, k % 2 === (long ? 0 : 1) ? Mat.Case : Mat.Metal);
           const hw = Math.min(0.6, w / 2 - 0.16), y1 = top - 0.42, y0 = (k + (long ? 1 : 0)) % 2 ? Math.max(0.6, y1 - 1.1) : y1 - 0.5;
           if (hw < 0.18) continue;
-          if (long && k % 2 === 0) {
-            // a lit map of the Line behind glass: the stops along it, and a branch that turns off
-            const m0 = c - Math.min(0.68, w / 2 - 0.1), m1 = 2 * c - m0, q0 = 0.78, q1 = top - 0.4, ym = q0 + (q1 - q0) * 0.62, xb = m0 + (m1 - m0) * 0.55, yb = q0 + (q1 - q0) * 0.27, at = (u: number) => m0 + (m1 - m0) * u;
-            box(f, m0, m1, q0, q1, 0.022, 0.05, Mat.Metal);
-            box(f, m0 + 0.05, m1 - 0.05, q0 + 0.05, q1 - 0.05, 0.05, 0.056, Mat.Accent);
-            box(f, m0 + 0.05, m1 - 0.05, q1 - 0.17, q1 - 0.05, 0.056, 0.062, Mat.Lamp);
-            box(f, at(0.1), at(0.9), ym - 0.02, ym + 0.02, 0.056, 0.064, Mat.Frame);
-            box(f, xb - 0.02, xb + 0.02, yb, ym, 0.056, 0.063, Mat.Frame); box(f, xb, at(0.9), yb - 0.02, yb + 0.02, 0.056, 0.063, Mat.Frame);
-            for (const [u, y] of [[0.12, ym], [0.33, ym], [0.55, ym], [0.88, ym], [0.88, yb]] as const) { box(f, at(u) - 0.045, at(u) + 0.045, y - 0.045, y + 0.045, 0.056, 0.068, Mat.Frame); box(f, at(u) - 0.02, at(u) + 0.02, y - 0.02, y + 0.02, 0.068, 0.071, Mat.Metal); }
-            continue;
-          }
           box(f, c - hw, c + hw, y0, y1, 0.022, 0.034, Mat.Metal);
           for (let y = y0 + 0.05; y < y1 - 0.05; y += 0.095) box(f, c - hw + 0.05, c + hw - 0.05, y, y + 0.055, 0.034, 0.062, Mat.Metal, 1 | 16 | 32);
         }
