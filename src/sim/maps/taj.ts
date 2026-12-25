@@ -26,7 +26,7 @@ const LOOK: MapDef['look'] = {
     [Mat.Trim]: 0xd8a893,     // steps and copings: paler sandstone
     [Mat.Plank]: 0xc49468, [Mat.Cover]: 0xf4d2a6, [Mat.Batten]: 0xf0d6ac, [Mat.Bark]: 0x80604a,
     [Mat.Frame]: 0xfdf8f2,    // white marble
-    [Mat.RoofTile]: 0xb06048,
+    [Mat.RoofTile]: 0xb06048, [Mat.Hedge]: 0xd2dfb0,
     [Mat.Sign]: 0xb9cfe4,      // still water, and the plates of the street signs are painted over
     [Mat.Vent]: 0xffffff, [Mat.Solar]: 0xffffff, [Mat.Hazard]: 0xffffff, [Mat.Case]: 0xffffff,
   },
