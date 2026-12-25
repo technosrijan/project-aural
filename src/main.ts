@@ -65,7 +65,7 @@ import { base, showing } from './ui/screen';
 import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
 import { acrossFor, AHEAD, backFor, EYE, LINEUP, STAGE_LENS, TILT } from './render/lineup';
 import { LobbyShadow } from './render/lobbyShadow';
-import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
+import { closeLobby, lobbyFrost, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
 import type { Held, HostStartConfig, NetController } from './net/controller';
@@ -1664,6 +1664,7 @@ function menuFrame(now: number): void {
   sky.update(gfx.camera.position);
   gfx.vignette = 0;
   gfx.render(null);
+  lobbyFrost(gfx.renderer.domElement, menuFrames, wide);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   const cv = gfx.renderer.domElement, cr = rectOf(cv);
   let lineY = -Infinity;

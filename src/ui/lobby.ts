@@ -7,6 +7,7 @@ import { isIOS, isStandalone } from '../platform/device';
 import { GUNS, LENGTHS, MENU_KEY, MODES, loadChoice, type MenuChoice, type MenuHooks, type ModeKind } from '../platform/shell';
 import { logoMark } from './logo';
 import './lobby.css';
+import './lobbyLooks.css';
 import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
 import { AGENTS } from '../render/agentDefs';
 import { LINEUP } from '../render/lineup';
@@ -45,6 +46,7 @@ const ICON = {
   pad: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="2.5"/><path d="M14 6h6M17 3v6"/></g></svg>',
   person: '<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="6" r="4"/><path d="M4.5 21c.4-6 3.2-9 7.5-9s7.1 3 7.5 9z"/></g></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
+  down: '<svg class="lb-ds-v" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
 };
@@ -75,12 +77,46 @@ export function closeLobby(): void { live?.close(); }
 /** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
 let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; daily: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
 
+/** which of the two looks on trial is up: ?look=glass or ?look=cards */
+const LOOK = new URLSearchParams(location.search).get('look') === 'cards' ? 'cards' : 'glass';
+
+/**
+ * Frosted glass that costs nothing to draw. A real blur (backdrop-filter) is worked out again for every frame the game
+ * draws; the lobby's camera stands still, so the view is taken once, made very small and soft, and each panel shows
+ * the part of it that lies behind the panel. Taken a few times as the lobby settles, and again when friends come or go.
+ */
+let frost = '', frostFor = -1;
+const FROST_AT = [4, 14, 45, 160];
+export function lobbyFrost(cv: HTMLCanvasElement, frames: number, people: number): void {
+  if (!live || LOOK !== 'glass' || live.tab() !== 'play' || (people === frostFor && !FROST_AT.includes(frames))) return;
+  frostFor = people;
+  const step = (from: CanvasImageSource, w: number, h: number) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d')!;
+    c.width = w; c.height = h; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h);
+    return c;
+  };
+  let c = step(step(step(cv, 426, 196), 106, 49), 26, 12);
+  for (const [w, h] of [[52, 24], [104, 48], [208, 96]]) c = step(c, w, h);
+  frost = `url(${c.toDataURL('image/jpeg', 0.9)})`;
+  placeFrost(live.el);
+}
+function placeFrost(el: HTMLElement): void {
+  el.style.setProperty('--frost', frost);
+  el.style.setProperty('--fw', `${el.offsetWidth}px`); el.style.setProperty('--fh', `${el.offsetHeight}px`);
+  el.querySelectorAll<HTMLElement>('[data-fr]').forEach((p) => {
+    // where it lies without the moves it makes on the way in
+    let x = 0, y = 0;
+    for (let q: HTMLElement | null = p; q && q !== el; q = q.offsetParent as HTMLElement | null) { x += q.offsetLeft; y += q.offsetTop; }
+    p.style.setProperty('--fx', `${-x}px`); p.style.setProperty('--fy', `${-y}px`);
+  });
+}
+
 /** Places the name plates (CSS px; null hides one): the front three in a row at their feet, the back two over their heads. */
 const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
 export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   if (!live) return;
   plateBox.length = 0;
-  const listRight = pts[3] || pts[4] ? rectOf(live.daily).right + 6 : 0;
+  const listRight = (pts[3] || pts[4]) && live.el.classList.contains('daily-open') ? rectOf(live.daily).right + 6 : 0;
   live.plates.forEach((p, i) => {
     const q = pts[i];
     if (!q) { p.style.opacity = '0'; return; }
@@ -127,6 +163,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   const el = document.createElement('div');
   el.className = 'start-screen lobby';
   el.dataset.tab = 'play';
+  el.dataset.look = LOOK;
   const c = loadChoice();
   const p = profile();
   const name = savedName();
@@ -143,6 +180,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
     '<div class="lb-plates">' + LINEUP.map((_, i) => `<div class="lb-plate${i === 0 ? ' lead' : i > 2 ? ' over' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
+    '<div class="lb-bar" data-fr></div>' +
     `<header class="lb-top"><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
       '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
       '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
@@ -152,10 +190,11 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
 
     // ---------------------------------------------------------------- play
     '<section class="lb-page lb-play">' +
-      '<div class="lb-daily"><div class="lb-daily-head"><span>Daily</span><b class="lb-daily-count"></b><small class="lb-daily-left"></small></div><div class="lb-daily-list"></div></div>' +
-      '<div class="lb-party"></div>' +
+      '<div class="lb-daily"><button class="lb-ds" data-a="daily" data-fr aria-expanded="false"></button>' +
+        '<div class="lb-daily-drop" data-fr><div class="lb-daily-list"></div><small class="lb-daily-left"></small></div></div>' +
+      '<div class="lb-party" data-fr></div>' +
       '<div class="lb-launch">' +
-        `<button class="lb-change" style="--map-img:url(${import.meta.env.BASE_URL}maps/${MAP.id}.webp)"><span class="lb-change-emb"></span>` +
+        `<button class="lb-change" data-fr style="--map-img:url(${import.meta.env.BASE_URL}maps/${MAP.id}.webp)"><span class="lb-change-emb"></span>` +
           '<span class="lb-change-txt"><small class="lb-change-tag"></small><b class="lb-change-mode"></b><small class="lb-change-map"></small></span>' +
           `<span class="lb-change-go">${ICON.swap}</span></button>` +
         '<button class="start-btn play"><span class="lb-play-edge"></span><b>Play</b><small class="play-sub"></small></button>' + hint +
@@ -277,7 +316,11 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   // ---- daily challenges
   const syncDaily = () => {
     const ds = dailies();
-    $('.lb-daily-count').textContent = `${ds.filter((d) => d.done).length} / ${ds.length}`;
+    // the strip: how many are done, how far along each is, and the one you're nearest to finishing
+    const near = ds.filter((d) => !d.done).sort((a, b) => b.prog / b.goal - a.prog / a.goal)[0];
+    $('.lb-ds').innerHTML = `<b>Daily</b><span class="lb-ds-n">${ds.filter((d) => d.done).length} / ${ds.length}</span>` +
+      `<span class="lb-ds-bars">${ds.map((d) => `<i${d.done ? ' class="done"' : ''}><u style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></u></i>`).join('')}</span>` +
+      `<span class="lb-ds-next"><s>${near ? near.text : 'All done for today'}</s>${near ? `<em>${near.prog} / ${near.goal}</em>` : ''}</span>${ICON.down}`;
     $('.lb-daily-list').innerHTML = ds.map((d) =>
       `<div class="lb-ch${d.done ? ' done' : ''}"><span class="lb-ch-txt">${d.text}</span>` +
       `<span class="lb-ch-r"><em>${d.done ? 'Done' : `+${d.xp} XP`}</em><small>${d.prog} / ${d.goal}</small></span>` +
@@ -430,11 +473,14 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     sfx(on ? 'whoosh' : 'tap');
   };
 
+  const openDaily = (on: boolean) => { el.classList.toggle('daily-open', on); $('.lb-ds').setAttribute('aria-expanded', String(on)); if (on) syncDaily(); };
+
   syncDaily(); sync(); syncSquad();
   setTimeout(() => { void prefetchMaps(MAP.id); }, 2500);
   document.body.appendChild(el);
   showing('lobby', true);
   requestAnimationFrame(moveBar);
+  if (frost) placeFrost(el);
   live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), daily: $('.lb-daily'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
   let done = false;
   const close = () => {
@@ -448,11 +494,14 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const act = t.closest('[data-a]') as HTMLElement | null;
     if (act) {
       e.preventDefault(); sfx('tap');
+      if (act.dataset.a === 'daily') openDaily(!el.classList.contains('daily-open'));
       if (act.dataset.a === 'settings') hooks.settings?.();
       if (act.dataset.a === 'controls') hooks.controls?.();
       if (act.dataset.a === 'friends' && hooks.friends && !done) { done = true; close(); hooks.friends(); }
       return;
     }
+    // a tap anywhere else puts the day's list away
+    if (el.classList.contains('daily-open') && !t.closest('.lb-daily')) openDaily(false);
     const tb = t.closest('.lb-tabs button') as HTMLElement | null;
     if (tb) { e.preventDefault(); setTab(tb.dataset.tab!); return; }
     // in a room the match is chosen on the room's own screen
