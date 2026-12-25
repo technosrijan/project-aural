@@ -63,6 +63,7 @@ import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { base, showing } from './ui/screen';
 import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { AHEAD, EYE } from './world/terrace';
 import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
 
@@ -145,7 +146,7 @@ const menuAgents = new AgentView(sunTest, 0.75, -1);
 menuAgents.relaxed = true;
 menuAgents.armourer = () => new HeldGun(gfx.renderer);
 const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
-let menuSquadPlaced = '';
+let menuSquadPlaced = false;
 // your agent stands on the stage (the Agents tab puts whoever you're looking at there)
 let menuLead = profile().agent;
 /** the agents of the friends in your room, in the places beside you; none while you play alone */
@@ -346,92 +347,29 @@ function restoreAfterMenu(): void {
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
   menuAgents.mesh.visible = false;
+  if (world.stage) world.stage.visible = false;
 }
 
 /**
- * Finds the squad a clean stage in front of the menu camera and stands them on it: one in front, two a
- * step behind and turned in a little, each with a different gun. The stage must be flat (all three on one
- * floor), open (nothing between the camera and their feet or heads, no wall at their elbows) and a little
- * left of centre, so the match card on the right never covers anyone. The camera then sits at waist height
- * over that floor. Tries the map's own view first, then steps further out and sideways.
+ * Stands the squad on the lobby's terrace (src/world/terrace.ts), high over the map with the best thing on it
+ * rising behind: your agent in front, friends a step behind to each side and turned in a little, each with
+ * their own gun. A map that names no spot of its own gets one over its menu viewpoint.
  */
-const stageO = new Vector3(), stageD = new Vector3();
-/** where the menu camera stands once the squad has a stage (x, y, z, and the yaw the stage was found for) */
-const menuCam = { x: 0, y: 0, z: 0, yaw: 0 };
+const STAGE = MAP.look.lobby ?? [MAP.look.menuView[0], 12, MAP.look.menuView[2], MAP.look.menuView[3]] as const;
+const [, , , stageYaw] = STAGE, stageX = -Math.sin(stageYaw), stageZ = -Math.cos(stageYaw);
 function placeMenuSquad(): void {
-  const v = MAP.look.menuView;
   // side (m, + right), ahead (m), turn (rad)
-  const SPOTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.6, -0.35], [-0.7, 0.6, 0.35]];
-  const floorAt = (x: number, z: number, top: number) => { stageO.set(x, top, z); const d = sim.world.raycast(stageO, stageD.set(0, -1, 0), 14); return d < 14 ? top - d : NaN; };
-  const roomAt = (x: number, y: number, z: number, r: number) => {
-    stageO.set(x, y, z);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]] as const) if (sim.world.raycast(stageO, stageD.set(dx, 0, dz), r) < r) return false;
-    return true;
-  };
-  type Spot = { x: number; y: number; z: number };
-  let best: Spot[] | null = null, bestCost = Infinity;
-  // the map's own view first; then the camera steps back, forward and sideways, and turns a little
-  for (const dyaw of [0, -0.3, 0.3, -0.6, 0.6]) {
-    const yaw = v[3] + dyaw;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    for (const [ox, oz] of [[0, 0], [0, -2], [-2, 0], [2, 0], [0, 2], [-2, -2], [2, -2], [-4, 0], [4, 0], [0, -4]] as const) {
-      const base = Math.abs(dyaw) * 5 + Math.hypot(ox, oz);
-      if (base >= bestCost) continue;
-      const cx = v[0] + rx * ox - fx * oz, cz = v[2] + rz * ox - fz * oz;
-      // the camera itself stands in the open, reached from the map's view without passing a wall
-      if ((ox || oz) && (!sim.lineClear(v[0], v[1], v[2], cx, v[1], cz) || !roomAt(cx, v[1], cz, 0.5))) continue;
-      for (const ahead of [6.2, 5.8, 6.6, 7.0, 5.4, 7.5]) {
-        for (const side of [0, -0.5, 0.5, -1.0, 1.0]) {
-          const cost = base + Math.abs(ahead - 6.2) + Math.abs(side) * 1.4;
-          if (cost >= bestCost) continue;
-          const got: Spot[] = [];
-          let floor = NaN;
-          for (const [sx, sa] of SPOTS) {
-            const x = cx + fx * (ahead + sa) + rx * (side + sx), z = cz + fz * (ahead + sa) + rz * (side + sx);
-            const y = floorAt(x, z, v[1] + 0.3);
-            if (!Number.isFinite(y) || (Number.isFinite(floor) && Math.abs(y - floor) > 0.08)) break;
-            floor = Number.isFinite(floor) ? floor : y;
-            got.push({ x, y, z });
-          }
-          if (got.length < 3) continue;
-          const camY = floor + 1.12; // low, the way a poster is shot: the squad stands tall against the town and the sky
-          if (camY > v[1] + 0.6 || camY < v[1] - 2.6) continue;
-          // one floor all the way from near the camera to the squad: no step, ledge or table in front of them
-          let flat = true;
-          for (const f of [0.12, 0.22, 0.35, 0.55, 0.75, 0.9]) {
-            const x = cx + fx * ahead * f + rx * side, z = cz + fz * ahead * f + rz * side;
-            const y = floorAt(x, z, floor + 1.2);
-            if (!Number.isFinite(y) || Math.abs(y - floor) > (f < 0.3 ? 0.04 : 0.12)) { flat = false; break; }
-          }
-          if (!flat) continue;
-          // the camera sees each one whole (feet, waist, head), and nobody stands against a wall
-          if (!got.every((q) => sim.lineClear(cx, camY, cz, q.x, q.y + 0.15, q.z) && sim.lineClear(cx, camY, cz, q.x, q.y + 1.0, q.z)
-            && sim.lineClear(cx, camY, cz, q.x, q.y + 1.75, q.z) && roomAt(q.x, q.y + 1.0, q.z, 0.55))) continue;
-          // a crate or a ledge across the bottom of the picture spoils it, even to the side of them
-          let clutter = 0;
-          for (const d of [1.4, 2.2, 3.2, 4.4]) for (const w of [-0.75, -0.4, 0.4, 0.75]) {
-            const y = floorAt(cx + fx * d + rx * w * d, cz + fz * d + rz * w * d, floor + 1.4);
-            if (!Number.isFinite(y) || Math.abs(y - floor) > 0.15) clutter += d < 3 ? 1 : 0.5;
-          }
-          if (cost + clutter >= bestCost) continue;
-          best = got; bestCost = cost + clutter;
-          menuCam.x = cx; menuCam.y = camY; menuCam.z = cz; menuCam.yaw = yaw;
-        }
-      }
-    }
-  }
-  const guns = [0, 2, 4];
-  SPOTS.forEach(([, , turn], k) => {
-    const a = menuSquad[k + 1], q = best?.[k];
-    menuShow[k + 1] = !!q;
-    if (!q) return;
+  const SPOTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.6, -0.35], [-0.7, 0.6, 0.35]], guns = [0, 2, 4];
+  SPOTS.forEach(([side, back, turn], k) => {
+    const a = menuSquad[k + 1], d = AHEAD + back;
+    menuShow[k + 1] = true;
     a.alive = true; a.acting = false;
-    a.s.pos.set(q.x, q.y, q.z); a.s.prevPos.copy(a.s.pos); a.s.vel.set(0, 0, 0);
-    a.s.yaw = a.s.prevYaw = menuCam.yaw + Math.PI + turn; a.s.pitch = -0.05; a.s.grounded = true;
+    a.s.pos.set(STAGE[0] + stageX * d - stageZ * side, STAGE[1] - EYE, STAGE[2] + stageZ * d + stageX * side);
+    a.s.prevPos.copy(a.s.pos); a.s.vel.set(0, 0, 0);
+    a.s.yaw = a.s.prevYaw = stageYaw + Math.PI + turn; a.s.pitch = -0.05; a.s.grounded = true;
     a.w.gun[a.w.slot] = guns[k];
   });
-  if (!best) { menuCam.x = v[0]; menuCam.y = v[1]; menuCam.z = v[2]; menuCam.yaw = v[3]; }
-  menuSquadPlaced = MAP.id;
+  menuSquadPlaced = true;
 }
 const menuShow = [false, false, false, false];
 // per bot: distance walked since its last footstep, and last position
@@ -1440,8 +1378,10 @@ function scopeSway(dt: number): void {
 /** 0 alone, 1 or 2 with that many friends beside you */
 let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
-const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = menuCam.yaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
+const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = stageYaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
 const onStage = (i: number): boolean => menuShow[i] && !hud.editing && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
+/** the lobby's lens, degrees across */
+const STAGE_LENS = 60;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();
@@ -1593,6 +1533,8 @@ function begin(c: MenuChoice): void {
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
   onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,
+  /** stands friends' agents beside you in the lobby (tests) */
+  lobbyParty: (agents: number[]) => { menuFriends.length = menuFriendGuns.length = 0; agents.forEach((n) => { menuFriends.push(n); menuFriendGuns.push({ gun: n % 5, finish: 0 }); }); },
   menuFrames: () => menuFrames,
   lastFrame: () => lastFrame,
   bootDone: () => !document.getElementById('boot'),
@@ -1649,40 +1591,41 @@ function showMenu(): void {
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
   if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
-  const v = MAP.look.menuView;
   const squad = agentsReady;
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
-  // With the squad up it uses a longer lens aimed at them (bigger agents, less stretch at the edges);
-  // the Agents tab closes in on whoever stands in front.
+  // It steps back as friends join you, so the picture behind stays as it is; the Agents tab steps closer
+  // to whoever stands in front.
   poseLead();
-  const lead = menuSquad[1], close = lobbyTab() === 'agents' ? 1 : 0;
-  menuClose += (close - menuClose) * Math.min(1, (menuLast ? now - menuLast : 0) / 220);
-  if (squad && menuSquadPlaced !== MAP.id) placeMenuSquad();
-  const staged = squad && menuSquadPlaced === MAP.id;
-  gfx.camera.position.set(staged ? menuCam.x : v[0], staged ? menuCam.y : v[1], staged ? menuCam.z : v[2]);
-  let pitch = v[4], fov = 0, yaw = v[3];
-  // alone, the lens closes in so that one person fills the stage; it eases back as friends step in
-  const wide = lobbyTab() === 'agents' ? 0 : Math.min(2, menuFriends.length);
-  menuWide += (wide - menuWide) * Math.min(1, (menuLast ? now - menuLast : 0) / 260);
-  if (squad && menuSquadPlaced === MAP.id && menuShow[1]) {
-    const dx = lead.s.pos.x - menuCam.x, dz = lead.s.pos.z - menuCam.z, d = Math.hypot(dx, dz);
-    const aimY = lead.s.pos.y + 0.93 + 0.19 * Math.min(1, menuWide) + 0.39 * menuClose;
-    pitch = Math.atan2(aimY - gfx.camera.position.y, d);
-    const hfov = 41.5 + 12 * Math.min(1, menuWide) + 6.5 * Math.max(0, menuWide - 1) - 3.5 * menuClose;
-    fov = hfov - tuning.camera.hfov;
-    // the front agent a little left of centre (the gap between the party seats and the match card); centred on the Agents tab
-    // (with one friend, the pair sits in the middle of the gap)
-    const at = 0.487 + 0.013 * menuClose - 0.045 * Math.max(0, 1 - Math.abs(menuWide - 1));
-    yaw = Math.atan2(-dx, -dz) - Math.atan((0.5 - at) * 2 * Math.tan((hfov * Math.PI) / 360));
-  }
+  const close = lobbyTab() === 'agents' ? 1 : 0, since = menuLast ? now - menuLast : 0;
+  menuClose += (close - menuClose) * Math.min(1, since / 220);
+  const wide = close ? 0 : Math.min(2, menuFriends.length);
+  menuWide += (wide - menuWide) * Math.min(1, since / 260);
+  if (squad && !menuSquadPlaced) placeMenuSquad();
+  const back = 1.1 * Math.min(1, menuWide) + 0.7 * Math.max(0, menuWide - 1) - 0.8 * menuClose, dist = AHEAD + back;
+  const lens = Math.tan((STAGE_LENS * Math.PI) / 360), tall = lens / gfx.camera.aspect;
+  // feet a little over the bottom edge, whatever the screen's shape; closed in, the chest in the middle
+  const feet = -Math.atan(EYE / dist) + Math.atan(0.84 * tall), chest = Math.atan((1.32 - EYE) / dist);
+  const pitch = feet + (chest - feet) * menuClose;
+  // the front agent a little left of centre (the gap between the daily list and the match card); centred on the Agents tab
+  // (with one friend, the pair sits in the middle of the gap)
+  const at = 0.487 + 0.013 * menuClose - 0.045 * Math.max(0, 1 - Math.abs(menuWide - 1));
+  const yaw = stageYaw - Math.atan((0.5 - at) * 2 * lens), fov = STAGE_LENS - tuning.camera.hfov;
+  gfx.camera.position.set(STAGE[0] - stageX * back, STAGE[1], STAGE[2] - stageZ * back);
   gfx.camera.rotation.set(pitch, yaw, 0);
   gfx.updateProjection(false, fov);
-  for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, shadows.mesh, chargeView.mesh, dropView.group]) o.visible = false;
-  menuAgents.mesh.visible = squad;
+  for (const o of [bots.mesh, allyView.mesh, enemyAgents.mesh, allyAgents.mesh, dummies.mesh, chargeView.mesh, dropView.group]) o.visible = false;
+  menuAgents.mesh.visible = shadows.mesh.visible = squad;
+  if (world.stage) world.stage.visible = true;
   if (squad) {
-    if (menuSquadPlaced !== MAP.id) placeMenuSquad();
     menuAgents.update(menuSquad, 1, 0, now, (a) => onStage(menuSquad.indexOf(a)));
+    // each pair of boots darkens the floor under it, and the body over them a little more widely
+    shadows.begin();
+    for (let i = 0; i < menuAgents.feetCount; i++) shadows.add(menuAgents.feet[i * 4], menuAgents.feet[i * 4 + 1], menuAgents.feet[i * 4 + 2], menuAgents.feet[i * 4 + 3]);
+    for (let k = 1; k <= 3; k++) if (onStage(k)) shadows.add(menuSquad[k].s.pos.x, menuSquad[k].s.pos.y, menuSquad[k].s.pos.z, 0.55);
+    shadows.end();
   }
+  // the wind in the trees, and what's too small to see from up here left out
+  world.tick(now / 1000, gfx.camera);
   sky.update(gfx.camera.position);
   gfx.vignette = 0;
   gfx.render(null);

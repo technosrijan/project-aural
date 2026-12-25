@@ -34,6 +34,7 @@ const LOOK: MapDef['look'] = {
   floor: 'terracotta', inlay: 0x7a6a5a, cladding: 0x6e5c4e,
   ground: [[-26, 2, -16, 22], [16, 2, 26, 22]], groundTint: [0.62, 0.55, 0.5], groundGrass: 0.25,
   menuView: [20, 2.2, -16, 1.05, 0.1],
+  lobby: [12, 11.6, 26, 0.415],
   rugs: [],
   wallUnder: 'stone',
   roofs: 'pitched',
