@@ -854,7 +854,7 @@ async function clearBots(page: Page) {
       const dx = t.s.pos.x - p.pos.x, dy = t.s.pos.y - p.pos.y, dz = t.s.pos.z - p.pos.z;
       a.setView(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)) - 0.035); // the chest, from your eye
       a.sim.you.w.reserve[a.sim.you.w.slot] = 99; a.sim.you.w.mag[a.sim.you.w.slot] = 12; // a long reload here only slows the test
-      a.controls.fireHeld = !a.controls.fireHeld || a.sim.you.w.slot === 0;
+      a.controls.fireHeld = !a.controls.fireHeld; // tapped: held down, a rifle's recoil can climb over the last one's head for good
       return { left: a.sim.actors.filter((b: any, i: number) => i > 0 && b.alive && b.squad !== 0).length, frame: a.stats.totalFrames };
     });
     if (left === 0) break;
