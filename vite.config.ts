@@ -42,6 +42,8 @@ export default defineConfig({
         short_name: 'Aural',
         description: 'Original tactical shooter prototype for iPhone',
         display: 'standalone',
+        // Android leaves its status bar out; iPhones don't read this line and go by the one above
+        display_override: ['fullscreen', 'standalone'],
         orientation: 'landscape',
         background_color: '#07060f',
         theme_color: '#0b0e14',

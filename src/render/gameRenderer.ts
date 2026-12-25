@@ -5,8 +5,28 @@ import {
   Vector2, WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
+import type { Graphics } from '../game/autoTune';
 import { LOOK } from './look';
+import { mark } from '../debug/glitchLog';
+export { ResolutionController } from './resolution';
 import type { Camera, Object3D } from 'three';
+
+/** small steps along slanted edges, smoothed (after FXAA): a few readings along the edge, only where there is one at least this strong */
+const SMOOTH = (edge: string, also: string): string => `
+  const vec3 K = vec3(0.299, 0.587, 0.114);
+  vec2 h = uTexel * 0.5;
+  float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
+  float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
+  float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+  if (hi - lo > ${edge}) {
+    ${also}
+    vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
+    d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
+    vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture2D(map, vMapUv - d * 0.5).rgb + texture2D(map, vMapUv + d * 0.5).rgb);
+    float l = sqrt(dot(b, K));
+    sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
+  }`;
 
 /**
  * Owns the WebGL2 renderer, the scene and dynamic resolution.
@@ -41,8 +61,12 @@ export class GameRenderer {
   private readonly lobbyMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
   private readonly blitQuad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
   private tuning: Tuning;
-  private msaa: boolean;
+  /** the graphics in use: the player's own (tuning.render), or what the phone was found to hold (game/autoTune.ts) */
+  look: Graphics;
+  /** the lobby's extra sharpness, left out on a phone that needs light graphics */
+  fineDpr = 3;
   private readonly sharpU = { value: 0 };
+  private readonly smoothU = { value: 0 };
   private readonly texelU = { value: new Vector2(1, 1) };
   private readonly hurtU = { value: 0 };
   private readonly lowU = { value: 0 };
@@ -59,10 +83,21 @@ export class GameRenderer {
 
   /** the lobby: drawn at the screen's own full sharpness, which a match can't afford */
   private fine = false;
-  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.blitQuad.material = on ? this.lobbyMat : this.blitMat; this.resize(); } }
+  /** true when that changed something */
+  setFine(on: boolean): boolean {
+    if (on === this.fine) return false;
+    this.fine = on; this.blitQuad.material = on ? this.lobbyMat : this.blitMat; this.resize();
+    return true;
+  }
 
   /** frames that are stepped through and not looked at (tests) */
   idle = false;
+
+  /**
+   * The canvas has been emptied (a new size, a warm-up draw) and holds no picture until the next render(). The frame loop
+   * must not leave such a refresh out: a phone would show whatever its GPU had lying there.
+   */
+  stale = true;
 
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
@@ -70,7 +105,7 @@ export class GameRenderer {
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
     this.tuning = tuning;
-    this.msaa = tuning.render.msaa;
+    this.look = tuning.render;
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: false, // the picture is antialiased, not the canvas
@@ -115,34 +150,29 @@ export class GameRenderer {
     // the final copy sharpens: each pixel pushed away from its four neighbours, held inside their range so no edge rings
     for (const lobby of [false, true]) (lobby ? this.lobbyMat : this.blitMat).onBeforeCompile = (sh) => {
       sh.uniforms.uSharp = this.sharpU;
+      sh.uniforms.uSmooth = this.smoothU;
       sh.uniforms.uTexel = this.texelU;
       sh.uniforms.uHurt = this.hurtU;
       sh.uniforms.uLow = this.lowU;
       sh.uniforms.uRes = this.resU;
       sh.uniforms.uVig = this.vigU;
-      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.fragmentShader = 'uniform float uSharp;\nuniform float uSmooth;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
         ${lobby ? `
         // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted
-        // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one
-        const vec3 K = vec3(0.299, 0.587, 0.114);
-        vec2 h = uTexel * 0.5;
-        float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
-        float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
-        float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
-        if (hi - lo > max(0.06, hi * 0.12)) {
-          vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
-          d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
-          vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
-          vec3 b = a * 0.5 + 0.25 * (texture2D(map, vMapUv - d * 0.5).rgb + texture2D(map, vMapUv + d * 0.5).rgb);
-          float l = sqrt(dot(b, K));
-          sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
+        // edges are smoothed instead
+        ${SMOOTH('max(0.06, hi * 0.12)', '')}` : `
+        // a phone that plays without anti-aliasing gets the same on strong edges, and sharpening everywhere else
+        bool slant = false;
+        if (uSmooth > 0.5) {
+          ${SMOOTH('max(0.1, hi * 0.24)', 'slant = true;')}
         }
-        ` : `
-        vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
-        vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
-        vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
-        sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        if (!slant) {
+          vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
+          vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
+          vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
+          sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + uSharp * (sampledDiffuseColor.rgb - (sn + ss + se + sw) * 0.25), lo, hi);
+        }
         `}
         // taking damage: a red bloom in from the edges; low health: the colour drains and the edges darken
         vec3 c0 = sampledDiffuseColor.rgb;
@@ -170,19 +200,23 @@ export class GameRenderer {
     this.resize();
   }
 
-  /** Call on resize / orientation change. Reallocates the render target. */
+  /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? 3 : this.tuning.render.maxDpr);
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
+    const css = `${cssW}x${cssH}`;
+    if (this.rt && this.rt.width === this.width && this.rt.height === this.height && this.rt.samples === samples && css === this.css) { this.updateProjection(false); return; }
+    this.css = css; this.stale = true;
+    mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}`);
     this.renderer.setSize(this.width, this.height, false);
     this.canvas.style.width = cssW + 'px';
     this.canvas.style.height = cssH + 'px';
     this.rt?.dispose();
     this.rt = null;
     this.rt = new WebGLRenderTarget(this.width, this.height, {
-      samples: this.msaa ? 4 : 0,
+      samples,
       colorSpace: SRGBColorSpace,
       minFilter: LinearFilter,
       magFilter: LinearFilter,
@@ -199,6 +233,8 @@ export class GameRenderer {
     this.rt.texture.matrixAutoUpdate = true;
     this.updateProjection(false);
   }
+
+  private css = '';
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
   /** ads: 0 hip to 1 fully aimed (or a boolean) */
@@ -225,6 +261,16 @@ export class GameRenderer {
     r.compile(scene, camera);
     r.setRenderTarget(null);
     if (canvasToo) r.compile(scene, camera);
+  }
+
+  /** Builds a mesh's shaders in the background; resolves when drawing with them costs no wait. */
+  ready(mesh: Object3D): Promise<unknown> {
+    const s = new Scene(), r = this.renderer;
+    s.add(mesh);
+    r.setRenderTarget(this.rt);
+    const p = r.compileAsync(s, this.camera);
+    r.setRenderTarget(null);
+    return p;
   }
 
   /**
@@ -265,6 +311,7 @@ export class GameRenderer {
       if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
     } catch (e) { console.warn('warm draw', e); }
     this.blitQuad.material = this.fine ? this.lobbyMat : this.blitMat;
+    this.stale = true;
     r.setScissorTest(false);
     r.autoClear = true;
     r.setRenderTarget(null);
@@ -280,7 +327,8 @@ export class GameRenderer {
     this.hurtU.value = this.hurt;
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
-    const sharpen = this.tuning.render.sharpen ?? 0;
+    const sharpen = this.look.sharpen ?? 0;
+    this.smoothU.value = this.look.smooth ? 1 : 0;
     this.sharpU.value = sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
@@ -301,6 +349,7 @@ export class GameRenderer {
       r.autoClear = true;
     }
     rt.texture.repeat.set(w / this.width, h / this.height);
+    this.stale = false;
     r.setRenderTarget(null);
     r.render(this.blitScene, this.blitCamera);
     if (overlay && !gunInside) {
@@ -311,79 +360,5 @@ export class GameRenderer {
     }
     this.drawCalls = r.info.render.calls;
     this.triangles = r.info.render.triangles;
-  }
-}
-
-/**
- * Dynamic resolution driven by dropped frames. iOS gives no GPU timer, so a dropped
- * frame is the only load signal. Single hitches and vsync jitter (which happen at any
- * resolution) must not lower the scale, so it steps down only under sustained
- * pressure: DROP_WINDOW_COUNT drops inside DROP_WINDOW_MS. It steps back up after a
- * clean stretch; if a step up is followed by drops within a second, the wait doubles.
- */
-export class ResolutionController {
-  static readonly DROP_WINDOW_MS = 2000;
-  static readonly DROP_WINDOW_COUNT = 5;
-  scale = 1;
-  private cleanMs = 0;
-  private waitMs = 2000;
-  private justRaised = false;
-  private sinceRaiseMs = 0;
-  private sinceStepMs = 1e9;
-  // times (ms since start) of the most recent drops, a tiny ring
-  private readonly dropAt = new Float64Array(8);
-  private dropHead = 0;
-  private clock = 0;
-
-  reset(scale: number): void {
-    this.scale = scale; this.cleanMs = 0; this.waitMs = 2000; this.justRaised = false;
-    this.dropAt.fill(-1e9); this.clock = 0; this.sinceStepMs = 1e9;
-  }
-
-  constructor() { this.dropAt.fill(-1e9); }
-
-  /** warm: the refresh rate is known; before that, frames are not judged. */
-  update(frameMs: number, intervalMs: number, minScale: number, warm = true): number {
-    this.clock += frameMs;
-    this.sinceStepMs += frameMs;
-    if (!warm) return this.scale;
-    const dropped = frameMs > intervalMs * 1.5 && frameMs < 250; // ignore stalls from tab switches
-    if (this.justRaised) {
-      this.sinceRaiseMs += frameMs;
-      if (dropped && this.sinceRaiseMs < 1000) {
-        // the step up caused it: go back and wait longer next time
-        this.scale = Math.max(minScale, this.scale - 0.05);
-        this.waitMs = Math.min(30000, this.waitMs * 2);
-        this.justRaised = false;
-        this.cleanMs = 0;
-        this.sinceStepMs = 0;
-        return this.scale;
-      } else if (this.sinceRaiseMs >= 1000) {
-        this.justRaised = false;
-      }
-    }
-    if (dropped) {
-      this.dropAt[this.dropHead] = this.clock;
-      this.dropHead = (this.dropHead + 1) % this.dropAt.length;
-      this.cleanMs = 0;
-      let recent = 0;
-      for (let i = 0; i < this.dropAt.length; i++) {
-        if (this.clock - this.dropAt[i] <= ResolutionController.DROP_WINDOW_MS) recent++;
-      }
-      if (recent >= ResolutionController.DROP_WINDOW_COUNT && this.sinceStepMs > 500) {
-        this.scale = Math.max(minScale, this.scale - 0.1);
-        this.sinceStepMs = 0;
-      }
-    } else {
-      this.cleanMs += frameMs;
-      if (this.cleanMs >= this.waitMs && this.scale < 1) {
-        this.scale = Math.min(1, this.scale + 0.05);
-        this.cleanMs = 0;
-        this.justRaised = true;
-        this.sinceRaiseMs = 0;
-        this.sinceStepMs = 0;
-      }
-    }
-    return this.scale;
   }
 }

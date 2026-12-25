@@ -13,6 +13,7 @@ import { buildSeaMesh } from './seaMesh';
 import { buildFoliageMesh } from './foliageMesh';
 import { MAP } from '../sim/map';
 import { LOOK } from './look';
+import { mark } from '../debug/glitchLog';
 import { applySettle } from '../world/coplanar';
 import { Skin } from '../world/skin';
 import type { Parts } from '../world/rows';
@@ -122,7 +123,17 @@ function rugGlsl(): string {
     }`).join('\n');
 }
 
+/**
+ * The map's one shader does walls, floors and the rooms behind windows. A phone's GPU sets aside room for the greediest
+ * path through it at every pixel, so slower phones get it in three parts, each with only its own code (PART), and with
+ * fewer readings where that hardly shows (LIGHT): the sun's shadow read in full only along its edges, and the fine grain only within
+ * a few steps. Everything else, every texture and line, is the same picture.
+ */
+const PART_WINDOW = 1, PART_FLOOR = 2, PART_WALL = 3;
 const frag = /* glsl */ `
+#ifndef PART
+#define PART 0
+#endif
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2DArray uTex;
@@ -177,6 +188,12 @@ float sunShadow() {
   vec3 c = vSh;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z -= uShBias;
+#ifdef LIGHT
+  // two readings, either side: where they agree this is plain sun or plain shade, which is nearly everywhere.
+  // Only along a shadow's edge are the four below read too, so it runs as smooth as ever
+  float s0 = texture(uShadow, vec3(c.xy - uShTexel * vec2(0.9, 0.45), c.z)), s1 = texture(uShadow, vec3(c.xy + uShTexel * vec2(0.9, 0.45), c.z));
+  if (s0 + s1 < 0.001 || s0 + s1 > 1.999) return s0;
+#endif
   // a 3 by 3 tent in four reads, each placed so the phone's own 2 by 2 filter does the rest: edges
   // run smooth instead of in steps
   vec2 p = c.xy / uShTexel + 0.5, b = floor(p), f = p - b;
@@ -220,6 +237,7 @@ vec3 accentTint(vec3 p) {
   return ${v3(K.accents.mid)};
 }
 
+#if PART < 2
 // the room behind a pane: a box with a back wall, sides, floor and ceiling, worked out from where the eye
 // looks through the glass, so it moves as a real room would. f: metres from the pane's middle, hs: its half sizes
 vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop) {
@@ -306,10 +324,17 @@ vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop)
   } else if (!shop && h3 > (big ? 0.7 : 0.86) && f.y > hs.y * (1.0 - 2.0 * h2 * 0.6)) c = vec3(0.74, 0.7, 0.6) * (0.9 + 0.1 * sin(f.y * 90.0)) * (day * 0.6 + lamp * vec3(0.6, 0.4, 0.22));
   return c;
 }
+#endif
 
 void main() {
   vec3 N = normalize(vN);
+#if PART == 1
+  const int m = ${Mat.Window};
+#elif PART == 2
+  const int m = ${Mat.Floor};
+#else
   int m = vMat;
+#endif
   vec3 tint = uTint[m];
   float layer = uLayer[m], under = uUnder[m];
   bool box = m == ${Mat.Cover} || m == ${Mat.Window} || m == ${Mat.Shutter} || m == ${Mat.Awning} || m == ${Mat.Case} || m == ${Mat.Vent} || m == ${Mat.Sign} || m == ${Mat.Solar} || m == ${Mat.Hazard};
@@ -340,7 +365,11 @@ void main() {
     }
   }
   float paved = 1.0; // 0 on open ground
+#if PART == 1 || PART == 3
+  const bool street = false;
+#else
   bool street = m == ${Mat.Floor} && N.y > 0.5;
+#endif
   if (street) {
     // spawn rooms: wooden decking
     if (vPos.z > ${f1(K.deck[1])} && vPos.z < ${f1(K.deck[3])} && vPos.x > ${f1(K.deck[0])} && vPos.x < ${f1(K.deck[2])}) { layer = ${L.Wood}.0; tint = vec3(0.80, 0.68, 0.58); under = -1.0; }
@@ -385,6 +414,7 @@ void main() {
     }
   }
 
+#if PART == 0 || PART == 2
   if (street) {
 ${groundGlsl()}
 ${rugGlsl()}
@@ -412,6 +442,7 @@ ${rugGlsl()}
       albedo = mix(albedo, site, smoothstep(fw, -fw, d));
     }
   }
+#endif
   // walls stand on a plinth: a course of the map's own stone, timber or panel, with a lip that catches the light
   if (vertical && m == ${Mat.Wall} && vPos.y < ${f1(PLINTH)}) {
     vec2 pu = vec2(dot(vPos.xz, vec2(-N.z, N.x)), vPos.y) * 0.5;
@@ -421,7 +452,11 @@ ${rugGlsl()}
   }
   // fine grain up close: the surface's own texture again at a finer scale, so it stays crisp at arm's length
   if (!box) {
+#ifdef LIGHT
+    float nearK = 1.0 - smoothstep(2.0, 6.0, viewD);
+#else
     float nearK = 1.0 - smoothstep(3.0, 12.0, viewD);
+#endif
     if (nearK > 0.0) albedo *= 1.0 + (tex(uv * 3.7, layer, false).a - 0.5) * 0.3 * nearK * paved; // the paving's own grain, not on earth or grass
   }
   // a broad painted wash across every surface so no repeat of a texture reads twice
@@ -448,6 +483,7 @@ ${rugGlsl()}
   }
   vec3 col = albedo * light + tint * uGlow[m];
   // windows and shopfronts: the room behind, and the sky on the glass
+#if PART < 2
   if (m == ${Mat.Window}) {
     vec3 px = dFdx(vPos), py = dFdy(vPos);
     vec2 fx = dFdx(vFace.xy), fy = dFdy(vFace.xy);
@@ -467,7 +503,9 @@ ${rugGlsl()}
     // the pane's own edge is dark where the frame shades it
     vec2 ed = vFace.zw - abs(vFace.xy);
     col *= 0.62 + 0.38 * smoothstep(0.0, 0.16, min(ed.x, ed.y));
-  } else if (layer == ${L.Window}.0) {
+  } else
+#endif
+  if (layer == ${L.Window}.0) {
     vec3 R = reflect(normalize(vPos - cameraPosition), N);
     float fr = 0.22 + 0.6 * pow(1.0 - max(0.0, dot(R, N)), 3.0);
     ${K.festival || K.modern ? `vec2 wc = floor(vec2(dot(vPos.xz, vec2(0.37, 0.61)), vPos.y) / vec2(1.6, 2.4));
@@ -491,6 +529,8 @@ export interface WorldMesh {
   baked: Promise<number>;
   /** resolves when the painted textures are in (false if they failed to load) */
   textures: Promise<boolean>;
+  /** the lighter way of drawing the map, for phones short of time: `ready` builds its shaders in the background and says when they can be used (without it, they are used at once) */
+  setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): void;
   /** start loading the sharp texture set (once play starts); safe to call again */
   sharpen(): void;
   /** wind: seconds since start; and the eye, for leaving out what's too small to see from there */
@@ -514,7 +554,7 @@ const TINY = 9;
 /** narrow pieces up to a hand wide (sills, frames, rungs) stay in their part's own list, at its end, and stop with a part whose near edge is this far off */
 const NARROW = 26;
 /** one mesh for each square of the map, all on the same buffers, so what's behind you or off to the side is never sent to be drawn */
-function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number): { all: Mesh[]; fine: Mesh[]; coarse: Mesh[] } {
+function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces: number, mats: ArrayLike<number>): { all: Mesh[]; fine: Mesh[]; coarse: Mesh[] } {
   const tiny = new Set<number>(), narrow = new Set<number>();
   const pos = g.getAttribute('position').array as Float32Array, lists = new Map<number, number[]>();
   for (let t = 0; t < idx.length; t += 3) {
@@ -532,14 +572,21 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
     const l = lists.get(key); if (l) l.push(t); else lists.set(key, [t]);
   }
   const fine: Mesh[] = [], coarse: Mesh[] = [];
-  const all = [...lists].map(([key, l]) => {
+  const all = [...lists].map(([key, list]) => {
+    let l = list;
     // the tiniest last, so that a shorter run of the same list leaves them out
     const small = key >= 500 && key < 1000, last = small ? tiny : narrow;
-    l.sort((a, b) => +last.has(a) - +last.has(b));
+    // and windows, floors and walls together, for the shader in three parts (setLight)
+    const part = (t: number) => { const m = mats[idx[t]] & 31; return (last.has(t) ? 3 : 0) + (m === Mat.Window ? 0 : m === Mat.Floor ? 1 : 2); };
+    const own6: number[][] = [[], [], [], [], [], []];
+    for (const t of l) own6[part(t)].push(t);
+    l = own6.flat();
     const own = new Uint32Array(l.length * 3), q = new BufferGeometry(), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), v = new Vector3();
     l.forEach((t, k) => { for (let j = 0; j < 3; j++) { const i = own[k * 3 + j] = idx[t + j]; v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); lo.min(v); hi.max(v); } });
     for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
     q.setIndex(new BufferAttribute(own, 1));
+    // (used only where the material comes in parts; one material draws the list in one go)
+    own6.reduce((from, o, k) => { if (o.length) q.addGroup(from, o.length * 3, k % 3); return from + o.length * 3; }, 0);
     q.boundingSphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
     const m = new Mesh(q, mat);
     m.matrixAutoUpdate = false; m.name = 'world';
@@ -631,12 +678,24 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); })
           .catch((e) => console.warn('sharp textures', e));
       }, 500);
     });
   };
-  const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length);
+  const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length, g.getAttribute('aMat').array);
+  let light: ShaderMaterial[] | null = null, wantLight = false;
+  const setLight = (on: boolean, ready?: (probe: Mesh) => Promise<unknown>) => {
+    if (on === wantLight) return;
+    wantLight = on;
+    const use = (m: ShaderMaterial | ShaderMaterial[]) => { for (const x of world) x.material = m; };
+    if (!on) { use(mat); return; }
+    if (light) { use(light); return; }
+    // the same numbers and textures as the one shader: both read the one set
+    const parts = [PART_WINDOW, PART_FLOOR, PART_WALL].map((k) => new ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: mat.uniforms, defines: { PART: k, LIGHT: 1 } }));
+    if (!ready) { light = parts; use(parts); return; }
+    ready(new Mesh(world[0].geometry, parts)).then(() => { mark('lighter painting ready'); light = parts; if (wantLight) use(parts); }, (e) => console.warn('light shaders', e));
+  };
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();
   mesh.add(...world, foliage.mesh);
@@ -688,7 +747,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

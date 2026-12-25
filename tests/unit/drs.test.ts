@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ResolutionController } from '../../src/render/gameRenderer';
+import { ResolutionController } from '../../src/render/resolution';
 
 function run(drs: ResolutionController, intervalMs: number, seconds: number, dropEveryMs: number | null, burst = 1) {
   let t = 0, nextDrop = dropEveryMs ?? Infinity;

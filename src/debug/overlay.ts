@@ -5,7 +5,7 @@ export interface OverlayInfo {
   drawCalls: number; triangles: number; renderer: string; gpu: string;
   cpuMs: number; inputAgeMs: number; pointers: number;
   speed: number; grounded: boolean; accurate: boolean; pos: string;
-  gyro: string; pxPerCm: string; build: string; standalone: boolean;
+  gyro: string; pxPerCm: string; lock?: string; build: string; standalone: boolean;
 }
 
 /** Text readout + frame-time graph. Text and graph redraw at 4 Hz. */
@@ -41,10 +41,9 @@ export class DebugOverlay {
     const hz = 1000 / s.intervalMs;
     const mem = (performance as any).memory;
     const heap = mem ? (mem.usedJSHeapSize / 1048576).toFixed(1) + ' MB' : 'n/a in Safari';
-    const lowPower = hz < 40 ? '  (about 30 Hz: Low Power Mode?)' : '';
     const gpuBound = info.cpuMs < s.intervalMs * 0.5 && s.p95 > s.intervalMs * 1.2 ? '  likely GPU-bound' : '';
     this.text.textContent =
-      `fps ${s.fps.toFixed(1)}   rAF ${hz.toFixed(1)} Hz${lowPower}\n` +
+      `fps ${s.fps.toFixed(1)}   frames ${hz.toFixed(1)} Hz\n${info.lock ?? ''}\n` +
       `frame p50 ${s.p50.toFixed(1)}  p95 ${s.p95.toFixed(1)}  p99 ${s.p99.toFixed(1)}  max ${s.max.toFixed(1)} ms\n` +
       `dropped ${s.dropped} / ${s.totalFrames}   cpu ${info.cpuMs.toFixed(2)} ms (p95 ${s.cpuP95.toFixed(2)})${gpuBound}\n` +
       `scale ${info.renderScale.toFixed(2)}  dpr ${info.dpr}  ${Math.round(info.width * info.renderScale)}x${Math.round(info.height * info.renderScale)}\n` +

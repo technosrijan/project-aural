@@ -14,6 +14,8 @@ export class FrameStats {
   totalFrames = 0;
   /** median frame interval, i.e. the refresh rate rAF is actually running at */
   intervalMs = 1000 / 60;
+  /** a frame that took longer than this came late (ms); 0: half again the median */
+  lateMs = 0;
   p50 = 0; p95 = 0; p99 = 0; max = 0; fps = 0; cpuP95 = 0;
 
   push(deltaMs: number, cpuMs: number): void {
@@ -24,7 +26,7 @@ export class FrameStats {
     this.totalFrames++;
     // keep the refresh estimate current whether or not the overlay is shown
     if (this.totalFrames <= 60 ? this.totalFrames % 10 === 0 : this.totalFrames % 30 === 0) this.refreshInterval();
-    if (this.totalFrames > 60 && deltaMs > this.intervalMs * 1.5 && deltaMs < 1000) this.dropped++;
+    if (this.totalFrames > 60 && deltaMs > (this.lateMs || this.intervalMs * 1.5) && deltaMs < 1000) this.dropped++;
   }
 
   /** True once enough frames are in to know the refresh rate. */

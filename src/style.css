@@ -10,6 +10,9 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 #game { position: fixed; inset: 0; display: block; pointer-events: none; }
+/* (Android) over the picture, under everything else: see curtain() in main.ts */
+#veil { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: #0b0e14; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
+#veil.on { opacity: 1; visibility: visible; transition: none; }
 #input-layer { position: fixed; inset: 0; z-index: 1; touch-action: none; }
 #hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 

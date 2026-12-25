@@ -19,12 +19,17 @@ import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../confi
 export interface SettingsHooks {
   layoutChanged(): void;
   renderChanged(): void;
+  /** the even frame rates this screen can show, fastest first */
+  frameRates(): number[];
+  /** in words: the graphics and frame rate the game picked for this phone, and why */
+  autoSays(): string;
   audioChanged(): void;
   requestGyro(): Promise<string>;
   editHud(): void;
   runBenchmark(): void;
   runCheck(): void;
   lastMinute(): void;
+  glitchReport(): void;
   setOverlay(v: boolean): void;
   pxPerCmInfo(): string;
   /** a match or practice is running behind the screen (offers back to spawn / leave) */
@@ -201,8 +206,7 @@ export class SettingsScreen {
   private apply(): void {
     if (!this.pending.size) return;
     const before = new Map<string, any>();
-    let restart = false;
-    for (const [p, v] of this.pending) { before.set(p, getP(this.t, p)); setP(this.t, p, v); if (p === 'render.msaa') restart = true; }
+    for (const [p, v] of this.pending) { before.set(p, getP(this.t, p)); setP(this.t, p, v);  }
     this.pending.clear();
     saveTuningSoon(this.t);
     this.hooks.renderChanged();
@@ -211,8 +215,8 @@ export class SettingsScreen {
     // a graphics change can make the game hard to use: it puts itself back unless kept
     let left = 10;
     const revert = () => { for (const [p, v] of before) setP(this.t, p, v); saveTuningSoon(this.t); this.hooks.renderChanged(); this.closeModal(); this.render(); };
-    const m = this.modal(`<h3>Keep these graphics settings?</h3><p>${restart ? 'Anti-aliasing changes after a restart. ' : ''}Going back to the old settings in <b class="st-count">${left}</b> s.</p>` +
-      `<div class="st-mbtns"><button class="st-btn" data-a="revert">Revert</button>${restart ? '<button class="st-btn" data-a="restart">Keep and restart</button>' : ''}<button class="st-btn primary" data-a="keep">Keep</button></div>`);
+    const m = this.modal(`<h3>Keep these graphics settings?</h3><p>Going back to the old settings in <b class="st-count">${left}</b> s.</p>` +
+      `<div class="st-mbtns"><button class="st-btn" data-a="revert">Revert</button><button class="st-btn primary" data-a="keep">Keep</button></div>`);
     clearInterval(this.revertTimer);
     this.revertTimer = window.setInterval(() => {
       left--;
@@ -221,7 +225,6 @@ export class SettingsScreen {
     }, 1000);
     m.querySelector('[data-a=revert]')!.addEventListener('click', () => { clearInterval(this.revertTimer); revert(); });
     m.querySelector('[data-a=keep]')!.addEventListener('click', () => { clearInterval(this.revertTimer); this.closeModal(); });
-    m.querySelector('[data-a=restart]')?.addEventListener('click', () => { clearInterval(this.revertTimer); saveTuningSoon(this.t); setTimeout(() => location.reload(), 400); });
   }
 
   // ------------------------------------------------------------------ modals
@@ -371,12 +374,22 @@ export class SettingsScreen {
     const rowSet = (row: Base, values: Record<string, any>) => { for (const [p, v] of Object.entries(values)) this.put(row, p, v); };
     const qualityRow: Seg = {
       kind: 'seg', id: 'quality', label: 'Graphics quality', stage: true, restart: false,
-      desc: 'Sets resolution, anti-aliasing and sharpening together. Resolution drops by itself in busy fights so the frame rate holds.',
-      paths: ['render.dynamicResolution', 'render.minScale', 'render.maxDpr', 'render.msaa', 'render.sharpen'],
-      options: [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }],
-      cards: { low: 'Smoothest, softest', medium: 'Balanced', high: 'Recommended', ultra: 'Sharpest, heaviest' },
-      get: () => Object.keys(QUALITY).find((k) => Object.entries(QUALITY[k]).every(([f, v]) => same(this.val('render.' + f), v))) ?? 'custom',
-      set: (v) => rowSet(qualityRow, Object.fromEntries(Object.entries(QUALITY[v as string]).map(([f, x]) => ['render.' + f, x]))),
+      desc: 'Auto finds the best picture your phone can hold and keeps it there. Or pick one yourself: it stays until you change it.',
+      paths: ['render.auto', 'render.dynamicResolution', 'render.minScale', 'render.maxDpr', 'render.msaa', 'render.sharpen'],
+      options: [{ v: 'auto', label: 'Auto' }, { v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }],
+      cards: { auto: 'Suits your phone', low: 'Smoothest, softest', medium: 'Balanced', high: 'Crisp', ultra: 'Sharpest, heaviest' },
+      get: () => (this.val('render.auto') ? 'auto' : undefined) ?? Object.keys(QUALITY).find((k) => Object.entries(QUALITY[k]).every(([f, v]) => same(this.val('render.' + f), v))) ?? 'custom',
+      // back on Auto, the numbers by hand go back to how the game came
+      set: (v) => rowSet(qualityRow, { 'render.auto': v === 'auto', ...Object.fromEntries(Object.entries(v === 'auto' ? QUALITY.high : QUALITY[v as string]).map(([f, x]) => ['render.' + f, x])) }),
+    };
+    const byHand = () => !this.val('render.auto');
+    const fpsRow: Seg = {
+      kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'],
+      get desc() { return `Auto locks to the fastest rate your phone holds without stutter. ${h.autoSays()}`; },
+      get options() { return [{ v: 0, label: 'Auto' }, ...h.frameRates().map((x) => ({ v: x, label: String(x) }))]; },
+      // a pick this screen can't show (it was made on a faster one) reads as the one in use
+      get: () => { const f = this.val('render.fps') as number, r = h.frameRates(); return !f ? 0 : r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
+      set: (v) => { this.put(fpsRow, 'render.fps', v); h.renderChanged(); },
     };
     const shakeRow: Seg = {
       kind: 'seg', id: 'shake', label: 'Screen shake', desc: 'How much shots, hits and landings shake the view.', paths: ['feel.shake', 'feel.landingDip'],
@@ -493,21 +506,21 @@ export class SettingsScreen {
         ],
       },
       {
-        id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: 'Picture quality, field of view and camera motion. Quality changes wait for Apply.',
+        id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: 'Picture quality, frame rate, field of view and camera motion. Quality changes wait for Apply.',
         rows: [
           { kind: 'head', id: 'gr-q', label: 'Quality', paths: [] },
-          qualityRow,
+          qualityRow, fpsRow,
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
           { kind: 'toggle', id: 'gun', label: 'Show your gun', desc: 'Hide it for a clearer view; you still see sights when aiming.', paths: ['feel.viewmodel'] },
           shakeRow, bobRow, sprintZoomRow,
-          { kind: 'head', id: 'gr-adv', label: 'Rendering', adv: true, paths: [] },
-          { kind: 'toggle', id: 'drs', adv: true, stage: true, label: 'Dynamic resolution', desc: 'Lowers the resolution for a moment when a frame runs long, so the frame rate holds.', paths: ['render.dynamicResolution'] },
-          { kind: 'slider', id: 'minscale', adv: true, stage: true, label: 'Lowest resolution', desc: 'The furthest dynamic resolution may drop, as a share of full.', paths: ['render.minScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => !!this.val('render.dynamicResolution') },
-          { kind: 'slider', id: 'scale', adv: true, stage: true, label: 'Fixed resolution', desc: 'The resolution used when dynamic resolution is off.', paths: ['render.renderScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => !this.val('render.dynamicResolution') },
-          { kind: 'slider', id: 'dpr', adv: true, stage: true, label: 'Pixel density cap', desc: 'Most pixels drawn per screen point. Your screen goes up to 3; 2 looks nearly as sharp for far less work.', paths: ['render.maxDpr'], min: 1, max: 3, step: 0.25, fmt: (v) => `${v}×` },
-          { kind: 'toggle', id: 'msaa', adv: true, stage: true, restart: true, label: 'Anti-aliasing (MSAA)', desc: 'Smooths jagged edges. Costs some performance.', paths: ['render.msaa'] },
-          { kind: 'slider', id: 'sharpen', adv: true, stage: true, label: 'Sharpening', desc: 'Brings back detail when the resolution drops.', paths: ['render.sharpen'], min: 0, max: 1, step: 0.05, fmt: pct },
+          { kind: 'head', id: 'gr-adv', label: 'Rendering', adv: true, paths: [], when: byHand },
+          { kind: 'toggle', id: 'drs', adv: true, stage: true, label: 'Dynamic resolution', desc: 'Lowers the resolution for a moment when a frame runs long, so the frame rate holds.', paths: ['render.dynamicResolution'], when: byHand },
+          { kind: 'slider', id: 'minscale', adv: true, stage: true, label: 'Lowest resolution', desc: 'The furthest dynamic resolution may drop, as a share of full.', paths: ['render.minScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => byHand() && !!this.val('render.dynamicResolution') },
+          { kind: 'slider', id: 'scale', adv: true, stage: true, label: 'Fixed resolution', desc: 'The resolution used when dynamic resolution is off.', paths: ['render.renderScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => byHand() && !this.val('render.dynamicResolution') },
+          { kind: 'slider', id: 'dpr', adv: true, stage: true, label: 'Pixel density cap', desc: 'Most pixels drawn per screen point. Your screen goes up to 3; 2 looks nearly as sharp for far less work.', paths: ['render.maxDpr'], min: 1, max: 3, step: 0.25, fmt: (v) => `${v}×`, when: byHand },
+          { kind: 'toggle', id: 'msaa', adv: true, stage: true, label: 'Anti-aliasing (MSAA)', desc: 'Smooths jagged edges. Costs some performance.', paths: ['render.msaa'], when: byHand },
+          { kind: 'slider', id: 'sharpen', adv: true, stage: true, label: 'Sharpening', desc: 'Brings back detail when the resolution drops.', paths: ['render.sharpen'], min: 0, max: 1, step: 0.05, fmt: pct, when: byHand },
           { kind: 'head', id: 'gr-adv2', label: 'Camera and gun', adv: true, paths: [] },
           { kind: 'slider', id: 'adszoom', adv: true, label: 'Aim zoom', desc: 'How much aiming down sights magnifies (sniper scopes have their own).', paths: ['camera.adsZoom'], min: 1, max: 2.5, step: 0.05, fmt: (v) => `${v.toFixed(2)}×`, after: render },
           { kind: 'slider', id: 'vmfov', adv: true, label: 'Gun field of view', desc: 'Lower draws your gun bigger and closer.', paths: ['feel.viewmodelFov'], min: 35, max: 80, step: 1, fmt: (v) => `${v}°` },
@@ -548,6 +561,7 @@ export class SettingsScreen {
         rows: [
           { kind: 'toggle', id: 'overlay', label: 'Performance overlay', desc: 'Frame rate, frame time and draw calls in the corner while you play.', paths: ['debug.overlay'], after: () => h.setOverlay(t.debug.overlay) },
           { kind: 'action', id: 'minute', label: 'Your last minute of play', desc: 'How evenly the last minute of a match ran on this phone, gyro included. Play first, then open this.', button: 'Show figures', paths: [], run: () => { this.hide(); h.lastMinute(); } },
+          { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
         ],

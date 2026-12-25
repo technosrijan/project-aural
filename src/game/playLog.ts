@@ -29,7 +29,8 @@ export class PlayLog {
   }
   get ready(): boolean { return this.n > 300; }
 
-  summary(): object {
+  /** lateMs: a frame longer than this came late */
+  summary(lateMs = 25): object {
     const n = Math.min(this.n, N), first = this.n - n, at = (k: number) => (first + k) % N;
     const pct = (a: ArrayLike<number>, ps: number[]) => { const s = Float32Array.from(a).sort(); return ps.map((p) => +s[Math.min(s.length - 1, Math.floor(s.length * p))]?.toFixed(1)); };
     const all = (a: ArrayLike<number>) => Array.from({ length: n }, (_, k) => a[at(k)]);
@@ -41,12 +42,12 @@ export class PlayLog {
       const i = at(k), j = at(k - 1);
       t += this.dt[i];
       count[Math.min(3, this.ticks[i])]++; got[Math.min(3, this.samples[i])]++;
-      if (this.dt[i] > 25 && slow.length < 25) slow.push({ atS: +(t / 1000).toFixed(2), ms: Math.round(this.dt[i]), cpuMs: +this.cpu[i].toFixed(1) });
+      if (this.dt[i] > lateMs && slow.length < 25) slow.push({ atS: +(t / 1000).toFixed(2), ms: Math.round(this.dt[i]), cpuMs: +this.cpu[i].toFixed(1) });
       if (k === 0) continue;
       if (this.scale[i] !== this.scale[j]) resized++;
       if (this.drags[j] > 0 || this.drags[i] > 0) { if (this.drags[i] === 0) none++; else if (this.drags[i] > 1) two++; }
       // a turn already under way, on frames that came in time: how much one frame's step differs from the last
-      if (this.dt[i] < 25 && this.dt[j] < 25 && Math.abs(this.turn[i]) > 0.25 && Math.abs(this.turn[j]) > 0.25) {
+      if (this.dt[i] < lateMs && this.dt[j] < lateMs && Math.abs(this.turn[i]) > 0.25 && Math.abs(this.turn[j]) > 0.25) {
         turned++;
         const d = this.turn[i] - this.turn[j], w = (this.rate[i] * (this.behind[i] - this.behind[j]) - this.rate[j] * (this.behind[j] - this.behind[at(k - 2 < 0 ? 0 : k - 2)])) / 1000;
         even.push(d); raw.push(d + w);

@@ -52,10 +52,13 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
+import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
+import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
+import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
-import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { applyPlayInsets, isAndroid, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
@@ -95,17 +98,25 @@ const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
 suppressGestures();
 rotateOverlay();
+document.documentElement.classList.toggle('android', isAndroid);
 
 // ---------------------------------------------------------------- world
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
+watch(canvas);
 const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
 setSkin(world.skin, world.parts);
 gfx.scene.add(world.mesh);
+// what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
+const AUTO_KEY = 'aural:auto';
+const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try { return JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Saved | null; } catch { return null; } })(),
+  !matchMedia('(pointer: coarse)').matches && !isIOS);
+// decided before anything is built, so only one set of the map's shaders is
+if (tuning.render.auto && auto.graphics.light) world.setLight(true);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
 let texturesReady = false;
@@ -232,11 +243,48 @@ function audioSettings(): void {
 }
 const bench = new Benchmark();
 const drs = new ResolutionController();
+const pacer = new Pacer(), playLog = new PlayLog();
+let lastShown = 0;
 
+// ---------------------------------------------------------------- graphics and frame rate to suit the phone
+const refreshMeter = new RefreshMeter();
+/** refreshes still to leave empty, to time the screen itself, and how many of them are timed */
+let probing = 0, probeOf = 0;
+let probed = false, drewLast = false;
+// a test browser draws a frame a second on its processor, which says nothing about a phone: tests switch it on themselves
+let autoOn = !navigator.webdriver;
+function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = true; refreshMeter.clear(); }
+function keepAuto(): void { try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto.save())); } catch { /* private mode */ } }
+/** The renderer takes on what was picked. (New buffers cost a frame or so; it only ever goes up at a calm moment, and down on a phone that is late anyway.) */
+function useAuto(): void {
+  const g: Graphics = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
+  const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
+  gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
+  gfx.look = g;
+  world.setLight(!!g.light, (m) => gfx.ready(m));
+  if (heavy) gfx.resize();
+}
+/** Settings, or a restored save, changed the graphics or the frame rate. */
+function renderPicked(): void {
+  auto.choose({ graphics: tuning.render.auto, fps: tuning.render.fps });
+  drs.reset(1); pacer.reset();
+  useAuto();
+  gfx.resize();
+}
+/** the performance check draws the same run as another graphics level would, then as before (-1) */
+function lookAs(level: number): void {
+  if (level < 0) { useAuto(); return; }
+  const g = LEVELS[level].g;
+  gfx.look = g; world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
+}
+
+renderPicked();
 audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
-  renderChanged: () => gfx.resize(),
+  renderChanged: () => renderPicked(),
+  frameRates: () => auto.rates,
+  autoSays: () => auto.say(),
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
@@ -244,6 +292,7 @@ const panel = new SettingsScreen(tuning, {
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
+  glitchReport: () => showGlitches(),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => base() === 'play',
@@ -307,6 +356,8 @@ applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
 setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(base() !== 'lobby'); }, 2000);
 window.addEventListener('resize', onResize);
+// Android: the status bar goes. Coming out of it (the back gesture) lets go of every finger, so nobody runs on by themselves
+fullScreen(() => { controls.releaseAll(); lastFrame = 0; setTimeout(onResize, 250); });
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 onResize(); // the phone may have been turned while all of the above was being built
 
@@ -347,6 +398,15 @@ let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, lastTouchAt = 0;
 window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
+/**
+ * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
+ * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
+ */
+const veil = isAndroid ? document.createElement('div') : null;
+if (veil) { veil.id = 'veil'; document.body.appendChild(veil); }
+let curtainFor = 0;
+function curtain(): void { if (veil) { veil.classList.add('on'); curtainFor = 6; } }
+
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
   menuHidden = false;
@@ -355,7 +415,7 @@ function restoreAfterMenu(): void {
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
   menuAgents.mesh.visible = false;
   if (stageShadow) stageShadow.mesh.visible = false;
-  gfx.setFine(false);
+  if (gfx.setFine(false)) curtain();
   gfx.scale = lobbyScale = 1;
 }
 
@@ -422,6 +482,7 @@ function clearPlay(): void {
 
 function startMatch(): void {
   world.sharpen();
+  auto.matchStart(); useAuto();
   if (choice.kind === 'practice') { startPractice(); return; }
   clearPlay();
   // a new match: everyone may play a different agent
@@ -435,6 +496,7 @@ function startMatch(): void {
 
 /** What every match start shows, on your own or with friends: HUD, intro, sounds. */
 function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
+  mark(`match: ${kind}`);
   const setup = { rules };
   matchHud.economy = kind === 'strike';
   sim.you.look = profile().agent;
@@ -460,6 +522,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
 }
 
 function startPractice(): void {
+  mark('practice');
   clearPlay();
   sim.startPractice();
   matchHud.setMatch(false);
@@ -474,7 +537,7 @@ function startBench(seconds: number): void {
   lastEvent = sim.events.written;
   prevNote = 'bench start: settings closed, 5 bots placed';
   stats.dropped = 0; stats.totalFrames = 0;
-  drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
+  drs.reset(gfx.look.dynamicResolution ? 1 : gfx.look.renderScale);
   warmPlay();
 }
 
@@ -485,38 +548,39 @@ const lab = new PerfLab({
   radar: (v) => radar.show(v),
   agents: (v) => { labAgents = v; },
   gun: (v) => { labGun = v; },
+  look: (level) => lookAs(level),
 });
 let labAgents = true, labGun = true;
 function startLab(): void {
   if (sim.match) startPractice();
-  const seen = tuning.render.dynamicResolution;
-  tuning.render.dynamicResolution = false;
-  const scale = tuning.render.renderScale;
-  tuning.render.renderScale = 1;
   bench.lab = true;
   startBench(1e9);
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
-    tuning.render.dynamicResolution = seen; tuning.render.renderScale = scale;
     bench.running = false;
     bench.restore(sim);
-    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, standalone: isStandalone,
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
     (window as any).__aural.lab = r;
     showBenchResult(r);
   });
 }
 
+/** what the game is locked to, for every set of figures */
+function picked(): object {
+  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto' };
+}
+
 function finishBench(): void {
   bench.running = false;
   bench.restore(sim);
   const result = {
-    ...bench.rec.summary(stats.intervalMs),
+    ...bench.rec.summary(auto.targetMs),
     shots: bench.shots,
     botKills: bench.kills,
     maxBotsInView: bench.maxBotsInView,
     slowFrames: bench.rec.spikes,
-    rafHz: +(1000 / stats.intervalMs).toFixed(1),
+    rafHz: +(1000 / stats.intervalMs).toFixed(1), ...picked(),
     // the most drawn in any one frame of the run, and the average
     drawCalls: bench.rec.mostDraws,
     triangles: bench.rec.mostTris,
@@ -527,7 +591,7 @@ function finishBench(): void {
     userAgent: navigator.userAgent,
     standalone: isStandalone,
     build: __BUILD_ID__,
-    dynamicResolution: tuning.render.dynamicResolution,
+    dynamicResolution: gfx.look.dynamicResolution,
     warmMs: Math.round(lastWarmMs),
   };
   (window as any).__aural.bench = result;
@@ -537,14 +601,22 @@ function finishBench(): void {
 /** The run in a sentence and four numbers, above the full figures. */
 function benchSummary(r: Record<string, number>): string {
   if (typeof r.avgFps !== 'number') return '<p>Every part of the picture was timed. Copy the figures and send them on.</p>';
-  const target = Math.round(r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
+  const target = Math.round(r.lockedFps || r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
   const say = good ? `Steady ${target} from start to finish.` : fair ? `Close to a steady ${target}, with a few late frames.` : `Below ${target}: this phone is short of time on some frames.`;
   const cell = (v: string, n: string) => `<span><b>${v}</b>${n}</span>`;
   return `<p>${say}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), 'frames a second')}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(String(r.droppedFrames), `late of ${r.frames}`)}${cell(`${Math.round(r.avgRenderScale * 100)}%`, 'sharpness')}</div>`;
 }
 
 function showPlayLog(): void {
-  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...playLog.summary(), standalone: isStandalone });
+  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
+}
+/** For a glitch: what happened in the last minutes, and on what phone. The GPU's error flag is only read here, because asking stalls it. */
+function showGlitches(): void {
+  const gl = gfx.renderer.getContext(), mem = gfx.renderer.info.memory;
+  showFigures('Glitch report', '<p>Open this right after a glitch, copy it and send it on. It holds nothing about your friends or your room.</p>', {
+    glitch: 1, build: __BUILD_ID__, map: MAP.id, gpu: gfx.gpuName, picture: `${gfx.width}x${gfx.height}`, screen: `${screen.width}x${screen.height} at ${devicePixelRatio}`, standalone: isStandalone,
+    ...picked(), glError: gl.getError(), contextLost: gl.isContextLost(), textures: mem.textures, geometries: mem.geometries, userAgent: navigator.userAgent, now: `${base()}${net ? `, with friends as ${net.role}` : ''}`, log: lines(),
+  });
 }
 function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
 
@@ -822,6 +894,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
 
 /** End screen for whatever mode just finished. */
 function showResults(): void {
+  mark('match over');
   const m = sim.match, you = sim.you;
   if (!m) return;
   const rows = scoreRows(), ffa = isFfaKind(m.kind);
@@ -887,9 +960,6 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 
 // ---------------------------------------------------------------- frame
-const pacer = new Pacer(), playLog = new PlayLog();
-let lastShown = 0;
-
 /** what a fire button that aims needs to know of the gun in your hand (input/fireAim.ts) */
 const gunIs: GunNow = { gun: 0, kind: 'hip', able: false, empty: false };
 function gunNow(): GunNow {
@@ -917,8 +987,21 @@ function stepFrames(n: number, ms = 1000 / 60): void {
 function frame(now: number): void {
   if (byHand && !handing) return;
   if (!byHand) requestAnimationFrame(frame);
+  // how fast the screen itself runs, read off refreshes nothing was drawn on
+  if (!byHand) {
+    const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0);
+    if (hz) { probing = 0; if (auto.setRefresh(hz)) { pacer.reset(); keepAuto(); mark(`screen ${auto.refresh} Hz, ${auto.fps} fps`); } }
+    if (gfx.stale) probing = 0; // nothing on the canvas: this one is needed
+    if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.wantProbe = false; }
+  }
+  // the frame rate it is locked to: the refreshes in between are left out, evenly
+  // (the performance check always aims for 60, so its figures compare from phone to phone)
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? Math.max(1, Math.round(auto.refresh / 60)) : auto.every, auto.refresh)) { drewLast = false; return; }
+  drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
+  if (dtMs > 2.5 * auto.targetMs && dtMs > 60 && !byHand) markLate(dtMs);
+  if (curtainFor > 0 && --curtainFor === 0) veil!.classList.remove('on');
   // a friends' room can be open over a match that goes on
   const inMenu = base() === 'lobby' || (base() === 'friends' && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
@@ -927,11 +1010,14 @@ function frame(now: number): void {
   if (inMenu) {
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0; // turning the phone here aims nothing later
     menuFrame(now);
+    auto.pause();
+    // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
+    if (!probed && boot?.finished !== false && menuFrames > 20) probeScreen(12);
     return;
   }
   const cpu0 = performance.now();
   // even steps in time with the screen, drawing as close to the newest tick as it can (see Pacer)
-  const stepMs = pacer.step(dtMs, stats.intervalMs, stats.warm, acc * 1000);
+  const stepMs = pacer.step(dtMs, auto.targetMs, stats.warm, acc * 1000);
   // a knock from being hit wears off by itself, back to where you were aiming
   if (flinchP !== 0 || flinchY !== 0) {
     const k = 1 - Math.exp(-11 * Math.min(dtMs, 100) / 1000), dp = flinchP * k, dy = flinchY * k;
@@ -1204,8 +1290,17 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
-  else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
+  if (lab.running) { gfx.scale = 1; drs.reset(1); } else {
+    const room = gfx.look.dynamicResolution;
+    const floor = room ? gfx.look.minScale : 1;
+    if (room) gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
+    else { gfx.scale = gfx.look.renderScale; drs.reset(gfx.scale); }
+    // out of the fight, or in the buy phase: nobody minds a hitch now
+    const mt = sim.match, calm = !you.alive || (!!mt && (mt.phase === Phase.Buy || mt.phase === Phase.Over));
+    if (!stats.warm || panel.open || !autoOn) auto.pause();
+    else if (auto.frame(dtMs, performance.now() - cpu0, room ? gfx.scale : 1, floor, calm)) { pacer.reset(); useAuto(); keepAuto(); mark(`now ${auto.fps} fps, ${LEVELS[auto.level].name}`); }
+    if (auto.wantProbe && !probing) probeScreen(3);
+  }
   sky.update(gfx.camera.position);
   world.tick(now / 1000, gfx.camera);
   gfx.vignette = 1;
@@ -1213,6 +1308,7 @@ function frame(now: number): void {
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
   const cpuMs = performance.now() - cpu0;
+  stats.lateMs = auto.lateMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);
   if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale);
@@ -1221,7 +1317,7 @@ function frame(now: number): void {
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
   fShots = fHits = fKills = fRespawns = fMarks = 0;
   if (bench.running) {
-    if (dtMs > 25) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
+    if (dtMs > auto.lateMs) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
     bench.rec.push(dtMs, gfx.scale);
     bench.rec.drew(gfx.drawCalls, gfx.triangles);
     if (bench.done) finishBench();
@@ -1235,6 +1331,7 @@ function frame(now: number): void {
     o.pointers = controls.activePointers; o.speed = speed; o.grounded = p.grounded; o.accurate = accurate;
     o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}  bots ${sim.actors.length - 1} in view ${botsInView}  spread ${w.spread.toFixed(2)}°`;
     o.gyro = `${tuning.gyro.mode}${controls.gyroActive ? '' : ' (no access yet)'}  a ${controls.gyroRawA.toFixed(0)} b ${controls.gyroRawB.toFixed(0)} g ${controls.gyroRawG.toFixed(0)} deg/s`;
+    o.lock = `locked to ${auto.fps} of ${auto.refresh} Hz  ${tuning.render.auto ? LEVELS[auto.level].name : 'own graphics'}`;
     o.pxPerCm = `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`;
     overlay.update(now, o);
   }
@@ -1501,6 +1598,7 @@ function enterPlay(): void {
   restoreAfterMenu();
   showing('match', true);
   lastFrame = 0;
+  auto.matchStart(); useAuto();
   warmPlay();
   hud.layout();
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
@@ -1538,7 +1636,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
@@ -1633,12 +1731,12 @@ function showMenu(): void {
  * and stays there until the next match; the menu's own words are never touched by this.
  */
 function lobbyPace(now: number): void {
-  gfx.setFine(true);
+  if (gfx.setFine(true)) curtain();
   const dt = now - lobbyAt;
   lobbyAt = now;
   // only while it draws every refresh, and once it has settled in
   if (boot?.finished === false || menuFrames < 120 || now - lastTouchAt > 6000 || dt > 250) return;
-  lobbySlow = Math.max(0, lobbySlow + (dt > 26 ? 1 : -0.08));
+  lobbySlow = Math.max(0, lobbySlow + (dt > auto.targetMs * 1.56 ? 1 : -0.08));
   if (lobbySlow > 8 && lobbyScale > 0.68) { lobbyScale = Math.max(0.67, lobbyScale - 0.11); lobbySlow = 0; }
   gfx.scale = lobbyScale;
 }
@@ -1646,7 +1744,7 @@ function lobbyPace(now: number): void {
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
-  if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
+  if (boot?.finished !== false && !gfx.stale && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
   const squad = agentsReady;
   lobbyPace(now);
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
