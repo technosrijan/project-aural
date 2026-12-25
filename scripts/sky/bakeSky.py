@@ -233,19 +233,22 @@ def plain(C, col, ed, haze, glow):
     rng = np.random.default_rng(C['seed']); near, brick = lin(C['near']), lin(C['rock']); deg = (np.arange(W) + 0.5) / W * 360
     gone = lambda a: np.abs((deg - a + 180) % 360 - 180)                     # degrees round from a
     rows = np.where((ed > -8) & (ed < 4))[0]; e = ed[rows][:, None]
+    # the fields between here and the trees: long flat strips, narrower the further off, fading into the mist
+    d = np.clip(-e, 0, 8); strip = np.sin(24 / (d + 0.35) + 0.6 * np.sin(np.radians(deg * 5))[None]) * np.sin(np.radians(deg * 3) + 7 / (d + 0.5)); green = mix(near * 1.5, brick * 1.3, np.clip(0.3 + 0.3 * strip, 0, 1)[..., None])
+    col[rows] = mix(col[rows], mix(green, haze, 0.5 + 0.35 * np.exp(-d / 1.6)[..., None]), ((e < 0.2) * 1.0)[..., None])
     LAYERS = 5
     for k in range(LAYERS):
-        far = 1 - k / (LAYERS - 1); size = 0.34 + 0.75 * (1 - far); foot = 0.18 + 0.25 * (1 - far)
+        far = 1 - k / (LAYERS - 1); size = 0.3 + 0.5 * (1 - far); foot = 0.18 + 0.25 * (1 - far)
         top = np.full(W, foot); shade = np.zeros(W); a = 0.0; what = np.zeros(W)            # what: 0 trees, 1 masonry
         while a < 360:                                                       # crowns shoulder to shoulder, in clumps with gaps
-            w = size * (0.9 + 1.5 * rng.random()); clump = 0.55 + 0.45 * math.sin(a * 0.11 + k * 2.1) * math.sin(a * 0.037 + k)
-            h = foot + size * (0.45 + 0.75 * rng.random()) * clump; q = gone(a); b = foot + (h - foot) * np.sqrt(np.clip(1 - (q / w) ** 2, 0, 1)) * (0.94 + 0.06 * np.sin(q * 9 / size + a) * np.sin(q * 4.3 / size + 2 * a))
+            w = size * (0.5 + 0.7 * rng.random()); clump = 0.86 + 0.14 * math.sin(a * 0.11 + k * 2.1) * math.sin(a * 0.037 + k)
+            h = foot + size * (0.55 + 0.6 * rng.random()) * clump; q = gone(a); b = foot + (h - foot) * np.sqrt(np.clip(1 - (q / w) ** 2, 0, 1)) * (0.9 + 0.1 * np.sin(q * 9 / size + a) * np.sin(q * 4.3 / size + 2 * a))
             m = b > top; top[m] = b[m]; shade[m] = rng.random(); a += w * (0.55 + 0.5 * rng.random())
         for i in range(9 if k < 4 else 5):                                   # flat roofs, now and then a water tower on its legs
             a, w, h = rng.random() * 360, size * (0.5 + 0.9 * rng.random()), foot + size * (0.6 + 0.6 * rng.random()); m = (gone(a) < w) & (top < h); top[m] = h; what[m] = 1; shade[m] = rng.random()
-        c = mix(near[None] * (0.8 + 0.5 * shade[:, None]), brick[None] * (0.95 + 0.25 * shade[:, None]), what[:, None] * 0.8) * mix(np.ones(3), glow, 0.35)
+        c = mix(near[None] * (0.6 + 0.9 * shade[:, None]), brick[None] * (0.95 + 0.25 * shade[:, None]), what[:, None] * 0.8) * mix(np.ones(3), glow, 0.35)
         g = np.clip(e / np.maximum(top, 1e-3)[None], 0, 1); c = c[None] * (0.82 + 0.3 * g)[..., None]            # crowns catch the light, their feet stand in shade
-        mist = np.clip(0.42 + 0.46 * far + 0.42 * (1 - g) ** 1.5, 0, 0.95); c = mix(c, haze, mist[..., None])
+        mist = np.clip(0.3 + 0.5 * far + 0.4 * (1 - g) ** 1.5, 0, 0.95); c = mix(c, haze, mist[..., None])
         al = np.clip((top[None] - e) / 0.05 + 0.5, 0, 1); col[rows] = mix(col[rows], c, al[..., None])
         if k in (2, 3):                                                      # palms and a tower standing over the trees
             for i in range(7):
