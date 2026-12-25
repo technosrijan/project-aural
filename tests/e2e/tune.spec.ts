@@ -21,6 +21,11 @@ const SPOTS: Record<string, [string, number, number, number, number, number][]> 
   piazza: [['mid-street', 0, 0.1, 18, 0, 0.03], ['a-site', -19.5, 0.1, -33.5, 0.93, 0]],
   taj: [['forecourt', -4, 0.1, 27.5, -0.05, 0.14], ['west-bazaar', -36.5, 0.1, 6, -1.35, 0.08]],
   hanabi: [['spawn', 0, 0.1, 40, 0, 0.05]],
+  bazaar: [['souk', 22, 0.1, -66, 2.09, 0.16]],
+  relay: [['concourse', -12, 0.1, -1, -Math.PI / 2, 0.06]],
+  kora: [['bell-court', -23, 0.1, -25.5, 0.9, 0.08]],
+  cayo: [['square', 9, 0.1, 6, 1.2, 0.08]],
+  jantar: [['spawn', 9, 0.1, 45, 0.25, 0.08]],
 };
 for (const [map, spots] of Object.entries(SPOTS)) {
   test(`lighter painting ${map}: the same picture, and as crisp`, async ({ page }) => {
