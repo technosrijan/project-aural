@@ -145,9 +145,9 @@ function garden(g: Geo): void {
   quad(-2.4, p0, 2.4, p1, y + 0.04, Mat.Sign);
   // the raised marble tank half way along
   quad(-7, -128, 7, -140, y + 0.3, MARBLE); quad(-4.6, -129.5, 4.6, -138.5, y + 0.34, Mat.Sign);
-  for (const sg of [-1, 1]) for (let k = 0; k < 14; k++) { const z = p0 - 2 - k * 6.4; if (z < -126 && z > -142) continue; turn(g, sg * 7.3, z, [[0.5, 0.05], [1.0, 1.4], [0.8, 3.6], [0, 6.6]], 6, Mat.Hedge, k); }
+  for (const sg of [-1, 1]) for (let k = 0; k < 14; k++) { const z = p0 - 2 - k * 6.4; if (z < -126 && z > -142) continue; turn(g, sg * 7.3, z, [[0.5, 0.05], [1.0, 1.4], [0.8, 3.6], [0, 6.6]], 5, Mat.Hedge, k); }
   let s = 1; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let k = 0; k < 22; k++) { const sg = k % 2 ? 1 : -1, x = sg * (17 + R() * 75), z = -92 - R() * 84, r = 4.0 + R() * 3.0, h = 3 + R() * 3.5; turn(g, x, z, [[r * 0.7, h * 0.45], [r, h], [r * 0.72, h + r * 0.75], [0, h + r * 1.15]], 6, Mat.Hedge, R() * 3); }
+  for (let k = 0; k < 22; k++) { const sg = k % 2 ? 1 : -1, x = sg * (17 + R() * 75), z = -92 - R() * 84, r = 4.0 + R() * 3.0, h = 3 + R() * 3.5; R(); round(g, x, z, [[r * 0.72, h * 0.4], [r, h], [r * 0.7, h + r * 0.74], [0, h + r * 1.06]], 7, Mat.Hedge); }
 }
 
 /** The tomb: a marble plinth with a minaret at each corner, the great cube with its corners cut, four kiosks and the dome. Its north side is never seen, so it isn't drawn. */
@@ -182,18 +182,28 @@ function taj(g: Geo, cx: number, cz: number): void {
   // the kiosks, the drum with its band of flowers, and the dome swelling out over it to its lotus and finial
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) kiosk(g, cx + sx * 15.6, cz + sz * 15.6, wall, 4.4);
   const y = wall, n = 28;
-  turn(g, cx, cz, [[13.0, y], [13.0, y + 7.6]], n, MARBLE); turn(g, cx, cz, [[13.0, y + 7.6], [13.7, y + 8.2], [13.7, y + 8.8], [13.1, y + 9.4]], n, MARBLE);
+  round(g, cx, cz, [[13.0, y], [13.0, y + 7.6]], n, MARBLE); turn(g, cx, cz, [[13.0, y + 7.6], [13.7, y + 8.2], [13.7, y + 8.8], [13.1, y + 9.4]], n, MARBLE);
   for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, b = ((k + 1) / n) * Math.PI * 2, q = (t: number, h: number): V3 => [cx + Math.cos(t) * 13.06, h, cz + Math.sin(t) * 13.06]; if (Math.sin((a + b) / 2) > -0.4) g.quad(q(a, y + 5.3), q(b, y + 5.3), q(b, y + 7.3), q(a, y + 7.3), [Math.cos((a + b) / 2), 0, Math.sin((a + b) / 2)], INLAY, [[k * 0.6, 0.3], [k * 0.6 + 0.6, 0.3], [k * 0.6 + 0.6, 0.7], [k * 0.6, 0.7]]); }
   const D: P2[] = [[13.1, 0], [14.1, 2.6], [14.55, 5.6], [14.3, 8.6], [13.2, 11.8], [11.2, 14.9], [8.4, 17.7], [5.2, 20], [2.4, 21.6]];
-  turn(g, cx, cz, D.map(([r, h]): P2 => [r, y + 9.4 + h]), n, MARBLE);
+  round(g, cx, cz, D.map(([r, h]): P2 => [r, y + 9.4 + h]), n, MARBLE);
   const t = y + 31; turn(g, cx, cz, [[2.4, t], [4.0, t - 0.5], [3.1, t + 0.8], [1.0, t + 2.0], [0.35, t + 2.6]], 12, MARBLE);
   turn(g, cx, cz, [[0.35, t + 2.6], [1.0, t + 3.5], [0.35, t + 4.4], [0.75, t + 5.2], [0.25, t + 6.0], [0.2, t + 8], [0, t + 9.6]], 8, Mat.Lamp);
   // the minarets: three stages, a balcony at the head of each, a kiosk at the top
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
     const x = cx + sx * (P - 3.4), z = cz + sz * (P - 3.4), nS = 12;
-    turn(g, x, z, [[3.3, Y], [3.3, Y + 1.2]], 8, MARBLE); turn(g, x, z, [[2.9, Y + 1.2], [2.6, Y + 12]], nS, MARBLE); turn(g, x, z, [[2.45, Y + 12.8], [2.2, Y + 23.4]], nS, MARBLE); turn(g, x, z, [[2.1, Y + 24.2], [1.85, Y + 33.4]], nS, MARBLE);
+    turn(g, x, z, [[3.3, Y], [3.3, Y + 1.2]], 8, MARBLE); round(g, x, z, [[2.9, Y + 1.2], [2.6, Y + 12]], nS, MARBLE); round(g, x, z, [[2.45, Y + 12.8], [2.2, Y + 23.4]], nS, MARBLE); round(g, x, z, [[2.1, Y + 24.2], [1.85, Y + 33.4]], nS, MARBLE);
     for (const [h, r] of [[12, 2.6], [23.4, 2.2], [33.4, 1.85]]) turn(g, x, z, [[r, Y + h - 1.1], [r + 1.15, Y + h], [r + 1.15, Y + h + 0.8], [r - 0.1, Y + h + 0.8]], nS, MARBLE);
     kiosk(g, x, z, Y + 34.2, 1.75);
+  }
+}
+/** Round, not faceted: turn() with light that runs smoothly round it and up it, for the great dome and the minarets. */
+function round(g: Geo, cx: number, cz: number, prof: readonly P2[], n: number, mat: number): void {
+  const v0 = g.pos.length / 3; turn(g, cx, cz, prof, n, mat);
+  const slope = prof.map((_, i): V3 => { const a = prof[Math.max(0, i - 1)], b = prof[Math.min(prof.length - 1, i + 1)]; return norm([b[1] - a[1], a[0] - b[0], 0]); });
+  for (let v = v0; v < g.pos.length / 3; v++) {
+    const x = g.pos[v * 3] - cx, y = g.pos[v * 3 + 1], z = g.pos[v * 3 + 2] - cz, l = Math.hypot(x, z) || 1;
+    let k = 0; for (let i = 1; i < prof.length; i++) if (Math.abs(prof[i][1] - y) + Math.abs(prof[i][0] - l) < Math.abs(prof[k][1] - y) + Math.abs(prof[k][0] - l)) k = i;
+    g.nor[v * 3] = (x / l) * slope[k][0]; g.nor[v * 3 + 1] = slope[k][1]; g.nor[v * 3 + 2] = (z / l) * slope[k][0];
   }
 }
 /** the smallest of the domed kiosks, one of a row along a parapet */
@@ -211,7 +221,7 @@ function spire(g: Geo, p: V3, y0: number, y1: number): void { turn(g, p[0], p[2]
 function kiosk(g: Geo, x: number, z: number, y: number, r: number): void {
   const h = r * 1.35; for (let k = 0; k < 8; k++) { const a = ((k + 0.5) / 8) * Math.PI * 2; turn(g, x + Math.cos(a) * r * 0.84, z + Math.sin(a) * r * 0.84, [[r * 0.11, y], [r * 0.09, y + h]], 4, MARBLE, a); }
   turn(g, x, z, [[r * 0.94, y + h * 0.8], [r * 0.94, y + h], [r * 1.35, y + h - r * 0.04], [r * 1.32, y + h + r * 0.08], [r * 0.9, y + h + r * 0.24], [r * 0.9, y + h + r * 0.42]], 8, MARBLE, Math.PI / 8);
-  turn(g, x, z, dome(r * 0.9, y + h + r * 0.42, r * 1.3), 12, MARBLE); finial(g, x, z, y + h + r * 1.7, r * 0.55);
+  round(g, x, z, dome(r * 0.9, y + h + r * 0.42, r * 1.3), 12, MARBLE); finial(g, x, z, y + h + r * 1.7, r * 0.55);
 }
 
 // ---------------------------------------------------------------- the forecourt's own pieces

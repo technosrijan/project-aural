@@ -2714,7 +2714,7 @@ test('lawn: the grass and earth on every map that has it, straight down and acro
 test('terrace: the lobby on every map, alone, with friends and up close (pictures for review)', async ({ page }) => {
   test.setTimeout(600_000);
   await iphone(page);
-  for (const map of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar']) {
+  for (const map of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     await page.goto(`./?map=${map}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
     if (await page.locator('.fr-skip, .fr-later').count()) await page.locator('.fr-skip, .fr-later').first().click();

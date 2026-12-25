@@ -27,7 +27,7 @@ interface Style {
 }
 
 function styleOf(K: MapLook): Style {
-  if (K.pink) return { floor: Mat.Trim, edge: Mat.Frame, post: Mat.Wall, cap: Mat.Frame, rail: Mat.Frame, top: 'dome', every: 2.4, thick: 0.3, high: 0.5, rails: [0.42], bars: 0.3 };
+  if (K.pink || K.agra) return { floor: Mat.Trim, edge: Mat.Frame, post: Mat.Wall, cap: Mat.Frame, rail: Mat.Frame, top: 'dome', every: 2.4, thick: 0.3, high: 0.5, rails: [0.42], bars: 0.3 };
   if (K.festival) return { floor: Mat.Plank, edge: Mat.Frame, post: Mat.Accent, cap: Mat.Metal, rail: Mat.Accent, top: 'lantern', every: 2.4, thick: 0.16, high: 0.62, rails: [0.3, 0.54] };
   if (K.monastery) return { floor: Mat.Trim, edge: Mat.Plank, post: Mat.Accent, cap: Mat.Frame, rail: Mat.Plank, top: 'finial', every: 2.4, thick: 0.24, high: 0.5, rails: [0.4] };
   if (K.modern) return { floor: Mat.Trim, edge: Mat.Metal, post: Mat.Metal, cap: Mat.Metal, rail: Mat.Metal, top: 'none', every: 1.8, thick: 0.07, high: 0.66, rails: [0.36, 0.64], glow: true };

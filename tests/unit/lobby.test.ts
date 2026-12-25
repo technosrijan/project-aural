@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 /** Every map's lobby: a terrace in the open, with nothing of the town standing on it or in front of the camera. */
 describe('lobby terraces', () => {
-  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar']) {
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     it(`${id}: nothing stands on the terrace, and it is light to draw`, async () => {
       vi.resetModules();
       (globalThis as { name?: string }).name = id;
