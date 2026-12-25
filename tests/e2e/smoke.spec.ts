@@ -1571,6 +1571,8 @@ test('save data: a backup file brings everything back on a new install, and a ba
   const old: Record<string, string> = JSON.parse(text).data;
 
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 852, height: 393 }, baseURL: test.info().project.use.baseURL });
+  // the notice after a restore never runs behind the loading screen
+  await ctx.addInitScript(() => { new MutationObserver(() => { if (document.querySelector('.sv-toast') && document.getElementById('boot')) (window as any).__hidden = true; }).observe(document, { childList: true, subtree: true }); });
   const fresh = await ctx.newPage(), bad: string[] = [];
   fresh.on('pageerror', (e) => bad.push(e.message));
   await fresh.goto('./');
@@ -1607,6 +1609,7 @@ test('save data: a backup file brings everything back on a new install, and a ba
   await Promise.all([fresh.waitForEvent('load', { timeout: 60000 }), fresh.locator('.sv [data-a=go]').click()]);
   await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 90000 });
   await expect(fresh.locator('.sv-toast')).toContainText('Welcome back, Sriracha');
+  expect(await fresh.evaluate(() => !!(window as any).__hidden)).toBe(false);
   await fresh.screenshot({ path: 'test-results/screens/save-after.png' });
   await expect(fresh.locator('.fs')).toHaveCount(0);
   await expect(fresh.locator('.lb-me-txt b')).toHaveText('Sriracha');
