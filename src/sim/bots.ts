@@ -306,18 +306,25 @@ export class BotBrain {
 
   /** Too little time to stand and trade shots (set by the match): keep moving to the post while fighting. */
   hurry = false;
-  private stepX = 0; private stepZ = 0; private stepTick = -99;
+  private stepX = 0; private stepZ = 0; private stepBest = Infinity; private stepNode = -1;
   /** Mid-fight: the direction of the next step on the way to the post. False when it's there. */
   private pathStep(sim: Sim, a: Actor): boolean {
     const nav = sim.nav, p = a.s.pos;
     if (Math.hypot(nav.x[this.post] - p.x, nav.z[this.post] - p.z) < 3) return false;
-    if (sim.tick - this.stepTick > 45 || this.goal !== Goal.Post || this.node !== this.post || this.pathI >= this.pathLen) {
-      this.stepTick = sim.tick;
+    // keep to the way it was going: working it out afresh all the time can flip between two ways round
+    if (this.pathI < this.pathLen && this.path[this.pathI] !== this.stepNode) { this.stepNode = this.path[this.pathI]; this.stepBest = Infinity; }
+    const lost = this.pathI < this.pathLen && Math.hypot(nav.x[this.path[this.pathI]] - p.x, nav.z[this.path[this.pathI]] - p.z) > this.stepBest + 3;
+    if (lost || this.goal !== Goal.Post || this.node !== this.post || this.pathI >= this.pathLen) {
+      this.stepBest = Infinity;
       if (!this.route(sim, a, this.post)) { this.path[0] = this.startNode(sim, a); this.pathLen = 1; }
       this.node = this.post; this.goal = Goal.Post;
     }
     const nd = this.path[this.pathI], dx = nav.x[nd] - p.x, dz = nav.z[nd] - p.z, d = Math.hypot(dx, dz);
-    if (d < 0.9 && this.pathI + 1 < this.pathLen) this.pathI++;
+    this.stepBest = Math.min(this.stepBest, d);
+    if (this.pathI + 1 < this.pathLen) {
+      const n2 = this.path[this.pathI + 1];
+      if (d < 0.7 || (d < 3 && Math.hypot(nav.x[n2] - p.x, nav.z[n2] - p.z) < nav.dist(nd, n2) - 0.2 && Math.abs(nav.y[n2] - p.y) < 0.35 && walkable(sim, a, n2, 0.38))) { this.pathI++; this.stepBest = Infinity; }
+    }
     if (d < 0.2) return false;
     this.stepX = dx / d; this.stepZ = dz / d;
     return true;
@@ -355,22 +362,27 @@ export class BotBrain {
     return best;
   }
 
+  private routeTick = -9999;
   /** Works out the way to a nav point into path and pathI. False if there is none. */
   private route(sim: Sim, a: Actor, goal: number): boolean {
     const nav = sim.nav, p = a.s.pos;
     this.pathLen = nav.path(this.startNode(sim, a), goal, this.path);
-    this.pathI = 0;
-    // skip the first node if we're already past it toward the second
-    if (this.pathLen > 1) {
-      const n0 = this.path[0], n1 = this.path[1];
-      const d0 = Math.hypot(nav.x[n0] - p.x, nav.z[n0] - p.z);
-      if (d0 < 1.5 || (Math.hypot(nav.x[n1] - p.x, nav.z[n1] - p.z) < nav.dist(n0, n1) && walkable(sim, a, n1))) this.pathI = 1;
+    this.pathI = 0; this.routeTick = sim.tick;
+    // skip the first nodes if we're already past them toward the next, or standing on the first
+    if (this.pathLen > 1 && Math.hypot(nav.x[this.path[0]] - p.x, nav.z[this.path[0]] - p.z) < 1.5) this.pathI = 1;
+    for (let i = Math.min(4, this.pathLen - 1); i > this.pathI; i--) {
+      const nd = this.path[i], d = Math.hypot(nav.x[nd] - p.x, nav.z[nd] - p.z);
+      if (d < nav.dist(this.path[i - 1], nd) && Math.abs(nav.y[nd] - p.y) < 0.35 && walkable(sim, a, nd, 0.38)) { this.pathI = i; break; }
     }
     return this.pathLen > 0;
   }
 
   private travelTo(sim: Sim, a: Actor, goal: number, why: Goal): void {
-    if (!this.route(sim, a, goal)) {
+    const nav = sim.nav, p = a.s.pos;
+    // on its way there already (it only stopped to look or to shoot): carry on along the same route
+    const kept = goal === this.node && why === Goal.Post && this.goal === why && this.pathI < this.pathLen && sim.tick - this.routeTick < 5 * TICK_RATE &&
+      Math.hypot(nav.x[this.path[this.pathI]] - p.x, nav.z[this.path[this.pathI]] - p.z) < 5;
+    if (!kept && !this.route(sim, a, goal)) {
       // no way there (a place cut off by a duel's fence): stay put a moment, then think again
       this.goal = why; this.hold(sim, this.startNode(sim, a), this.aimYaw, 0.5);
       return;
@@ -488,7 +500,7 @@ export class BotBrain {
         if (sim.rng.next() < 0.15) this.strafe = 0; // sometimes just hold the angle
         this.strafeUntil = t + Math.round(sim.rng.range(0.35, 0.75) * TICK_RATE);
       }
-      const shooting = (this.burstLeft > 0 && this.standStill) || (aimed && t >= this.canFireAt - 20 && t >= this.pauseUntil);
+      const shooting = this.duty !== Duty.Leave && ((this.burstLeft > 0 && this.standStill) || (aimed && t >= this.canFireAt - 20 && t >= this.pauseUntil));
       // some fights a bot drops into a crouch while it plants and shoots (more often the better it is)
       if (this.crouchFight && shooting && this.coverUntil < t) c.buttons |= BTN_CROUCH;
       if (this.coverUntil >= t) {
@@ -496,7 +508,7 @@ export class BotBrain {
         const cx = this.coverX - p.pos.x, cz = this.coverZ - p.pos.z, cd = Math.hypot(cx, cz);
         if (cd < 0.6) this.coverUntil = -1;
         else { mx = cx / cd; mz = cz / cd; moveSpeed = 1; }
-      } else if ((!shooting || this.duty === Duty.Leave) && this.hurry && this.pathStep(sim, a)) {
+      } else if (!shooting && this.hurry && this.pathStep(sim, a)) {
         // the clock is running: keep going between bursts, side to side, gun still on the enemy
         const w = this.duty === Duty.Leave ? 0 : this.strafe * 0.6, l = Math.hypot(1, w);
         mx = (this.stepX - this.stepZ * w) / l; mz = (this.stepZ + this.stepX * w) / l; moveSpeed = 1;
@@ -818,7 +830,7 @@ export class BotBrain {
     if (d > this.checkDist - 0.4) this.stuck++; else this.stuck = 0;
     this.checkDist = d;
     if (this.stuck === 1 || this.stuck === 3) c.buttons |= BTN_JUMP;
-    if (this.stuck === 4) { const g = this.node, why = this.goal; this.travelTo(sim, a, g, why); this.stuck = 4; this.checkDist = d; }
+    if (this.stuck === 4) { const g = this.node, why = this.goal; this.routeTick = -9999; this.travelTo(sim, a, g, why); this.stuck = 4; this.checkDist = d; }
     if (this.stuck >= 8) {
       const nd = this.path[Math.min(this.pathI, this.pathLen - 1)];
       a.s.pos.set(sim.nav.x[nd], sim.nav.y[nd] + 0.05, sim.nav.z[nd]);
@@ -944,12 +956,14 @@ export class BotBrain {
 }
 
 /** Nothing at shin height, a shoulder's width either side, between a bot and a nav point. */
-function walkable(sim: Sim, a: Actor, node: number): boolean {
-  const p = a.s.pos, nav = sim.nav, x = nav.x[node], y = nav.y[node] + 0.55, z = nav.z[node];
+function walkable(sim: Sim, a: Actor, node: number, half = 0.33): boolean {
+  const p = a.s.pos, nav = sim.nav, x = nav.x[node], z = nav.z[node];
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
   if (d < 0.6) return true;
-  const sx = -dz / d * 0.33, sz = dx / d * 0.33;
-  return sim.wallClear(p.x + sx, p.y + 0.55, p.z + sz, x + sx, y, z + sz) && sim.wallClear(p.x - sx, p.y + 0.55, p.z - sz, x - sx, y, z - sz);
+  // up or down stairs and ramps the steps themselves are in the way at shin height: look over them
+  const up = Math.abs(nav.y[node] - p.y) > 0.35 ? 1.3 : 0.55, y = nav.y[node] + up;
+  const sx = -dz / d * half, sz = dx / d * half;
+  return sim.wallClear(p.x + sx, p.y + up, p.z + sz, x + sx, y, z + sz) && sim.wallClear(p.x - sx, p.y + up, p.z - sz, x - sx, y, z - sz);
 }
 
 /** Nobody from its squad within 15 m. */
