@@ -54,6 +54,10 @@ export class GameRenderer {
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
+  /** the lobby: drawn at the screen's own full sharpness, which a match can't afford */
+  private fine = false;
+  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.resize(); } }
+
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
 
@@ -143,7 +147,7 @@ export class GameRenderer {
   /** Call on resize / orientation change. Reallocates the render target. */
   resize(): void {
     const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.tuning.render.maxDpr);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? 3 : this.tuning.render.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     this.renderer.setSize(this.width, this.height, false);
@@ -249,7 +253,7 @@ export class GameRenderer {
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
     const sharpen = this.tuning.render.sharpen ?? 0;
-    this.sharpU.value = sharpen * 1.6;
+    this.sharpU.value = sharpen * (this.fine ? 0.5 : 1.6); // drawn at the screen's own sharpness there is little to win back
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);

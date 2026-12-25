@@ -38,6 +38,8 @@ export function buildProps(boxes: readonly Box[], g = new Geo()): Props {
   const planters: Planter[] = [], town = mapTown();
   const cover = boxes.filter(isCoverWall), kinds = coverKinds(cover, town);
   cover.forEach((b, i) => dressCover(g, b, kinds[i], planters, town));
+  // the posts that carry a canopy or a gallery are piers too, not bare columns
+  for (const b of boxes) if (b.mat === Mat.Trim && b.collide && !b.hide && b.sy >= 2.8 && b.cy <= b.sy / 2 + 0.01 && b.sx <= 1.3 && b.sz <= 1.3 && !cover.includes(b)) dressCover(g, b, 'pier', planters, town);
   for (const b of boxes) {
     if (!isCase(b)) continue;
     // cargo case: dark corner guards on every vertical edge, a hazard band near the top, a rim round the lid
