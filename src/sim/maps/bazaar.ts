@@ -18,7 +18,7 @@ const LOOK: MapDef['look'] = {
   // dusty market ground in the B market and the lower A long; patterned runners down Mid Street, in the Souk and the Square
   ground: [[16, -2, 24, 40], [-38, 6, -30, 40]], groundTint: [1.22, 1.1, 0.94], groundGrass: 0,
   menuView: [22, 2.2, -66, 2.09, 0.08],
-  lobby: [12, 12.8, 1, 0.42],
+  lobby: [3, 0, -6, 0.15, 0.14],
   rugs: [[-4.4, 19, -1.6, 33], [-11, -14, 3, -7.2], [-7, -48, -1, -43]],
   wallUnder: 'stone',
   roofs: 'flat',

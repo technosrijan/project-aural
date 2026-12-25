@@ -245,6 +245,12 @@ function pitchedRoof(g: Geo, f: Frame, len: number, top: number, half: number, w
   for (const [s, sg] of [[-len / 2, -1], [len / 2, 1]] as const) {
     g.tri(f.p(s, top, -half), f.p(s, top, half), f.p(s, ridgeY - 0.05, 0), f.dir(sg, 0, 0), wallMat,
       [[-half * 0.5, top * 0.5], [half * 0.5, top * 0.5], [0, (ridgeY - 0.05) * 0.5]], 0.95);
+    // the edge of the tiles over it: a painted board up each side, and the boards of the overhang seen from below
+    const e = s + sg * 0.3, th = 0.17;
+    for (const d of [1, -1]) {
+      g.quad(f.p(e, eaveY - th, d * w), f.p(e, eaveY, d * w), f.p(e, ridgeY, 0), f.p(e, ridgeY - th, 0), f.dir(sg, 0, 0), Mat.Plank, [[0, 0], [0, 0.09], [slope * 0.5, 0.09], [slope * 0.5, 0]], 1);
+      g.quad(f.p(s, eaveY - 0.02, d * w), f.p(e, eaveY - 0.02, d * w), f.p(e, ridgeY - 0.02, 0), f.p(s, ridgeY - 0.02, 0), f.dir(0, -w, -d * (rise - 0.02)), Mat.Plank, [[0, 0], [0.15, 0], [0.15, slope * 0.5], [0, slope * 0.5]], 0.55);
+    }
   }
 }
 

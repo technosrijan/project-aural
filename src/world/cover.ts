@@ -139,6 +139,12 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
       ring(0, 0.4, 0.06, m, 0.6); ring(0.4, 0.46, 0.035, m);
       if (town !== 'transit' && town !== 'festival') each(({ f, hs }) => courses(f, hs, 0.46, top - 0.3, Mat.Stone, 0.4, 0.62));
       else each(({ f, hs }) => { for (const e of [-1, 1]) f.box(g, e * hs - 0.09, e * hs + 0.09, 0.46, top - 0.3, -0.03, 0.03, m, { skip: 1 | 4 | 8 }); });
+      // in the souk a band of tiles runs round it under the head
+      if (town === 'market') each(({ f, hs }) => {
+        const n = Math.max(3, Math.round((2 * hs) / 0.2)), w = (2 * hs) / n, y = top - 0.62;
+        for (let k = 0; k < n; k++) box(f, -hs + w * k, -hs + w * (k + 1), y, y + 0.24, 0, 0.045, k % 2 ? Mat.Accent : Mat.Frame);
+        for (const q of [y - 0.04, y + 0.24]) f.box(g, -hs - 0.055, hs + 0.055, q, q + 0.04, 0, 0.055, m, { skip: 1 | 16 | 32 });
+      });
       ring(top - 0.3, top - 0.24, 0.035, m); lid(top - 0.24, top + 0.03, 0.06, m); break;
     }
     case 'crates': {
