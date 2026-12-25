@@ -144,3 +144,41 @@ test('eight: all of them in the lobby with a gun, and as enemies', async ({ page
     console.log('eight', k, JSON.stringify(await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; })));
   }
 });
+
+// 25 Dec 2026, a Galaxy S20 FE: 120 Hz screen, frames of 16.7 and 25 ms mixed. The frame clock ran seconds ahead and
+// jumped back, so falls played backwards (they died standing and sank) and limbs flew off
+test('a kill on a phone with uneven frames: the body goes down and stays whole', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 880, height: 372 });
+  await page.goto('./?autostart&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 3 && (window as any).__aural.bots().agents, null, { timeout: 120000 });
+  const out = await page.evaluate(() => {
+    const a = (window as any).__aural, sim = a.sim, frames = (n: number) => { for (let i = 0; i < n; i++) a.stepFrames(1, (seed = (seed * 16807) % 2147483647) / 2147483647 < 0.5 ? 25.05 : 16.72); };
+    let seed = 5;
+    a.gfx.render = () => {}; // only where the limbs are matters here, and CI draws a frame a second
+    const agent = (i: number) => a.agentAt(i);
+    const head = (i: number) => { const o = agent(i); o.root.updateMatrixWorld(true); const e = o.model.getObjectByName('Head').matrixWorld.elements, h = o.model.getObjectByName('hand_l').matrixWorld.elements, p = o.model.getObjectByName('pelvis').matrixWorld.elements;
+      return { up: e[13] - o.root.position.y, span: Math.max(Math.hypot(e[12] - p[12], e[13] - p[13], e[14] - p[14]), Math.hypot(h[12] - p[12], h[13] - p[13], h[14] - p[14])) }; };
+    sim.you.godMode = true;
+    const r: { up: number; standing: number; span: number }[] = [];
+    for (let k = 0; k < 14; k++) {
+      frames(40);
+      const b = sim.actors.find((x: any) => x.index > 0 && x.alive);
+      if (!b) continue;
+      const f = sim.player, fw = [-Math.sin(f.yaw), -Math.cos(f.yaw)];
+      b.brain = null; b.guardUntil = 0; b.s.pos.set(f.pos.x + fw[0] * 5, f.pos.y, f.pos.z + fw[1] * 5); b.s.prevPos.copy(b.s.pos);
+      a.setView(f.yaw, 0); frames(20);
+      const standing = head(b.index).up;
+      let span = 0;
+      b.hp = 0; b.alive = false; b.diedAt = sim.tick; b.respawnAt = sim.tick + 400;
+      while (sim.tick - b.diedAt < 110) { frames(1); span = Math.max(span, head(b.index).span); }
+      r.push({ up: head(b.index).up, standing, span });
+      while (sim.tick - b.diedAt < 260) frames(1);
+      b.alive = true; b.hp = 100;
+    }
+    return r;
+  });
+  console.log('FALLS', JSON.stringify(out.map((o) => [+o.standing.toFixed(2), +o.up.toFixed(2), +o.span.toFixed(2)])));
+  expect(out.length).toBeGreaterThan(8);
+  for (const o of out) { expect(o.standing).toBeGreaterThan(1.2); expect(o.up).toBeLessThan(0.6); expect(o.span).toBeLessThan(1.3); }
+});
