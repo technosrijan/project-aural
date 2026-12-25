@@ -927,7 +927,7 @@ function frame(now: number): void {
   // 1. view: input that arrived since the last frame is applied now
   // for the even beat the screen shows frames on, not for the uneven moment this one was called at
   // (and never earlier than the last frame stood for: nothing on screen may run backwards)
-  const shown = lastShown = Math.max(lastShown, now - pacer.behind);
+  const shown = lastShown = now - pacer.behind;
   controls.sampleGyro(shown);
   const gyroTurn = controls.gyroYaw;
   const yaw0 = yaw, pitch0 = pitch;

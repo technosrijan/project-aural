@@ -835,7 +835,7 @@ export class AgentView {
 
   update(actors: readonly Actor[], alpha: number, tick: number, now: number, pick: (a: Actor) => boolean = () => true): void {
     // never backwards: a fall played backwards ends standing up, and stays there
-    const dt = this.lastNow ? Math.max(0, Math.min(0.1, (now - this.lastNow) / 1000)) : 0;
+    const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
     this.lastNow = now;
     let vis = 0, f = 0;
     for (let i = 1; i < MAXA; i++) {
