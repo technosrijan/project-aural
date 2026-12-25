@@ -2694,3 +2694,19 @@ test('every screen from a match: settings and customise come back to it, leaving
   expect(await leftBehind(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('lawn: the grass and earth on every map that has it, straight down and across (pictures for review)', async ({ page }) => {
+  test.setTimeout(300_000);
+  await iphone(page);
+  for (const [map, x, z] of [['piazza', -35, 24.5], ['jantar', 5, 4.5], ['hanabi', 20, 15.6], ['cayo', 5, 44.5], ['bazaar', 20, 20]] as const) {
+    await page.goto(`./?autostart&map=${map}&nowarm`);
+    await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5 && (window as any).__aural.texturesReady(), null, { timeout: 60000 });
+    await page.evaluate(([x, z]) => { const a = (window as any).__aural, p = a.sim.player; a.tuning.game.godMode = true; p.pos.set(x, 0.1, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); document.body.classList.add('lab-nohud'); }, [x, z] as const);
+    for (const [name, pitch] of [['down', -1.35], ['across', -0.32]] as const) {
+      await page.evaluate((p) => (window as any).__aural.setView(0.6, p), pitch);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `test-results/screens/lawn-${map}-${name}.png` });
+    }
+  }
+  expect(errors).toEqual([]);
+});

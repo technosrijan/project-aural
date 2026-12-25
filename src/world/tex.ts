@@ -49,7 +49,7 @@ export const enum L {
 export const LAYER_COUNT = 24;
 
 /** world metres covered by one repeat of each layer */
-export const LAYER_METRES: readonly number[] = [3, 2, 3, 2, 2, 2, 5, 4, 4, 1, 1, 1, 1, 1, 1, 3, 4, 4, 2, 1, 1, 2.4, 1, 1];
+export const LAYER_METRES: readonly number[] = [3, 2, 3, 2, 2, 2, 5, 2, 1, 1, 1, 1, 1, 1, 1, 3, 4, 4, 2, 1, 1, 2.4, 1, 1];
 
 // ---------------------------------------------------------------- noise
 
@@ -413,44 +413,108 @@ function cobble(): Layer {
   return L;
 }
 
+/**
+ * Packed earth, painted: broad soft-toned patches with clean edges, a few chipped stones with a flat top, lit and
+ * shaded sides and a small shadow, and a sprinkle of grit. One repeat is 2 m, so the sharp set is as fine as the
+ * screen. No stone or patch stands out, or the repeat would show.
+ */
 function dirt(): Layer {
   const L = new Layer();
-  const w = new Float32Array(3), w2 = new Float32Array(3);
+  const o = new Float32Array(3);
+  /** a chipped stone, one to some cells of a grid: o = how far inside it this point is (0 to 1), the light on it, its own number */
+  const stone = (u: number, v: number, cells: number, seed: number, keep: number, r: number) => {
+    const X = u * cells, Y = v * cells, xi = Math.floor(X), yi = Math.floor(Y);
+    o[0] = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const wx = (((xi + i) % cells) + cells) % cells, wy = (((yi + j) % cells) + cells) % cells;
+      const id = hash(wx, wy, seed);
+      if (id < keep) continue;
+      const px = X - xi - i - 0.2 - 0.6 * hash(wx, wy, seed + 1), py = Y - yi - j - 0.2 - 0.6 * hash(wx, wy, seed + 2);
+      if (Math.abs(px) > r || Math.abs(py) > r) continue;
+      const sides = 5 + Math.floor(hash(wx, wy, seed + 3) * 2.99), turn = hash(wx, wy, seed + 4) * 6.283, size = r * (0.45 + 0.35 * hash(wx, wy, seed + 5));
+      let d = 0, lit = 0;
+      for (let k = 0; k < sides; k++) {
+        const a = turn + (k + 0.5 * (hash(wx * 8 + k, wy, seed + 6) - 0.5)) / sides * 6.283, nx = Math.cos(a), ny = Math.sin(a);
+        const e = (px * nx + py * ny) / (size * (0.75 + 0.45 * hash(wx * 8 + k, wy, seed + 7)));
+        if (e > d) { d = e; lit = -(nx + ny) * 0.707; }
+      }
+      if (1 - d > o[0]) { o[0] = 1 - d; o[1] = lit; o[2] = hash(wx, wy, seed + 8); }
+    }
+    return o[0];
+  };
+  /** its colour here: the flat top, then the sides by how they face the light */
+  const face = (dark: readonly number[], light: readonly number[]): [number, number, number] => {
+    const c = lerp3(dark, light, o[2]), s = 1.04 + (1 - sstep(0.3, 0.42, o[0])) * o[1] * 0.24;
+    return [c[0] * s, c[1] * s, c[2] * s];
+  };
   L.each((u, v, i) => {
-    // packed earth: broad tonal patches, fine sandy grain, scattered pebbles of a few sizes
-    const n = fbm(u, v, 3, 4, 82);
-    const fine = fbm(u, v, 64, 2, 87);
-    worley(u, v, 9, 81, w);
-    const peb = w[2] > 0.78 ? sstep(0.16, 0.06, w[0] + (fbm(u, v, 40, 2, 86) - 0.5) * 0.1) : 0;
-    worley(u, v, 34, 84, w2);
-    const grit = w2[2] > 0.55 ? sstep(0.16, 0.06, w2[0]) : 0;
-    const damp = sstep(0.62, 0.78, fbm(u, v, 5, 3, 88));
-    L.h[i] = n * 0.25 + fine * 0.05 + peb * 0.3;
-    let c = lerp3(hex(0x8f6a49), hex(0xb38d66), sstep(0.25, 0.75, n));
-    c = lerp3(c, hex(0x7a5a3f), damp * 0.4);
-    c = [c[0] * (0.95 + fine * 0.1), c[1] * (0.95 + fine * 0.1), c[2] * (0.95 + fine * 0.1)];
-    const pc = lerp3(hex(0xa89c8a), hex(0x7d7266), w[2]);
-    c = lerp3(c, pc, peb * 0.9);
-    c = lerp3(c, lerp3(hex(0xc2a98a), hex(0x6e5642), w2[2]), grit * 0.5);
+    const n = fbm(u, v, 5, 4, 82), n2 = fbm(u, v, 13, 3, 88), fine = fbm(u, v, 96, 2, 87);
+    let c = lerp3(hex(0xa07b57), hex(0xa7825d), sstep(0.49, 0.53, n));
+    c = lerp3(c, hex(0x93704e), sstep(0.6, 0.63, n2) * 0.5);
+    c = lerp3(c, hex(0xb18d67), sstep(0.38, 0.35, n2) * 0.45);
+    const g = 0.97 + fine * 0.06;
+    c = [c[0] * g, c[1] * g, c[2] * g];
+    // shadows first (the light comes from the low corner of u and v), then the stones over them
+    const s = 0.0045;
+    c = lerp3(c, hex(0x67492f), sstep(0, 0.15, Math.max(stone(u - s, v - s, 13, 81, 0.82, 0.33), stone(u - s * 0.5, v - s * 0.5, 34, 84, 0.72, 0.34))) * 0.7);
+    if (stone(u, v, 34, 84, 0.72, 0.34) > 0) c = lerp3(c, face(hex(0x8f7558), hex(0xc7ae8c)), sstep(0, 0.16, o[0]));
+    if (stone(u, v, 13, 81, 0.82, 0.33) > 0) c = lerp3(c, face(hex(0x978068), hex(0xb09a7d)), sstep(0, 0.06, o[0]));
     L.set(i, c);
   });
-  L.shade(0.4, 0.05, 0.1);
-  L.mottle(3, 0.95, 1.04, 85, 0.04);
   return L;
 }
 
+/**
+ * A lawn seen from above: tufts of broad, bent blades, each its own green, darkest where it grows and lightest at
+ * the tip, with a lit side, a shaded side and a small shadow on the blades under it. One repeat is a metre, so a
+ * blade is as sharp as the screen in the base set already. No tuft or bare spot stands out, or the repeat would
+ * show; the ground's own broad patches (worldMesh.ts) give it its variety.
+ */
 function grass(): Layer {
-  const L = new Layer();
-  L.each((u, v, i) => {
-    const n = fbm(u, v, 5, 5, 91);
-    const blades = fbm(u, v * 0.3, 96, 2, 92);
-    L.h[i] = n * 0.4 + blades * 0.3;
-    const base = lerp3(hex(0x4f8a35), hex(0x8ab048), n);
-    const dry = sstep(0.62, 0.75, fbm(u, v, 3, 3, 93));
-    L.set(i, lerp3(base, hex(0xa8a85a), dry * 0.5));
-  });
-  L.shade(0.4, 0.15, 0.08);
-  L.strokes(0.12, 94, 1);
+  const L = new Layer(), N = TEX, SEG = 7;
+  L.each((_u, _v, i) => L.set(i, hex(0x5f7834)));
+  const side = 7, tufts = side * side, layers = 3;
+  const px = new Float32Array(SEG + 1), py = new Float32Array(SEG + 1);
+  for (let q = 0; q < layers; q++) for (let k = 0; k < tufts; k++) {
+    // an even scatter: one tuft to a cell of a grid that shifts with each layer
+    const cx = ((k % side) + hash(k, q, 201) + q * 0.37) / side, cy = (Math.floor(k / side) + hash(k, q, 202) + q * 0.61) / side;
+    const blades = 5 + Math.floor(hash(k, q, 203) * 3), turn = hash(k, q, 204) * 6.283;
+    for (let j = 0; j < blades; j++) {
+      const r = (n: number) => hash(k * 16 + j, q, 210 + n);
+      let ang = turn + (j + (r(0) - 0.5) * 0.7) / blades * 6.283;
+      const len = 0.1 + 0.06 * r(1), bend = (r(2) - 0.5) * 1.3, w0 = 0.0105 + 0.004 * r(3);
+      px[0] = cx + Math.cos(ang) * 0.006; py[0] = cy + Math.sin(ang) * 0.006;
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (let n = 0; n <= SEG; n++) {
+        if (n) { px[n] = px[n - 1] + Math.cos(ang) * len / SEG; py[n] = py[n - 1] + Math.sin(ang) * len / SEG; ang += bend / SEG; }
+        x0 = Math.min(x0, px[n]); x1 = Math.max(x1, px[n]); y0 = Math.min(y0, py[n]); y1 = Math.max(y1, py[n]);
+      }
+      const tone = 0.88 + 0.06 * q + 0.08 * (r(4) - 0.5), hue = r(5);
+      const root = lerp3(hex(0x5f8034), hex(0x6c8439), hue), tip = lerp3(hex(0x97b450), hex(0xaeb85e), hue * hue);
+      // the shadow first, a little down and to the right, then the blade
+      for (let pass = 0; pass < 2; pass++) {
+        const ox = pass ? 0 : 0.0045, oy = pass ? 0 : -0.0045, m = 0.012;
+        for (let y = Math.floor((y0 + oy - m) * N); y <= (y1 + oy + m) * N; y++) for (let x = Math.floor((x0 + ox - m) * N); x <= (x1 + ox + m) * N; x++) {
+          const u = (x + 0.5) / N - ox, v = (y + 0.5) / N - oy;
+          let best = -9, t = 0, s = 0, nx = 0, ny = 0;
+          for (let n = 0; n < SEG; n++) {
+            const ex = px[n + 1] - px[n], ey = py[n + 1] - py[n], l2 = ex * ex + ey * ey, dx = u - px[n], dy = v - py[n];
+            const f = clamp01((dx * ex + dy * ey) / l2), at = (n + f) / SEG, d = Math.hypot(dx - ex * f, dy - ey * f);
+            const c = w0 * (1 - at ** 2.4) * (0.55 + 0.45 * sstep(0, 0.4, at)) - d;
+            if (c > best) { best = c; t = at; const e = Math.sqrt(l2); nx = -ey / e; ny = ex / e; s = dx * nx + dy * ny; }
+          }
+          const cov = pass ? clamp01(best * N + 0.5) : sstep(-0.006, 0.003, best) * 0.3 * sstep(0.05, 0.4, t);
+          if (cov <= 0) continue;
+          const i = (((y % N) + N) % N) * N + (((x % N) + N) % N);
+          if (!pass) { const k2 = 1 - cov; L.r[i] *= k2; L.g[i] *= k2; L.b[i] *= k2; continue; }
+          // folded along its middle: the half that faces the light, up and to the left, is the brighter
+          const lit = sstep(-0.0009, 0.0009, s) * 2 - 1, face = (ny - nx) * 0.707 * lit;
+          const b = tone * (1 + 0.075 * face), c = lerp3(root, tip, sstep(0.05, 0.95, t));
+          L.r[i] = mix(L.r[i], c[0] * b, cov); L.g[i] = mix(L.g[i], c[1] * b, cov); L.b[i] = mix(L.b[i], c[2] * b, cov);
+        }
+      }
+    }
+  }
   return L;
 }
 

@@ -4,6 +4,7 @@
  * mask.webp (each layer's alpha as grey). Run after changing tex.ts:
  *   npx vite-node scripts/bakeTextures.ts          (both sets)
  *   npx vite-node scripts/bakeTextures.ts hi       (only the sharp set: hi-albedo.webp, hi-mask.webp)
+ *   npx vite-node scripts/bakeTextures.ts layer 8  (one layer's colour, put into both pictures as they are)
  * The sharp set holds the HI_LAYERS (src/world/atlas.ts) at HI_TEX px, ATLAS_COLS across.
  */
 import { execFileSync } from 'node:child_process';
@@ -35,6 +36,17 @@ function write(name: string, all: Uint8Array, size: number, count: number): void
   for (const f of [`${name}albedo.webp`, `${name}mask.webp`]) console.log(f, Math.round(statSync(join(out, f)).size / 1024), 'KB');
 }
 
+if (process.argv[2] === 'layer') {
+  const l = Number(process.argv[3]), dir = mkdtempSync(join(tmpdir(), 'tex-')), png = join(dir, 'l.png');
+  for (const [file, size, at] of [['albedo.webp', TEX, l], ['hi-albedo.webp', HI_TEX, HI_LAYERS.indexOf(l)]] as const) {
+    if (at < 0) continue;
+    writePng(png, size, size, paintAt(size, [l]).filter((_, i) => i % 4 !== 3), 3);
+    execFileSync('python3', ['-c', 'import sys; from PIL import Image; p, l, x, y = sys.argv[1:]; a = Image.open(p).convert("RGB"); a.paste(Image.open(l), (int(x), int(y))); a.save(p, quality=88, method=6)',
+      `public/world/${file}`, png, String((at % ATLAS_COLS) * size), String(Math.floor(at / ATLAS_COLS) * size)]);
+  }
+  rmSync(dir, { recursive: true });
+  process.exit();
+}
 const t0 = performance.now();
 if (process.argv[2] !== 'hi') {
   write('', paintAll(), TEX, LAYER_COUNT);
