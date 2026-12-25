@@ -1456,8 +1456,12 @@ export class Sim {
     return best >= 0 ? best : nav.nearest(ch.x, ch.y, ch.z);
   }
 
-  /** Another place to guard the charge from. */
-  otherSpot(a: Actor): number { return this.match ? this.spotFor(a, this.match.charge, 9) : a.brain!.post; }
+  /** Another place to guard the charge from (the same one late in the fuse: nobody moves back in then). */
+  otherSpot(a: Actor): number {
+    const mt = this.match;
+    if (!mt || (mt.charge.state === ChargeState.Planted && mt.charge.detonateAt - this.tick < (mt.rules.defuseS + 5) * TICK_RATE)) return a.brain!.post;
+    return this.spotFor(a, mt.charge, 9);
+  }
 
   /** The nearest nav point, on foot, clear of the blast. */
   private wayOut(a: Actor, ch: Match['charge'], r: number): number {
