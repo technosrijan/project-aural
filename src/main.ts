@@ -51,6 +51,8 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
+import { AutoTune, dueNow, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
+import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -231,11 +233,45 @@ function audioSettings(): void {
 }
 const bench = new Benchmark();
 const drs = new ResolutionController();
+const pacer = new Pacer(), playLog = new PlayLog();
+let lastShown = 0;
 
+// ---------------------------------------------------------------- graphics and frame rate to suit the phone
+// what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
+const AUTO_KEY = 'aural:auto';
+const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try { return JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Saved | null; } catch { return null; } })(),
+  !matchMedia('(pointer: coarse)').matches && !isIOS);
+const refreshMeter = new RefreshMeter();
+/** refreshes still to leave empty, to time the screen itself, and how many of them are timed */
+let probing = 0, probeOf = 0;
+let probed = false, drewLast = false;
+function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = true; refreshMeter.clear(); }
+function keepAuto(): void { try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto.save())); } catch { /* private mode */ } }
+/** The renderer takes on what was picked. Fewer samples or pixels means new buffers, so in a fight only `soft` changes are made. */
+function useAuto(soft = false): void {
+  const g = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
+  const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
+  gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
+  if (soft && heavy) return;
+  gfx.look = g;
+  if (heavy) gfx.resize();
+}
+/** Settings, or a restored save, changed the graphics or the frame rate. */
+function renderPicked(): void {
+  auto.choose({ graphics: tuning.render.auto, fps: tuning.render.fps });
+  drs.reset(1); pacer.reset();
+  gfx.look = tuning.render.auto ? auto.graphics : tuning.render;
+  gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
+  gfx.resize();
+}
+
+renderPicked();
 audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
-  renderChanged: () => gfx.resize(),
+  renderChanged: () => renderPicked(),
+  frameRates: () => auto.rates,
+  autoSays: () => auto.say(),
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
@@ -421,6 +457,7 @@ function clearPlay(): void {
 
 function startMatch(): void {
   world.sharpen();
+  auto.matchStart(); useAuto();
   if (choice.kind === 'practice') { startPractice(); return; }
   clearPlay();
   // a new match: everyone may play a different agent
@@ -473,7 +510,7 @@ function startBench(seconds: number): void {
   lastEvent = sim.events.written;
   prevNote = 'bench start: settings closed, 5 bots placed';
   stats.dropped = 0; stats.totalFrames = 0;
-  drs.reset(tuning.render.dynamicResolution ? 1 : tuning.render.renderScale);
+  drs.reset(gfx.look.dynamicResolution ? 1 : gfx.look.renderScale);
   warmPlay();
 }
 
@@ -488,34 +525,34 @@ const lab = new PerfLab({
 let labAgents = true, labGun = true;
 function startLab(): void {
   if (sim.match) startPractice();
-  const seen = tuning.render.dynamicResolution;
-  tuning.render.dynamicResolution = false;
-  const scale = tuning.render.renderScale;
-  tuning.render.renderScale = 1;
   bench.lab = true;
   startBench(1e9);
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
-    tuning.render.dynamicResolution = seen; tuning.render.renderScale = scale;
     bench.running = false;
     bench.restore(sim);
-    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, standalone: isStandalone,
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
     (window as any).__aural.lab = r;
     showBenchResult(r);
   });
 }
 
+/** what the game is locked to, for every set of figures */
+function picked(): object {
+  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto' };
+}
+
 function finishBench(): void {
   bench.running = false;
   bench.restore(sim);
   const result = {
-    ...bench.rec.summary(stats.intervalMs),
+    ...bench.rec.summary(auto.targetMs),
     shots: bench.shots,
     botKills: bench.kills,
     maxBotsInView: bench.maxBotsInView,
     slowFrames: bench.rec.spikes,
-    rafHz: +(1000 / stats.intervalMs).toFixed(1),
+    rafHz: +(1000 / stats.intervalMs).toFixed(1), ...picked(),
     // the most drawn in any one frame of the run, and the average
     drawCalls: bench.rec.mostDraws,
     triangles: bench.rec.mostTris,
@@ -526,7 +563,7 @@ function finishBench(): void {
     userAgent: navigator.userAgent,
     standalone: isStandalone,
     build: __BUILD_ID__,
-    dynamicResolution: tuning.render.dynamicResolution,
+    dynamicResolution: gfx.look.dynamicResolution,
     warmMs: Math.round(lastWarmMs),
   };
   (window as any).__aural.bench = result;
@@ -536,14 +573,14 @@ function finishBench(): void {
 /** The run in a sentence and four numbers, above the full figures. */
 function benchSummary(r: Record<string, number>): string {
   if (typeof r.avgFps !== 'number') return '<p>Every part of the picture was timed. Copy the figures and send them on.</p>';
-  const target = Math.round(r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
+  const target = Math.round(r.lockedFps || r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
   const say = good ? `Steady ${target} from start to finish.` : fair ? `Close to a steady ${target}, with a few late frames.` : `Below ${target}: this phone is short of time on some frames.`;
   const cell = (v: string, n: string) => `<span><b>${v}</b>${n}</span>`;
   return `<p>${say}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), 'frames a second')}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(String(r.droppedFrames), `late of ${r.frames}`)}${cell(`${Math.round(r.avgRenderScale * 100)}%`, 'sharpness')}</div>`;
 }
 
 function showPlayLog(): void {
-  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...playLog.summary(), standalone: isStandalone });
+  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
 }
 function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
 
@@ -886,9 +923,6 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 
 // ---------------------------------------------------------------- frame
-const pacer = new Pacer(), playLog = new PlayLog();
-let lastShown = 0;
-
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
 function stepFrames(n: number, ms = 1000 / 60): void {
@@ -902,6 +936,16 @@ function stepFrames(n: number, ms = 1000 / 60): void {
 function frame(now: number): void {
   if (byHand && !handing) return;
   if (!byHand) requestAnimationFrame(frame);
+  // how fast the screen itself runs, read off refreshes nothing was drawn on
+  if (!byHand) {
+    const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0);
+    if (hz) { probing = 0; if (hz !== auto.refresh || auto.wantProbe) { auto.setRefresh(hz); pacer.reset(); keepAuto(); } }
+    if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.wantProbe = false; }
+  }
+  // the frame rate it is locked to: the refreshes in between are left out, evenly
+  // (the performance check always aims for 60, so its figures compare from phone to phone)
+  if (lastFrame && !dueNow(now, lastFrame, lab.running ? Math.max(1, Math.round(auto.refresh / 60)) : auto.every, auto.refresh)) { drewLast = false; return; }
+  drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
   // a friends' room can be open over a match that goes on
@@ -912,11 +956,14 @@ function frame(now: number): void {
   if (inMenu) {
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0; // turning the phone here aims nothing later
     menuFrame(now);
+    auto.pause();
+    // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
+    if (!probed && boot?.finished !== false && menuFrames > 20) probeScreen(12);
     return;
   }
   const cpu0 = performance.now();
   // even steps in time with the screen, drawing as close to the newest tick as it can (see Pacer)
-  const stepMs = pacer.step(dtMs, stats.intervalMs, stats.warm, acc * 1000);
+  const stepMs = pacer.step(dtMs, auto.targetMs, stats.warm, acc * 1000);
   // a knock from being hit wears off by itself, back to where you were aiming
   if (flinchP !== 0 || flinchY !== 0) {
     const k = 1 - Math.exp(-11 * Math.min(dtMs, 100) / 1000), dp = flinchP * k, dy = flinchY * k;
@@ -1189,8 +1236,17 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (tuning.render.dynamicResolution) gfx.scale = drs.update(dtMs, stats.intervalMs, tuning.render.minScale, stats.warm);
-  else { gfx.scale = tuning.render.renderScale; drs.reset(gfx.scale); }
+  if (gfx.look.dynamicResolution && !lab.running) {
+    // the floor it was picked for counts at once; new buffers wait for a calm moment
+    const floor = tuning.render.auto ? auto.graphics.minScale : gfx.look.minScale;
+    gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
+    // out of the fight, or in the buy phase: nobody minds a hitch now
+    const mt = sim.match, calm = !you.alive || (!!mt && (mt.phase === Phase.Buy || mt.phase === Phase.Over));
+    if (!stats.warm || panel.open) auto.pause();
+    else if (auto.frame(dtMs, performance.now() - cpu0, gfx.scale, floor, calm)) { pacer.reset(); useAuto(!calm); keepAuto(); }
+    else if (calm) useAuto();
+    if (auto.wantProbe && !probing) probeScreen(3);
+  } else { gfx.scale = gfx.look.renderScale; drs.reset(gfx.scale); }
   sky.update(gfx.camera.position);
   world.tick(now / 1000, gfx.camera);
   gfx.vignette = 1;
@@ -1198,6 +1254,7 @@ function frame(now: number): void {
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
   const cpuMs = performance.now() - cpu0;
+  stats.lateMs = auto.lateMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);
   if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale);
@@ -1206,7 +1263,7 @@ function frame(now: number): void {
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
   fShots = fHits = fKills = fRespawns = fMarks = 0;
   if (bench.running) {
-    if (dtMs > 25) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
+    if (dtMs > auto.lateMs) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
     bench.rec.push(dtMs, gfx.scale);
     bench.rec.drew(gfx.drawCalls, gfx.triangles);
     if (bench.done) finishBench();
@@ -1220,6 +1277,7 @@ function frame(now: number): void {
     o.pointers = controls.activePointers; o.speed = speed; o.grounded = p.grounded; o.accurate = accurate;
     o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}  bots ${sim.actors.length - 1} in view ${botsInView}  spread ${w.spread.toFixed(2)}°`;
     o.gyro = `${tuning.gyro.mode}${controls.gyroActive ? '' : ' (no access yet)'}  a ${controls.gyroRawA.toFixed(0)} b ${controls.gyroRawB.toFixed(0)} g ${controls.gyroRawG.toFixed(0)} deg/s`;
+    o.lock = `locked to ${auto.fps} of ${auto.refresh} Hz  ${tuning.render.auto ? LEVELS[auto.level].name : 'own graphics'}`;
     o.pxPerCm = `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`;
     overlay.update(now, o);
   }
@@ -1486,7 +1544,9 @@ function enterPlay(): void {
   restoreAfterMenu();
   showing('match', true);
   lastFrame = 0;
+  auto.matchStart(); useAuto();
   warmPlay();
+  probeScreen(8);
   hud.layout();
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
@@ -1520,10 +1580,11 @@ function begin(c: MenuChoice): void {
   // gyro set to on in a saved tuning: ask now, while we are inside the tap
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
   warmPlay();
+  probeScreen(8);
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, controls, hud, tuning, stats, gfx, auto, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
@@ -1617,7 +1678,7 @@ function lobbyPace(now: number): void {
   lobbyAt = now;
   // only while it draws every refresh, and once it has settled in
   if (boot?.finished === false || menuFrames < 120 || now - lastTouchAt > 6000 || dt > 250) return;
-  lobbySlow = Math.max(0, lobbySlow + (dt > 26 ? 1 : -0.08));
+  lobbySlow = Math.max(0, lobbySlow + (dt > auto.targetMs * 1.56 ? 1 : -0.08));
   if (lobbySlow > 8 && lobbyScale > 0.68) { lobbyScale = Math.max(0.67, lobbyScale - 0.11); lobbySlow = 0; }
   gfx.scale = lobbyScale;
 }

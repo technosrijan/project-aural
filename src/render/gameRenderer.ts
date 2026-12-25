@@ -5,6 +5,7 @@ import {
   Vector2, WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
+import type { Graphics } from '../game/autoTune';
 import { LOOK } from './look';
 import type { Camera, Object3D } from 'three';
 
@@ -38,7 +39,10 @@ export class GameRenderer {
   private readonly blitCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly blitMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
   private tuning: Tuning;
-  private msaa: boolean;
+  /** the graphics in use: the player's own (tuning.render), or what the phone was found to hold (game/autoTune.ts) */
+  look: Graphics;
+  /** the lobby's extra sharpness, left out on a phone that needs light graphics */
+  fineDpr = 3;
   private readonly sharpU = { value: 0 };
   private readonly texelU = { value: new Vector2(1, 1) };
   private readonly hurtU = { value: 0 };
@@ -64,7 +68,7 @@ export class GameRenderer {
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
     this.canvas = canvas;
     this.tuning = tuning;
-    this.msaa = tuning.render.msaa;
+    this.look = tuning.render;
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: false, // the picture is antialiased, not the canvas
@@ -165,7 +169,7 @@ export class GameRenderer {
   /** Call on resize / orientation change. Reallocates the render target. */
   resize(): void {
     const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? 3 : this.tuning.render.maxDpr);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     this.renderer.setSize(this.width, this.height, false);
@@ -174,7 +178,7 @@ export class GameRenderer {
     this.rt?.dispose();
     this.rt = null;
     this.rt = new WebGLRenderTarget(this.width, this.height, {
-      samples: this.msaa ? 4 : 0,
+      samples: this.look.msaa ? 4 : 0,
       colorSpace: SRGBColorSpace,
       minFilter: LinearFilter,
       magFilter: LinearFilter,
@@ -270,7 +274,7 @@ export class GameRenderer {
     this.hurtU.value = this.hurt;
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
-    const sharpen = this.tuning.render.sharpen ?? 0;
+    const sharpen = this.look.sharpen ?? 0;
     this.sharpU.value = this.fine ? -1 : sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
@@ -332,12 +336,15 @@ export class ResolutionController {
 
   constructor() { this.dropAt.fill(-1e9); }
 
-  /** warm: the refresh rate is known; before that, frames are not judged. */
-  update(frameMs: number, intervalMs: number, minScale: number, warm = true): number {
+  /**
+   * warm: the refresh rate is known; before that, frames are not judged. intervalMs: the time between frames aimed
+   * at, not the one reached: judged against its own average, a phone stuck at 50 a second never looked late.
+   */
+  update(frameMs: number, intervalMs: number, minScale: number, warm = true, lateMs = intervalMs * 1.5): number {
     this.clock += frameMs;
     this.sinceStepMs += frameMs;
     if (!warm) return this.scale;
-    const dropped = frameMs > intervalMs * 1.5 && frameMs < 250; // ignore stalls from tab switches
+    const dropped = frameMs > lateMs && frameMs < 250; // ignore stalls from tab switches
     if (this.justRaised) {
       this.sinceRaiseMs += frameMs;
       if (dropped && this.sinceRaiseMs < 1000) {

@@ -160,6 +160,10 @@ export interface Tuning {
     footsteps: boolean;
   };
   render: {
+    /** the game picks the graphics to suit the phone (game/autoTune.ts); the numbers below wait until it doesn't */
+    auto: boolean;
+    /** frames a second to lock to; 0 lets the game pick */
+    fps: number;
     dynamicResolution: boolean;
     /** fixed render scale when dynamic resolution is off; start scale when on */
     renderScale: number;
@@ -280,7 +284,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
+    render: { auto: true, fps: 0, dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,
@@ -304,7 +308,7 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 5;
+const TUNING_REV = 6;
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -319,6 +323,11 @@ export function mergeKnown(dst: any, src: any): void {
     if (d && typeof d === 'object' && !Array.isArray(d)) mergeKnown(d, s);
     else if (typeof d === typeof s) dst[k] = s;
   }
+}
+
+/** saved graphics that are still as the game came: nobody chose them */
+export function untouched(saved: any, def: Tuning['render']): boolean {
+  return (['dynamicResolution', 'renderScale', 'minScale', 'maxDpr', 'msaa', 'sharpen'] as const).every((k) => saved[k] === undefined || saved[k] === def[k]);
 }
 
 export function loadTuning(): Tuning {
@@ -342,13 +351,15 @@ export function loadTuning(): Tuning {
       }
       // 22 Dec: the picture stays crisp: dynamic resolution never drops below 85%
       if (!(o.rev >= 5) && o.render && typeof o.render.minScale === 'number' && o.render.minScale < 0.85) o.render.minScale = 0.85;
+      // 25 Dec: the game can pick the graphics itself. Whoever had chosen something keeps exactly that
+      if (!(o.rev >= 6) && o.render && typeof o.render === 'object') o.render.auto = untouched(o.render, t.render);
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
     else {
       // carry v1 settings over (look, HUD layout, gyro...), but not movement
       const old = localStorage.getItem('aural.tuning.v1');
-      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; mergeKnown(t, o); }
+      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; if (o.render) o.render.auto = untouched(o.render, t.render); mergeKnown(t, o); }
     }
   } catch { /* corrupt storage: keep defaults */ }
   return t;
