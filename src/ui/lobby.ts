@@ -179,10 +179,9 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
     '<div class="lb-plates">' + LINEUP.map((_, i) => `<div class="lb-plate${i === 0 ? ' lead' : i > 2 ? ' over' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
-    '<div class="lb-bar" data-fr></div>' +
-    `<header class="lb-top"><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
-      '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
-      '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
+    `<header class="lb-top"><div class="lb-cap" data-fr><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
+      '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav></div>' +
+      '<div class="lb-cap" data-fr><div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
       `<div class="lb-icons"><button class="ss-act" data-a="friends" aria-label="Friends">${ICON.friends}</button>` +
       `<button class="ss-act" data-a="controls" aria-label="Controls">${ICON.pad}</button>` +
       `<button class="ss-act" data-a="settings" aria-label="Settings">${ICON.settings}</button></div></header>` +

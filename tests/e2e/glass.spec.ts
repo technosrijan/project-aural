@@ -30,11 +30,11 @@ async function open(page: Page, map: string): Promise<(name: string) => Promise<
 const squad = (page: Page, on: boolean) => page.evaluate((on) => (window as any).__aural.lobbyParty(on ? [1, 6, 0, 7] : [], on ? ['Riju', 'Arnab the Great', 'Sohini', 'Dev'] : []), on);
 /** everything on the Play tab: inside the screen, and nothing on top of anything else */
 const apart = (page: Page) => page.evaluate(() => {
-  const all = ['.lb-brand', '.lb-tabs', '.lb-me', '.lb-icons', '.lb-ds', '.lb-together', '.lb-change', '.lobby .play', '.lb-plate'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)]
+  const all = ['.lb-brand', '.lb-tabs', '.lb-me', '.lb-icons', '.lb-ds', '.lb-cap', '.lb-together', '.lb-change', '.lobby .play', '.lb-plate'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)]
     .filter((e) => getComputedStyle(e).opacity !== '0' && e.offsetWidth).map((e) => ({ q: q === '.lb-plate' ? e.textContent! : q, r: e.getBoundingClientRect() }))), bad: string[] = [];
   all.forEach((a, i) => {
     if (a.r.left < 0 || a.r.top < 0 || a.r.right > innerWidth || a.r.bottom > innerHeight) bad.push(`${a.q} off the screen`);
-    for (const b of all.slice(i + 1)) if (a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5) bad.push(`${a.q} on ${b.q}`);
+    for (const b of all.slice(i + 1)) if (!(b.q === '.lb-cap' && a.r.bottom <= b.r.bottom + 4 && a.r.left >= b.r.left - 1 && a.r.right <= b.r.right + 1) && a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5) bad.push(`${a.q} on ${b.q}`);
   });
   return bad;
 });
@@ -44,6 +44,16 @@ test('glass lobby up close, the strip opened, a full room and the other tabs', a
   const shot = await open(page, 'jantar');
   await shot('alone');
   expect(await apart(page)).toEqual([]);
+  // slim, but 44 points to a thumb: what a tap finds that far up and down the middle of each button
+  const taps = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.lb-tabs button, .lb-icons .ss-act, .lb-ds')].map((b) => {
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2; let y0 = 99, y1 = -1;
+    for (let y = 0; y < 120; y++) if (b.contains(document.elementFromPoint(x, y + 0.5))) { y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+    return { b: b.dataset.tab ?? b.dataset.a, tall: y1 - y0, wide: Math.round(r.width) };
+  }));
+  for (const t of taps) { expect(t.tall, JSON.stringify(t)).toBeGreaterThanOrEqual(44); expect(t.wide, JSON.stringify(t)).toBeGreaterThanOrEqual(44); }
+  const top = await page.evaluate(() => { const c = [...document.querySelectorAll('.lb-cap')].map((e) => e.getBoundingClientRect()); return { down: c[0].bottom / innerHeight, area: c.reduce((n, r) => n + r.width * r.height, 0) / innerWidth / innerHeight, gap: c[1].left - c[0].right }; });
+  console.log('top', JSON.stringify(top), JSON.stringify(taps));
+  expect(top.down).toBeLessThan(0.11);
   await page.locator('.lb-ds').click();
   await expect(page.locator('.lb-daily-drop')).toBeVisible();
   await expect(page.locator('.lb-ch')).toHaveCount(3);
@@ -58,7 +68,7 @@ test('glass lobby up close, the strip opened, a full room and the other tabs', a
   expect(errors).toEqual([]);
 });
 
-test('glass lobby bar leaves every agent and every gun clear', async ({ page }) => {
+test('glass lobby top leaves every agent and every gun clear', async ({ page }) => {
   test.setTimeout(900_000);
   await open(page, 'kora');
   const worst: string[] = [];
@@ -66,7 +76,7 @@ test('glass lobby bar leaves every agent and every gun clear', async ({ page }) 
     await page.setViewportSize({ width: 852, height: h });
     await page.evaluate(() => { (window as any).__aural.gfx.forceScale = 0.15; (window as any).__aural.stepFrames(3); });
     const got = await page.evaluate(() => {
-      const a = (window as any).__aural, bar = document.querySelector('.lb-bar')!.getBoundingClientRect().bottom, out: { agent: number; gun: string; head: number; tip: number }[] = [];
+      const a = (window as any).__aural, bar = document.querySelector('.lb-cap')!.getBoundingClientRect().bottom, out: { agent: number; gun: string; head: number; tip: number }[] = [];
       for (let g = 0; g < a.sim.defs.length; g++) for (let i = 0; i < 8; i++) out.push({ agent: i, gun: a.sim.defs[g].name, ...a.lobbyTops(i, g) });
       return { bar, out };
     });
