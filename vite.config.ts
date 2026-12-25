@@ -71,5 +71,5 @@ export default defineConfig({
     }),
   ],
   // whole-match sims run a few seconds here and can pass 5 s on a busy CI runner
-  test: { include: ['tests/unit/**/*.test.ts'], environment: 'node', testTimeout: 20000 },
+  test: { include: ['tests/unit/**/*.test.ts'], environment: 'node', testTimeout: 20000, setupFiles: ['tests/unit/breathe.ts'] },
 } as any);
