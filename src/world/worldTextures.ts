@@ -1,6 +1,6 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type WebGLRenderer } from 'three';
 import { mipLevels } from './mips';
-import { ATLAS_COLS, HI_LAYERS, HI_TEX } from './atlas';
+import { ATLAS_COLS, HI_LAYERS, HI_TEX, mendEdges } from './atlas';
 import { LAYER_COUNT, TEX_BASE } from './tex';
 import { putOwn, type OwnSet } from './ownTextures';
 
@@ -118,6 +118,7 @@ async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER
       }
     }
   }
+  mendEdges(data, TEX, TEX === HI_TEX ? HI_LAYERS : Array.from({ length: LAYER_COUNT }, (_, l) => l));
   if (own && mine) { c.width = c.height = TEX * 2; g.drawImage(mine, 0, 0); putOwn(data, g.getImageData(0, 0, TEX * 2, TEX * 2).data, TEX, own.layers); mine.close(); }
   return data;
 }

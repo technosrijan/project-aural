@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { mipLevels } from './mips';
+import { HI_LAYERS, HI_TEX, mendEdges } from './atlas';
 import { putOwn, type OwnSet } from './ownTextures';
 // Decodes a baked texture set (colour image + alpha image, layers in a grid) into
 // layer-major RGBA bytes off the main thread, so loading textures never stalls a frame.
@@ -12,6 +13,7 @@ self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: nu
       return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     }));
     const data = unpack(a, m, size, count, cols);
+    mendEdges(data, size, size === HI_TEX ? HI_LAYERS : Array.from({ length: count }, (_, l) => l));
     if (own && mine) {
       const c = new OffscreenCanvas(size * 2, size * 2), g = c.getContext('2d', { willReadFrequently: true })!;
       g.drawImage(mine, 0, 0); mine.close();
