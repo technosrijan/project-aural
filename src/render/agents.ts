@@ -757,6 +757,9 @@ export class AgentView {
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
+  /** the figure actor i is drawn as (tests) */
+  figure(i: number): Agent | null { return this.agents[i]; }
+
   /** the lobby's agents, so many seconds into their round (tests) */
   skipTo(t: number): void { for (const a of this.agents) a?.at(t); }
   /** where it is all seen from: the eye, the way it looks, half the picture's corner-to-corner angle, and how far off a sparser figure looks the same (a scope brings it nearer) */
@@ -831,7 +834,8 @@ export class AgentView {
   }
 
   update(actors: readonly Actor[], alpha: number, tick: number, now: number, pick: (a: Actor) => boolean = () => true): void {
-    const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
+    // never backwards: a fall played backwards ends standing up, and stays there
+    const dt = this.lastNow ? Math.max(0, Math.min(0.1, (now - this.lastNow) / 1000)) : 0;
     this.lastNow = now;
     let vis = 0, f = 0;
     for (let i = 1; i < MAXA; i++) {

@@ -57,4 +57,26 @@ describe('frame pacing', () => {
     expect(late).toBeLessThan(T);
     expect(Math.abs(total - now)).toBeLessThan(T);
   });
+
+  it('a slow phone on a 120 Hz screen (16.7 and 25 ms frames mixed): the clock keeps time and never runs back', () => {
+    // the Galaxy S20 FE's own figures, 25 Dec 2026: 108 frames of 16.7 ms and 167 of 25 ms in six seconds, fed the
+    // median of the last frames as the frame loop does. The clock ran up to 3 s ahead, then jumped back
+    for (const share of [0.3, 0.45, 0.5, 0.61]) for (const off of [-0.05, 0, 0.05, 0.1]) {
+      let seed = 5, iv = T, acc = 0, now = 0, game = 0, last = -1, back = 0, far = 0;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, p = new Pacer(), all: number[] = [];
+      for (let f = 0; f < 3000; f++) {
+        const dt = (rand() < share ? 25 : T) + off;
+        all.push(dt); now += dt;
+        if (f % 30 === 29) { const m = all.slice(-61).sort((a, b) => a - b); iv = m[m.length >> 1]; }
+        const st = p.step(dt, iv, f > 60, acc);
+        game += st; acc = (acc + st) % T;
+        const shown = now - p.behind;
+        if (last >= 0) back = Math.max(back, last - shown);
+        last = shown; far = Math.max(far, Math.abs(p.behind));
+      }
+      expect(Math.abs(game / now - 1), `speed ${share} ${off}`).toBeLessThan(0.006);
+      expect(far, `out by ${share} ${off}`).toBeLessThan(28);
+      expect(back, `back ${share} ${off}`).toBeLessThan(10);
+    }
+  });
 });

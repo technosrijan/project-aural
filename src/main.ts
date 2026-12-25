@@ -888,6 +888,7 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 
 // ---------------------------------------------------------------- frame
 const pacer = new Pacer(), playLog = new PlayLog();
+let lastShown = 0;
 
 /** what a fire button that aims needs to know of the gun in your hand (input/fireAim.ts) */
 const gunIs: GunNow = { gun: 0, kind: 'hip', able: false, empty: false };
@@ -940,7 +941,8 @@ function frame(now: number): void {
 
   // 1. view: input that arrived since the last frame is applied now
   // for the even beat the screen shows frames on, not for the uneven moment this one was called at
-  const shown = now - pacer.behind;
+  // (and never earlier than the last frame stood for: nothing on screen may run backwards)
+  const shown = lastShown = Math.max(lastShown, now - pacer.behind);
   controls.sampleGyro(shown);
   const gyroTurn = controls.gyroYaw;
   const yaw0 = yaw, pitch0 = pitch;
@@ -1558,6 +1560,7 @@ function begin(c: MenuChoice): void {
   act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, lobbyHold: (g: number) => pickLobby(g), lobbyGun, lobbyAt: (t: number) => menuAgents.skipTo(t),
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
+  agentAt: (i: number) => enemyAgents.figure(i) ?? allyAgents.figure(i),
   onStage: () => LINEUP.filter((_, k) => onStage(k + 1)).length,
   /** stands friends' agents beside you in the lobby (tests) */
   lobbyParty: (agents: number[], names: string[] = []) => {

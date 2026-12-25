@@ -46,10 +46,13 @@ export class Pacer {
     // when the picture misses a refresh, the callbacks slide late over a few frames instead, and counting
     // that as two refreshes on whichever frame it added up on made the view leap (about 40 times a minute
     // on an iPhone 15). What a frame runs over by is paid back over the next ones, too little to see.
-    const n = dtMs >= iv * 1.5 ? Math.round(dtMs / iv) : 1;
+    // On a 120 Hz screen a slow phone's frames come a refresh and a half of ours apart (25 ms). Counting each of
+    // those as two on its own ran the clock ahead without end, up to seconds, and threw it back when the rate
+    // changed: agents died standing up and their limbs came apart. So what is already owed counts too.
+    const n = dtMs >= iv * 1.49 ? Math.max(1, Math.round((dtMs + this.carry) / iv)) : 1;
     this.carry += dtMs - n * iv;
     let pay = Math.max(-2, Math.min(2, this.carry * 0.15));
-    if (this.carry > iv * 1.6) pay = this.carry - iv; // more than a refresh behind is not a wobble
+    if (Math.abs(this.carry) > iv * 1.6) pay = this.carry - Math.sign(this.carry) * iv; // more than a refresh out is not a wobble
     this.carry -= pay;
     // the leftover is steered the short way to where it will be once everything is paid back
     let off = (Pacer.PHASE * T - accMs - pay - this.carry) / T;
