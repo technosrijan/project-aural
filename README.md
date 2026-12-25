@@ -37,6 +37,9 @@ A new version loads by itself the next time you open the game. For a match with 
 | Shop | Its button, in the buy phase | B |
 | Settings | ⚙ | P |
 
+Settings, Controls, "Fire button aims" makes the right, the left or both fire buttons aim down sights as they fire
+(`src/input/fireAim.ts`): off by default.
+
 Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
 ## Develop

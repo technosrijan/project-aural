@@ -44,6 +44,7 @@ import { Effects } from './render/effects';
 import { setSkin, stood, surfaceAt } from './render/surface';
 import { CombatHud } from './hud/combatHud';
 import { Controls } from './input/controls';
+import type { GunNow } from './input/fireAim';
 import { Hud } from './hud/hud';
 import { FrameStats } from './debug/frameStats';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
@@ -888,6 +889,18 @@ function onCharge(now: number, who: number, what: number, site: number): void {
 // ---------------------------------------------------------------- frame
 const pacer = new Pacer(), playLog = new PlayLog();
 
+/** what a fire button that aims needs to know of the gun in your hand (input/fireAim.ts) */
+const gunIs: GunNow = { gun: 0, kind: 'hip', able: false, empty: false };
+function gunNow(): GunNow {
+  const you = sim.you, w = you.w, spec = CATALOG[w.current], scope = sim.gunDef(w.current).zoom > 2, loaded = w.mag[w.slot] > 0;
+  gunIs.gun = w.current;
+  // a smoke in hand, planting, the shop: the button is only a button
+  gunIs.kind = !you.alive || you.abilityOut || you.acting || matchHud.shopShowing || spec?.cls === 'shotgun' ? 'hip' : scope ? 'scope' : 'aim';
+  gunIs.able = loaded && w.reloadT <= 0 && (!scope || w.cooldown <= 0);
+  gunIs.empty = !loaded && w.reloadT <= 0;
+  return gunIs;
+}
+
 // tests can turn the crank themselves: so many frames, so far apart, however slow the machine draws them
 let byHand = false, handing = false;
 function stepFrames(n: number, ms = 1000 / 60): void {
@@ -955,8 +968,8 @@ function frame(now: number): void {
   // after a burst on a pushed stick, sprint again once the gun has fired (a tap waits out the sprint-to-fire delay)
   if (controls.relockPending && !controls.fireHeld) { const yw = sim.you.w; if (yw.tapBuf <= 0 && yw.sprintBlock <= 0) controls.relockSprint(); }
   // a tap that came and went between frames still pulls the trigger for a tick
-  const tapped = controls.takeFireTap();
-  const firing = bench.running ? bench.fire : (controls.fireHeld || tapped) && !panel.open && !matchHud.shopShowing;
+  const trigger = controls.trigger(now, gunNow());
+  const firing = bench.running ? bench.fire : trigger && !panel.open && !matchHud.shopShowing;
   const buttons = (controls.jumpHeld ? BTN_JUMP : 0) | (controls.walk || controls.walkKey ? BTN_WALK : 0) |
     (controls.ads ? BTN_ADS : 0) | (firing ? BTN_FIRE : 0) | (controls.sprint && !firing ? BTN_SPRINT : 0) |
     (controls.crouching ? BTN_CROUCH : 0) | (controls.leanLeft ? BTN_LEAN_L : 0) | (controls.leanRight ? BTN_LEAN_R : 0) |

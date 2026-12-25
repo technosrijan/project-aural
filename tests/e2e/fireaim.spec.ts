@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+
+// real touches on the real buttons, with the frames turned by hand so a slow machine sees what a phone does
+test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the buttons as they were', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 10, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    const a = (window as any).__aural, w = window as any;
+    a.tuning.hud.fireLeft.visible = true; a.hud.layout(); a.setView(0, 0); a.sim.you.godMode = true;
+    const at = (id: string) => { const r = document.querySelector(`.hud-${id}`)!.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
+    const ids: Record<string, number> = { fire: 41, fireLeft: 42, ads: 43, reload: 44 };
+    w.touch = (type: string, id: string) => document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(type, { ...at(id), pointerId: ids[id], pointerType: 'touch', bubbles: true, cancelable: true }));
+    w.gun = (key: string, mag?: number) => {
+      const p = a.sim.you, g = a.sim.defs.findIndex((d: any) => d.name === key);
+      p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = p.w.reloadT = 0; if (mag !== undefined) p.w.mag[0] = mag;
+      a.controls.ads = false; a.stepFrames(70);
+    };
+    w.is = () => { const p = a.sim.you; return { mag: p.w.mag[0], ads: a.controls.ads, reload: p.w.reloadT > 0 }; };
+    w.play = (...does: (string | number)[]) => { for (const d of does) { if (typeof d === 'number') a.stepFrames(d); else { const [t, id] = d.split(' '); w.touch(t === '+' ? 'pointerdown' : 'pointerup', id); } } return w.is(); };
+    a.stepFrames(1);
+  });
+  const gun = (key: string, mag?: number) => page.evaluate(([k, m]) => (window as any).gun(k, m), [key, mag] as const);
+  const play = (...does: (string | number)[]) => page.evaluate((d) => (window as any).play(...d), does);
+  const set = (aims: string, mode = 'tap') => page.evaluate(([a, m]) => { const t = (window as any).__aural.tuning; t.fire.aims = a; t.input.adsMode = m; }, [aims, mode] as const);
+
+  // as it always was: off by default, and fire is only fire
+  expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('off');
+  await gun('Tempest');
+  expect(await play('+ fire', 2)).toMatchObject({ mag: 24, ads: false });
+  await play('- fire', 20);
+
+  // the setting is in Controls
+  await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); });
+  await page.locator('.st-cat[data-cat=controls]').click();
+  await page.locator('.settings .st-row[data-id=fire-aims]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/screens/fire-aims-setting.png' });
+  await page.locator('.settings .st-row[data-id=fire-aims] button', { hasText: 'Right' }).click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('right');
+  await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); a.stepFrames(2); });
+
+  // a rifle: the sights first, then the shots; back at the hip a moment after
+  await gun('Tempest');
+  expect(await play('+ fire', 3)).toMatchObject({ mag: 25, ads: true });
+  const spray = await play(30);
+  expect(spray.mag).toBeLessThan(23); expect(spray.ads).toBe(true);
+  expect(await play('- fire', 30)).toMatchObject({ ads: false });
+  // the left one is still only a fire button, and with both down the gun never waits
+  await gun('Tempest');
+  expect(await play('+ fireLeft', 2)).toMatchObject({ mag: 24, ads: false });
+  expect((await play('+ fire', 3)).ads).toBe(true);
+  expect((await play('- fireLeft', '- fire', 30)).ads).toBe(false);
+  // whoever was aiming with the aim button still is, in every mode of it
+  for (const mode of ['tap', 'hold', 'mixed']) {
+    await set('right', mode); await gun('Tempest');
+    await play('+ ads', 2); if (mode !== 'hold') await play('- ads');
+    expect(await play(20, '+ fire', 2)).toMatchObject({ mag: 24, ads: true });
+    expect((await play('- fire', 40)).ads).toBe(true);
+    if (mode === 'hold') await play('- ads'); else await play('+ ads', '- ads');
+    expect((await play(4)).ads).toBe(false);
+  }
+  await set('right');
+  // the last round: the sights drop for the reload, and come back with the finger still down
+  await gun('Tempest', 2);
+  expect(await play('+ fire', 40)).toMatchObject({ mag: 0, ads: false, reload: true });
+  expect((await play(130)).ads).toBe(true);
+  await play('- fire', 40);
+
+  // a sniper: hold to scope in, let go to shoot; the aim button calls it off, and so does a reload
+  await gun('Longshot');
+  expect(await play('+ fire', 40)).toMatchObject({ mag: 5, ads: true });
+  await page.screenshot({ path: 'test-results/screens/fire-aims-scope.png' });
+  expect(await play('- fire', 2)).toMatchObject({ mag: 4 });
+  expect((await play(30)).ads).toBe(false);
+  for (const off of ['ads', 'reload']) {
+    await gun('Longshot', 4);
+    await play('+ fire', 30, `+ ${off}`, `- ${off}`, 5);
+    expect(await play('- fire', 30)).toMatchObject({ mag: 4, ads: false });
+  }
+  // a shotgun fires on the press, from the hip
+  await gun('Bulwark');
+  expect(await play('+ fire', 2)).toMatchObject({ mag: 5, ads: false });
+  await play('- fire', 5);
+  expect(errors).toEqual([]);
+});

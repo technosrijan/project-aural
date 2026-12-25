@@ -1,5 +1,6 @@
 import { GyroResampler } from './gyroResample';
 import type { Tuning } from '../config/tuning';
+import { FireAim, type GunNow } from './fireAim';
 import { orientationAngle, pxPerCm } from '../platform/device';
 import { gameAngle, toGame, vw } from '../platform/viewport';
 
@@ -17,6 +18,8 @@ interface Slot {
   lastX: number;
   lastY: number;
   lastT: number;
+  /** a fire button that also aims, decided when it was pressed */
+  aims: boolean;
 }
 
 const MAX_SLOTS = 10;
@@ -54,7 +57,15 @@ export class Controls {
   gyroPitch = 0;
   fireHeld = false;
   jumpHeld = false;
-  ads = false;
+  /** aiming down sights: by the aim button, or by a fire button that aims too */
+  get ads(): boolean { return this.aimOn || this.fireAim.on; }
+  set ads(on: boolean) { this.aimOn = on; if (!on) this.fireAim.drop(); }
+  /** the aim button's (or key's) own aim */
+  private aimOn = false;
+  private readonly fireAim = new FireAim();
+  private readonly aimPress = { down: false, pressed: false, lifted: false };
+  /** does this fire button aim as it fires (Settings) */
+  private aims(button: string): boolean { const a = this.tuning.fire.aims; return a === 'both' || a === (button === 'fireLeft' ? 'left' : 'right'); }
   /** how far the gun in hand zooms when aiming (look speed scales down with it) */
   zoom = 1.25;
   walk = false;
@@ -92,7 +103,8 @@ export class Controls {
   /** a peek, a crouch or aiming in holds the run off while it lasts (the stick pushed past the edge doesn't re-lock it) */
   private get holdsSprint(): boolean { return this.ads || this.crouch || this.leanL || this.leanR; }
   relockSprint(): void {
-    if (!this.relockPending) return;
+    // (a fire button that aims keeps the sights up a moment longer: the run waits for them)
+    if (!this.relockPending || this.fireAim.busy) return;
     this.relockPending = false;
     if (!this.fireHeld && this.joyActive && this.joyOver && !this.holdsSprint && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
   }
@@ -111,7 +123,9 @@ export class Controls {
   /** A press of a mode button: hold turns it on, tap flips it, mixed turns it on (or off if on). */
   private pressMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', now: number): void {
     const mode = id === 'ads' ? this.tuning.input.adsMode : id === 'crouch' ? this.tuning.input.crouchMode : this.tuning.input.peekMode;
-    const cur = this[id];
+    const cur = id === 'ads' ? this.aimOn : this[id];
+    // holding a sniper's shot on a fire button that aims: the aim button calls it off
+    if (id === 'ads' && !cur && this.fireAim.cancel()) { this.downAt.set(id, now); this.fromOff.set(id, false); this.hud.setToggled('ads', false); return; }
     this.downAt.set(id, now);
     this.fromOff.set(id, !cur);
     this.setMode(id, mode === 'hold' ? true : !cur);
@@ -123,7 +137,7 @@ export class Controls {
     if (mode === 'hold' || (mode === 'mixed' && this.fromOff.get(id) && held > 260)) this.setMode(id, false);
   }
   private setMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', on: boolean): void {
-    if (id === 'ads') { this.ads = on; this.rescopePending = false; if (on) this.cancelSprint(); }
+    if (id === 'ads') { this.aimOn = on; this.rescopePending = false; if (on) this.cancelSprint(); }
     else if (id === 'crouch') { this.crouch = on; if (on) this.cancelSprint(); }
     else {
       // one lean at a time: leaning the other way switches sides
@@ -140,11 +154,25 @@ export class Controls {
   get leanRight(): boolean { return this.leanR || this.keys.has('KeyE'); }
   get crouching(): boolean { return this.crouch || this.keys.has('ControlLeft'); }
 
-  /** True once per fire press, even if the finger has already lifted. */
-  takeFireTap(): boolean { const t = this.fireTapped; this.fireTapped = false; return t; }
+  /**
+   * Is the trigger pulled this frame: held, or tapped since the last look (even if the finger has already lifted).
+   * A fire button that aims goes by the gun in hand (fireAim.ts).
+   */
+  trigger(now: number, gun: GunNow): boolean {
+    let byAim = false, other = this.mouseFire;
+    for (const s of this.slots) if (s.id !== -1 && s.role === Role.Fire) { if (s.aims) byAim = true; else other = true; }
+    // (fireHeld with no finger down: a test holds the trigger)
+    const plain = other || (this.fireHeld && !byAim) || this.fireTapped, was = this.ads;
+    this.fireTapped = false;
+    this.aimPress.down = byAim;
+    const fire = this.fireAim.step(now, this.aimPress, gun, this.aimOn);
+    this.aimPress.pressed = this.aimPress.lifted = false;
+    if (this.ads !== was) this.hud.setToggled('ads', this.ads);
+    return plain || fire;
+  }
 
   constructor(private readonly layer: HTMLElement, private readonly tuning: Tuning, private readonly hud: HudLike) {
-    for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0 });
+    for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0, aims: false });
 
     this.joyBase = document.createElement('div');
     this.joyBase.className = 'joy-base';
@@ -198,6 +226,7 @@ export class Controls {
     this.joyBase.style.display = 'none';
     this.hud.setJoystickActive(false);
     this.fireHeld = false; this.jumpHeld = false; this.mouseFire = false; this.fireTapped = false;
+    this.fireAim.reset(); this.aimPress.pressed = this.aimPress.lifted = false; this.hud.setToggled('ads', this.ads);
     this.sprint = false; this.sprintArmed = false;
     this.crouch = this.leanL = this.leanR = false;
     for (const id of ['crouch', 'leanL', 'leanR']) this.hud.setToggled(id, false);
@@ -237,7 +266,8 @@ export class Controls {
     if (hit === 'fire' || hit === 'fireLeft') {
       s.role = Role.Fire; s.button = hit;
       this.hud.setPressed(hit, true);
-      this.fireTapped = true;
+      s.aims = this.aims(hit);
+      if (s.aims) this.aimPress.pressed = true; else this.fireTapped = true;
       this.cancelSprint();
     } else if (hit) {
       s.role = Role.Button; s.button = hit;
@@ -303,6 +333,10 @@ export class Controls {
       if (b === 'ads' || b === 'crouch' || b === 'leanL' || b === 'leanR') this.releaseMode(b, e.timeStamp);
       if (s.role === Role.Fire) {
         s.id = -1; s.role = Role.None;
+        if (s.aims && !this.slots.some((o) => o.id !== -1 && o.role === Role.Fire && o.aims)) {
+          this.aimPress.lifted = true;
+          if (e.type === 'pointercancel') this.fireAim.lost();
+        }
         this.recompute();
         // the thumb kept the stick past the edge through the burst: back to sprinting, once the
         // game has let the shot out (see relockSprint), or a quick tap would be swallowed by the sprint
@@ -422,7 +456,7 @@ export class Controls {
     const down = e.type === 'keydown';
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     if (down && !e.repeat) {
-      if (e.code === 'KeyZ') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+      if (e.code === 'KeyZ') { this.aimOn = !this.aimOn; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
       if (e.code === 'KeyC') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
       if (e.code === 'KeyF') { this.sprint = !this.sprint; this.updateBadge(); }
       if (e.code === 'Backquote') this.onAction('debug');
@@ -448,7 +482,7 @@ export class Controls {
   private onMouseButton = (e: MouseEvent): void => {
     if (!this.mouseLocked) return;
     if (e.button === 0) { this.mouseFire = e.type === 'mousedown'; if (this.mouseFire) { this.fireTapped = true; this.cancelSprint(); } }
-    if (e.button === 2 && e.type === 'mousedown') { this.ads = !this.ads; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
+    if (e.button === 2 && e.type === 'mousedown') { this.aimOn = !this.aimOn; this.rescopePending = false; this.hud.setToggled('ads', this.ads); if (this.ads) this.cancelSprint(); }
     this.recompute();
   };
 
@@ -541,9 +575,10 @@ export class Controls {
   /** Leaves aim (a sniper unscopes after each shot). */
   dropAds(rescope = false): void {
     if (!this.ads) return;
+    // (only the aim button's own aim comes back by itself)
+    this.rescopePending = rescope && this.aimOn;
     this.ads = false;
     this.hud.setToggled('ads', false);
-    this.rescopePending = rescope;
   }
   /** set when a sniper shot dropped the scope and it should come back once the gun is ready */
   rescopePending = false;
@@ -551,8 +586,8 @@ export class Controls {
   rescope(): void {
     if (!this.rescopePending) return;
     this.rescopePending = false;
-    if (this.ads || this.sprint) return;
-    this.ads = true;
+    if (this.aimOn || this.sprint) return;
+    this.aimOn = true;
     this.hud.setToggled('ads', true);
   }
 }

@@ -459,6 +459,7 @@ export class SettingsScreen {
           { kind: 'slider', id: 'gyro-scope', label: 'Gyro sniper scope', desc: 'Gyro speed while scoped in, compared with the hip.', paths: ['gyro.scopeMult'], min: 0.05, max: 1.2, step: 0.01, when: gyroOn, fmt: pct },
           { kind: 'head', id: 'c-press', label: 'Aim, crouch and peek', paths: [] },
           { kind: 'seg', id: 'ads-mode', label: 'Aim down sights', desc: PRESS_DESC, paths: ['input.adsMode'], options: PRESS_OPTS },
+          { kind: 'seg', id: 'fire-aims', label: 'Fire button aims', desc: 'Hold fire to aim down sights and shoot; let go and you are back at the hip. A sniper scopes in while you hold and shoots when you let go: tap the aim button to call the shot off. Shotguns fire straight from the hip.', paths: ['fire.aims'], options: [{ v: 'off', label: 'Off' }, { v: 'right', label: 'Right' }, { v: 'left', label: 'Left' }, { v: 'both', label: 'Both' }] },
           { kind: 'seg', id: 'crouch-mode', label: 'Crouch', desc: 'Crouching lowers you behind cover and steadies your shots, but slows you down.', paths: ['input.crouchMode'], options: PRESS_OPTS },
           { kind: 'seg', id: 'peek-mode', label: 'Peek', desc: 'Lean out past a corner to the left or right, showing only your head and a shoulder.', paths: ['input.peekMode'], options: PRESS_OPTS },
           peekBtnRow,
