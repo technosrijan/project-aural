@@ -46,7 +46,7 @@ export function buildDecor(backdrop: 'town' | 'peaks' | 'sea' | 'garden' = 'town
       // a roof cap and sometimes a small tower on top
       if (alongX) decor.push(mk(mid, h + 0.2, c, w + 0.4, 0.4, depth + 0.4, Mat.Roof));
       else decor.push(mk(c, h + 0.2, mid, depth + 0.4, 0.4, w + 0.4, Mat.Roof));
-      if (r() < 0.3) {
+      if (r() < 0.3 && low === 1) {
         const tw = 2 + r() * 2, th = 3 + r() * 5;
         if (alongX) decor.push(mk(mid + (r() - 0.5) * 2, h + th / 2, c, tw, th, tw, Mat.Facade));
         else decor.push(mk(c, h + th / 2, mid + (r() - 0.5) * 2, tw, th, tw, Mat.Facade));
