@@ -21,11 +21,15 @@ export const ownSharp = (map: string): OwnSet | null => { const f = FILES[map]; 
 export const sharpIndex = (map: string, hi: readonly number[], count: number): number[] =>
   Array.from({ length: count }, (_, l) => { const at = hi.indexOf(l); return !FILES[map] ? at : LAYERS.includes(l) ? SHARP[LAYERS.indexOf(l)] : SHARP.includes(at) ? -1 : at; });
 
-/** Puts a map's own layers into the unpacked base set. px: the picture's pixels, 2 by 2 layers of `size`. */
+/** the margin round each layer in the picture: its own far side, so nothing of its neighbour runs over its edge */
+const GUTTER = 8;
+/** how wide and high that picture is for layers of a size */
+export const ownSheet = (size: number): number => 2 * (size + 2 * GUTTER);
+/** Puts a map's own layers into an unpacked set. px: the picture's pixels, 2 by 2 layers of `size`, each in its margin. */
 export function putOwn(data: Uint8Array, px: Uint8ClampedArray, size: number, layers: readonly number[]): void {
   layers.forEach((l, k) => {
-    const ox = (k % 2) * size, oy = (k >> 1) * size;
-    for (let y = 0; y < size; y++) for (let x = 0, s = ((oy + y) * size * 2 + ox) * 4, d = (l * size + y) * size * 4; x < size; x++, s += 4, d += 4) {
+    const W = ownSheet(size), ox = (k % 2) * (W / 2) + GUTTER, oy = (k >> 1) * (W / 2) + GUTTER;
+    for (let y = 0; y < size; y++) for (let x = 0, s = ((oy + y) * W + ox) * 4, d = (l * size + y) * size * 4; x < size; x++, s += 4, d += 4) {
       data[d] = px[s]; data[d + 1] = px[s + 1]; data[d + 2] = px[s + 2]; data[d + 3] = 128;
     }
   });

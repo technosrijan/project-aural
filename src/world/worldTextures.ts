@@ -2,7 +2,7 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrappin
 import { mipLevels } from './mips';
 import { ATLAS_COLS, HI_LAYERS, HI_TEX, mendEdges } from './atlas';
 import { LAYER_COUNT, TEX_BASE } from './tex';
-import { putOwn, type OwnSet } from './ownTextures';
+import { ownSheet, putOwn, type OwnSet } from './ownTextures';
 
 /**
  * Loads the baked world textures (scripts/bakeTextures.ts) into one texture array:
@@ -119,6 +119,6 @@ async function decodeHere(albedoUrl: string, maskUrl: string, TEX: number, LAYER
     }
   }
   mendEdges(data, TEX, TEX === HI_TEX ? HI_LAYERS : Array.from({ length: LAYER_COUNT }, (_, l) => l));
-  if (own && mine) { c.width = c.height = TEX * 2; g.drawImage(mine, 0, 0); putOwn(data, g.getImageData(0, 0, TEX * 2, TEX * 2).data, TEX, own.layers); mine.close(); }
+  if (own && mine) { const W2 = c.width = c.height = ownSheet(TEX); g.drawImage(mine, 0, 0); putOwn(data, g.getImageData(0, 0, W2, W2).data, TEX, own.layers); mine.close(); }
   return data;
 }

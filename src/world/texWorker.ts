@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { mipLevels } from './mips';
 import { HI_LAYERS, HI_TEX, mendEdges } from './atlas';
-import { putOwn, type OwnSet } from './ownTextures';
+import { ownSheet, putOwn, type OwnSet } from './ownTextures';
 // Decodes a baked texture set (colour image + alpha image, layers in a grid) into
 // layer-major RGBA bytes off the main thread, so loading textures never stalls a frame.
 self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: number; count: number; cols: number; mips: boolean; own?: OwnSet | null }>) => {
@@ -15,9 +15,9 @@ self.onmessage = async (e: MessageEvent<{ albedo: string; mask: string; size: nu
     const data = unpack(a, m, size, count, cols);
     mendEdges(data, size, size === HI_TEX ? HI_LAYERS : Array.from({ length: count }, (_, l) => l));
     if (own && mine) {
-      const c = new OffscreenCanvas(size * 2, size * 2), g = c.getContext('2d', { willReadFrequently: true })!;
+      const W = ownSheet(size), c = new OffscreenCanvas(W, W), g = c.getContext('2d', { willReadFrequently: true })!;
       g.drawImage(mine, 0, 0); mine.close();
-      putOwn(data, g.getImageData(0, 0, size * 2, size * 2).data, size, own.layers);
+      putOwn(data, g.getImageData(0, 0, W, W).data, size, own.layers);
     }
     const levels = mips ? mipLevels(data, size, count) : [data];
     (self as unknown as Worker).postMessage({ levels }, levels.map((l) => l.buffer));

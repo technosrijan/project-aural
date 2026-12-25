@@ -320,8 +320,11 @@ if __name__ == '__main__':
     name = sys.argv[1]; root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
     with Pool(4) as pool: ims = list(zip([l for l, _ in MAPS[name]], pool.starmap(call, [(fn,) for _, fn in MAPS[name]])))
     for big in (0, 1):
-        T = S << big; sheet = Image.new('RGB', (T * 2, T * 2))
-        for k, (_, im) in enumerate(ims): sheet.paste(im[big].transpose(Image.FLIP_TOP_BOTTOM), ((k % 2) * T, (k // 2) * T))
+        # each layer goes in with a margin of its own far side round it, so no colour of its neighbour's runs over its edge
+        T, G = S << big, 8; C = T + 2 * G; sheet = Image.new('RGB', (C * 2, C * 2))
+        for k, (_, im) in enumerate(ims):
+            a = np.pad(np.asarray(im[big].transpose(Image.FLIP_TOP_BOTTOM)), ((G, G), (G, G), (0, 0)), mode='wrap')
+            sheet.paste(Image.fromarray(a), ((k % 2) * C, (k // 2) * C))
         f = os.path.join(root, 'src/world/own', f"own-{'hi-' if big else ''}{name}.webp")
         sheet.save(f, quality=82 if big else 86, method=6); print(f, os.path.getsize(f) // 1024, 'KB')
         if len(sys.argv) > 2:

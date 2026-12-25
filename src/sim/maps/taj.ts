@@ -34,7 +34,7 @@ const LOOK: MapDef['look'] = {
   own: { [Mat.Roof]: 15, [Mat.Vent]: 20, [Mat.Solar]: 23, [Mat.Hazard]: 19, [Mat.Case]: 22, [Mat.Sign]: 15 },
   floor: 'paving', inlay: 0x9c4a38, cladding: 0x9a5442,
   ground: [], groundTint: [1.1, 1.05, 0.95], groundGrass: 0.8,
-  menuView: [0.8, 1.9, -61.5, 0.03, 0.2],
+  menuView: [3.9, 2.2, 28.4, 0.1, 0.05],
   rugs: [],
   wallUnder: 'stone',
   roofs: 'flat',
