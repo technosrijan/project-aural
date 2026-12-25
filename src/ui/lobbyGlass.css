@@ -1,0 +1,58 @@
+/* ------------------------------------------------------------------ the lobby's glass (over lobby.css, which lays it out;
+   .lobby.lobby so that it wins over the rules there) */
+
+/* ---- the day's challenges as one slim strip that opens on a tap */
+.lobby .lb-daily { width: auto; padding: 0; border: 0; } .lobby .lb-daily::before { display: none; }
+.lobby .lb-ds { position: relative; display: flex; align-items: center; height: 34px; white-space: nowrap; text-align: left; }
+.lobby .lb-ds::after { content: ''; position: absolute; inset: -5px 0; }   /* a thumb's worth of room */
+.lb-ds b { font: 700 11.5px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+.lb-ds-n { font: 700 11.5px/1 var(--display); letter-spacing: 0.02em; }
+.lb-ds-bars { display: flex; gap: 4px; } .lb-ds-bars i { display: block; flex: none; }
+.lb-ds-v { width: 13px; height: 13px; flex: none; transition: transform 0.2s var(--ease); } .daily-open .lb-ds-v { transform: rotate(180deg); }
+.lb-daily-drop { position: absolute; z-index: 2; left: 0; top: 40px; width: 250px; padding: 13px 13px 11px; opacity: 0; visibility: hidden; transform: translateY(-6px);
+  transition: opacity 0.18s, transform 0.2s var(--ease), visibility 0s 0.2s; }
+.daily-open .lb-daily-drop { opacity: 1; visibility: visible; transform: none; transition: opacity 0.18s, transform 0.2s var(--ease); }
+.lobby .lb-daily-list { gap: 11px; } .lobby .lb-ch-txt { font-size: 11px; text-shadow: none; } .lobby .lb-ch-r em { font-size: 10.5px; } .lobby .lb-ch-r small { font-size: 10px; }
+.lb-daily-drop .lb-daily-left { display: block; margin-top: 11px; font: 600 9.5px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.lobby .lb-tabs button { font-size: 13px !important; }
+.lobby .lb-me-txt b { font-size: 12px; } .lobby .lb-me-txt small { font-size: 9.5px; }
+.lobby .lb-change-tag { font-size: 9.5px; } .lobby .lb-change-map { font-size: 10.5px; } .lobby .lb-together small { font-size: 11px; } .lobby .lb-together b { font-size: 13.5px; }
+
+/* ---- one dark frosted glass, one cut corner, gold for what matters */
+.lobby.lobby { --edge: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+.lobby.lobby .lb-scrim { background: none; } .lobby.lobby[data-tab=play] .ss-fx { display: none; }
+.lobby.lobby[data-tab=career] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.94) 30%, rgba(6, 9, 14, 0.74) 52%, rgba(6, 9, 14, 0.9)); }
+.lobby.lobby[data-tab=agents] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.82) 0, rgba(6, 9, 14, 0.3) 32%, transparent 48%, transparent 58%, rgba(6, 9, 14, 0.75) 100%); }
+.lobby.lobby .lb-bar, .lobby.lobby .lb-ds, .lobby.lobby .lb-daily-drop, .lobby.lobby .lb-party, .lobby.lobby .lb-change {
+  background-color: #141b28; background-image: linear-gradient(180deg, rgba(13, 18, 28, 0.64), rgba(9, 13, 20, 0.74)), var(--frost, none);
+  background-size: auto, var(--fw) var(--fh); background-position: 0 0, var(--fx) var(--fy); background-repeat: no-repeat; box-shadow: var(--edge); }
+/* the whole top row stands on one bar */
+.lobby.lobby .lb-bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: calc(var(--t) + 45px); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16); }
+.lobby.lobby:not([data-tab=play]) .lb-bar { background-image: none; background-color: #0d121b; }
+.lobby.lobby .lb-tabs button { padding: 0 13px; color: rgba(238, 242, 247, 0.78) !important; text-shadow: none; }
+.lobby.lobby .lb-tabs button.on { color: #fff !important; text-shadow: none; }
+.lobby.lobby .lb-tab-bar { bottom: -1px; height: 3px; box-shadow: none; }
+.lobby.lobby .lb-me { padding: 0 14px 0 0; background: none; box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.16); clip-path: none; height: 32px; }
+.lobby.lobby .lb-me-txt small { color: rgba(238, 242, 247, 0.72); } .lobby.lobby .lb-xp { background: rgba(255, 255, 255, 0.22); }
+.lobby.lobby .lb-icons { gap: 2px; margin-left: -8px; }
+.lobby.lobby .lb-icons .ss-act { width: 40px; height: 44px; border-radius: 0; background: none; box-shadow: none; } .lobby.lobby .lb-icons .ss-act svg { width: 20px; height: 20px; color: #eef2f7; }
+.lobby.lobby .lb-daily { top: calc(var(--t) + 55px); }
+.lobby.lobby .lb-ds { gap: 10px; padding: 0 12px 0 13px; clip-path: var(--cut-s); }
+.lobby.lobby .lb-ds b { color: var(--gold); }
+.lobby.lobby .lb-ds-bars i { width: 24px; height: 5px; background: linear-gradient(90deg, var(--gold) calc(var(--p) * 100%), rgba(255, 255, 255, 0.26) 0); } .lobby.lobby .lb-ds-bars .done { background: #3fe0a0; }
+.lobby.lobby .lb-ds-v { color: rgba(238, 242, 247, 0.8); }
+.lobby.lobby .lb-daily-drop { clip-path: var(--cut); } .lobby.lobby .lb-daily-left { color: rgba(238, 242, 247, 0.66); }
+.lobby.lobby .lb-ch-r small { color: rgba(238, 242, 247, 0.72); }
+.lobby.lobby .lb-party { clip-path: var(--cut); } .lobby.lobby .lb-together { background: none; box-shadow: none; clip-path: none; height: 54px; }
+.lobby.lobby .lb-together small { color: rgba(238, 242, 247, 0.8); }
+/* the match and Play are one piece: the cut corner at the top left is the match's, the one at the bottom right is Play's */
+.lobby.lobby .lb-launch { gap: 0; }
+.lobby.lobby .lb-change { height: 62px; clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px); }
+.lobby.lobby .lb-change::before { left: 54%; opacity: 1; -webkit-mask: linear-gradient(90deg, transparent, #000 75%); mask: linear-gradient(90deg, transparent, #000 75%); }
+.lobby.lobby .lb-change::after { left: 54%; background: linear-gradient(90deg, rgba(10, 14, 21, 0), rgba(10, 14, 21, 0.5) 40%, rgba(10, 14, 21, 0.18)); }
+.lobby.lobby .lb-change-emb { width: 34px; filter: none; } .lobby.lobby .lb-change-emb svg { width: 32px; height: 32px; }
+.lobby.lobby .lb-change-txt b { text-shadow: 0 1px 3px rgba(6, 9, 14, 0.8); } .lobby.lobby .lb-change-map { color: rgba(238, 242, 247, 0.88); }
+.lobby.lobby .lb-change-go { border-radius: 0; clip-path: var(--cut-s); background: rgba(8, 12, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
+.lobby.lobby .play { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+
+@media (max-height: 380px) { .lobby.lobby .lb-change { height: 58px; } .lobby.lobby .play { height: 58px; } }

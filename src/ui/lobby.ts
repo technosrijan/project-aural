@@ -7,7 +7,7 @@ import { isIOS, isStandalone } from '../platform/device';
 import { GUNS, LENGTHS, MENU_KEY, MODES, loadChoice, type MenuChoice, type MenuHooks, type ModeKind } from '../platform/shell';
 import { logoMark } from './logo';
 import './lobby.css';
-import './lobbyLooks.css';
+import './lobbyGlass.css';
 import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
 import { AGENTS } from '../render/agentDefs';
 import { LINEUP } from '../render/lineup';
@@ -77,9 +77,6 @@ export function closeLobby(): void { live?.close(); }
 /** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
 let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; daily: HTMLElement; launch: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
 
-/** which of the two looks on trial is up: ?look=glass or ?look=cards */
-const LOOK = new URLSearchParams(location.search).get('look') === 'cards' ? 'cards' : 'glass';
-
 /**
  * Frosted glass that costs nothing to draw. A real blur (backdrop-filter) is worked out again for every frame the game
  * draws; the lobby's camera stands still, so the view is taken once, made very small and soft, and each panel shows
@@ -88,7 +85,7 @@ const LOOK = new URLSearchParams(location.search).get('look') === 'cards' ? 'car
 let frost = '', frostFor = -1;
 const FROST_AT = [4, 14, 45, 160];
 export function lobbyFrost(cv: HTMLCanvasElement, frames: number, people: number): void {
-  if (!live || LOOK !== 'glass' || live.tab() !== 'play' || (people === frostFor && !FROST_AT.includes(frames))) return;
+  if (!live || live.tab() !== 'play' || (people === frostFor && !FROST_AT.includes(frames))) return;
   frostFor = people;
   const step = (from: CanvasImageSource, w: number, h: number) => {
     const c = document.createElement('canvas'), g = c.getContext('2d')!;
@@ -166,7 +163,6 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   const el = document.createElement('div');
   el.className = 'start-screen lobby';
   el.dataset.tab = 'play';
-  el.dataset.look = LOOK;
   const c = loadChoice();
   const p = profile();
   const name = savedName();

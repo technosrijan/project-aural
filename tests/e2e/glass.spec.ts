@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// the lobby's two looks on trial (?look=), at an iPhone 15's own size (pictures for review)
+// the lobby's glass, at an iPhone 15's own size (pictures for review)
 const errors: string[] = [];
-async function open(page: Page, look: string, map: string): Promise<(name: string) => Promise<void>> {
+async function open(page: Page, map: string): Promise<(name: string) => Promise<void>> {
   errors.length = 0;
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 852, height: 393 });
@@ -18,13 +18,13 @@ async function open(page: Page, look: string, map: string): Promise<(name: strin
     };
     for (const k in put) localStorage.setItem(k, put[k]);
   });
-  await page.goto(`./?map=${map}&look=${look}`);
+  await page.goto(`./?map=${map}`);
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
   await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && o.material.uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
   return async (name) => {
     const n = await page.evaluate(() => (window as any).__aural.menuFrames());
     await page.waitForFunction((k) => (window as any).__aural.menuFrames() > k, n + 12, { timeout: 90000 });
-    await page.screenshot({ path: `test-results/screens/look-${look}-${map}-${name}.png` });
+    await page.screenshot({ path: `test-results/screens/glass-${map}-${name}.png` });
   };
 }
 const squad = (page: Page, on: boolean) => page.evaluate((on) => (window as any).__aural.lobbyParty(on ? [1, 6, 0, 7] : [], on ? ['Riju', 'Arnab the Great', 'Sohini', 'Dev'] : []), on);
@@ -39,34 +39,52 @@ const apart = (page: Page) => page.evaluate(() => {
   return bad;
 });
 
-for (const look of ['glass', 'cards']) {
-  test(`looks up close: ${look}, the strip opened, a full room and the other tabs`, async ({ page }) => {
-    test.setTimeout(900_000);
-    const shot = await open(page, look, 'jantar');
+test('glass lobby up close, the strip opened, a full room and the other tabs', async ({ page }) => {
+  test.setTimeout(700_000);
+  const shot = await open(page, 'jantar');
+  await shot('alone');
+  expect(await apart(page)).toEqual([]);
+  await page.locator('.lb-ds').click();
+  await expect(page.locator('.lb-daily-drop')).toBeVisible();
+  await expect(page.locator('.lb-ch')).toHaveCount(3);
+  await shot('daily');
+  await page.mouse.click(430, 200);
+  await expect(page.locator('.lb-daily-drop')).toBeHidden();
+  await squad(page, true);
+  await shot('squad');
+  expect(await apart(page)).toEqual([]);
+  await squad(page, false);
+  for (const tab of ['agents', 'armory', 'career']) { await page.locator(`.lb-tabs [data-tab=${tab}]`).click(); await shot(tab); }
+  expect(errors).toEqual([]);
+});
+
+test('glass lobby bar leaves every agent and every gun clear', async ({ page }) => {
+  test.setTimeout(900_000);
+  await open(page, 'kora');
+  const worst: string[] = [];
+  for (const h of [393, 340]) {
+    await page.setViewportSize({ width: 852, height: h });
+    await page.evaluate(() => { (window as any).__aural.gfx.forceScale = 0.15; (window as any).__aural.stepFrames(3); });
+    const got = await page.evaluate(() => {
+      const a = (window as any).__aural, bar = document.querySelector('.lb-bar')!.getBoundingClientRect().bottom, out: { agent: number; gun: string; head: number; tip: number }[] = [];
+      for (let g = 0; g < a.sim.defs.length; g++) for (let i = 0; i < 8; i++) out.push({ agent: i, gun: a.sim.defs[g].name, ...a.lobbyTops(i, g) });
+      return { bar, out };
+    });
+    const by = got.out.filter((o) => o.tip >= 0).sort((x, y) => x.tip - y.tip);
+    console.log(h, 'bar', got.bar, 'head', Math.min(...got.out.map((o) => o.head)), JSON.stringify(by.slice(0, 24).map((o) => [o.agent, o.gun, o.tip])));
+    for (const o of got.out) if (o.head < got.bar || (o.tip >= 0 && o.tip < got.bar)) worst.push(`${h}: agent ${o.agent} ${o.gun} head ${o.head} tip ${o.tip}`);
+  }
+  expect(worst).toEqual([]);
+});
+
+test('glass lobby on every map', async ({ page }) => {
+  test.setTimeout(1500_000);
+  for (const map of ['piazza', 'cayo', 'relay', 'hanabi', 'bazaar', 'kora', 'taj']) {
+    const shot = await open(page, map);
     await shot('alone');
+    if (map !== 'relay' && map !== 'cayo') continue;
+    await squad(page, true); await shot('squad');
     expect(await apart(page)).toEqual([]);
-    await page.locator('.lb-ds').click();
-    await expect(page.locator('.lb-daily-drop')).toBeVisible();
-    await expect(page.locator('.lb-ch')).toHaveCount(3);
-    await shot('daily');
-    await page.mouse.click(430, 200);
-    await expect(page.locator('.lb-daily-drop')).toBeHidden();
-    await squad(page, true);
-    await shot('squad');
-    expect(await apart(page)).toEqual([]);
-    await squad(page, false);
-    for (const tab of ['agents', 'armory', 'career']) { await page.locator(`.lb-tabs [data-tab=${tab}]`).click(); await shot(tab); }
-    expect(errors).toEqual([]);
-  });
-  test(`looks on every map: ${look}`, async ({ page }) => {
-    test.setTimeout(1500_000);
-    for (const map of ['piazza', 'cayo', 'relay', 'hanabi', 'bazaar', 'kora', 'taj']) {
-      const shot = await open(page, look, map);
-      await shot('alone');
-      if (map !== 'relay' && map !== 'cayo') continue;
-      await squad(page, true); await shot('squad');
-      expect(await apart(page)).toEqual([]);
-    }
-    expect(errors).toEqual([]);
-  });
-}
+  }
+  expect(errors).toEqual([]);
+});

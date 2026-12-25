@@ -1567,6 +1567,13 @@ function begin(c: MenuChoice): void {
   },
   /** where the squad's heads are on the screen, 0 to 100 across and down (tests: the same on every map) */
   squadAt: () => LINEUP.map((_, k) => { const p = menuSquad[k + 1].s.pos; plateV.set(p.x, p.y + 1.7, p.z).project(gfx.camera); return [Math.round((plateV.x + 1) * 50), Math.round((1 - plateV.y) * 50)]; }),
+  /** the one in front, as this agent with this gun: how far down the screen the crown of the head and the muzzle are (css px) */
+  lobbyTops: (agent: number, gun: number) => {
+    if (menuLead !== agent) { menuLead = agent; }
+    pickLobby(gun); stepFrames(1); menuAgents.skipTo(2); stepFrames(2);
+    const px = (v: Vector3) => Math.round((1 - v.project(gfx.camera).y) * 0.5 * window.innerHeight), f = menuSquad[1].s.pos;
+    return { head: px(plateV.set(f.x, f.y + 1.95, f.z)), tip: menuAgents.muzzleOf(1, plateV) ? px(plateV) : -1 };
+  },
   menuFrames: () => menuFrames,
   lastFrame: () => lastFrame,
   bootDone: () => !document.getElementById('boot'),
