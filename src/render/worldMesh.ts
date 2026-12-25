@@ -125,7 +125,7 @@ function rugGlsl(): string {
 /**
  * The map's one shader does walls, floors and the rooms behind windows. A phone's GPU sets aside room for the greediest
  * path through it at every pixel, so slower phones get it in three parts, each with only its own code (PART), and with
- * fewer readings where that hardly shows (LIGHT): one of the sun's shadow in place of four, and the fine grain only within
+ * fewer readings where that hardly shows (LIGHT): the sun's shadow read in full only along its edges, and the fine grain only within
  * a few steps. Everything else, every texture and line, is the same picture.
  */
 const PART_WINDOW = 1, PART_FLOOR = 2, PART_WALL = 3;
@@ -188,9 +188,11 @@ float sunShadow() {
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z -= uShBias;
 #ifdef LIGHT
-  // one reading, which the phone itself blends from the four nearest
-  return texture(uShadow, c);
-#else
+  // two readings, either side: where they agree this is plain sun or plain shade, which is nearly everywhere.
+  // Only along a shadow's edge are the four below read too, so it runs as smooth as ever
+  float s0 = texture(uShadow, vec3(c.xy - uShTexel * vec2(0.9, 0.45), c.z)), s1 = texture(uShadow, vec3(c.xy + uShTexel * vec2(0.9, 0.45), c.z));
+  if (s0 + s1 < 0.001 || s0 + s1 > 1.999) return s0;
+#endif
   // a 3 by 3 tent in four reads, each placed so the phone's own 2 by 2 filter does the rest: edges
   // run smooth instead of in steps
   vec2 p = c.xy / uShTexel + 0.5, b = floor(p), f = p - b;
@@ -201,7 +203,6 @@ float sunShadow() {
   s += w0.x * w1.y * texture(uShadow, vec3(b + vec2(o0.x, o1.y), c.z));
   s += w1.x * w1.y * texture(uShadow, vec3(b + vec2(o1.x, o1.y), c.z));
   return s * 0.0625;
-#endif
 }
 // Every quad of pixels lies in one triangle, and a triangle is one material, so the usual sampling (which
 // is quicker on a phone than explicit gradients) picks the right mip wherever only the material decides.

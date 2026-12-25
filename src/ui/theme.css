@@ -264,7 +264,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 /* graphics presets as cards under their label */
 .st-row:has(.st-cards) { flex-wrap: wrap; }
 .st-row:has(.st-cards) .st-c { flex: 1 1 100%; }
-.st-c .st-cards { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; background: none; padding: 0; clip-path: none; }
+.st-c .st-cards { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; background: none; padding: 0; clip-path: none; }
 .st-c .st-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 11px 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); text-align: left; }
 .st-c .st-cards button b { font: 700 13px/1 var(--display); letter-spacing: 0.052em; }
 .st-c .st-cards button small { font: 500 10px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: inherit; opacity: 0.75; }

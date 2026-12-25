@@ -257,16 +257,15 @@ export class AutoTune {
   /** a new match: one step up may be tried again, and the clean stretch goes on counting */
   matchStart(): void { this.climbed = false; this.pause(); this.skip = 1; }
 
-  /** In words for Settings: what was picked, and why. */
+  /** In words for Settings: what is in use now, and why. */
   say(): string {
-    const g = this.choice.graphics ? LEVELS[this.level].name : '', hz = `Your screen refreshes ${this.refresh} times a second.`;
-    const why = this.busyCode ? ' The game’s own work, not the picture, is what holds this phone back.'
-      : this.note === 'lighter' ? ` Heavier graphics didn’t hold ${this.fps} here.`
-        : this.note === 'slower' ? ' A faster rate didn’t hold here, even with lighter graphics.' : '';
-    if (this.choice.graphics && !this.choice.fps) return `Now ${this.fps} fps with ${g} graphics.${why} ${hz}`;
-    if (this.choice.graphics) return `Now ${g} graphics, to hold the ${this.fps} fps you picked.${why} ${hz}`;
-    if (!this.choice.fps) return `Now ${this.fps} fps with the graphics you picked.${why} ${hz}`;
-    return `Locked to ${this.fps} fps. ${hz}`;
+    const { graphics, fps } = this.choice, faster = this.rates[this.rates.indexOf(this.fps) - 1];
+    const now = `Now ${this.fps} fps on your ${this.refresh} Hz screen` + (graphics ? `, with ${LEVELS[this.level].name} graphics` : '');
+    const why = this.busyCode ? ', as much as this phone’s processor can keep up with'
+      : fps ? (graphics && this.note === 'lighter' ? ', the best picture that holds it' : '')
+        : this.note === 'slower' && faster ? `: ${faster} wasn’t steady here`
+          : graphics && this.note === 'lighter' ? ', the best picture that holds it' : '';
+    return `${now}${why}.`;
   }
 }
 
