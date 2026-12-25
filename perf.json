@@ -1,0 +1,114 @@
+{
+  "frames": 15,
+  "seconds": 20.4,
+  "avgFps": 0.7,
+  "p50Ms": 1089,
+  "p95Ms": 3568,
+  "p99Ms": 3568,
+  "maxMs": 3568,
+  "droppedFrames": 2,
+  "droppedPct": 13.33,
+  "framesOver33ms": 14,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 3.27,
+      "ms": 3256,
+      "cpuMs": 1370,
+      "before": "-"
+    },
+    {
+      "atS": 6.84,
+      "ms": 3568,
+      "cpuMs": 750,
+      "before": "-"
+    },
+    {
+      "atS": 7.93,
+      "ms": 1089,
+      "cpuMs": 863,
+      "before": "-"
+    },
+    {
+      "atS": 9.12,
+      "ms": 1193,
+      "cpuMs": 867,
+      "before": "-"
+    },
+    {
+      "atS": 10.3,
+      "ms": 1180,
+      "cpuMs": 1127,
+      "before": "-"
+    },
+    {
+      "atS": 11.73,
+      "ms": 1426,
+      "cpuMs": 736,
+      "before": "-"
+    },
+    {
+      "atS": 12.79,
+      "ms": 1059,
+      "cpuMs": 645,
+      "before": "-"
+    },
+    {
+      "atS": 13.75,
+      "ms": 965,
+      "cpuMs": 748,
+      "before": "-"
+    },
+    {
+      "atS": 14.77,
+      "ms": 1018,
+      "cpuMs": 1000,
+      "before": "-"
+    },
+    {
+      "atS": 16.07,
+      "ms": 1296,
+      "cpuMs": 1015,
+      "before": "-"
+    },
+    {
+      "atS": 17.38,
+      "ms": 1318,
+      "cpuMs": 749,
+      "before": "-"
+    },
+    {
+      "atS": 18.42,
+      "ms": 1040,
+      "cpuMs": 612,
+      "before": "-"
+    },
+    {
+      "atS": 19.33,
+      "ms": 906,
+      "cpuMs": 794,
+      "before": "-"
+    },
+    {
+      "atS": 20.39,
+      "ms": 1059,
+      "cpuMs": 776,
+      "before": "-"
+    }
+  ],
+  "rafHz": 0.8,
+  "drawCalls": 59,
+  "triangles": 293057,
+  "trianglesMean": 193737,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "f99a361 2026-12-25 13:39Z",
+  "dynamicResolution": true,
+  "warmMs": 1755
+}
