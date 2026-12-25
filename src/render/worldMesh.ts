@@ -225,7 +225,6 @@ vec3 accentTint(vec3 p) {
 vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop) {
   bool big = hs.x > 1.0;
   // each pane's own number, rounded: the last digits differ from pixel to pixel, and would speckle everything picked by it
-  h = (floor(h * 251.0) + 0.5) / 251.0;
   // what a shop sells (facade.ts): 0 shelves, 1 a café, 2 a few things on show, 3 heaps and flowers
   int kind = shop ? int(h * 4.0) : -1;
   if (shop) h = fract(h * 4.0);
