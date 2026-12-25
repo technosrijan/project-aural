@@ -28,7 +28,15 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
     if (l.backendNodeId) try { const n = await cdp.send('DOM.describeNode', { backendNodeId: l.backendNodeId }) as any; who = `${n.node.nodeName} ${(n.node.attributes ?? []).slice(0, 2).join(' ').slice(0, 90)}`; } catch { /* gone */ }
     out.push(`${l.width}x${l.height} ${who}`);
     // the page itself (hidden behind the picture), the picture, and the bare sheet that takes the touches (nothing painted on it)
-    if (l.width * l.height > 915 * 412 * 0.5 && !/^#document|^CANVAS id game|input-layer/.test(who)) big.push(who);
+    if (l.width * l.height > 915 * 412 * 0.5 && !/^#document|^CANVAS id game/.test(who)) {
+      // what is really drawn on it: a sheet with nothing on it, or an invisible one, is left out by Chrome itself
+      const see = await page.evaluate((c) => { const e = [...document.querySelectorAll('body *')].find((x) => `class ${x.getAttribute('class')}` === c || `id ${x.id}` === c); return e ? getComputedStyle(e).opacity : '1'; }, who.replace(/^\w+ /, ''));
+      const snap = await cdp.send('LayerTree.makeSnapshot', { layerId: l.layerId }).catch(() => null) as any;
+      const log = snap ? (await cdp.send('LayerTree.snapshotCommandLog', { snapshotId: snap.snapshotId }) as any).commandLog as any[] : [];
+      const draws = log.map((x) => x.method).filter((m) => /^draw/i.test(m));
+      console.log(`BIG ${who}: opacity ${see}, draws ${draws.length} ${JSON.stringify(log).slice(0, 1500)}`);
+      if (+see > 0 && draws.length) big.push(who);
+    }
   }
   console.log(`LAYERS ${out.length}\n${out.join('\n')}`);
   await page.screenshot({ path: 'test-results/screens/layers-chrome.png' });
