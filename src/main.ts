@@ -56,7 +56,7 @@ import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
-import { applyPlayInsets, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { applyPlayInsets, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
@@ -247,12 +247,11 @@ let probing = 0, probeOf = 0;
 let probed = false, drewLast = false;
 function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = true; refreshMeter.clear(); }
 function keepAuto(): void { try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto.save())); } catch { /* private mode */ } }
-/** The renderer takes on what was picked. Fewer samples or pixels means new buffers, so in a fight only `soft` changes are made. */
-function useAuto(soft = false): void {
+/** The renderer takes on what was picked. (New buffers cost a frame or so; it only ever goes up at a calm moment, and down on a phone that is late anyway.) */
+function useAuto(): void {
   const g = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
   const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
   gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
-  if (soft && heavy) return;
   gfx.look = g;
   if (heavy) gfx.resize();
 }
@@ -342,6 +341,8 @@ applyPlayInsets();
 // the controls can move (layout editor, presets): keep the minimap clear of them
 setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } keepAwake(base() !== 'lobby'); }, 2000);
 window.addEventListener('resize', onResize);
+// Android: the status bar goes. Coming out of it (the back gesture) lets go of every finger, so nobody runs on by themselves
+fullScreen(() => { controls.releaseAll(); lastFrame = 0; setTimeout(onResize, 250); });
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 onResize(); // the phone may have been turned while all of the above was being built
 
@@ -939,7 +940,7 @@ function frame(now: number): void {
   // how fast the screen itself runs, read off refreshes nothing was drawn on
   if (!byHand) {
     const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0);
-    if (hz) { probing = 0; if (hz !== auto.refresh || auto.wantProbe) { auto.setRefresh(hz); pacer.reset(); keepAuto(); } }
+    if (hz) { probing = 0; if (auto.setRefresh(hz)) { pacer.reset(); keepAuto(); } }
     if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.wantProbe = false; }
   }
   // the frame rate it is locked to: the refreshes in between are left out, evenly
@@ -1236,17 +1237,17 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (gfx.look.dynamicResolution && !lab.running) {
-    // the floor it was picked for counts at once; new buffers wait for a calm moment
-    const floor = tuning.render.auto ? auto.graphics.minScale : gfx.look.minScale;
-    gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
+  if (lab.running) { gfx.scale = 1; drs.reset(1); } else {
+    const room = gfx.look.dynamicResolution;
+    const floor = room ? gfx.look.minScale : 1;
+    if (room) gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
+    else { gfx.scale = gfx.look.renderScale; drs.reset(gfx.scale); }
     // out of the fight, or in the buy phase: nobody minds a hitch now
     const mt = sim.match, calm = !you.alive || (!!mt && (mt.phase === Phase.Buy || mt.phase === Phase.Over));
     if (!stats.warm || panel.open) auto.pause();
-    else if (auto.frame(dtMs, performance.now() - cpu0, gfx.scale, floor, calm)) { pacer.reset(); useAuto(!calm); keepAuto(); }
-    else if (calm) useAuto();
+    else if (auto.frame(dtMs, performance.now() - cpu0, room ? gfx.scale : 1, floor, calm)) { pacer.reset(); useAuto(); keepAuto(); }
     if (auto.wantProbe && !probing) probeScreen(3);
-  } else { gfx.scale = gfx.look.renderScale; drs.reset(gfx.scale); }
+  }
   sky.update(gfx.camera.position);
   world.tick(now / 1000, gfx.camera);
   gfx.vignette = 1;

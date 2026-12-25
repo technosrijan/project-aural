@@ -61,7 +61,7 @@ export function guessLevel(gpu: string): number {
   return 0;
 }
 
-export interface Saved { v: 1; gpu: string; build: string; level: number; fps: number; refresh: number; fails: Record<string, number> }
+export interface Saved { v: 1; gpu: string; build: string; level: number; fps: number; refresh: number; fails: Record<string, number>; note?: string }
 export interface Choice {
   /** the player lets the game pick the graphics */
   graphics: boolean;
@@ -92,6 +92,7 @@ export class AutoTune {
   private clean = 0;
   private sinceProbe = 1e9;
   private skip = 1;
+  private odd = 0;
   private climbed = false;
   private trial: { level: number; own: number; key: string; left: number; bad: number } | null = null;
 
@@ -102,12 +103,12 @@ export class AutoTune {
       if (saved.refresh >= 24 && saved.refresh <= 400) this.refresh = saved.refresh;
       if (saved.fps > 0) { this.own = saved.fps; this.fresh = false; }
       // a new version may draw differently, so what failed before may be tried again
-      if (saved.build === build) this.fails = { ...saved.fails };
+      if (saved.build === build) { this.fails = { ...saved.fails }; this.note = saved.note ?? ''; }
     }
     this.settle();
   }
 
-  save(): Saved { return { v: 1, gpu: this.gpu, build: this.build, level: this.level, fps: this.own, refresh: this.refresh, fails: { ...this.fails } }; }
+  save(): Saved { return { v: 1, gpu: this.gpu, build: this.build, level: this.level, fps: this.own, refresh: this.refresh, fails: { ...this.fails }, note: this.note }; }
 
   choose(c: Choice): void {
     if (c.graphics === this.choice.graphics && c.fps === this.choice.fps) return;
@@ -137,13 +138,13 @@ export class AutoTune {
     this.fps = this.choice.fps ? this.under(this.choice.fps) : this.own;
   }
 
-  /** What a probe, or the screen itself, says it runs at. */
-  setRefresh(hz: number): void {
+  /** What a probe, or the screen itself, says it runs at. True when that is news. */
+  setRefresh(hz: number): boolean {
     this.wantProbe = false; this.sinceProbe = 0;
     const was = this.refresh, r = snapHz(hz);
-    if (!(r >= 20)) return;
-    if (this.fresh) { this.fresh = false; this.own = 0; this.refresh = r; this.settle(); this.forget(); return; }
-    if (r === was) return;
+    if (!(r >= 20)) return false;
+    if (this.fresh) { this.fresh = false; this.own = 0; this.refresh = r; this.settle(); this.forget(); return true; }
+    if (r === was) return false;
     // the same frames a second on a screen that changed speed (battery saver, Low Power Mode, 60 to 120), and
     // back again when it goes back
     const want = this.held || this.own;
@@ -151,6 +152,7 @@ export class AutoTune {
     this.own = this.near(want);
     this.held = this.own === want ? 0 : want;
     this.settle(); this.forget();
+    return true;
   }
   private held = 0;
 
@@ -169,6 +171,10 @@ export class AutoTune {
     if (this.t < WINDOW_MS) return calm && this.climb();
     const missing = 1 - (this.shown * this.targetMs) / this.t, cpu = this.cpu / this.shown, secs = this.t / 1000;
     this.t = this.shown = this.cpu = 0;
+    // more frames than the screen was thought to show, or far fewer for a while: look at the screen again first
+    // (battery savers and Low Power Mode change its speed)
+    this.odd = missing < -0.15 || missing > 0.18 ? this.odd + 1 : 0;
+    if (this.odd >= 2 && this.sinceProbe > 20) { this.wantProbe = true; this.odd = 0; this.sinceProbe = 0; return false; }
     // the first window after a change is the change settling
     if (this.skip > 0) { this.skip--; return false; }
     this.busyCode = cpu > this.targetMs * 0.75;
@@ -178,10 +184,8 @@ export class AutoTune {
     this.recent.push(missing > AWFUL ? 2 : bad ? 1 : 0);
     if (this.recent.length > 4) this.recent.shift();
     if (!bad) return calm && this.climb();
-    // slower than it should be: first make sure of the screen's own speed, which battery savers change
-    if (this.sinceProbe > 20) { this.wantProbe = true; }
     if (scale > floor + 0.005 && !this.busyCode) return false; // dynamic resolution still has room
-    if (this.recent.reduce((a, b) => a + b, 0) < 3 || this.wantProbe) return false;
+    if (this.recent.reduce((a, b) => a + b, 0) < 3) return false;
     return this.stepDown();
   }
 
