@@ -3,6 +3,7 @@
 An original tactical FPS that runs as an iPhone Home Screen web app: no app store, no download screen, playable offline once loaded.
 
 - **Seven modes:** Strike (plant or stop the charge), Retake, Duel, Team deathmatch, Deathmatch, Gun ladder and Practice, against bots or with friends.
+- **Bots that play the mode:** they go with you to the site you pick, defuse and cover each other, guard a plant and clear out before it goes off. Easy, Normal and Hard aim, react and team up differently; they hear and see only what a person there could.
 - **Eight maps:** Piazza, Bazaar, Relay, Kora, Cayo, Hanabi, Jantar (Jaipur: the Jantar Mantar and the Hawa Mahal) and Taj (Agra: the forecourt of the Taj Mahal).
 - **Fifteen guns**, each with its own sight, sound, recoil and three finishes.
 - **Eight agents**, all in full armour, no faces: Riff (guitar gear), Tiffin (delivery rider), Drizzle (raincoat), Nilnil (goalkeeper), Hustle (mirror ball), Floatie (lifeguard), Shutter (photographer) and B4 (snack machine). They move the same and are hit the same; each has a look and a lobby animation of their own.

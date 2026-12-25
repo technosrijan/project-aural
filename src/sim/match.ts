@@ -247,7 +247,7 @@ export function botBuy(sim: Sim, a: Actor): void {
   // each bot has its taste: which rifle, which cheap gun, whether it snipes
   const taste = a.index * 7 + sim.match!.round;
   const gunItem = (key: string): Item => (GUN_ITEM + GUN_IDS[key]) as Item;
-  if (!a.w.has(0) && c >= 4600 + 1000 && a.index % 5 === 3 && sim.match!.round > 1) {
+  if (!a.w.has(0) && c >= 4600 + 1000 && a.index % 5 === 3 && sim.match!.round > 1 && sim.botsScope) {
     applyBuy(sim, a, Item.Sniper);
     applyBuy(sim, a, Item.HeavyShield);
   } else if (!a.w.has(0) && c >= 2900 + 400 && sim.match!.round > 1) {
@@ -259,7 +259,7 @@ export function botBuy(sim: Sim, a: Actor): void {
     applyBuy(sim, a, Item.LightShield);
   } else if (!a.w.has(0) && c >= 1100 + 400 && sim.match!.round > 1) {
     // can't afford a rifle: an SMG, a shotgun or a cheap scoped gun, picked by who the bot is
-    applyBuy(sim, a, [Item.Smg, Item.Shotgun, gunItem('rattler'), gunItem('brawler'), gunItem('kestrel')][taste % 5]);
+    applyBuy(sim, a, [Item.Smg, Item.Shotgun, gunItem('rattler'), gunItem('brawler'), sim.botsScope ? gunItem('kestrel') : Item.Smg][taste % 5]);
     applyBuy(sim, a, Item.LightShield);
   } else if (a.w.has(0)) {
     if (a.load.credits >= 1000) applyBuy(sim, a, Item.HeavyShield);

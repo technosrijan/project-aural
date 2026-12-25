@@ -112,6 +112,12 @@ export class Smokes {
     return left >= this.def.fadeS ? 1 : left / this.def.fadeS;
   }
 
+  /** A smoke that's up (or on its way) within r metres of a point. */
+  near(t: number, x: number, z: number, r: number): boolean {
+    for (let i = 0; i < this.cap; i++) if (this.endTick[i] >= t && Math.hypot(this.x[i] - x, this.z[i] - z) < r) return true;
+    return false;
+  }
+
   /** True if any smoke at tick t blocks the line from a to b. */
   blocks(t: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     const dx = bx - ax, dy = by - ay, dz = bz - az;

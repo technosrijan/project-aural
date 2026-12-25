@@ -91,6 +91,32 @@ export class NavGraph {
     return Math.hypot(this.x[a] - this.x[b], this.y[a] - this.y[b], this.z[a] - this.z[b]);
   }
 
+  /** The nav point nearest on foot from start that `want` says yes to, or -1. Allocates nothing. */
+  nearestOnFoot(start: number, want: (i: number) => boolean): number {
+    const g = this.g, st = this.state, open = this.open;
+    st.fill(0);
+    let openN = 0;
+    g[start] = 0; st[start] = 1; open[openN++] = start;
+    while (openN > 0) {
+      let bi = 0;
+      for (let i = 1; i < openN; i++) if (g[open[i]] < g[open[bi]]) bi = i;
+      const cur = open[bi];
+      open[bi] = open[--openN];
+      if (want(cur)) return cur;
+      st[cur] = 2;
+      for (let k = 0; k < MAX_DEG; k++) {
+        const nb = this.adj[cur * MAX_DEG + k];
+        if (nb < 0) break;
+        if (st[nb] === 2 || (this.allowed && !this.allowed[nb])) continue;
+        const ng = g[cur] + this.dist(cur, nb);
+        if (st[nb] === 1 && ng >= g[nb]) continue;
+        g[nb] = ng;
+        if (st[nb] !== 1) { st[nb] = 1; open[openN++] = nb; }
+      }
+    }
+    return -1;
+  }
+
   /**
    * A* from start to goal. Writes the node sequence (start first) into out and
    * returns its length, or 0 if there is no path. Allocates nothing.
