@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // real touches on the real buttons, with the frames turned by hand so a slow machine sees what a phone does
 test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the buttons as they were', async ({ page }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 852, height: 393 });
@@ -10,14 +10,14 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 10, null, { timeout: 60000 });
   await page.evaluate(() => {
     const a = (window as any).__aural, w = window as any;
-    a.tuning.hud.fireLeft.visible = true; a.hud.layout(); a.setView(0, 0); a.sim.you.godMode = true;
+    a.tuning.hud.fireLeft.visible = true; a.hud.layout(); a.setView(0, 0); a.sim.you.godMode = true; a.gfx.forceScale = 0.15;
     const at = (id: string) => { const r = document.querySelector(`.hud-${id}`)!.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
     const ids: Record<string, number> = { fire: 41, fireLeft: 42, ads: 43, reload: 44 };
     w.touch = (type: string, id: string) => document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(type, { ...at(id), pointerId: ids[id], pointerType: 'touch', bubbles: true, cancelable: true }));
     w.gun = (key: string, mag?: number) => {
       const p = a.sim.you, g = a.sim.defs.findIndex((d: any) => d.name === key);
       p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = p.w.reloadT = 0; if (mag !== undefined) p.w.mag[0] = mag;
-      a.controls.ads = false; a.stepFrames(70);
+      a.controls.ads = false; a.stepFrames(17);
     };
     w.is = () => { const p = a.sim.you; return { mag: p.w.mag[0], ads: a.controls.ads, reload: p.w.reloadT > 0 }; };
     w.play = (...does: (string | number)[]) => { for (const d of does) { if (typeof d === 'number') a.stepFrames(d); else { const [t, id] = d.split(' '); w.touch(t === '+' ? 'pointerdown' : 'pointerup', id); } } return w.is(); };
@@ -63,6 +63,17 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
     expect((await play(4)).ads).toBe(false);
   }
   await set('right');
+  // running: the shot stops the run, which goes on by itself once the sights are down again
+  const stick = (type: string, y: number) => page.evaluate(([t, y]) => document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(t as string, { clientX: 170, clientY: y as number, pointerId: 45, pointerType: 'touch', bubbles: true, cancelable: true })), [type, y] as const);
+  const running = () => page.evaluate(() => (window as any).__aural.controls.sprint);
+  await gun('Tempest');
+  await stick('pointerdown', 280); await stick('pointermove', 200); await stick('pointermove', 90); await play(2);
+  expect(await running()).toBe(true);
+  expect((await play('+ fire', 12)).ads).toBe(true);
+  expect(await running()).toBe(false);
+  expect((await play('- fire', 40)).ads).toBe(false);
+  expect(await running()).toBe(true);
+  await stick('pointerup', 90); await play(2);
   // the last round: the sights drop for the reload, and come back with the finger still down
   await gun('Tempest', 2);
   expect(await play('+ fire', 40)).toMatchObject({ mag: 0, ads: false, reload: true });
@@ -72,7 +83,9 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   // a sniper: hold to scope in, let go to shoot; the aim button calls it off, and so does a reload
   await gun('Longshot');
   expect(await play('+ fire', 40)).toMatchObject({ mag: 5, ads: true });
+  await page.evaluate(() => { const a = (window as any).__aural; a.gfx.forceScale = 0; a.stepFrames(2); });
   await page.screenshot({ path: 'test-results/screens/fire-aims-scope.png' });
+  await page.evaluate(() => { (window as any).__aural.gfx.forceScale = 0.15; });
   expect(await play('- fire', 2)).toMatchObject({ mag: 4 });
   expect((await play(30)).ads).toBe(false);
   for (const off of ['ads', 'reload']) {
