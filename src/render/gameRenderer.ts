@@ -7,6 +7,7 @@ import {
 import type { Tuning } from '../config/tuning';
 import type { Graphics } from '../game/autoTune';
 import { LOOK } from './look';
+import { mark } from '../debug/glitchLog';
 export { ResolutionController } from './resolution';
 import type { Camera, Object3D } from 'three';
 
@@ -62,7 +63,14 @@ export class GameRenderer {
 
   /** the lobby: drawn at the screen's own full sharpness, which a match can't afford */
   private fine = false;
-  setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.resize(); } }
+  /** true when that changed something */
+  setFine(on: boolean): boolean { if (on === this.fine) return false; this.fine = on; this.resize(); return true; }
+
+  /**
+   * The canvas has been emptied (a new size, a warm-up draw) and holds no picture until the next render(). The frame loop
+   * must not leave such a refresh out: a phone would show whatever its GPU had lying there.
+   */
+  stale = true;
 
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
@@ -173,19 +181,23 @@ export class GameRenderer {
     this.resize();
   }
 
-  /** Call on resize / orientation change. Reallocates the render target. */
+  /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
+    const css = `${cssW}x${cssH}`;
+    if (this.rt && this.rt.width === this.width && this.rt.height === this.height && this.rt.samples === samples && css === this.css) { this.updateProjection(false); return; }
+    this.css = css; this.stale = true;
+    mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}`);
     this.renderer.setSize(this.width, this.height, false);
     this.canvas.style.width = cssW + 'px';
     this.canvas.style.height = cssH + 'px';
     this.rt?.dispose();
     this.rt = null;
     this.rt = new WebGLRenderTarget(this.width, this.height, {
-      samples: this.look.msaa ? 4 : 0,
+      samples,
       colorSpace: SRGBColorSpace,
       minFilter: LinearFilter,
       magFilter: LinearFilter,
@@ -203,6 +215,8 @@ export class GameRenderer {
     this.blitMat.needsUpdate = true;
     this.updateProjection(false);
   }
+
+  private css = '';
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
   /** ads: 0 hip to 1 fully aimed (or a boolean) */
@@ -277,6 +291,7 @@ export class GameRenderer {
       r.render(this.blitScene, this.blitCamera);
       if (overlay) { r.clearDepth(); r.render(overlay.scene, overlay.camera); }
     } catch (e) { console.warn('warm draw', e); }
+    this.stale = true;
     r.setScissorTest(false);
     r.autoClear = true;
     r.setRenderTarget(null);
@@ -313,6 +328,7 @@ export class GameRenderer {
       r.autoClear = true;
     }
     rt.texture.repeat.set(w / this.width, h / this.height);
+    this.stale = false;
     r.setRenderTarget(null);
     r.render(this.blitScene, this.blitCamera);
     if (overlay && !gunInside) {

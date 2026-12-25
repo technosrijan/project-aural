@@ -13,6 +13,7 @@ import { buildSeaMesh } from './seaMesh';
 import { buildFoliageMesh } from './foliageMesh';
 import { MAP } from '../sim/map';
 import { LOOK } from './look';
+import { mark } from '../debug/glitchLog';
 import { applySettle } from '../world/coplanar';
 import { Skin } from '../world/skin';
 import type { Parts } from '../world/rows';
@@ -677,7 +678,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); })
           .catch((e) => console.warn('sharp textures', e));
       }, 500);
     });
@@ -693,7 +694,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     // the same numbers and textures as the one shader: both read the one set
     const parts = [PART_WINDOW, PART_FLOOR, PART_WALL].map((k) => new ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: mat.uniforms, defines: { PART: k, LIGHT: 1 } }));
     if (!ready) { light = parts; use(parts); return; }
-    ready(new Mesh(world[0].geometry, parts)).then(() => { light = parts; if (wantLight) use(parts); }, (e) => console.warn('light shaders', e));
+    ready(new Mesh(world[0].geometry, parts)).then(() => { mark('lighter painting ready'); light = parts; if (wantLight) use(parts); }, (e) => console.warn('light shaders', e));
   };
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();

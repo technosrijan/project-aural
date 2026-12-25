@@ -76,12 +76,28 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
     for (let i = 0; i < 6000 && t.fps > 40; i++) t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false);
     a.stepFrames(24, 1000 / 120); const n0 = a.stats.totalFrames; a.stepFrames(24, 1000 / 120);
     const r = { fps: t.fps, level: t.level, drawn: a.stats.totalFrames - n0, says: t.say(), rates: t.rates };
-    a.stepFrames(0); return r;
+    // a refresh the lock would leave out is drawn after all when the canvas has just been emptied
+    a.stepFrames(1, 40); const n1 = a.stats.totalFrames;
+    a.stepFrames(1, 1000 / 120); const skipped = a.stats.totalFrames - n1;
+    a.gfx.setFine(true); a.gfx.setFine(false); a.stepFrames(1, 1000 / 240);
+    const forced = a.stats.totalFrames - n1;
+    a.stepFrames(0); return { ...r, skipped, forced };
   });
+  expect([after.skipped, after.forced]).toEqual([0, 1]);
   expect(after.fps).toBe(40);
   expect(Math.abs(after.drawn - 8)).toBeLessThanOrEqual(1);
   expect(after.says).toContain('40 fps');
   await page.evaluate(() => (window as any).__aural.menu());
+  await page.locator('.ss-act[data-a=settings]').click();
+  // the glitch report: what happened lately, in words, and nothing typed by anyone
+  await page.locator('.st-cat[data-cat=performance]').click();
+  await page.locator('.st-row[data-id=glitch] button').last().click();
+  const report = JSON.parse(await page.locator('.bench-modal textarea').inputValue());
+  expect(report.log.join('\n')).toMatch(/screen: lobby/);
+  expect(report.log.join('\n')).toMatch(/picture \d+x\d+/);
+  expect(report.contextLost).toBe(false);
+  await page.screenshot({ path: 'test-results/screens/glitch-report.png' });
+  await page.locator('.bench-modal [data-a=close]').click();
   await page.locator('.ss-act[data-a=settings]').click();
   await page.locator('.st-cat[data-cat=graphics]').click();
   const row = page.locator('.st-row[data-id=fps]');

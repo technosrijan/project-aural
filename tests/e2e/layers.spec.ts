@@ -40,6 +40,13 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   }
   console.log(`LAYERS ${out.length}\n${out.join('\n')}`);
   await page.screenshot({ path: 'test-results/screens/layers-chrome.png' });
+  // back to the lobby: the picture waits behind a dark sheet while its new size fills, then comes in
+  const veil = await page.evaluate(async () => {
+    const a = (window as any).__aural, v = document.getElementById('veil')!; a.menu(); a.stepFrames(1);
+    const first = v.classList.contains('on'); a.stepFrames(8); const after = v.classList.contains('on'); a.stepFrames(0);
+    return { first, after };
+  });
+  expect(veil).toEqual({ first: true, after: false });
   // full screen: a tap asks for it, coming back out lets go of everything, and the next tap asks again
   const asks = await page.evaluate(async () => {
     let n = 0;

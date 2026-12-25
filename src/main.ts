@@ -54,6 +54,7 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
 import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
+import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
 import { applyPlayInsets, isAndroid, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
@@ -102,6 +103,7 @@ document.documentElement.classList.toggle('android', isAndroid);
 const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
+watch(canvas);
 const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
@@ -289,6 +291,7 @@ const panel = new SettingsScreen(tuning, {
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
+  glitchReport: () => showGlitches(),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => base() === 'play',
@@ -394,6 +397,15 @@ let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, lastTouchAt = 0;
 window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
+/**
+ * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
+ * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
+ */
+const veil = isAndroid ? document.createElement('div') : null;
+if (veil) { veil.id = 'veil'; document.body.appendChild(veil); }
+let curtainFor = 0;
+function curtain(): void { if (veil) { veil.classList.add('on'); curtainFor = 6; } }
+
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
   menuHidden = false;
@@ -402,7 +414,7 @@ function restoreAfterMenu(): void {
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
   menuAgents.mesh.visible = false;
   if (stageShadow) stageShadow.mesh.visible = false;
-  gfx.setFine(false);
+  if (gfx.setFine(false)) curtain();
   gfx.scale = lobbyScale = 1;
 }
 
@@ -483,6 +495,7 @@ function startMatch(): void {
 
 /** What every match start shows, on your own or with friends: HUD, intro, sounds. */
 function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
+  mark(`match: ${kind}`);
   const setup = { rules };
   matchHud.economy = kind === 'strike';
   sim.you.look = profile().agent;
@@ -508,6 +521,7 @@ function afterMatchStart(kind: MatchKind, rules: MatchRules): void {
 }
 
 function startPractice(): void {
+  mark('practice');
   clearPlay();
   sim.startPractice();
   matchHud.setMatch(false);
@@ -594,6 +608,14 @@ function benchSummary(r: Record<string, number>): string {
 
 function showPlayLog(): void {
   showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
+}
+/** For a glitch: what happened in the last minutes, and on what phone. The GPU's error flag is only read here, because asking stalls it. */
+function showGlitches(): void {
+  const gl = gfx.renderer.getContext(), mem = gfx.renderer.info.memory;
+  showFigures('Glitch report', '<p>Open this right after a glitch, copy it and send it on. It holds nothing about your friends or your room.</p>', {
+    glitch: 1, build: __BUILD_ID__, map: MAP.id, gpu: gfx.gpuName, picture: `${gfx.width}x${gfx.height}`, screen: `${screen.width}x${screen.height} at ${devicePixelRatio}`, standalone: isStandalone,
+    ...picked(), glError: gl.getError(), contextLost: gl.isContextLost(), textures: mem.textures, geometries: mem.geometries, userAgent: navigator.userAgent, now: `${base()}${net ? `, with friends as ${net.role}` : ''}`, log: lines(),
+  });
 }
 function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
 
@@ -871,6 +893,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
 
 /** End screen for whatever mode just finished. */
 function showResults(): void {
+  mark('match over');
   const m = sim.match, you = sim.you;
   if (!m) return;
   const rows = scoreRows(), ffa = isFfaKind(m.kind);
@@ -952,15 +975,18 @@ function frame(now: number): void {
   // how fast the screen itself runs, read off refreshes nothing was drawn on
   if (!byHand) {
     const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0);
-    if (hz) { probing = 0; if (auto.setRefresh(hz)) { pacer.reset(); keepAuto(); } }
+    if (hz) { probing = 0; if (auto.setRefresh(hz)) { pacer.reset(); keepAuto(); mark(`screen ${auto.refresh} Hz, ${auto.fps} fps`); } }
+    if (gfx.stale) probing = 0; // nothing on the canvas: this one is needed
     if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.wantProbe = false; }
   }
   // the frame rate it is locked to: the refreshes in between are left out, evenly
   // (the performance check always aims for 60, so its figures compare from phone to phone)
-  if (lastFrame && !dueNow(now, lastFrame, lab.running ? Math.max(1, Math.round(auto.refresh / 60)) : auto.every, auto.refresh)) { drewLast = false; return; }
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? Math.max(1, Math.round(auto.refresh / 60)) : auto.every, auto.refresh)) { drewLast = false; return; }
   drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
+  if (dtMs > 2.5 * auto.targetMs && dtMs > 60 && !byHand) markLate(dtMs);
+  if (curtainFor > 0 && --curtainFor === 0) veil!.classList.remove('on');
   // a friends' room can be open over a match that goes on
   const inMenu = base() === 'lobby' || (base() === 'friends' && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
@@ -1257,7 +1283,7 @@ function frame(now: number): void {
     // out of the fight, or in the buy phase: nobody minds a hitch now
     const mt = sim.match, calm = !you.alive || (!!mt && (mt.phase === Phase.Buy || mt.phase === Phase.Over));
     if (!stats.warm || panel.open || !autoOn) auto.pause();
-    else if (auto.frame(dtMs, performance.now() - cpu0, room ? gfx.scale : 1, floor, calm)) { pacer.reset(); useAuto(); keepAuto(); }
+    else if (auto.frame(dtMs, performance.now() - cpu0, room ? gfx.scale : 1, floor, calm)) { pacer.reset(); useAuto(); keepAuto(); mark(`now ${auto.fps} fps, ${LEVELS[auto.level].name}`); }
     if (auto.wantProbe && !probing) probeScreen(3);
   }
   sky.update(gfx.camera.position);
@@ -1559,7 +1585,6 @@ function enterPlay(): void {
   lastFrame = 0;
   auto.matchStart(); useAuto();
   warmPlay();
-  probeScreen(8);
   hud.layout();
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
 }
@@ -1593,7 +1618,6 @@ function begin(c: MenuChoice): void {
   // gyro set to on in a saved tuning: ask now, while we are inside the tap
   if (tuning.gyro.mode !== 'off') void controls.requestGyro();
   warmPlay();
-  probeScreen(8);
 }
 
 (window as any).__aural = {
@@ -1686,7 +1710,7 @@ function showMenu(): void {
  * and stays there until the next match; the menu's own words are never touched by this.
  */
 function lobbyPace(now: number): void {
-  gfx.setFine(true);
+  if (gfx.setFine(true)) curtain();
   const dt = now - lobbyAt;
   lobbyAt = now;
   // only while it draws every refresh, and once it has settled in
@@ -1699,7 +1723,7 @@ function lobbyPace(now: number): void {
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
-  if (boot?.finished !== false && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
+  if (boot?.finished !== false && !gfx.stale && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
   const squad = agentsReady;
   lobbyPace(now);
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
