@@ -42,8 +42,8 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   await page.screenshot({ path: 'test-results/screens/layers-chrome.png' });
   // back to the lobby: the picture waits behind a dark sheet while its new size fills, then comes in
   const veil = await page.evaluate(async () => {
-    const a = (window as any).__aural, v = document.getElementById('veil')!; a.menu(); a.stepFrames(1);
-    const first = v.classList.contains('on'); a.stepFrames(8); const after = v.classList.contains('on'); a.stepFrames(0);
+    const a = (window as any).__aural, v = document.getElementById('veil')!; a.menu(); a.stepFrames(2); // (an untouched lobby draws every other refresh)
+    const first = v.classList.contains('on'); a.stepFrames(9); const after = v.classList.contains('on'); a.stepFrames(0);
     return { first, after };
   });
   expect(veil).toEqual({ first: true, after: false });
