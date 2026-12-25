@@ -1436,7 +1436,7 @@ test('sights: every gun aimed in, and its reticle on the shot (screenshots of th
     await page.screenshot({ path: `test-results/screens/sight-${g}.png` });
     await expectAimAtShot(page, `gun ${g}`);
     // a phone under load draws fewer pixels: the mark must not move when it does
-    await page.evaluate(() => { const r = (window as any).__aural.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; });
+    await page.evaluate(() => { const a = (window as any).__aural, r = a.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; a.gfx.look = r; }); // (Automatic keeps a set of its own)
     await page.waitForFunction(() => { return (window as any).__aural.gfx.scale === 0.8; });
     await page.waitForTimeout(250);
     await expectAimAtShot(page, `gun ${g} at 80% resolution`);
