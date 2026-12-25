@@ -79,12 +79,12 @@ function kangura(g: Geo, f: Frame, a: number, b: number, y: number, h: number, w
 
 /** Red sandstone lined with marble: a deep arch in a tall frame, two storeys of niches either side, towers at the corners and a row of small domes above. */
 function greatGate(g: Geo, m: LandmarkDef): void {
-  const W = (m.r[2] - m.r[0]) / 2, H = m.h, z = -71.48, f = new Frame([0, 0, z], [-1, 0, 0], [0, 0, 1]), pw = 7.4, open = 4, deep = 8, top = H - 0.4;
+  const W = (m.r[2] - m.r[0]) / 2, H = m.h, z = -71.48, f = new Frame([0, 0, z], [-1, 0, 0], [0, 0, 1]), pw = 7.4, open = 3.96, deep = 8, top = H - 0.4;
   const arch = persian(0, open * 2, 7.6, 12.7, 9), out = 0.04;
   // the middle, standing a little proud: marble corners full of flowers over the arch, a band of inlay round it all
   archWall(g, f, -pw, pw, 0, top, arch, out, RED, INLAY, 2.6, 0.22);
   framed(g, f, -pw, pw, 0, top, 0.34, out + 0.02, MARBLE); framed(g, f, -pw + 0.62, pw - 0.62, 0, top - 0.62, 1.15, out + 0.03, INLAY, 1.4); framed(g, f, -pw + 2.05, pw - 2.05, 0, top - 2.05, 0.14, out + 0.03, MARBLE);
-  for (const sg of [-1, 1]) f.box(g, sg * pw - 0.02, sg * pw + 0.02, 0, top, 0, out, RED, { skip: 1 | 4 | 8 });
+  for (const sg of [-1, 1]) f.box(g, sg * pw - 0.02, sg * pw + 0.02, 0, top, 0, out - 0.005, RED, { skip: 1 | 2 | 4 | 8 });
   // the way through, dim, with the garden bright at its end
   const pts: P2[] = [[-open, 0], ...arch, [open, 0]];
   for (let j = 0; j < 3; j++) for (let k = 0; k + 1 < pts.length; k++) {
@@ -237,7 +237,7 @@ function dalan(g: Geo, m: LandmarkDef): void {
   }
   // the eave, then the parapet: a row of stars between white lines, small battlements over it
   chhajja(g, f, -L, L, top + 0.32, 0.95, RED);
-  f.box(g, -L, L, top, top + 1.5, -h, h, RED, { skip: 4 }); f.box(g, -L - 0.02, L + 0.02, top + 0.42, top + 0.48, h - 0.02, h + 0.03, MARBLE, { skip: 1 | 16 | 32 }); f.box(g, -L - 0.02, L + 0.02, top + 1.34, top + 1.5, -h - 0.04, h + 0.06, MARBLE, {});
+  f.box(g, -L, L, top, top + 1.5, -h, h, RED, { skip: 4 | 8 }); f.box(g, -L - 0.02, L + 0.02, top + 0.42, top + 0.48, h - 0.02, h + 0.03, MARBLE, { skip: 1 | 16 | 32 }); f.box(g, -L - 0.02, L + 0.02, top + 1.34, top + 1.5, -h - 0.04, h + 0.06, MARBLE, {});
   { const n = Math.round((2 * L) / 0.8), w = (2 * L) / n; for (let k = 0; k < n; k++) { const s = -L + w * k; g.quad(f.p(s, top + 0.52, h + 0.012), f.p(s + w, top + 0.52, h + 0.012), f.p(s + w, top + 1.3, h + 0.012), f.p(s, top + 1.3, h + 0.012), f.dir(0, 0, 1), STARS, [[k * 0.5, 0], [k * 0.5 + 0.5, 0], [k * 0.5 + 0.5, 0.5], [k * 0.5, 0.5]]); } }
   kangura(g, f, -L, L, top + 1.5, 0.42, 0.42, h - 0.1, RED);
   for (const s of [-L + 0.5, L - 0.5]) { const p = f.p(s, 0, -0.35); chhatri(g, p[0], top + 1.5, p[2], 0.62, 1.0, RED, 4, 8); }
