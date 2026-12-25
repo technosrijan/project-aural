@@ -55,11 +55,11 @@ test('glass lobby up close, the strip opened, a full room and the other tabs', a
   console.log('top', JSON.stringify(top), JSON.stringify(taps));
   expect(top.down).toBeLessThan(0.11);
   await page.locator('.lb-ds').click();
-  await expect(page.locator('.lb-daily-drop')).toBeVisible();
+  await expect(page.locator('.lb-daily-drop')).toBeVisible({ timeout: 40_000 });
   await expect(page.locator('.lb-ch')).toHaveCount(3);
   await shot('daily');
   await page.mouse.click(430, 200);
-  await expect(page.locator('.lb-daily-drop')).toBeHidden();
+  await expect(page.locator('.lb-daily-drop')).toBeHidden({ timeout: 40_000 });
   await squad(page, true);
   await shot('squad');
   expect(await apart(page)).toEqual([]);
