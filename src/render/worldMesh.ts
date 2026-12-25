@@ -14,6 +14,7 @@ import { buildFoliageMesh } from './foliageMesh';
 import { MAP } from '../sim/map';
 import { LOOK } from './look';
 import { applySettle } from '../world/coplanar';
+import { buildTerrace } from '../world/terrace';
 import { Skin } from '../world/skin';
 import type { Parts } from '../world/rows';
 import { SunShadow } from './sunShadow';
@@ -483,6 +484,8 @@ ${rugGlsl()}
 
 export interface WorldMesh {
   mesh: Group;
+  /** the terrace the lobby's agents stand on; hidden in a match */
+  stage: Mesh | null;
   /** resolves with the bake time in ms when the baked light is in */
   baked: Promise<number>;
   /** resolves when the painted textures are in (false if they failed to load) */
@@ -646,6 +649,17 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   if (K.backdrop === 'sea') mesh.add(buildSeaMesh(K.light));
   const signs = buildSignMesh(plates, K.signs ?? { bg: 0xf3ede2, fg: 0x1f5a5c, edge: 0x1f5a5c }, maxAnisotropy, K.festival ? 0.8 : K.modern ? 0.62 : 0);
   if (signs) mesh.add(signs);
+  // the lobby's terrace: the world's own materials, in plain daylight, drawn only while the lobby is up
+  let stage: Mesh | null = null;
+  if (K.lobby) {
+    const t = buildTerrace(K, [K.lobby[0], K.lobby[1], K.lobby[2]], K.lobby[3]), q = new BufferGeometry();
+    q.setIndex(new BufferAttribute(new Uint16Array(t.idx), 1));
+    const a = attrs(q, t).array as Uint8Array;
+    for (let v = 0; v < t.mat.length; v++) a.fill(Math.round(168 * Math.sqrt(t.light[v * 2])), v * 4, v * 4 + 3);
+    stage = new Mesh(q, mat);
+    stage.name = 'stage'; stage.matrixAutoUpdate = false; stage.frustumCulled = false; stage.visible = false;
+    mesh.add(stage);
+  }
   mesh.matrixAutoUpdate = false;
 
   // the sun's view of the arena (the skyline outside it is always lit)
@@ -684,7 +698,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, baked, textures, sharpen, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  return { mesh, stage, baked, textures, sharpen, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

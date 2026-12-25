@@ -30,6 +30,7 @@ const LOOK: MapDef['look'] = {
   floor: 'paving', inlay: 0xb8a284, cladding: 0x2f8f9c,
   ground: [[-14, 36, 14, 47], [26, -52, 40, -44]], groundTint: [1.08, 0.98, 0.78], groundGrass: 0.12,
   menuView: [-10, 2.2, 38, 0, 0.12],
+  lobby: [21.3, 11.6, 32.8, 1.09],
   rugs: [[-11, 19, -7, 35], [-19, 5, -13, 9]],
   wallUnder: 'stone',
   roofs: 'pitched',
