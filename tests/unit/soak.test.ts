@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
  * nobody leaves the world or turns to NaN, timed matches end, and bots don't stand stuck.
  * Slow (minutes), so it only runs when asked: `SOAK=1 npx vitest run tests/unit/soak.test.ts`.
  */
-const MAPS = ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar'];
+const MAPS = ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj'];
 const MODES = ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder'] as const;
 
 for (const mapId of MAPS) {

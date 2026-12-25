@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
-import { ownSet } from '../world/ownTextures';
+import { ownSet, ownSharp, sharpIndex } from '../world/ownTextures';
 import { loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
 import { HI_LAYERS } from '../world/atlas';
 import { buildSignMesh } from './signMesh';
@@ -60,7 +60,7 @@ const hexRGB = (h: number) => { const c = new Color(h); return [c.r, c.g, c.b]; 
 const PLINTH_LAYER: number = K.plinth === 'panel' ? L.Panel : K.plinth === 'wood' ? L.Siding : L.StoneBase;
 const PLINTH = K.plinth === 'panel' ? 1.05 : 0.62;
 const LS = LAYER_METRES.map((m) => (2 / m).toFixed(4)).join(', ');
-const HI_IDX = Array.from({ length: LAYER_COUNT }, (_, l) => HI_LAYERS.indexOf(l).toFixed(1)).join(', ');
+const HI_IDX = sharpIndex(MAP.id, HI_LAYERS, LAYER_COUNT).map((i) => i.toFixed(1)).join(', ');
 
 /** bare earth where the paving gives way: whole tiles drop out along a ragged edge, earth (and grass) beyond */
 function groundGlsl(): string {
@@ -618,7 +618,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(renderer, maxAnisotropy).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
+        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; })
           .catch((e) => console.warn('sharp textures', e));
       }, 500);
     });

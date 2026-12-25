@@ -103,14 +103,16 @@ export interface MapLook {
   modern?: boolean;
   /** the monastery set: a timber frieze under the roofline, black window surrounds, gilded trim */
   monastery?: boolean;
-  /** what lies outside the arena: a town skyline, or a cliff edge over a sea of cloud with snow peaks */
-  backdrop?: 'town' | 'peaks' | 'sea';
+  /** what lies outside the arena: a town skyline, a cliff edge over a sea of cloud with snow peaks, or a town on three sides and a landmark's garden to the north */
+  backdrop?: 'town' | 'peaks' | 'sea' | 'garden';
   /** the trees in the planters: palms or olives (by default palms with flat roofs, olives with pitched) */
   foliage?: 'palm' | 'olive' | 'sakura';
   /** festival night: lit windows, paper lanterns on the strings overhead, their light on the walls, fireworks */
   festival?: boolean;
   /** the pink city: rose limewash with white painted borders, cusped arches, jharokha bays and domed kiosks (with flat roofs) */
   pink?: boolean;
+  /** old Agra: red sandstone and limewash, marble lines, arcaded shops (with flat roofs) */
+  agra?: boolean;
   /**
    * The map's own painted textures (src/world/ownTextures.ts): they take the places
    * of layers this map never shows, so they cost no extra memory. Which material shows which layer.
@@ -229,9 +231,10 @@ export class MapBuilder {
     }
   }
   /** Floor and 8 m outer walls; the practice range sits behind the divider at z = 48. */
-  shell(): void {
+  shell(northGate = 0): void {
     this.box(0, -0.5, 4, 82, 1, 154, Mat.Floor);           // z -73 .. 81
-    this.wallX(-72, -41, 41, 8);
+    if (northGate) { this.wallX(-72, -41, -northGate, 8); this.wallX(-72, northGate, 41, 8); this.hidden(-northGate, -72.25, northGate, -71.75, 8); }
+    else this.wallX(-72, -41, 41, 8);
     this.wallX(80.5, -41, 41, 8);
     this.wallZ(-40.5, -72, 80.5, 8);
     this.wallZ(40.5, -72, 80.5, 8);

@@ -48,6 +48,7 @@ M = {
  'cayo': dict(sun=(0.28, 0.9, 0.32), zen=0x0f6fd0, mid=0x55b4ee, hor=0xd3f1f8, glow=0xfff6da, cloud=0xffffff, shade=0x9cc6e6, cover=0.7, big=1.15, seed=53, land='islands', near=0x3f8a55, rock=0x5f9a72, haze=0xbfe4f0),
  'hanabi': dict(sun=(0.42, 0.62, -0.36), zen=0x0b1444, mid=0x2c3480, hor=0xd8748a, glow=0xc8d4ff, cloud=0x8a78b8, shade=0x2c2c66, cover=0.5, big=0.9, seed=67, land='nighthills', near=0x141a3c, rock=0x1c2450, haze=0x5c4a80, night=1),
  'jantar': dict(sun=(0.7071, 0.6290, 0.3239), zen=0x2f74cc, mid=0x8dbde8, hor=0xfbe6cc, glow=0xffe2ae, cloud=0xfff6ea, shade=0xb7b6d2, cover=0.42, big=0.9, seed=83, land='hills', near=0x8c8a58, rock=0xa98a68, haze=0xefdcc6),
+ 'taj': dict(sun=(0.6409, 0.5000, 0.5824), zen=0x4f8ad6, mid=0xa9c6ee, hor=0xffdccb, glow=0xffd0a0, cloud=0xfff0ec, shade=0xc0b4d8, cover=0.34, big=0.8, seed=97, land='hills', near=0x8f9a78, rock=0xb09a90, haze=0xf6dcd6),
 }
 
 def paint(name):

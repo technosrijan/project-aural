@@ -8,7 +8,7 @@
 //    movement code, so a bad edge fails the build.
 
 import { Mat, MapBuilder, RANGE_DUMMIES, SHELL_ARENA, inRects, type MapDef, type MapLook, type NavNodeDef, type Rect } from './mapTypes';
-import { DECK_T, bellPosts, blockers, chakraPosts, landmarkFeet, ramPillars, samratShape, samratStone, toriiPosts, type LandmarkDef, type Layout } from './layouts';
+import { DECK_T, bellPosts, blockers, chakraPosts, dalanPillars, landmarkFeet, ramPillars, samratShape, samratStone, toriiPosts, type LandmarkDef, type Layout } from './layouts';
 
 /** Inside face of the outer wall and the range divider: the part a layout fills. */
 const BX0 = -40, BX1 = 40, BZ0 = -71.5, BZ1 = 47.5;
@@ -344,7 +344,7 @@ function route(nav: NavOut, names: readonly string[]): number[] {
 
 export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geom: LayoutGeom } {
   const b = new MapBuilder();
-  b.shell();
+  b.shell(L.northGate);
   const { buildings, solidAt } = townBlocks(L, seed);
   // each house its own paint: a hashed colour that differs from the houses it touches
   const touch = (a: Building, c: Building) => a.x0 <= c.x1 + 0.01 && c.x0 <= a.x1 + 0.01 && a.z0 <= c.z1 + 0.01 && c.z0 <= a.z1 + 0.01;
@@ -425,7 +425,13 @@ export function buildMap(L: Layout, look: MapLook, seed: number): MapDef & { geo
     } else if (m.kind === 'rickshaw') {
       // a low nose, then the cabin
       const zm = z0 + (z1 - z0) * 0.72; b.hidden(x0, z0, x1, zm, m.h); b.hidden(x0, zm, x1, z1, 1.05);
-    } else if (m.kind === 'pagoda' || m.kind === 'hawamahal') {
+    } else if (m.kind === 'dalan') {
+      for (const p of dalanPillars(m)) b.hidden(p[0], p[1], p[2], p[3], m.h);
+    } else if (m.kind === 'parda') {
+      b.hidden(x0, z0, x1, z1, m.h);
+    } else if (m.kind === 'tonga') {
+      b.hidden(x0, z0, x1, z1, m.h);
+    } else if (m.kind === 'pagoda' || m.kind === 'hawamahal' || m.kind === 'darwaza' || m.kind === 'chabutra' || m.kind === 'naubat') {
       // it rises out of the town blocks round it, which are its collision
     } else if (m.kind === 'toro') {
       // a stone lantern: cover about chest high (all dressed)

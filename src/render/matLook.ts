@@ -45,7 +45,7 @@ export const N_MATS = 29;
 /** what each of the eight house paints lies on (-1: the map's own plaster or concrete), and how much that lifts the paint */
 export function wallLook(): { layer: number[]; lift: number[] } {
   const K = MAP.look;
-  return MAP.geom ? wallLayers(townOf({ roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea', pink: K.pink })) : { layer: Array(8).fill(-1), lift: Array(8).fill(1) };
+  return MAP.geom ? wallLayers(townOf({ roofs: K.roofs, modern: K.modern, monastery: K.monastery, festival: K.festival, harbour: K.backdrop === 'sea', pink: K.pink, agra: K.agra })) : { layer: Array(8).fill(-1), lift: Array(8).fill(1) };
 }
 
 /** each painted layer's average colour (linear), for the light bake; from tex.ts's own pixels */
@@ -72,5 +72,6 @@ export function matLook(): { tint: Color[]; layer: number[]; under: number[]; gl
   }
   // a landmark map's own pictures, which stand in for layers it never shows
   for (const [m, l] of Object.entries(K.own ?? {})) layer[+m] = l!;
+  if (K.own) under[Mat.Facade] = L.StoneBase; // (and it shows no brick)
   return { tint, layer, under, glow };
 }

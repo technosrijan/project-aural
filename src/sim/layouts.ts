@@ -36,8 +36,15 @@ export const DECK_T = 0.35;
  *  - bowl: a marble bowl sunk in a plinth
  *  - chakra: a brass ring hung between two pillars, long along x
  *  - rickshaw: a parked auto-rickshaw, long along z
+ * The Taj Mahal's forecourt (drawn by src/world/agra.ts):
+ *  - darwaza: the great gate, its garden and the tomb, all beyond the north wall (no collision of its own)
+ *  - dalan: the pillared front of a bazaar arcade, long along z; only the pillars block
+ *  - parda: a screen of pierced stone
+ *  - chabutra: the dressing of a low platform (the layout's own) and of the paths that meet at it
+ *  - naubat: the open edge of the drum house, a deck of the layout's own
+ *  - tonga: a parked two-wheeled carriage, long along z
  */
-export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon' | 'sakura' | 'torii' | 'toro' | 'pagoda' | 'samrat' | 'hawamahal' | 'ramyantra' | 'rashi' | 'bowl' | 'chakra' | 'rickshaw';
+export type LandmarkKind = 'clocktower' | 'fountain' | 'tram' | 'boat' | 'billboard' | 'stupa' | 'bellhouse' | 'wheels' | 'lighthouse' | 'cannon' | 'sakura' | 'torii' | 'toro' | 'pagoda' | 'samrat' | 'hawamahal' | 'ramyantra' | 'rashi' | 'bowl' | 'chakra' | 'rickshaw' | 'darwaza' | 'dalan' | 'parda' | 'tonga' | 'chabutra' | 'naubat';
 export interface LandmarkDef { kind: LandmarkKind; r: Rect; h: number; }
 
 /** A painted place name on the nearest wall, so the callouts players use are on the map itself. */
@@ -110,6 +117,13 @@ export function samratStone(m: LandmarkDef): [number, number, number, number, nu
 /** what of that stands on the ground */
 export const samratFeet = (m: LandmarkDef): CoverDef[] => samratStone(m).filter((b) => b[5] === 0).map(([a, b, c, d, h]) => [a, b, c, d, h] as const);
 
+/** the pillars of a bazaar arcade: one at each end and one every four metres or so */
+export const DALAN_PILLAR = 0.56;
+export function dalanPillars(m: LandmarkDef): Rect[] {
+  const [x0, z0, x1, z1] = m.r, cx = (x0 + x1) / 2, p = DALAN_PILLAR / 2, n = Math.round((z1 - z0) / 4);
+  return Array.from({ length: n + 1 }, (_, k) => { const z = z0 + p + ((z1 - z0 - 2 * p) * k) / n; return [cx - p, z - p, cx + p, z + p] as const; });
+}
+
 /** Every footprint that blocks walking: the cover list plus the landmarks' footprints. */
 export function blockers(L: Layout): CoverDef[] {
   return [...L.cover, ...(L.landmarks ?? []).flatMap((m) => landmarkFeet(m))];
@@ -120,7 +134,8 @@ export function landmarkFeet(m: LandmarkDef): CoverDef[] {
   const [x0, z0, x1, z1] = m.r;
   // a bell house stands on four posts; the bell hangs above head height
   if (m.kind === 'bellhouse') return bellPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
-  if (m.kind === 'pagoda' || m.kind === 'hawamahal') return [];
+  if (m.kind === 'pagoda' || m.kind === 'hawamahal' || m.kind === 'darwaza' || m.kind === 'chabutra' || m.kind === 'naubat') return [];
+  if (m.kind === 'dalan') return dalanPillars(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind === 'ramyantra') return ramPillars(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind === 'chakra') return chakraPosts(m).map(([a, b, c, d]) => [a, b, c, d, m.h] as const);
   if (m.kind === 'samrat') return [[x0, z0, x1, z1, m.h], ...samratFeet(m)];
@@ -156,6 +171,8 @@ export interface Layout {
   /** strings of prayer flags overhead: from (x0, z0) to (x1, z1), hung at height y (to y1 at the far end if given; render only) */
   flags?: readonly (readonly [number, number, number, number, number] | readonly [number, number, number, number, number, number])[];
   landmarks?: readonly LandmarkDef[];
+  /** half the width of a gap in the north wall you can see out through (closed by a railing) */
+  northGate?: number;
   callouts?: readonly CalloutDef[];
   /** town blocks whose centre is inside one of these rects get this height: [x0, z0, x1, z1, h] */
   rise?: readonly (readonly [number, number, number, number, number])[];

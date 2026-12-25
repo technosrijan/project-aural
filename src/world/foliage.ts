@@ -170,7 +170,7 @@ export function fillPlanters(g: FoliageGeo, planters: readonly Planter[], R: () 
 }
 
 /** trees just outside the outer walls, crowns showing over the town; the town's own greenery comes from the kit */
-export function buildFoliage(style: TreeStyle, g = new FoliageGeo()): Foliage {
+export function buildFoliage(style: TreeStyle, g = new FoliageGeo(), openNorth = false): Foliage {
   const R = rng(4242);
   const trunks: number[] = [];
   const ring = (fixed: number, from: number, to: number, alongX: boolean, out: number) => {
@@ -188,7 +188,7 @@ export function buildFoliage(style: TreeStyle, g = new FoliageGeo()): Foliage {
       p += style === 'palm' ? 6 + R() * 7 : 7 + R() * 8;
     }
   };
-  ring(-73, -41, 41, true, -1);
+  if (openNorth) { ring(-73.5, -41, -19, true, -1); ring(-73.5, 19, 41, true, -1); } else ring(-73, -41, 41, true, -1);
   ring(81.5, -41, 41, true, 1);
   ring(-41.5, -72, 81, false, -1);
   ring(41.5, -72, 81, false, 1);

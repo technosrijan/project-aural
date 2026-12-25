@@ -4,6 +4,7 @@ import { BELL_LIP, BELL_TOP, BRIDGE_Y, bellRadius, lighthouseRadius, stupaTiers 
 import { bellPosts, toriiPosts } from '../sim/layouts';
 import { Frame, Geo, type V3 } from './geo';
 import { POSTERS } from './names';
+import { buildAgra } from './agra';
 import { buildJaipur, gateOver } from './jaipur';
 import type { SignPlate } from './signs';
 
@@ -16,7 +17,7 @@ import type { SignPlate } from './signs';
  * dressing never changes how the map plays; anything bigger sits above head height.
  */
 
-export interface LandmarkStyle { roofs: 'pitched' | 'flat'; backdrop?: 'town' | 'peaks' | 'sea'; pink?: boolean }
+export interface LandmarkStyle { roofs: 'pitched' | 'flat'; backdrop?: 'town' | 'peaks' | 'sea' | 'garden'; pink?: boolean; agra?: boolean }
 
 /** where a piece is fixed, for the tests */
 export interface LandmarkAnchor { kind: string; x: number; y: number; z: number }
@@ -44,10 +45,10 @@ export function buildLandmarks(L: Layout, style: LandmarkStyle, g = new Geo(), p
     else if (m.kind === 'torii') torii(g, m);
     else if (m.kind === 'toro') toro(g, m);
     else if (m.kind === 'pagoda') pagoda(g, m);
-    else buildJaipur(g, m, [...L.window, ...L.open.filter((r) => r[2] - r[0] < 2)]);
+    else if (!buildAgra(g, m)) buildJaipur(g, m, [...L.window, ...L.open.filter((r) => r[2] - r[0] < 2)]);
     anchors.push({ kind: m.kind, x: (m.r[0] + m.r[2]) / 2, y: 0, z: (m.r[1] + m.r[3]) / 2 });
   }
-  for (const r of L.bridges ?? []) if (style.pink) gateOver(g, r, Mat.Wall); else bridge(g, r, style);
+  for (const r of L.bridges ?? []) if (style.pink || style.agra) gateOver(g, r, style.agra ? Mat.Stone : Mat.Wall); else bridge(g, r, style);
   loggias(g, L, style);
   windowFrames(g, L);
   if (style.backdrop === 'peaks' || style.backdrop === 'sea') peaks(g, style.backdrop);

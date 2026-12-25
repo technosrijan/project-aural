@@ -24,7 +24,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('landmarks and signs: %s', (_
     const off: string[] = [];
     for (let i = 0; i < geo.pos.length; i += 3) {
       const x = geo.pos[i], y = geo.pos[i + 1], z = geo.pos[i + 2];
-      if (y > 2.3 || y < 0.03) continue;
+      if (y > 2.3 || y < 0.03 || z < -72) continue; // (past the north wall there is only a view)
       let best = Infinity;
       for (const b of solid) best = Math.min(best, dist(b, x, y, z));
       if (best > 0.1) off.push(`${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`);

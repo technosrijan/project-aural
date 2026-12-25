@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Paints the four textures a landmark map has to itself and writes them as one picture:
-src/world/own/own-<id>.webp, 2 by 2 layers of 512 px, in the order src/world/ownTextures.ts lists their layers.
+src/world/own/own-<id>.webp, 2 by 2 layers of 512 px, in the order src/world/ownTextures.ts lists their layers,
+and own-hi-<id>.webp, the same at 1024 px for the sharp set that loads once play has begun.
 They take the place of four base layers that map never shows, so they cost no graphics memory, and they
 are only fetched with the map. Everything is painted here in code: shapes are drawn at four times the size,
 given a painted light from the top left, then brushed over.
@@ -70,8 +71,8 @@ class Paint:
         s *= 1 + noise(3, seed) * wash + noise(24, seed + 1, 3) * grain
         c = np.clip(self.c * s[..., None], 0, 1)
         t = noise(5, seed + 2) * 0.03; c[..., 0] *= 1 + t; c[..., 2] *= 1 - t
-        im = Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((S, S), Image.LANCZOS)
-        return im.filter(ImageFilter.UnsharpMask(0.8, 60, 0))
+        im = Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8))
+        return [im.resize((s, s), Image.LANCZOS).filter(ImageFilter.UnsharpMask(0.8, 60, 0)) for s in (S, 2 * S)]
 
 
 P = lambda x, y: (x * N, (1 - y) * N)          # u, v (v up)
@@ -199,19 +200,131 @@ def peacock():
     return p.done(0.6, 0.05, 0.05, 31)
 
 
+# ------------------------------------------------------------------ Agra
+
+SAND, SAND2, SANDD, MARBLE = 0xb4604e, 0xc67663, 0x7e3a2e, 0xf8f4ee
+# the stones the inlayers cut: carnelian, jade, lapis, jasper, turquoise, onyx, yellow amber
+CARN, JADE, LAPIS, JASP, TURQ, ONYX, AMBER = 0xb8402a, 0x3f7a52, 0x2f4f8f, 0x8a2f2a, 0x3f9a96, 0x2e2a2c, 0xd9982f
+
+
+def veins(p, seed, k=0.2):
+    v = np.abs(noise(3, seed, 5) + 0.25 * noise(9, seed + 1)); p.lay(np.clip(1 - v * 16, 0, 1) * k, 0xc4c0c2)
+
+
+def border(p, a, b, col, h):
+    """a square ring from a to b in from the edges"""
+    p.lay(p.mask(many(rect(a, a, 1 - a, b), rect(a, 1 - b, 1 - a, 1 - a), rect(a, a, b, 1 - a), rect(1 - b, a, 1 - a, 1 - a))), col, h)
+
+
+def jali():
+    """a window of pierced marble in a cusped arch: hexagons and six-pointed stars cut right through, in a sandstone wall"""
+    p = Paint(SAND); border(p, 0.0, 0.03, SAND2, 0.3); border(p, 0.045, 0.057, MARBLE, 0.1)
+    a = cusped(0.5, 0.09, 0.66, 0.74, 0.9, 9)
+    p.lay(p.mask(poly(grow(a, 0.5, 0.5, 1.09))), MARBLE, 0.3); p.lay(p.mask(poly(grow(a, 0.5, 0.5, 1.035))), SAND2, -0.1)
+    for sg in (-1, 1):                                             # a rose of inlay in each upper corner
+        x, y = 0.5 + sg * 0.34, 0.87; p.lay(p.mask(many(*[leaf(x, y, i * math.pi / 3, 0.052, 0.013) for i in range(6)])), MARBLE, 0.1); p.lay(p.mask(disc(x, y, 0.013)), AMBER, 0.05)
+    m = p.mask(poly(a)); p.lay(m, 0x2a1c1e, -0.95)
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32); u, v = xx / N - 0.5, 1 - yy / N - 0.09
+    # the bars: three families of lines a hexagon apart, doubled, leaving stars and hexagons open
+    step = 0.106; lat = np.zeros((N, N), np.float32)
+    for k in range(3):
+        q = (u * math.cos(k * math.pi / 3) + v * math.sin(k * math.pi / 3)) / step
+        for o in (0.27, 0.73): lat = np.maximum(lat, np.clip((0.062 - np.abs(q - np.floor(q) - o)) * 34, 0, 1))
+    p.lay(m * lat, 0xf1e9de, 0.72)
+    for y in (0.09, 0.44): p.lay(m * p_rect(y - 0.012, y + 0.012), MARBLE, 0.8, True)
+    p.lay(m * p_col(0.488, 0.512), MARBLE, 0.8, True)
+    return p.done(0.9, 0.05, 0.05, 51)
+
+
+def p_rect(a, b): z = np.zeros((N, N), np.float32); z[int((1 - b) * N):int((1 - a) * N)] = 1; return z
+def p_col(a, b): z = np.zeros((N, N), np.float32); z[:, int(a * N):int(b * N)] = 1; return z
+
+
+def inlay():
+    """pietra dura: a scroll of flowers in cut stones let into white marble. Tiles both ways."""
+    p = Paint(MARBLE); veins(p, 61)
+    q = 0.0                                                        # stones lie flush, so colour only, with a hair of shadow
+    W = lambda f, col: [p.lay(p.mask(f(dx, dy), 1.2), col, -0.05) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    n = 60; P2 = lambda x, y, a, r: (x + r * math.cos(a), y + r * math.sin(a))
+    for row in (0, 1):                                             # two waving vines; in each bend a tendril curls round a large flower
+        y0 = 0.25 + row * 0.5; sg = 1 if row else -1
+        vine = lambda t: (t, y0 + sg * 0.135 * math.sin(2 * math.pi * t))
+        W(lambda dx, dy: line([(vine(i / n)[0] + dx, vine(i / n)[1] + dy) for i in range(n + 1)], 0.009), JADE)
+        for b in (0, 1):
+            up = sg * (1 if b == 0 else -1); fx, fy = 0.25 + b * 0.5, y0 - up * 0.045
+            # the tendril: leaves the vine at the start of the bend and winds in to the flower
+            x0, y1 = vine(b * 0.5 + 0.015); a0 = math.atan2(y1 - fy, x0 - fx); r0 = math.hypot(x0 - fx, y1 - fy)
+            c = [P2(fx, fy, a0 + up * 1.35 * math.pi * (i / 30), r0 - (r0 - 0.085) * (i / 30) ** 0.8) for i in range(31)]
+            W(lambda dx, dy: line([(q[0] + dx, q[1] + dy) for q in c], 0.007), JADE)
+            for e, l in ((4, 0.06), (9, 0.055), (14, 0.052), (19, 0.048), (24, 0.044)):
+                q, z = c[e], c[e + 1]; t = math.atan2(z[1] - q[1], z[0] - q[0])
+                W(lambda dx, dy: many(leaf(q[0] + dx, q[1] + dy, t + 0.75, l, l * 0.24), leaf(q[0] + dx, q[1] + dy, t - 0.75, l, l * 0.24)), TURQ if e % 2 else JADE)
+            col, mid, eye = ((CARN, AMBER, ONYX), (LAPIS, TURQ, AMBER), (AMBER, CARN, JADE), (JASP, AMBER, LAPIS))[b + row * 2]
+            W(lambda dx, dy: many(*[leaf(fx + dx, fy + dy, i * math.pi / 4, 0.079, 0.0215) for i in range(8)]), col)
+            W(lambda dx, dy: many(*[leaf(fx + dx, fy + dy, i * math.pi / 4 + math.pi / 8, 0.048, 0.0125) for i in range(8)]), mid)
+            W(lambda dx, dy: disc(fx + dx, fy + dy, 0.016), eye)
+            # buds on the outside of the bend
+            for t, l in ((0.13, 0.066), (0.25, 0.082), (0.37, 0.066)):
+                x, y = vine(b * 0.5 + t); k = (b * 0.5 + t - 0.25 - b * 0.5) * 2.4; a = math.pi / 2 * up - k * up; tip = P2(x, y, a, l)
+                W(lambda dx, dy: line([(x + dx, y + dy), (tip[0] + dx, tip[1] + dy)], 0.005), JADE)
+                W(lambda dx, dy: many(*[leaf(tip[0] + dx, tip[1] + dy, a + e, 0.04, 0.0105) for e in (-0.6, 0, 0.6)]), LAPIS if t == 0.25 else CARN)
+                W(lambda dx, dy: many(leaf(x + dx, y + dy, a + 0.8, 0.042, 0.01), leaf(x + dx, y + dy, a - 0.8, 0.042, 0.01)), JADE)
+    return p.done(0.5, 0.025, 0.015, 61)
+
+
+def dado():
+    """a panel from the foot of the walls: a flowering plant carved out of the stone, in a border of inlay"""
+    p = Paint(SAND2); border(p, 0.0, 0.028, SAND, 0.25); border(p, 0.028, 0.092, MARBLE, 0.05)
+    for k in range(12):                                            # the inlaid border: a leaf and a berry in turn
+        t = 0.06 + 0.88 * (k + 0.5) / 12
+        for x, y, r in ((t, 0.06, 0), (t, 0.94, 0), (0.06, t, 1), (0.94, t, 1)):
+            if k % 2: p.lay(p.mask(disc(x, y, 0.012)), AMBER, -0.03)
+            else: ang = math.pi / 2 * r; p.lay(p.mask(many(leaf(x, y, ang, 0.034, 0.011), leaf(x, y, ang + math.pi, 0.034, 0.011))), (CARN, LAPIS, JADE)[(k // 2) % 3], -0.03)
+    border(p, 0.092, 0.104, SANDD, -0.3)
+    H = 0.5
+    p.lay(p.mask(line([(0.5, 0.17), (0.5, 0.78)], 0.016), 3), SAND2, H)
+    for k in range(5):                                             # the earth it stands in, a mound of small curls
+        x = 0.36 + 0.07 * k; p.lay(p.mask(disc(x, 0.15, 0.042, 0.03), 3), SAND2, H * 0.8)
+    for y0, dx, dy, L in ((0.2, 0.27, 0.19, 0.17), (0.3, 0.25, 0.27, 0.15), (0.42, 0.17, 0.3, 0.12)):
+        for sg in (-1, 1):                                         # long leaves and stems bending out, a lily at the end of each
+            c = [(0.5 + sg * dx * math.sin(t * math.pi / 2), y0 + dy * t ** 1.5) for t in [i / 16 for i in range(17)]]
+            p.lay(p.mask(line(c, 0.012), 2.5), SAND2, H); x, y = c[-1]; b = math.pi / 2 - sg * 0.55
+            for j, l in ((-0.62, 0.9), (0.62, 0.9), (0, 1.15), (-0.3, 1.05), (0.3, 1.05)): p.lay(p.mask(leaf(x, y, b + j, 0.098 * l, 0.024), 2.5), SAND2, H * (0.8 if abs(j) > 0.5 else 0.55))
+            p.lay(p.mask(leaf(0.5 + sg * 0.01, y0 - 0.02, math.pi / 2 - sg * 1.02, L, 0.026), 2.5), SAND2, H * 0.9); p.lay(p.mask(line([(0.5 + sg * 0.02, y0 - 0.01), (0.5 + sg * (0.02 + L * 0.72), y0 + L * 0.42)], 0.004), 2.5), SANDD, -0.1)
+    for j, l in ((-0.95, 0.8), (0.95, 0.8), (-0.48, 1.0), (0.48, 1.0), (0, 1.15)): p.lay(p.mask(leaf(0.5, 0.75, math.pi / 2 + j, 0.125 * l, 0.033), 2.5), SAND2, H * (0.95 if j == 0 else 0.75))
+    return p.done(1.0, 0.06, 0.05, 71)
+
+
+def stars():
+    """white marble let into red sandstone: eight-pointed stars and crosses between double lines. Tiles both ways, two to a side."""
+    p = Paint(SAND); n = 2; R = 0.5 / n
+    def star(cx, cy, r, k=0.7654):
+        return [(cx + (r if i % 2 == 0 else r * k) * math.cos(math.pi * i / 8 + math.pi / 8 * 0), cy + (r if i % 2 == 0 else r * k) * math.sin(math.pi * i / 8)) for i in range(16)]
+    for i in range(-1, n + 1):
+        for j in range(-1, n + 1):
+            x, y = (i + 0.5) / n, (j + 0.5) / n
+            p.lay(p.mask(poly(star(x, y, R * 0.985)), 1.2), MARBLE, 0.06); p.lay(p.mask(poly(star(x, y, R * 0.89)), 1.2), SAND2, -0.06)
+            p.lay(p.mask(poly(star(x, y, R * 0.6)), 1.2), MARBLE, 0.06); p.lay(p.mask(poly(star(x, y, R * 0.5)), 1.2), 0x5d6d58 if (i + j) % 2 else 0x8a2f2a, -0.06)
+            p.lay(p.mask(many(*[leaf(x, y, a * math.pi / 4 + math.pi / 8, R * 0.36, R * 0.085) for a in range(8)]), 1.2), MARBLE, 0.06); p.lay(p.mask(disc(x, y, R * 0.08), 1.2), AMBER, 0.02)
+            cx, cy = i / n, j / n; s = R * 0.30
+            p.lay(p.mask(poly([(cx + s, cy), (cx, cy + s), (cx - s, cy), (cx, cy - s)]), 1.2), MARBLE, 0.06); p.lay(p.mask(poly([(cx + s * 0.72, cy), (cx, cy + s * 0.72), (cx - s * 0.72, cy), (cx, cy - s * 0.72)]), 1.2), SANDD, -0.06)
+    return p.done(0.45, 0.06, 0.06, 81)
+
+
 def call(fn): return fn()
 
 
-MAPS = {'jantar': [(19, flowers), (20, jharokha), (22, peacock), (23, dial)]}
+MAPS = {'jantar': [(19, flowers), (20, jharokha), (22, peacock), (23, dial)], 'taj': [(19, dado), (20, jali), (22, inlay), (23, stars)]}
 
 if __name__ == '__main__':
     name = sys.argv[1]; root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
     with Pool(4) as pool: ims = list(zip([l for l, _ in MAPS[name]], pool.starmap(call, [(fn,) for _, fn in MAPS[name]])))
-    sheet = Image.new('RGB', (S * 2, S * 2))
-    for k, (_, im) in enumerate(ims): sheet.paste(im.transpose(Image.FLIP_TOP_BOTTOM), ((k % 2) * S, (k // 2) * S))
-    f = os.path.join(root, 'src/world/own', f'own-{name}.webp')
-    sheet.save(f, quality=86, method=6); print(f, os.path.getsize(f) // 1024, 'KB')
-    if len(sys.argv) > 2:
-        up = Image.new('RGB', (S * 2, S * 2))
-        for k, (_, im) in enumerate(ims): up.paste(im, ((k % 2) * S, (k // 2) * S))
-        up.save(os.path.join(sys.argv[2], f'own-{name}.png'))
+    for big in (0, 1):
+        T = S << big; sheet = Image.new('RGB', (T * 2, T * 2))
+        for k, (_, im) in enumerate(ims): sheet.paste(im[big].transpose(Image.FLIP_TOP_BOTTOM), ((k % 2) * T, (k // 2) * T))
+        f = os.path.join(root, 'src/world/own', f"own-{'hi-' if big else ''}{name}.webp")
+        sheet.save(f, quality=82 if big else 86, method=6); print(f, os.path.getsize(f) // 1024, 'KB')
+        if len(sys.argv) > 2:
+            up = Image.new('RGB', (T * 2, T * 2))
+            for k, (_, im) in enumerate(ims): up.paste(im[big], ((k % 2) * T, (k // 2) * T))
+            up.save(os.path.join(sys.argv[2], f"own-{'hi-' if big else ''}{name}.png"))

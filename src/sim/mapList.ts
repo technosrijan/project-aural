@@ -13,6 +13,7 @@ export const MAP_LIST: readonly MapInfo[] = [
   { id: 'cayo', name: 'Cayo', line: 'Island fort · noon' },
   { id: 'hanabi', name: 'Hanabi', line: 'Festival night · TDM' },
   { id: 'jantar', name: 'Jantar', line: 'Pink city, Jaipur · 9 am' },
+  { id: 'taj', name: 'Taj', line: 'Great gate, Agra · first light' },
 ];
 
 export const DEFAULT_MAP = 'piazza';
@@ -30,6 +31,7 @@ const LOADERS: Record<string, Loader> = {
   cayo: () => import('./maps/cayo'),
   hanabi: () => import('./maps/hanabi'),
   jantar: () => import('./maps/jantar'),
+  taj: () => import('./maps/taj'),
 };
 
 export const knownMap = (id: string | null | undefined): string => (id && LOADERS[id] ? id : DEFAULT_MAP);

@@ -25,19 +25,19 @@ function rng(seed: number): () => number {
 
 export interface Lamp { x: number; y: number; z: number; nx: number; nz: number; }
 
-export function buildDecor(backdrop: 'town' | 'peaks' | 'sea' = 'town'): { decor: Box[]; lamps: Lamp[] } {
+export function buildDecor(backdrop: 'town' | 'peaks' | 'sea' | 'garden' = 'town'): { decor: Box[]; lamps: Lamp[] } {
   const decor: Box[] = [];
   const lamps: Lamp[] = [];
   // a cliff-top arena (the cliffs, cloud sea and peaks are dressing: src/world/landmarks.ts)
-  if (backdrop !== 'town') return { decor, lamps };
+  if (backdrop !== 'town' && backdrop !== 'garden') return { decor, lamps };
   // skyline: blocks of buildings around the outside, taller further out
-  const r = rng(20261217);
+  const r = rng(20261217), low = backdrop === 'garden' ? 0.5 : 1; // nothing by the garden stands taller than its gate
   const ring = (fixed: number, from: number, to: number, alongX: boolean, out: number) => {
     let p = from;
     while (p < to) {
       const w = 6 + r() * 9;
       const depth = 7 + r() * 8;
-      const h = 9 + r() * 12 + (r() < 0.15 ? 10 : 0);
+      const h = (9 + r() * 12 + (r() < 0.15 ? 10 : 0)) * low;
       const gapOut = 2 + r() * 6;
       const c = fixed + out * (gapOut + depth / 2);
       const mid = p + w / 2;
@@ -54,7 +54,8 @@ export function buildDecor(backdrop: 'town' | 'peaks' | 'sea' = 'town'): { decor
       p += w + 0.5 + r() * 3;
     }
   };
-  ring(ARENA.z0, ARENA.x0 - 20, ARENA.x1 + 20, true, -1);
+  // (a landmark's garden lies open to the north)
+  if (backdrop === 'town') ring(ARENA.z0, ARENA.x0 - 20, ARENA.x1 + 20, true, -1);
   ring(ARENA.z1, ARENA.x0 - 20, ARENA.x1 + 20, true, 1);
   ring(ARENA.x0, ARENA.z0 - 4, ARENA.z1 + 4, false, -1);
   ring(ARENA.x1, ARENA.z0 - 4, ARENA.z1 + 4, false, 1);

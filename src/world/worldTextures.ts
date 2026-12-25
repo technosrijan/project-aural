@@ -18,8 +18,8 @@ export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = nu
  * its smaller sizes; handed to the GPU in one go it held up several frames in the first seconds of a match,
  * so it goes up about a megabyte a frame and is only given out once it is all there.
  */
-export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number): Promise<DataArrayTexture> {
-  const levels = await loadLevels('hi-', HI_TEX, HI_LAYERS.length, true);
+export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number, own: OwnSet | null = null): Promise<DataArrayTexture> {
+  const levels = await loadLevels('hi-', HI_TEX, HI_LAYERS.length, true, own);
   return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy));
 }
 

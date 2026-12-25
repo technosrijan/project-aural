@@ -22,7 +22,7 @@ import type { SignLook, SignPlate } from './signs';
  */
 
 /** 'modern' (with flat roofs): glass shopfronts, balconies, rooftop plant and billboards; harbour: painted timber and galleries */
-export interface KitStyle { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean; festival?: boolean; harbour?: boolean; pink?: boolean }
+export interface KitStyle { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean; festival?: boolean; harbour?: boolean; pink?: boolean; agra?: boolean }
 
 /** where a piece is fixed: a point on a wall face and the way the face looks (for the floating-piece test) */
 export interface Anchor { kind: string; x: number; y: number; z: number; nx: number; nz: number }
@@ -69,7 +69,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
   const fg = new FoliageGeo();
   const planters: Planter[] = [], anchors: Anchor[] = [], openings: Opening[] = [], plates: SignPlate[] = [];
   const R = rng(9001);
-  const town = townOf(style), flat = style.roofs === 'flat', modern = town === 'transit', monk = town === 'monastery', fest = town === 'festival', pink = town === 'pinkcity';
+  const town = townOf(style), flat = style.roofs === 'flat', modern = town === 'transit', monk = town === 'monastery', fest = town === 'festival', pink = town === 'pinkcity', agra = town === 'agra';
   const name = namer(town);
   const { units, parts } = buildRows(boxes, geom, town);
   let posters = 0;
@@ -99,6 +99,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
     if (geom.layout.window.some((w) => q[0] > w[0] - 0.05 && q[0] < w[2] + 0.05 && q[2] > w[1] - 0.05 && q[2] < w[3] + 0.05)) return -1;
     // a face that carries a landmark's own front
     if (geom.layout.landmarks?.some((m) => m.kind === 'hawamahal' && sd.f.n[0] > 0.5 && Math.abs(q[0] + 0.3 - m.r[2]) < 0.4 && q[2] > m.r[1] && q[2] < m.r[3])) return -1;
+    if (agra && sd.f.n[2] > 0.5 && q[2] < -71.4) return -1; // the great gate's own wall
     return geom.heightAt(p[0], p[2]);
   };
   const anchor = (kind: string, sd: Side, s: number, y: number) => {
@@ -187,7 +188,7 @@ export function buildTownKit(boxes: readonly Box[], geom: LayoutGeom, style: Kit
     const b: Building = { x0: u.x0, x1: u.x1, z0: u.z0, z1: u.z1, h: top, tone: u.tone };
     // the storey this house adds to its block
     if (u.lift > 0) new Frame([(u.x0 + u.x1) / 2, 0, (u.z0 + u.z1) / 2], [1, 0, 0], [0, 0, 1]).box(g, -(u.x1 - u.x0) / 2, (u.x1 - u.x0) / 2, u.h, top, -(u.z1 - u.z0) / 2, (u.z1 - u.z0) / 2, wallMat, { skip: 4 | 8 });
-    if (flat) flatRoof(g, b, wallMat, R, modern, monk, plates, poster, u.house, pink);
+    if (flat) flatRoof(g, b, wallMat, R, modern, monk, plates, poster, u.house, pink || agra, agra ? Mat.Stone : wallMat);
     else {
       const lx = u.x1 - u.x0, lz = u.z1 - u.z0, alongX = Math.abs(lx - lz) < 3 ? R() < 0.5 : lx >= lz;
       pitchedRoof(g, new Frame([(u.x0 + u.x1) / 2, 0, (u.z0 + u.z1) / 2], alongX ? [1, 0, 0] : [0, 0, 1], alongX ? [0, 0, 1] : [1, 0, 0]), alongX ? lx : lz, top, (alongX ? lz : lx) / 2, wallMat, town, R);
@@ -249,7 +250,7 @@ function pitchedRoof(g: Geo, f: Frame, len: number, top: number, half: number, w
 }
 
 /** flat roof: a parapet round the edge, merlons on some, and now and then a small room or a water tank on top */
-function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number, modern: boolean, monk: boolean, plates: SignPlate[], poster: () => SignLook, house: boolean, pink: boolean): void {
+function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number, modern: boolean, monk: boolean, plates: SignPlate[], poster: () => SignLook, house: boolean, pink: boolean, kioskMat: number): void {
   const top = h.h, t = Math.min(0.28, (h.x1 - h.x0) * 0.3, (h.z1 - h.z0) * 0.3), ph = [0.5, 0.32, 0.85][Math.floor(R() * 3)];
   const f = new Frame([(h.x0 + h.x1) / 2, 0, (h.z0 + h.z1) / 2], [1, 0, 0], [0, 0, 1]);
   const hx = (h.x1 - h.x0) / 2, hz = (h.z1 - h.z0) / 2;
@@ -267,7 +268,7 @@ function flatRoof(g: Geo, h: Building, wallMat: number, R: () => number, modern:
   if (pink) {
     // domed kiosks on the corners of the taller houses, a row of white points along the parapet of the rest
     const q = Math.min(hx, hz);
-    if (top > 5 && q > 1.5 && R() < 0.62) { const r = Math.min(0.85, q * 0.34), n = R() < 0.35 ? 2 : 1, sx = R() < 0.5 ? -1 : 1, sz = R() < 0.5 ? -1 : 1; for (let k = 0; k < n; k++) { const e = k ? -1 : 1, p = f.p(sx * e * (hx - r - 0.35), 0, sz * (hz - r - 0.35)); chhatri(g, p[0], top + ph * 0.6, p[2], r, 1.35, wallMat, 4, 8); } }
+    if (top > 5 && q > 1.5 && R() < 0.62) { const r = Math.min(0.85, q * 0.34), n = R() < 0.35 ? 2 : 1, sx = R() < 0.5 ? -1 : 1, sz = R() < 0.5 ? -1 : 1; for (let k = 0; k < n; k++) { const e = k ? -1 : 1, p = f.p(sx * e * (hx - r - 0.35), 0, sz * (hz - r - 0.35)); chhatri(g, p[0], top + ph * 0.6, p[2], r, 1.35, kioskMat, 4, 8); } }
     else for (const sg of [-1, 1]) for (let s = -hx + 0.3; s < hx - 0.2; s += 0.62) g.tri(f.p(s - 0.17, top + ph + 0.07, sg * (hz - 0.02)), f.p(s + 0.17, top + ph + 0.07, sg * (hz - 0.02)), f.p(s, top + ph + 0.42, sg * (hz - 0.02)), [0, 0, sg], Mat.Frame, [[0, 0], [0.17, 0], [0.08, 0.17]]);
     return;
   }

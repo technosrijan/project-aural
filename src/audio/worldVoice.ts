@@ -38,6 +38,8 @@ const ROOMS: Record<string, Room> = {
   // fort walls open to the sea
   cayo: { decay: 0.21, dark: 0.18, bright: 0.5, slaps: [[0.021, 0.5], [0.04, 0.34], [0.074, 0.22], [0.31, 0.12]], level: 0.85 },
   // tall lime walls round paved courts: bright, with a slap back off the great sundial
+  // a wide court between long arcades, water and lawns beyond: open, with a late soft slap off the great gate
+  taj: { decay: 0.27, dark: 0.26, bright: 0.5, slaps: [[0.024, 0.42], [0.052, 0.32], [0.098, 0.26], [0.16, 0.14]], level: 0.92 },
   jantar: { decay: 0.23, dark: 0.22, bright: 0.54, slaps: [[0.018, 0.55], [0.037, 0.4], [0.071, 0.3], [0.112, 0.16]], level: 0.95 },
   // timber fronts on a narrow street at night
   hanabi: { decay: 0.19, dark: 0.16, bright: 0.42, slaps: [[0.016, 0.55], [0.029, 0.42], [0.052, 0.26]], level: 0.95 },
@@ -214,6 +216,16 @@ export function makeAmbience(map: string): [Float32Array, Float32Array] {
       for (const [at, side] of [[5.4, -0.4], [6.1, -0.4], [6.8, -0.4], [12.2, 0.3], [12.9, 0.3]] as const) { let ph = 0; put(at, 0.5, side, 0.014, (t) => { ph += TAU * (330 + 60 * Math.sin(Math.PI * t / 0.5)) / sr; return Math.sin(ph) * bump(t, 0.5) * (0.7 + 0.3 * Math.sin(TAU * 24 * t)); }); }
       // a temple bell, some streets away
       put(8.3, 3.4, -0.7, 0.01, (t) => (Math.sin(TAU * 523 * t) + 0.7 * Math.sin(TAU * 1420 * t) * Math.exp(-t / 0.5) + 0.35 * Math.sin(TAU * 2790 * t) * Math.exp(-t / 0.2)) * Math.exp(-t / 1.1) * Math.min(1, t / 0.004));
+      break;
+    }
+    case 'taj': {
+      bed(190, 430, 0.1, 2, 3); crowd(0.022, 4);
+      // parakeets crossing over: quick bright double calls, high up
+      bird(1.4, -0.8, 0.011, 4900, 5); bird(1.9, -0.5, 0.01, 5100, 4); bird(7.7, 0.6, 0.009, 5000, 6); bird(11.8, 0.2, 0.007, 4700, 3);
+      // a dove in the trees by the gate: three soft notes, the middle one long
+      for (const [at, side] of [[3.6, 0.6], [9.2, -0.3]] as const) for (const [d, len, f0] of [[0, 0.24, 470], [0.32, 0.5, 520], [0.92, 0.3, 455]] as const) { let ph = 0; put(at + d, len, side, 0.013, (t) => { ph += TAU * (f0 + 26 * Math.sin(Math.PI * t / len)) / sr; return (Math.sin(ph) + 0.12 * Math.sin(2 * ph)) * bump(t, len); }); }
+      // the stonecutters at work, a chisel ringing on marble
+      for (const at of [5.1, 5.46, 5.83, 6.2, 12.6, 12.95, 13.3]) put(at, 0.16, -0.65, 0.008, (t) => (Math.sin(TAU * 2950 * t) + 0.6 * Math.sin(TAU * 4720 * t)) * Math.exp(-t / 0.028) * Math.min(1, t / 0.001));
       break;
     }
     default:

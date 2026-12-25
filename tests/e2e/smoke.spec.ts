@@ -1072,6 +1072,28 @@ const SCENERY: Record<string, { prefix: string; views: View[] }> = {
       ['def-spawn', 0, 0.1, -64, Math.PI, 0.05],
     ],
   },
+  taj: {
+    prefix: 'taj',
+    views: [
+      ['spawn', 9, 0.1, 46, 0.2, 0.08],
+      ['south-gate', 0, 0.1, 36.5, 0, 0.1],
+      ['forecourt', -4, 0.1, 27.5, -0.05, 0.14],
+      ['platform', 0, 1.2, 4, 0, 0.16],
+      ['arcade', -16.6, 0.1, 21, -0.25, 0.04],
+      ['arcade-front', 6, 0.1, 6, 1.35, 0.08],
+      ['gate-court', 5, 0.1, -20, 0.12, 0.2],
+      ['great-gate', 11, 0.1, -58.8, 0.55, 0.32],
+      ['tomb', 0.4, 0.1, -65, 0.02, 0.24],
+      ['silk-katra', -34, 0.1, 43, 0, 0.08],
+      ['west-bazaar', -36.5, 0.1, 6, -1.35, 0.08],
+      ['stonecutters', -20, 0.1, -16, 0.6, 0.08],
+      ['east-bazaar', 37, 0.1, 1, 1.3, 0.08],
+      ['garden-court', 20, 0.1, -17.5, -0.45, 0.08],
+      ['drum-house', 33, 3.4, -18, 0.3, 0.02],
+      ['under-drum', 30, 0.1, -28, 3.6, 0.1],
+      ['def-spawn', 9, 0.1, -61.5, 2.6, 0.08],
+    ],
+  },
   jantar: {
     prefix: 'jantar',
     views: [
@@ -1164,7 +1186,7 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
 }
 
 // two views per map, without the gun or the HUD, for the lobby's map cards
-const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']], ['hanabi', ['tree', 'court']], ['jantar', ['hawa-mahal', 'landing']]];
+const POSTCARDS: [string, string[]][] = [['piazza', ['tower', 'plaza']], ['bazaar', ['souk', 'harbour']], ['relay', ['concourse', 'skyline']], ['kora', ['stupa', 'bell-court']], ['cayo', ['lighthouse', 'fort']], ['hanabi', ['tree', 'court']], ['jantar', ['hawa-mahal', 'landing']], ['taj', ['tomb', 'platform']]];
 test('lobby art: map postcards (screenshots for the map cards)', async ({ page }) => {
   test.setTimeout(400_000);
   for (const [mapId, names] of POSTCARDS) {
@@ -1190,13 +1212,13 @@ test('lobby art: map postcards (screenshots for the map cards)', async ({ page }
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
-test('shop signs in Hindi, just as they are painted (picture for review)', async ({ page }) => {
-  await page.goto('./?autostart&map=jantar');
+for (const id of ['jantar', 'taj']) test(`${id}: shop signs in Hindi, just as they are painted (picture for review)`, async ({ page }) => {
+  await page.goto(`./?autostart&map=${id}`);
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 10);
   await page.waitForTimeout(1500); // the lettering's font lands a moment after start
   const url = await page.evaluate(() => { const m = (window as any).__aural.gfx.scene.getObjectByName('signs'); return (m.material.map.image as HTMLCanvasElement).toDataURL('image/png'); });
   mkdirSync('test-results/screens', { recursive: true });
-  writeFileSync('test-results/screens/jantar-signs.png', Buffer.from(url.split(',')[1], 'base64'));
+  writeFileSync(`test-results/screens/${id}-signs.png`, Buffer.from(url.split(',')[1], 'base64'));
   expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
@@ -1771,7 +1793,7 @@ test('the start screen on every map, at iPhone 15 size with its notch margins (s
   await page.addInitScript(() => { localStorage.setItem('aural.menu', JSON.stringify({ kind: 'tdm', size: 5 })); });
   // a phone held sideways, Dynamic Island on the left: iOS reports 59 px each side and 21 px at the bottom
   await page.addInitScript(() => { (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 }); });
-  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar']) {
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     await page.goto(`./?map=${id}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.menuFrames() > 3, null, { timeout: 60000 });
     await page.waitForTimeout(1500);

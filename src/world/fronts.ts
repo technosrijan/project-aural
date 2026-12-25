@@ -3,16 +3,16 @@ import { L } from './tex';
 import type { Frame, Geo } from './geo';
 import type { Face, WinOpts } from './facade';
 import type { SignLook } from './signs';
-import { chhajja, jharokha } from './jaipur';
+import { blindArch, chhajja, jharokha } from './jaipur';
 
 /**
  * How each town's houses look from the street. Every town has four or five kinds of house, and a kind
  * decides everything on its front: how far apart the windows stand, what the ground floor is for, the
  * balconies, the cornice, what the wall is made of. Neighbours are always of different kinds.
  */
-export type Town = 'hill' | 'harbour' | 'market' | 'transit' | 'monastery' | 'festival' | 'pinkcity';
+export type Town = 'hill' | 'harbour' | 'market' | 'transit' | 'monastery' | 'festival' | 'pinkcity' | 'agra';
 /** which town a map's look asks for */
-export const townOf = (s: { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean; festival?: boolean; harbour?: boolean; pink?: boolean }): Town => (s.pink ? 'pinkcity' : s.modern ? 'transit' : s.monastery ? 'monastery' : s.festival ? 'festival' : s.harbour ? 'harbour' : s.roofs === 'flat' ? 'market' : 'hill');
+export const townOf = (s: { roofs: 'pitched' | 'flat'; modern?: boolean; monastery?: boolean; festival?: boolean; harbour?: boolean; pink?: boolean; agra?: boolean }): Town => (s.agra ? 'agra' : s.pink ? 'pinkcity' : s.modern ? 'transit' : s.monastery ? 'monastery' : s.festival ? 'festival' : s.harbour ? 'harbour' : s.roofs === 'flat' ? 'market' : 'hill');
 export type Kind =
   | 'casa' | 'palazzo' | 'bottega' | 'mattoni'
   | 'gallery' | 'store' | 'cottage' | 'customs'
@@ -20,7 +20,8 @@ export type Kind =
   | 'office' | 'flats' | 'depot' | 'arcade'
   | 'house' | 'rabsel' | 'cells' | 'gompa'
   | 'machiya' | 'noren' | 'kura' | 'teahouse'
-  | 'haveli' | 'dukan' | 'jharokha' | 'pol';
+  | 'haveli' | 'dukan' | 'jharokha' | 'pol'
+  | 'katra' | 'kothi' | 'sangin' | 'karkhana';
 
 /** the kind of house for each of the eight wall colours */
 export const KINDS: Record<Town, readonly Kind[]> = {
@@ -30,11 +31,14 @@ export const KINDS: Record<Town, readonly Kind[]> = {
   transit: ['office', 'arcade', 'flats', 'depot', 'flats', 'arcade', 'office', 'depot'],
   monastery: ['house', 'rabsel', 'cells', 'gompa', 'house', 'gompa', 'rabsel', 'cells'],
   festival: ['machiya', 'noren', 'teahouse', 'kura', 'noren', 'machiya', 'kura', 'teahouse'],
+  // (red stone, limewash and buff, in the order of the map's own palette)
+  agra: ['katra', 'kothi', 'sangin', 'karkhana', 'kothi', 'katra', 'kothi', 'sangin'],
   pinkcity: ['haveli', 'dukan', 'jharokha', 'dukan', 'pol', 'jharokha', 'dukan', 'haveli'],
 };
 /** what a kind's wall is made of where it isn't the map's own plaster or concrete: the layer that's drawn, and how much its colour is lifted */
 const MADE_OF: Partial<Record<Kind, readonly [L, number]>> = {
   mattoni: [L.Brick, 1.9], customs: [L.StoneBase, 1.05], caravan: [L.StoneBase, 1.0], office: [L.Panel, 1.0], depot: [L.Brick, 1.7], flats: [L.Plaster, 1.0], arcade: [L.Tile, 0.95], gompa: [L.StoneBase, 1.0],
+  katra: [L.StoneBase, 1.0], sangin: [L.StoneBase, 1.0], karkhana: [L.StoneBase, 1.0],
 };
 /** per wall colour: the texture layer (-1: the map's own) and a lift on its colour */
 export function wallLayers(town: Town): { layer: number[]; lift: number[] } {
@@ -333,6 +337,8 @@ export function dressFront(kind: Kind, c: Ctx): void {
     case 'machiya': case 'noren': case 'teahouse': case 'kura': fest(kind, c, start); break;
     // ------------------------------------------------------------ the pink city
     case 'haveli': case 'dukan': case 'jharokha': case 'pol': pink(kind, c, start); break;
+    // ------------------------------------------------------------ old Agra
+    case 'katra': case 'kothi': case 'sangin': case 'karkhana': agra(kind, c, start); break;
   }
 }
 
@@ -425,6 +431,42 @@ function fest(kind: Kind, c: Ctx, start: number): void {
   if (!kura) { const n = Math.max(1, Math.round(len / 3.0)); for (let k = 0; k <= n; k++) { const x = Math.max(a + 0.09, Math.min(b - 0.09, a + (len * k) / n)); if (c.ok(x - 0.1, x + 0.1, 0.1, 2.9, 0.2) && F.free(x - 0.02, x + 0.02, 0.1, top - 0.6)) F.b(x - 0.09, x + 0.09, 0, top - 0.5, 0, 0.065, Mat.Plank, 1 | 4); } }
   F.b(a, b, top - 0.52, top - 0.08, 0, 0.13, kura ? Mat.Frame : Mat.Plank, 1 | 16 | 32);
   if (!kura) for (let x = a + 0.25; x < b; x += 0.5) F.b(x - 0.04, x + 0.04, top - 0.16, top - 0.06, 0.13, 0.36, Mat.Plank, 1);
+}
+
+/** Agra: bazaar houses of red sandstone lined in marble, shops under cusped arches and a stone eave; limewashed ones between, with bays of stone */
+function agra(kind: Kind, c: Ctx, start: number): void {
+  const { F, a, b, top } = c, R = F.R, len = b - a, two = top > 5.6, { f, g } = F, lime = kind === 'kothi', LINE = lime ? Mat.Stone : Mat.Frame;
+  F.b(a, b, 0, 0.42, 0, 0.05, Mat.Stone, 1 | 4 | 16 | 32, false, 0.55); F.b(a, b, 0.42, 0.47, 0, 0.035, Mat.Frame, 1 | 16 | 32);
+  const panel = (s: number, w: number, y: number, h: number, mat: number) => { F.flat(s - w / 2, s + w / 2, y, y + h, 0.016, mat, 1, true); F.take(s - w / 2, s + w / 2, y, y + h); };
+  const jali = (s: number, y: number, w: number, h: number) => { panel(s, w, y, h, Mat.Vent); F.b(s - w / 2 - 0.06, s + w / 2 + 0.06, y - 0.09, y, 0, 0.13, LINE); };
+  const door = (s: number) => {
+    const w = 1.25; F.door(s, w, 1.85, { kind: 'studs', arch: w * 0.42, trim: LINE, trimW: 0.15, D: 0.28 });
+    for (const sg of [-1, 1]) { const x = s + sg * (w / 2 + 0.72); if (c.ok(x - 0.5, x + 0.5, 0.6, 2.4, 0.1) && x - 0.5 > a + 0.1 && x + 0.5 < b - 0.1) panel(x, 0.94, 0.66, 0.94, Mat.Hazard); }
+    return w + 2.2;
+  };
+  let cloth = R() < 0.4;
+  ground(c, {
+    roles: kind === 'katra' || kind === 'karkhana' ? ['stall', 'stall', 'stall', 'door'] : kind === 'kothi' ? ['win', 'door', 'stall'] : ['niche', 'door', 'win'].map((r) => (r === 'niche' ? 'win' : r)) as Role[],
+    pitch: kind === 'katra' ? 3.0 : 3.3, shopW: 2.5, winW: 1.3, door,
+    shop: (s0, s1) => { const look = c.name(); F.stall(s0, s1, { wood: [Mat.Door, Mat.Plank, Mat.Shutter][(look.turn ?? 0) % 3], name: look, cloth: cloth && !two && c.ok(s0 - 0.2, s1 + 0.2, 2.4, 3.5, 1.1) }); cloth = !cloth; },
+    win: (s) => (kind === 'sangin' ? (R() < 0.5 ? panel(s, 1.4, 0.66, 1.4, Mat.Hazard) : jali(s, 0.8, 1.45, 1.6)) : F.win(s, 1.1, 0.8, 1.35, { arch: 0.36, trim: LINE, trimW: 0.12, grille: 'lattice', depth: 0.2, frame: Mat.Plank })),
+  }, start);
+  F.flat(a + 0.02, b - 0.02, 2.93, 2.99, 0.014, LINE);
+  if (two) {
+    if (c.ok(a + 0.1, b - 0.1, 3.05, 3.7, 0.9) && len > 1.6) chhajja(g, f, a + 0.02, b - 0.02, 3.62, 0.8); else F.cornice(a, b, 3.4, 0.16, 0.12, Mat.Stone);
+    F.b(a, b, 3.66, 3.76, 0, 0.05, LINE, 1 | 16 | 32);
+    upper(c, 4.25, 2.7, 1.55, lime ? 2.6 : 2.2, 0.75, (s, y, fl, i) => {
+      if (lime && (i + fl) % 2 === start % 2 && c.ok(s - 1.0, s + 1.0, y - 0.6, y + 2.6, 0.95) && y + 2.3 < top + 0.4) { jharokha(g, f, s, y + 0.1, 1.55, 1.35, 0.62, Mat.Stone, { top: 'dome' }); c.anchor('balcony', s, y); F.take(s - 1.0, s + 1.0, y - 0.6, y + 2.4); }
+      else if (kind === 'sangin' && (i + fl) % 2) { blindArch(g, f, s, y, 1.4, y + 0.95, y + 1.5, 0.014, Mat.Stone, 0.6, 0.08, 7); F.take(s - 0.8, s + 0.8, y, y + 1.6); }
+      else if (lime) F.win(s, y, 0.85, 1.45, { arch: 0.38, trim: LINE, trimW: 0.12, depth: 0.2, frame: Mat.Plank, shutters: R() < 0.5 ? 'ajar' : 'none' });
+      else jali(s, y, 1.35, 1.5);
+    }, 0.72);
+  }
+  // a band of stars under the parapet of the stone houses, a stone moulding on the others
+  F.cornice(a, b, top - 0.42, 0.14, 0.12, LINE);
+  if (!lime && two && len > 1.2) { const n = Math.max(1, Math.round(len / 0.44)), w = len / n; for (let k = 0; k < n; k++) g.quad(f.p(a + w * k, top - 0.92, 0.014), f.p(a + w * (k + 1), top - 0.92, 0.014), f.p(a + w * (k + 1), top - 0.48, 0.014), f.p(a + w * k, top - 0.48, 0.014), f.dir(0, 0, 1), Mat.Solar, [[k * 0.5, 0], [k * 0.5 + 0.5, 0], [k * 0.5 + 0.5, 0.5], [k * 0.5, 0.5]]); F.flat(a, b, top - 0.98, top - 0.92, 0.014, Mat.Frame); }
+  else F.flat(a, b, top - 0.72, top - 0.66, 0.014, LINE);
+  for (const [x, on] of [[a + 0.09, c.cornerA], [b - 0.09, c.cornerB]] as const) if (on) F.flat(x - 0.04, x + 0.04, 0.5, top - 0.45, 0.014, LINE);
 }
 
 /** Jaipur: rose lime with every edge lined in white, shops in a row under a long stone eave, lattice windows and domed bays above */

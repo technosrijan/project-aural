@@ -10,6 +10,7 @@ const FILES: Record<string, () => string> = {
   cayo: () => new URL('../world/sky/sky-cayo.webp', import.meta.url).href,
   hanabi: () => new URL('../world/sky/sky-hanabi.webp', import.meta.url).href,
   jantar: () => new URL('../world/sky/sky-jantar.webp', import.meta.url).href,
+  taj: () => new URL('../world/sky/sky-taj.webp', import.meta.url).href,
 };
 
 /**

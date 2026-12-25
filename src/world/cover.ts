@@ -10,7 +10,7 @@ import type { Planter } from './props';
  * prayer stones. Every one fills its block to the edge, so what you see is what stops a bullet; trims
  * stand out by less than a hand. No shop signs: those hang on shops.
  */
-type Kind = 'ashlar' | 'hedge' | 'crates' | 'fountain' | 'barrels' | 'pots' | 'mudbrick' | 'rugs' | 'vending' | 'plant' | 'concrete' | 'mani' | 'wheels' | 'firewood' | 'stall' | 'sake' | 'bamboo' | 'painted' | 'pier';
+type Kind = 'ashlar' | 'hedge' | 'crates' | 'fountain' | 'barrels' | 'pots' | 'mudbrick' | 'rugs' | 'vending' | 'plant' | 'concrete' | 'mani' | 'wheels' | 'firewood' | 'stall' | 'sake' | 'bamboo' | 'painted' | 'slabs' | 'pier';
 const KINDS: Record<Town, readonly Kind[]> = {
   hill: ['hedge', 'ashlar', 'crates', 'fountain', 'barrels', 'hedge'],
   harbour: ['crates', 'pots', 'barrels', 'ashlar', 'hedge'],
@@ -18,6 +18,7 @@ const KINDS: Record<Town, readonly Kind[]> = {
   transit: ['vending', 'plant', 'concrete', 'plant'],
   monastery: ['mani', 'wheels', 'firewood', 'mani'],
   festival: ['stall', 'sake', 'bamboo', 'stall'],
+  agra: ['painted', 'hedge', 'slabs', 'crates', 'painted', 'pots', 'hedge', 'slabs'],
   pinkcity: ['painted', 'crates', 'pots', 'painted', 'fountain', 'hedge', 'rugs'],
 };
 const hash = (x: number, z: number): number => Math.abs(Math.sin(x * 3.91 + z * 7.77) * 4713.3) % 1;
@@ -46,7 +47,7 @@ export function coverKinds(boxes: readonly Box[], town: Town): Kind[] {
 }
 
 /** what the block itself is made of, where the dressing leaves it showing (-1: the houses' plaster) */
-export const coverBase = (k: Kind): number => (['crates', 'barrels', 'pots', 'sake', 'firewood', 'wheels', 'stall'].includes(k) ? Mat.Bark : k === 'hedge' || k === 'concrete' ? Mat.Hedge : k === 'vending' || k === 'plant' ? Mat.Metal : ['ashlar', 'fountain', 'mani', 'pier'].includes(k) ? Mat.Stone : k === 'bamboo' ? Mat.Batten : -1);
+export const coverBase = (k: Kind): number => (['crates', 'barrels', 'pots', 'sake', 'firewood', 'wheels', 'stall'].includes(k) ? Mat.Bark : k === 'hedge' || k === 'concrete' ? Mat.Hedge : k === 'vending' || k === 'plant' ? Mat.Metal : ['ashlar', 'fountain', 'mani', 'pier'].includes(k) ? Mat.Stone : k === 'bamboo' ? Mat.Batten : k === 'slabs' ? Mat.Frame : -1);
 
 export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town: Town): void {
   const hx = b.sx / 2, hz = b.sz / 2, top = b.sy, O = 0.065;
@@ -133,6 +134,15 @@ export function dressCover(g: Geo, b: Box, kind: Kind, planters: Planter[], town
         for (let k = 0; k <= n; k++) { const s = -hs + w * k, a = Math.max(-hs - 0.045, s - 0.07), e = Math.min(hs + 0.045, s + 0.07); if (w - Math.min(w, (y1 - y0) * 1.24) > 0.12 || k === 0 || k === n) box(f, a, e, 0.28, top - 0.14, 0, 0.045, Mat.Frame, 1 | 4 | 8); }
       });
       ring(top - 0.2, top - 0.14, 0.04, Mat.Frame); lid(top - 0.14, top + 0.03, O + 0.02, Mat.Stone); break;
+    }
+    case 'slabs': {
+      // the inlayers' stock: sawn blocks of white marble laid in courses on timber bearers, a finished panel leaning in
+      ring(0, 0.12, 0.02, Mat.Plank, 0.6);
+      each(({ f, hs, long }) => {
+        courses(f, hs, 0.12, top - 0.16, Mat.Frame, 0.5, 1.7, 0.03, 0.3);
+        if (long && hs > 0.8) for (let k = 0, n = Math.max(1, Math.floor(hs / 1.1)); k < n; k++) { const s = -hs + (2 * hs * (k + 0.5)) / n, q = Math.min(0.55, (top - 0.3) / 2); f.box(g, s - q - 0.03, s + q + 0.03, 0.12, 0.18 + 2 * q, 0.02, 0.1, Mat.Trim, { skip: 1 }); g.quad(f.p(s - q, 0.15, 0.105), f.p(s + q, 0.15, 0.105), f.p(s + q, 0.15 + 2 * q, 0.105), f.p(s - q, 0.15 + 2 * q, 0.105), f.dir(0, 0, 1), k % 2 ? Mat.Solar : Mat.Hazard, k % 2 ? [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]] : [[1, 0], [0, 0], [0, 1], [1, 1]]); }
+      });
+      lid(top - 0.16, top + 0.03, 0.05, Mat.Frame); break;
     }
     case 'pier': {
       const m = town === 'transit' ? Mat.Metal : town === 'festival' ? Mat.Plank : Mat.Stone;

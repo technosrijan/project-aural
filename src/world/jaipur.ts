@@ -10,13 +10,13 @@ import { Frame, type Geo, type V3 } from './geo';
  * Case the peacock gate.
  */
 const BAY = Mat.Vent, SCALE = Mat.Solar, FLOWERS = Mat.Hazard, PEACOCK = Mat.Case, WHITE = Mat.Frame;
-const FIT: [number, number][] = [[1, 0], [0, 0], [0, 1], [1, 1]];
-type P2 = [number, number];
+export const FIT: [number, number][] = [[1, 0], [0, 0], [0, 1], [1, 1]];
+export type P2 = [number, number];
 const toned = (mat: Mat, tone: number) => mat + 32 * tone;
 
-const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+export const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 /** a round thing turned about an upright axis: profile of [radius, height], n sides */
-function turn(g: Geo, cx: number, cz: number, prof: readonly P2[], n: number, mat: number, rot = 0): void {
+export function turn(g: Geo, cx: number, cz: number, prof: readonly P2[], n: number, mat: number, rot = 0): void {
   for (let i = 0; i < n; i++) {
     const a0 = rot + (i / n) * Math.PI * 2, a1 = rot + ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
     for (let k = 0; k + 1 < prof.length; k++) {
@@ -28,8 +28,8 @@ function turn(g: Geo, cx: number, cz: number, prof: readonly P2[], n: number, ma
   }
 }
 /** an onion dome's outline from its foot up, and the gilded finial over it */
-const dome = (r: number, y: number, h: number): P2[] => [[r, y], [r * 1.06, y + h * 0.22], [r * 0.94, y + h * 0.5], [r * 0.62, y + h * 0.76], [r * 0.2, y + h * 0.94], [0, y + h]];
-function finial(g: Geo, x: number, z: number, y: number, k: number): void {
+export const dome = (r: number, y: number, h: number): P2[] => [[r, y], [r * 1.06, y + h * 0.22], [r * 0.94, y + h * 0.5], [r * 0.62, y + h * 0.76], [r * 0.2, y + h * 0.94], [0, y + h]];
+export function finial(g: Geo, x: number, z: number, y: number, k: number): void {
   turn(g, x, z, [[0.05 * k, y - 0.06 * k], [0.13 * k, y + 0.12 * k], [0.03 * k, y + 0.3 * k], [0.08 * k, y + 0.42 * k], [0, y + 0.85 * k]], 5, Mat.Lamp);
 }
 
@@ -44,7 +44,7 @@ export function chhatri(g: Geo, x: number, y: number, z: number, r: number, h: n
 }
 
 /** the outline of a cusped arch: seven lobes from the left spring over to the right one */
-function cusps(c: number, w: number, spring: number, top: number, lobes = 7, step = 4): P2[] {
+export function cusps(c: number, w: number, spring: number, top: number, lobes = 7, step = 4): P2[] {
   const out: P2[] = [], R = w / 2, H = top - spring;
   const base = (t: number): P2 => [c - R * Math.cos(Math.PI * t), spring + H * Math.sin(Math.PI * t) ** 0.8 * (0.86 + 0.06 * (1 - Math.abs(2 * t - 1)))];
   for (let k = 0; k < lobes; k++) {

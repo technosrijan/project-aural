@@ -5,7 +5,7 @@ const node = (m: string): Promise<any> => import(/* @vite-ignore */ `node:${m}`)
 
 /** Every map ships its light worked out ahead (scripts/bakeLight.ts) and a painted sky; both must belong to the map as it is now. */
 describe('map light files', () => {
-  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar']) {
+  for (const id of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     it(`${id}: the baked light matches the map, and nothing in it is black`, async () => {
       const { existsSync, readFileSync } = await node('fs'), { gunzipSync } = await node('zlib');
       vi.resetModules();
