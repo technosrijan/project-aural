@@ -1,3 +1,4 @@
+import { sideSize } from './sides';
 import { showing } from '../ui/screen';
 import qrcode from 'qrcode-generator';
 import type { Sim } from '../sim/sim';
@@ -209,10 +210,10 @@ export class FriendsScreen {
     const me = n.myId;
     const row = (p: { id: string; name: string; squad: number }) => {
       const mine = p.id === me;
-      const can = !ffa && !s.playing && (host || mine);
+      const can = !ffa && !s.playing && p.id !== 'host' && (host || mine);
       return `<div class="fr-p${mine ? ' me' : ''}"><span>${esc(p.name)}${p.id === 'host' ? ' · host' : ''}</span>${can ? `<button data-a="side" data-id="${p.id}">Switch</button>` : ''}</div>`;
     };
-    const size = ffa ? 8 : s.kind === 'duel' ? Math.min(2, s.size) : s.size;
+    const size = ffa ? 8 : sideSize(s.size, s.players.filter((p) => !p.squad).length, s.players.filter((p) => p.squad).length, s.kind);
     const bots = (have: number, slots: number) => (s.fill ? Array.from({ length: Math.max(0, slots - have) }, () => '<div class="fr-p bot"><span>Bot</span></div>').join('') : '');
     let sides: string;
     if (ffa) {

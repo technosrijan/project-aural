@@ -19,6 +19,7 @@ export class LobbyShadow {
   private readonly mat: ShaderMaterial;
   private readonly sunView = new Matrix4();
   private readonly was = new Color();
+  private turn = false;
 
   constructor(private readonly sunDir: Vector3, town: { uShadow: { value: Texture | null }; uShadowM: { value: Matrix4 | null }; uShBias: { value: number } }) {
     this.under.up.set(0, 0, 1);
@@ -62,22 +63,27 @@ export class LobbyShadow {
   }
 
   /** draws the squad from the sun; x, y, z: the floor under the one in front */
-  update(renderer: WebGLRenderer, squad: Object3D, x: number, y: number, z: number): void {
-    const c = this.cam;
-    c.position.set(x, y + 1, z).addScaledVector(this.sunDir, 20);
-    c.lookAt(x, y + 1, z); c.updateMatrixWorld(true);
-    this.sunView.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-    const u = this.under;
-    u.position.set(x, y - 1, z); u.lookAt(x, y, z); u.updateMatrixWorld(true);
-    this.solesView.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse);
+  update(renderer: WebGLRenderer, squad: Object3D, x: number, y: number, z: number, turns = false): void {
+    // the two pictures take turns when friends are there: people standing hardly move from one frame to the next
+    this.turn = !this.turn;
+    const first = !this.mesh.visible, sun = first || !turns || this.turn, soles = first || !turns || !this.turn;
+    const c = this.cam, u = this.under;
+    if (sun) {
+      c.position.set(x, y + 1, z).addScaledVector(this.sunDir, 20);
+      c.lookAt(x, y + 1, z); c.updateMatrixWorld(true);
+      this.sunView.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    }
+    if (soles) {
+      u.position.set(x, y - 1, z); u.lookAt(x, y, z); u.updateMatrixWorld(true);
+      this.solesView.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse);
+    }
     this.mesh.position.set(x, y + 0.012, z);
     const home = squad.parent, target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.was);
     this.scene.add(squad);
-    renderer.setRenderTarget(this.rt); renderer.setClearColor(0, 0);
-    renderer.render(this.scene, c);
-    renderer.setRenderTarget(this.soles);
-    renderer.render(this.scene, u);
+    renderer.setClearColor(0, 0);
+    if (sun) { renderer.setRenderTarget(this.rt); renderer.render(this.scene, c); }
+    if (soles) { renderer.setRenderTarget(this.soles); renderer.render(this.scene, u); }
     renderer.setRenderTarget(target); renderer.setClearColor(this.was, alpha);
     home?.add(squad);
     this.mesh.visible = true;

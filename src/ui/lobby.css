@@ -70,24 +70,9 @@
 .lb-ch.done .lb-ch-r em { color: #3fe0a0; }
 .lb-ch.done .lb-ch-bar i { background: #3fe0a0; box-shadow: none; }
 
-/* ---- play: the party, bottom left: you and two open seats */
+/* ---- play: the room, bottom left */
 .lb-party { position: absolute; left: var(--l); bottom: var(--b); display: flex; gap: 6px; animation: lb-up 0.5s 0.1s var(--ease) both; }
-.lb-slot { position: relative; width: 70px; height: 86px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 0 0 8px;
-  text-align: center; background: linear-gradient(180deg, rgba(10, 14, 21, 0.35), rgba(10, 14, 21, 0.82)); box-shadow: inset 0 0 0 1px rgba(214, 232, 255, 0.14); }
-.lb-slot-art { position: absolute; left: 50%; top: 12px; width: 30px; height: 30px; margin-left: -15px; transform: rotate(45deg); display: grid; place-items: center; }
-.lb-slot.me .lb-slot-art { left: 1px; right: 1px; top: 1px; bottom: 3px; width: auto; height: auto; margin: 0; transform: none; background: 50% 0 / 100% auto no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, #000 58%, rgba(0, 0, 0, 0.15) 88%); mask-image: linear-gradient(180deg, #000 58%, rgba(0, 0, 0, 0.15) 88%); }
-.lb-slot.me b, .lb-slot.me small { position: relative; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
-.lb-slot b { font: 700 10px/1 var(--display); letter-spacing: 0.047em; text-transform: uppercase; max-width: 64px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-slot small { font: 600 8px/1 var(--display); letter-spacing: 0.059em; text-transform: uppercase; color: rgba(238, 242, 247, 0.6); }
-.lb-slot.me { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac) 55%, transparent), inset 0 -3px 0 var(--ac); }
-.lb-slot.me em { position: absolute; top: 6px; left: 6px; width: 6px; height: 6px; border-radius: 50%; background: #3fe0a0; box-shadow: 0 0 6px #3fe0a0; }
-.lb-slot.inv .lb-slot-art { box-shadow: inset 0 0 0 1px rgba(214, 232, 255, 0.35); color: rgba(238, 242, 247, 0.75); }
-.lb-slot.inv .lb-slot-art svg { width: 16px; height: 16px; transform: rotate(-45deg); }
-.lb-slot.inv b { color: rgba(238, 242, 247, 0.75); }
-.lb-slot.inv:active { background: rgba(255, 255, 255, 0.1); }
 
-/* alone: one way in for friends, not empty seats waiting for them */
 .lb-together { display: flex; align-items: center; gap: 11px; height: 52px; padding: 0 18px 0 13px; text-align: left; background: rgba(10, 14, 21, 0.78);
   box-shadow: inset 0 0 0 1px rgba(214, 232, 255, 0.2); clip-path: var(--cut-s); transition: transform 0.14s var(--ease), background 0.14s; }
 .lb-together:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.14); }
@@ -105,7 +90,7 @@
 .lb-plate b { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 .lb-plate:not(.lead) small { display: none; }
 .lb-plate:not(.lead) b { font-size: 9.8px; padding: 2px 6px; letter-spacing: 0.052em; background: rgba(8, 12, 18, 0.6); }
-.lb-plate.lead { margin-top: 0; }
+.lb-plate.lead, .lb-plate.over { margin-top: 0; } .lb-plate.over { max-width: 92px; }
 .lobby[data-tab=play] .lb-plate.lead small { display: none; }
 .lb-plate b { font: 700 10.5px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; padding: 3px 8px 3px 9px;
   background: rgba(8, 12, 18, 0.72); box-shadow: inset 0 -2px 0 var(--ac); text-shadow: 0 1px 2px #000; }
@@ -344,7 +329,6 @@
 /* short phones held sideways */
 @media (max-height: 380px), (orientation: portrait) and (pointer: coarse) and (max-width: 380px) {
   .lb-agent-name { font-size: 44px; }
-  .lb-slot { height: 78px; width: 64px; }
   .lb-change { height: 64px; }
   .lb-play .play { height: 58px; }
 }

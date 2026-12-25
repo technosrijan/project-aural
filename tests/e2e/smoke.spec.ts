@@ -2714,6 +2714,7 @@ test('lawn: the grass and earth on every map that has it, straight down and acro
 test('staged: the lobby on every map, alone, with friends and up close (pictures for review)', async ({ page }) => {
   test.setTimeout(1500_000);
   await iphone(page);
+  const seen: string[] = [];
   for (const map of ['piazza', 'bazaar', 'relay', 'kora', 'cayo', 'hanabi', 'jantar', 'taj']) {
     await page.goto(`./?map=${map}`);
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
@@ -2726,8 +2727,17 @@ test('staged: the lobby on every map, alone, with friends and up close (pictures
     expect(d.tris).toBeLessThan(420_000);
     // drawn at the screen's own sharpness, with the sharp pictures in and a shadow under your agent
     expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; let on = 0; g.scene.traverse((o: any) => { if (o.name === 'lobby-shadow' && o.visible) on++; }); return [g.width / innerWidth, on]; })).toEqual([3, 1]);
-    await page.evaluate(() => (window as any).__aural.lobbyParty([4, 6]));
-    await shot('friends');
+    // your whole team: the same five places on every map, everyone between the panels
+    await page.evaluate(() => (window as any).__aural.lobbyParty([4, 6, 1, 7], ['Riju', 'Arnab the Great', 'Sohini', 'Dev']));
+    await shot('squad');
+    expect(await page.evaluate(() => (window as any).__aural.onStage())).toBe(5);
+    const five = await page.evaluate(() => { const r = (e: Element) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      return { plates: [...document.querySelectorAll('.lb-plate')].map(r), others: ['.lb-daily', '.lb-party', '.lb-change', '.lobby .play'].map((q) => r(document.querySelector(q)!)), at: (window as any).__aural.squadAt(), d: (window as any).__aural.draws() }; });
+    console.log(`squad ${map}: ${five.d.draws} draws, ${five.d.tris} triangles, at ${JSON.stringify(five.at)}`);
+    const meet = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    five.plates.forEach((p, k) => { five.others.forEach((o) => expect(meet(p, o), `name ${k} on ${map}`).toBe(false)); five.plates.slice(k + 1).forEach((q) => expect(meet(p, q)).toBe(false)); });
+    seen.push(JSON.stringify(five.at)); // where each of the five stands on the screen
+    expect(seen[seen.length - 1]).toBe(seen[0]);
     await page.evaluate(() => (window as any).__aural.lobbyParty([]));
     if (map === 'jantar' || map === 'relay') { await page.locator('.lb-tabs [data-tab=agents]').click(); await shot('agents'); }
   }

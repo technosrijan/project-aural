@@ -5,6 +5,7 @@ import type { ModeId, StrikeLength } from '../sim/modes';
 import type { HumanSlot, InputCommand, Sim } from '../sim/sim';
 import { Chan, type PeerLink } from './peer';
 import { Room } from './room';
+import { settleSides, sideCap, sideFor, sideSize, switchSide } from './sides';
 import { ClientSession, HostSession, makeStart, type NetHooks, type StartMsg } from './session';
 import { makeCode } from './signal';
 
@@ -159,9 +160,8 @@ export class NetController {
         const name = String(m.name ?? 'Player').slice(0, 16) || 'Player';
         let p = this.state.players.find((x) => x.id === from);
         if (!p) {
-          // put them on the smaller side
-          const a = this.state.players.filter((x) => x.squad === 0).length, b = this.state.players.length - a;
-          p = { id: from, name, squad: a > b ? 1 : 0 };
+          // on the host's team while it has room
+          p = { id: from, name, squad: sideFor(this.state.players, this.state.kind) };
           this.state.players.push(p);
         }
         p.agent = agentNo(m.agent); p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish);
@@ -175,7 +175,7 @@ export class NetController {
         this.pushLobby();
       } else if (m.t === 'squad') {
         const p = this.state.players.find((x) => x.id === from);
-        if (p && !this.state.playing) { p.squad = m.squad ? 1 : 0; this.pushLobby(); }
+        if (p && !this.state.playing && p.squad !== (m.squad ? 1 : 0) && switchSide(this.state.players, from, this.state.kind)) this.pushLobby();
       } else if (m.t === 'agent') {
         const p = this.state.players.find((x) => x.id === from);
         if (p) { p.agent = agentNo(m.agent); if (m.gun !== undefined) { p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish); } this.pushLobby(); }
@@ -216,6 +216,7 @@ export class NetController {
   set(patch: Partial<Pick<LobbyState, 'kind' | 'size' | 'length' | 'fill' | 'difficulty'>>): void {
     if (this.role !== 'host') return;
     Object.assign(this.state, patch);
+    if (patch.kind) settleSides(this.state.players, this.state.kind);
     this.pushLobby();
   }
 
@@ -226,8 +227,7 @@ export class NetController {
       this.sendJson(this.room.hostId, { t: 'squad', squad: me && me.squad === 0 ? 1 : 0 });
       return;
     }
-    const p = this.state.players.find((x) => x.id === id);
-    if (p) { p.squad = p.squad ? 0 : 1; this.pushLobby(); }
+    if (switchSide(this.state.players, id, this.state.kind)) this.pushLobby();
   }
 
   /** you picked another agent while in the room */
@@ -257,7 +257,7 @@ export class NetController {
     if (this.role !== 'host') return;
     const st = this.state, ffa = st.kind === 'ffa' || st.kind === 'ladder';
     // linked guests, at most a full side each (two in Duel); anyone past that waits in the lobby
-    const cap = st.kind === 'duel' ? 2 : 5;
+    const cap = sideCap(st.kind);
     const taken = [1, 0];
     const guests = st.players.slice(1).filter((p) => {
       if (this.room.links.get(p.id)?.state !== 'open') return false;
@@ -267,7 +267,7 @@ export class NetController {
     });
     const humans: HumanSlot[] = guests.map((p) => ({ name: p.name, squad: ffa ? 1 : p.squad, look: agentNo(p.agent) }));
     this.host?.close();
-    this.hooks.hostStart({ mode: st.kind, size: st.size, length: st.length, fill: st.fill, difficulty: st.difficulty, humans });
+    this.hooks.hostStart({ mode: st.kind, size: ffa ? st.size : sideSize(st.size, taken[0], taken[1], st.kind), length: st.length, fill: st.fill, difficulty: st.difficulty, humans });
     // humans sit right after the host, in this order
     this.host = new HostSession(this.room, this.sim, guests.map((p, k) => ({ id: p.id, name: p.name, actor: 1 + k })));
     st.playing = true;
