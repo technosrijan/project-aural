@@ -126,5 +126,6 @@ export function welcomeBack(): void {
   el.className = 'sv-toast';
   el.innerHTML = `<i class="sv-lvl"><u>${l}</u></i><div><b>Progress restored</b><small>${s.name ? `Welcome back, ${safe(s.name)}` : `Level ${l}, ${rankOf(l)}`}</small></div>`;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 4200);
+  // its time starts with the first picture that has it in, however long that takes to draw
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => el.remove(), 4200)));
 }

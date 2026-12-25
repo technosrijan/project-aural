@@ -139,7 +139,7 @@
         var el = document.getElementById('boot'), fill = document.getElementById('boot-fill'), pct = document.getElementById('boot-pct'),
             what = document.getElementById('boot-what'), tip = document.getElementById('boot-tip'), shown = 0.04, t0 = Date.now(), ti = Math.floor(Math.random() * tips.length);
         var q = location.search;
-        if (/[?&](autostart|bench)/.test(q)) { el.remove(); window.__boot = { set: function () {}, done: function () {}, finished: true }; return; }
+        if (/[?&](autostart|bench)/.test(q)) { el.remove(); window.__boot = { set: function () {}, done: function (then) { if (then && !this.told) { this.told = true; then(); } }, finished: true }; return; }
         function showTip() { tip.style.opacity = '0'; setTimeout(function () { tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length]; tip.style.opacity = '1'; }, 350); }
         tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length];
         var tipTimer = setInterval(showTip, 3600);
@@ -149,12 +149,13 @@
         window.__boot = {
           finished: false,
           set: function (f, label) { clearInterval(creep); paint(f); if (label) what.textContent = label; },
-          done: function () {
+          // then: called once the loading screen is off the page and the lobby can be seen
+          done: function (then) {
             if (this.finished || /[?&]boot=hold/.test(q)) return; this.finished = true;
             var self = this; paint(1); what.textContent = 'Ready';
             // keep the mark on screen long enough to read (about a second from the first paint)
             setTimeout(function () { el.classList.add('out'); clearInterval(tipTimer); clearInterval(creep);
-              setTimeout(function () { el.remove(); }, 650); }, Math.max(150, 1100 - (Date.now() - t0)));
+              setTimeout(function () { el.remove(); if (then) then(); }, 650); }, Math.max(150, 1100 - (Date.now() - t0)));
           }
         };
       })();

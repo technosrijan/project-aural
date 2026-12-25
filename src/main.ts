@@ -109,7 +109,7 @@ let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
 let texturesReady = false;
 // the loading screen in index.html: the script has arrived, now the map's paint and the agents
-type Boot = { set(f: number, label?: string): void; done(): void; finished: boolean };
+type Boot = { set(f: number, label?: string): void; done(then?: () => void): void; finished: boolean };
 const boot = (window as unknown as { __boot?: Boot }).__boot;
 const bootGot = { tex: false, agents: false };
 const bootStep = () => {
@@ -117,8 +117,8 @@ const bootStep = () => {
   boot.set(0.4 + (bootGot.tex ? 0.3 : 0) + (bootGot.agents ? 0.22 : 0), !bootGot.tex ? 'Painting the map' : !bootGot.agents ? 'Waking the agents' : 'Lighting the scene');
 };
 bootStep();
-let welcomed = false;
-const bootDone = () => { boot?.done(); if (!welcomed) { welcomed = true; welcomeBack(); } };
+// the notice after a restore waits until the loading screen has gone: a slow phone would miss it behind that
+const bootDone = () => boot?.done(welcomeBack);
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
