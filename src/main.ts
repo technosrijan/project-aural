@@ -56,7 +56,7 @@ import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
-import { applyPlayInsets, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { applyPlayInsets, isAndroid, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
 import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
@@ -96,6 +96,7 @@ const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
 suppressGestures();
 rotateOverlay();
+document.documentElement.classList.toggle('android', isAndroid);
 
 // ---------------------------------------------------------------- world
 const canvas = document.createElement('canvas');

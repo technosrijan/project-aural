@@ -1,36 +1,47 @@
-import { chromium, test } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
 
 /**
- * How an Android phone's Chrome puts the match screen together: which parts of the display are layers of their own, how
- * big they are, and which are painted again while you play. Chrome only (Safari has no such report); skipped where it isn't installed.
+ * How an Android phone's Chrome puts the match screen together: which parts of the display are layers of their own and how
+ * big. A see-through layer the size of the screen costs its GPU a pass over every pixel, every frame, so there must be none.
+ * Chrome only (Safari has no such report), and skipped where it isn't installed.
  */
-test('layers in chrome: the match display on a phone', async ({ baseURL }) => {
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
-    userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G780G) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
+test('layers in chrome: nothing the size of the screen lies over the match on an Android phone', async ({ baseURL }) => {
   test.setTimeout(240_000);
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
+  test.skip(!browser, 'no Chrome here');
+  const page = await browser!.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-G780G) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
   const cdp = await page.context().newCDPSession(page);
-  await page.goto(`${baseURL ?? 'http://localhost:4173/'}?autostart&botlevel=still`);
-  await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 3, null, { timeout: 180_000 });
   let layers: any[] = [];
   cdp.on('LayerTree.layerTreeDidChange', (e: any) => { if (e.layers) layers = e.layers; });
+  await page.goto(`${baseURL}?autostart=match&mode=tdm&size=1`);
+  await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 5, null, { timeout: 180_000 });
   await cdp.send('DOM.getDocument', { depth: -1 });
   await cdp.send('LayerTree.enable');
-  await page.evaluate(() => { const a = (window as any).__aural; a.tuning.render.auto = false; a.tuning.render.dynamicResolution = false; a.tuning.render.renderScale = 0.3; });
-  const paints = async () => { await page.waitForTimeout(400); return new Map(layers.map((l) => [l.layerId, l.paintCount])); };
+  await expect.poll(() => layers.length, { timeout: 60_000 }).toBeGreaterThan(5);
   await page.waitForTimeout(3000);
-  const a = await paints();
-  await page.waitForTimeout(12000);
-  const b = await paints();
-  const frames = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
-  const out: string[] = [];
-  for (const l of layers.filter((x) => x.drawsContent)) {
+  const big: string[] = [], out: string[] = [];
+  for (const l of layers.filter((x) => x.drawsContent && x.width)) {
     let who = '';
-    if (l.backendNodeId) try { const n = await cdp.send('DOM.describeNode', { backendNodeId: l.backendNodeId }) as any; who = `${n.node.nodeName} ${(n.node.attributes ?? []).slice(0, 4).join(' ').slice(0, 90)}`; } catch { /* gone */ }
-    let why = ''; try { const r = await cdp.send('LayerTree.compositingReasons', { layerId: l.layerId }) as any; why = (r.compositingReasonIds ?? r.compositingReasons).join(','); } catch { /* */ }
-    out.push(`LAYER ${l.width}x${l.height} at ${Math.round(l.offsetX)},${Math.round(l.offsetY)} paints +${(b.get(l.layerId) ?? 0) - (a.get(l.layerId) ?? 0)} ${who} [${why}]`);
+    if (l.backendNodeId) try { const n = await cdp.send('DOM.describeNode', { backendNodeId: l.backendNodeId }) as any; who = `${n.node.nodeName} ${(n.node.attributes ?? []).slice(0, 2).join(' ').slice(0, 90)}`; } catch { /* gone */ }
+    out.push(`${l.width}x${l.height} ${who}`);
+    // the page itself (hidden behind the picture), the picture, and the bare sheet that takes the touches (nothing painted on it)
+    if (l.width * l.height > 915 * 412 * 0.5 && !/^#document|^CANVAS id game|input-layer/.test(who)) big.push(who);
   }
-  console.log(`LAYERS ${out.length} after ${frames} frames\n${out.join('\n')}`);
+  console.log(`LAYERS ${out.length}\n${out.join('\n')}`);
   await page.screenshot({ path: 'test-results/screens/layers-chrome.png' });
-  await browser.close();
+  // full screen: a tap asks for it, coming back out lets go of everything, and the next tap asks again
+  const asks = await page.evaluate(async () => {
+    let n = 0;
+    document.documentElement.requestFullscreen = () => { n++; return Promise.resolve(); };
+    const tap = () => window.dispatchEvent(new PointerEvent('pointerup'));
+    tap(); await Promise.resolve(); document.dispatchEvent(new Event('fullscreenchange')); tap();
+    return n;
+  });
+  expect(asks).toBe(2);
+  await browser!.close();
+  expect(big).toEqual([]);
+  expect(errors).toEqual([]);
 });

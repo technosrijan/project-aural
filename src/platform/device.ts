@@ -3,6 +3,7 @@ import type { Tuning } from '../config/tuning';
 
 export const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+export const isAndroid = /Android/i.test(navigator.userAgent);
 export const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
 export const isTouch = navigator.maxTouchPoints > 0;
 /** iOS Home Screen web app (or any display-mode: standalone PWA) */
