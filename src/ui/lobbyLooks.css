@@ -6,9 +6,7 @@
 .lobby .lb-ds::after { content: ''; position: absolute; inset: -5px 0; }   /* a thumb's worth of room */
 .lb-ds b { font: 700 11.5px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
 .lb-ds-n { font: 700 11.5px/1 var(--display); letter-spacing: 0.02em; }
-.lb-ds-bars { display: flex; gap: 4px; } .lb-ds-bars i { display: block; width: 24px; height: 5px; overflow: hidden; }
-.lb-ds-bars u { display: block; height: 100%; transform-origin: 0 50%; }
-.lb-ds-next { display: flex; align-items: center; gap: 8px; } .lb-ds-next s { text-decoration: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; } .lb-ds-next em { font-style: normal; }
+.lb-ds-bars { display: flex; gap: 4px; } .lb-ds-bars i { display: block; flex: none; }
 .lb-ds-v { width: 13px; height: 13px; flex: none; transition: transform 0.2s var(--ease); } .daily-open .lb-ds-v { transform: rotate(180deg); }
 .lb-daily-drop { position: absolute; z-index: 2; left: 0; top: 40px; width: 250px; padding: 13px 13px 11px; opacity: 0; visibility: hidden; transform: translateY(-6px);
   transition: opacity 0.18s, transform 0.2s var(--ease), visibility 0s 0.2s; }
@@ -25,7 +23,7 @@
 .lobby[data-look=glass][data-tab=career] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.94) 30%, rgba(6, 9, 14, 0.74) 52%, rgba(6, 9, 14, 0.9)); }
 .lobby[data-look=glass][data-tab=agents] .lb-scrim { background: linear-gradient(90deg, rgba(6, 9, 14, 0.82) 0, rgba(6, 9, 14, 0.3) 32%, transparent 48%, transparent 58%, rgba(6, 9, 14, 0.75) 100%); }
 .lobby[data-look=glass] .lb-bar, .lobby[data-look=glass] .lb-ds, .lobby[data-look=glass] .lb-daily-drop, .lobby[data-look=glass] .lb-party, .lobby[data-look=glass] .lb-change {
-  background-color: #141b28; background-image: linear-gradient(180deg, rgba(13, 18, 28, 0.62), rgba(8, 12, 19, 0.72)), var(--frost, none);
+  background-color: #141b28; background-image: linear-gradient(180deg, rgba(13, 18, 28, 0.64), rgba(9, 13, 20, 0.74)), var(--frost, none);
   background-size: auto, var(--fw) var(--fh); background-position: 0 0, var(--fx) var(--fy); background-repeat: no-repeat; box-shadow: var(--edge); }
 /* the whole top row stands on one bar */
 .lobby[data-look=glass] .lb-bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: calc(var(--t) + 45px); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16); }
@@ -39,8 +37,8 @@
 .lobby[data-look=glass] .lb-icons .ss-act { width: 40px; height: 44px; border-radius: 0; background: none; box-shadow: none; } .lobby[data-look=glass] .lb-icons .ss-act svg { width: 20px; height: 20px; color: #eef2f7; }
 .lobby[data-look=glass] .lb-daily { top: calc(var(--t) + 55px); }
 .lobby[data-look=glass] .lb-ds { gap: 10px; padding: 0 12px 0 13px; clip-path: var(--cut-s); }
-.lobby[data-look=glass] .lb-ds b { color: var(--gold); } .lobby[data-look=glass] .lb-ds-next { display: none; }
-.lobby[data-look=glass] .lb-ds-bars i { background: rgba(255, 255, 255, 0.24); } .lobby[data-look=glass] .lb-ds-bars u { background: var(--gold); } .lobby[data-look=glass] .lb-ds-bars .done u { background: #3fe0a0; }
+.lobby[data-look=glass] .lb-ds b { color: var(--gold); }
+.lobby[data-look=glass] .lb-ds-bars i { width: 24px; height: 5px; background: linear-gradient(90deg, var(--gold) calc(var(--p) * 100%), rgba(255, 255, 255, 0.26) 0); } .lobby[data-look=glass] .lb-ds-bars .done { background: #3fe0a0; }
 .lobby[data-look=glass] .lb-ds-v { color: rgba(238, 242, 247, 0.8); }
 .lobby[data-look=glass] .lb-daily-drop { clip-path: var(--cut); } .lobby[data-look=glass] .lb-daily-left { color: rgba(238, 242, 247, 0.66); }
 .lobby[data-look=glass] .lb-ch-r small { color: rgba(238, 242, 247, 0.72); }
@@ -49,12 +47,12 @@
 /* the match and Play are one piece: the cut corner at the top left is the match's, the one at the bottom right is Play's */
 .lobby[data-look=glass] .lb-launch { gap: 0; }
 .lobby[data-look=glass] .lb-change { height: 62px; clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px); }
-.lobby[data-look=glass] .lb-change::before { left: 52%; opacity: 1; -webkit-mask: linear-gradient(90deg, transparent, #000 70%); mask: linear-gradient(90deg, transparent, #000 70%); }
-.lobby[data-look=glass] .lb-change::after { left: 52%; background: linear-gradient(90deg, rgba(10, 14, 21, 0.3), rgba(10, 14, 21, 0.38)); }
+.lobby[data-look=glass] .lb-change::before { left: 54%; opacity: 1; -webkit-mask: linear-gradient(90deg, transparent, #000 75%); mask: linear-gradient(90deg, transparent, #000 75%); }
+.lobby[data-look=glass] .lb-change::after { left: 54%; background: linear-gradient(90deg, rgba(10, 14, 21, 0), rgba(10, 14, 21, 0.5) 40%, rgba(10, 14, 21, 0.18)); }
 .lobby[data-look=glass] .lb-change-emb { width: 34px; filter: none; } .lobby[data-look=glass] .lb-change-emb svg { width: 32px; height: 32px; }
 .lobby[data-look=glass] .lb-change-txt b { text-shadow: 0 1px 3px rgba(6, 9, 14, 0.8); } .lobby[data-look=glass] .lb-change-map { color: rgba(238, 242, 247, 0.88); }
 .lobby[data-look=glass] .lb-change-go { border-radius: 0; clip-path: var(--cut-s); background: rgba(8, 12, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
-.lobby[data-look=glass] .play { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+.lobby[data-look=glass] .play { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
 
 /* ================================================================== cards: solid warm white, dark words, round corners */
 .lobby[data-look=cards] { --card: #fbf5e9; --on: #171a26; --soft: #5a5f70; --lift: 0 2px 0 rgba(23, 26, 38, 0.38), 0 5px 14px rgba(10, 12, 20, 0.22); }
@@ -72,9 +70,10 @@
 .lobby[data-look=cards] .lb-icons .ss-act { width: 38px; height: 44px; background: none; box-shadow: none; border-radius: 0; } .lobby[data-look=cards] .lb-icons .ss-act svg { width: 20px; height: 20px; color: var(--on); }
 .lobby[data-look=cards] .lb-daily { top: calc(var(--t) + 53px); }
 .lobby[data-look=cards] .lb-ds { height: 36px; gap: 9px; padding: 0 11px 0 5px; border-radius: 11px; background: var(--card); box-shadow: var(--lift); color: var(--on); }
-.lobby[data-look=cards] .lb-ds b { display: none; } .lobby[data-look=cards] .lb-ds-bars { display: none; }
+.lobby[data-look=cards] .lb-ds b { display: none; }
+.lobby[data-look=cards] .lb-ds-bars { gap: 5px; } .lobby[data-look=cards] .lb-ds-bars i { width: 17px; height: 17px; border-radius: 50%; background: radial-gradient(circle, var(--card) 4.6px, transparent 5.2px), conic-gradient(#f0a30f calc(var(--p) * 360deg), rgba(23, 26, 38, 0.17) 0); }
+.lobby[data-look=cards] .lb-ds-bars .done { background: radial-gradient(circle, #fff 2.6px, transparent 3.2px), #1fae74; }
 .lobby[data-look=cards] .lb-ds-n { padding: 7px 8px; border-radius: 7px; background: #ffd257; } .lobby[data-look=cards] .lb-ds-n::before { content: 'Daily '; }
-.lobby[data-look=cards] .lb-ds-next { font: 600 11.5px/1.2 var(--display); } .lobby[data-look=cards] .lb-ds-next em { font-weight: 700; color: var(--soft); }
 .lobby[data-look=cards] .lb-daily-drop { top: 43px; border-radius: 13px; background: var(--card); box-shadow: var(--lift); color: var(--on); }
 .lobby[data-look=cards] .lb-ch-txt { color: var(--on); } .lobby[data-look=cards] .lb-ch-r em { color: #8a5200; } .lobby[data-look=cards] .lb-ch-r small, .lobby[data-look=cards] .lb-daily-left { color: var(--soft); }
 .lobby[data-look=cards] .lb-ch-bar { height: 4px; border-radius: 2px; background: rgba(23, 26, 38, 0.14); } .lobby[data-look=cards] .lb-ch-bar i { background: #f0a30f; box-shadow: none; }
@@ -82,12 +81,12 @@
 .lobby[data-look=cards] .lb-together { height: 56px; padding: 0 17px 0 8px; border-radius: 15px; clip-path: none; background: var(--card); box-shadow: var(--lift); color: var(--on); }
 .lobby[data-look=cards] .lb-together i { width: 40px; height: 40px; box-sizing: border-box; padding: 8px; border-radius: 10px; background: var(--on); color: #ffd257; }
 .lobby[data-look=cards] .lb-together small { color: var(--soft); }
-.lobby[data-look=cards] .lb-launch { width: 262px; gap: 8px; }
+.lobby[data-look=cards] .lb-launch { gap: 8px; }
 .lobby[data-look=cards] .lb-change { height: 66px; gap: 10px; padding: 0 8px; border-radius: 15px; background: var(--card); box-shadow: var(--lift); color: var(--on); }
-.lobby[data-look=cards] .lb-change::before { left: auto; right: 8px; top: 8px; bottom: 8px; width: 62px; border-radius: 9px; opacity: 1; } .lobby[data-look=cards] .lb-change::after { display: none; }
-.lobby[data-look=cards] .lb-change-emb { width: 50px; height: 50px; border-radius: 10px; color: #fff; background: hsl(var(--h), 72%, 40%); filter: none; } .lobby[data-look=cards] .lb-change-emb svg { width: 32px; height: 32px; }
-.lobby[data-look=cards] .lb-change-tag { color: hsl(var(--h), 78%, 32%); } .lobby[data-look=cards] .lb-change-map { color: var(--soft); }
-.lobby[data-look=cards] .lb-change-go { width: 62px; height: 50px; margin: 0; box-shadow: none; border-radius: 9px; } .lobby[data-look=cards] .lb-change-go svg { width: 16px; height: 16px; padding: 6px; border-radius: 50%; color: #fff; background: rgba(23, 26, 38, 0.88); }
+.lobby[data-look=cards] .lb-change::before { left: auto; right: 8px; top: 8px; bottom: 8px; width: 54px; border-radius: 9px; opacity: 1; } .lobby[data-look=cards] .lb-change::after { display: none; }
+.lobby[data-look=cards] .lb-change-emb { width: 46px; height: 50px; border-radius: 10px; color: #fff; background: hsl(var(--h), 82%, 43%); filter: none; } .lobby[data-look=cards] .lb-change-emb svg { width: 32px; height: 32px; }
+.lobby[data-look=cards] .lb-change-tag { color: hsl(var(--h), 78%, 32%); } .lobby[data-look=cards] .lb-change-map { color: var(--soft); font-size: 10px; letter-spacing: 0.025em; } .lobby[data-look=cards] .lb-change-txt b { letter-spacing: 0.02em !important; }
+.lobby[data-look=cards] .lb-change-go { width: 54px; height: 50px; margin: 0 0 0 -2px; box-shadow: none; border-radius: 9px; } .lobby[data-look=cards] .lb-change-go svg { width: 28px; height: 28px; box-sizing: border-box; padding: 6px; border-radius: 50%; color: #fff; background: rgba(23, 26, 38, 0.88); }
 .lobby[data-look=cards] .play { height: 66px; border-radius: 17px; clip-path: none; background: linear-gradient(180deg, #ffdc78, #ffc83d) !important; box-shadow: inset 0 -5px 0 #dc951a, inset 0 2px 0 rgba(255, 255, 255, 0.65), var(--lift); }
 .lobby[data-look=cards] .play b { margin-top: -4px; }
 .lobby[data-look=cards] .lb-plate b { padding: 4px 9px; border-radius: 7px; background: var(--card); color: var(--on); text-shadow: none; box-shadow: inset 0 -2.5px 0 var(--ac); }

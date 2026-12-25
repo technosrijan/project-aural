@@ -7,8 +7,8 @@ async function open(page: Page, look: string, map: string): Promise<(name: strin
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 852, height: 393 });
   await page.addInitScript(() => {
-    (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: 90 });
-    if (localStorage.getItem('aural.setup')) return;
+    (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: -90 }); Object.defineProperty(navigator, 'standalone', { value: true });
+    if (sessionStorage.getItem('put')) return; sessionStorage.setItem('put', '1');
     const put: Record<string, string> = {
       'aural.setup': '1', 'aural.name': 'Sriracha', 'aural.lobbyGun': 'verdict', 'aural.menu': JSON.stringify({ kind: 'tdm', size: 5 }),
       'aural.profile': JSON.stringify({ agent: 4, xp: 6705, seenXp: 6705, matches: 12, wins: 7, kills: 90, deaths: 60, heads: 22, best: 14 }),

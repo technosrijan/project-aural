@@ -95,8 +95,8 @@ export function lobbyFrost(cv: HTMLCanvasElement, frames: number, people: number
     c.width = w; c.height = h; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h);
     return c;
   };
-  let c = step(step(step(cv, 426, 196), 106, 49), 26, 12);
-  for (const [w, h] of [[52, 24], [104, 48], [208, 96]]) c = step(c, w, h);
+  let c = step(step(step(step(cv, 426, 196), 106, 49), 26, 12), 13, 6);
+  for (const [w, h] of [[26, 12], [52, 24], [104, 48], [208, 96]]) c = step(c, w, h);
   frost = `url(${c.toDataURL('image/jpeg', 0.9)})`;
   placeFrost(live.el);
 }
@@ -316,11 +316,9 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   // ---- daily challenges
   const syncDaily = () => {
     const ds = dailies();
-    // the strip: how many are done, how far along each is, and the one you're nearest to finishing
-    const near = ds.filter((d) => !d.done).sort((a, b) => b.prog / b.goal - a.prog / a.goal)[0];
+    // the strip: how many are done, and how far along each is
     $('.lb-ds').innerHTML = `<b>Daily</b><span class="lb-ds-n">${ds.filter((d) => d.done).length} / ${ds.length}</span>` +
-      `<span class="lb-ds-bars">${ds.map((d) => `<i${d.done ? ' class="done"' : ''}><u style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></u></i>`).join('')}</span>` +
-      `<span class="lb-ds-next"><s>${near ? near.text : 'All done for today'}</s>${near ? `<em>${near.prog} / ${near.goal}</em>` : ''}</span>${ICON.down}`;
+      `<span class="lb-ds-bars">${ds.map((d) => `<i${d.done ? ' class="done"' : ''} style="--p:${(d.prog / d.goal).toFixed(3)}"></i>`).join('')}</span>${ICON.down}`;
     $('.lb-daily-list').innerHTML = ds.map((d) =>
       `<div class="lb-ch${d.done ? ' done' : ''}"><span class="lb-ch-txt">${d.text}</span>` +
       `<span class="lb-ch-r"><em>${d.done ? 'Done' : `+${d.xp} XP`}</em><small>${d.prog} / ${d.goal}</small></span>` +
