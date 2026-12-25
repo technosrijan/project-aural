@@ -18,14 +18,14 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   cdp.on('LayerTree.layerTreeDidChange', (e: any) => { if (e.layers) layers = e.layers; });
   await page.goto(`${baseURL}?autostart=match&mode=tdm&size=1`);
   await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 5, null, { timeout: 180_000 });
-  await cdp.send('DOM.getDocument', { depth: -1 });
+  await cdp.send('DOM.enable');
   await cdp.send('LayerTree.enable');
-  await expect.poll(() => layers.length, { timeout: 60_000 }).toBeGreaterThan(5);
-  await page.waitForTimeout(3000);
+  const name = async (id?: number) => { if (!id) return ''; const n = await cdp.send('DOM.describeNode', { backendNodeId: id }).catch((e) => { console.log(`no name: ${e.message}`); return null; }) as any; return n ? `${n.node.nodeName} ${(n.node.attributes ?? []).slice(0, 2).join(' ').slice(0, 90)}` : ''; };
+  // the first reports can come before Chrome has told its layers apart
+  await expect.poll(async () => { const now = layers.filter((x) => x.drawsContent); let n = 0; for (const l of now) if (/c-status/.test(await name(l.backendNodeId))) n++; return n; }, { timeout: 90_000, intervals: [3000] }).toBeGreaterThan(0);
   const big: string[] = [], out: string[] = [];
   for (const l of layers.filter((x) => x.drawsContent && x.width)) {
-    let who = '';
-    if (l.backendNodeId) try { const n = await cdp.send('DOM.describeNode', { backendNodeId: l.backendNodeId }) as any; who = `${n.node.nodeName} ${(n.node.attributes ?? []).slice(0, 2).join(' ').slice(0, 90)}`; } catch { /* gone */ }
+    const who = await name(l.backendNodeId);
     out.push(`${l.width}x${l.height} ${who}`);
     // the page itself (hidden behind the picture), the picture, and the bare sheet that takes the touches (nothing painted on it)
     if (l.width * l.height > 915 * 412 * 0.5 && !/^#document|^CANVAS id game/.test(who)) {
