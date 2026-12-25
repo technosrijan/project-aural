@@ -45,6 +45,7 @@ export class GameRenderer {
   /** the lobby's extra sharpness, left out on a phone that needs light graphics */
   fineDpr = 3;
   private readonly sharpU = { value: 0 };
+  private readonly smoothU = { value: 0 };
   private readonly texelU = { value: new Vector2(1, 1) };
   private readonly hurtU = { value: 0 };
   private readonly lowU = { value: 0 };
@@ -114,22 +115,26 @@ export class GameRenderer {
     // the final copy sharpens: each pixel pushed away from its four neighbours, held inside their range so no edge rings
     this.blitMat.onBeforeCompile = (sh) => {
       sh.uniforms.uSharp = this.sharpU;
+      sh.uniforms.uSmooth = this.smoothU;
       sh.uniforms.uTexel = this.texelU;
       sh.uniforms.uHurt = this.hurtU;
       sh.uniforms.uLow = this.lowU;
       sh.uniforms.uRes = this.resU;
       sh.uniforms.uVig = this.vigU;
-      sh.fragmentShader = 'uniform float uSharp;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.fragmentShader = 'uniform float uSharp;\nuniform float uSmooth;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
-        if (uSharp < 0.0) {
+        bool slant = false;
+        if (uSharp < 0.0 || uSmooth > 0.5) {
           // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted
-          // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one
+          // edges are smoothed instead (after FXAA): a few readings along the edge, only where there is one.
+          // A phone that plays without anti-aliasing gets the same on strong edges, and sharpening everywhere else
           const vec3 K = vec3(0.299, 0.587, 0.114);
           vec2 h = uTexel * 0.5;
           float nw = sqrt(dot(texture2D(map, vMapUv + vec2(-h.x, h.y)).rgb, K)), ne = sqrt(dot(texture2D(map, vMapUv + h).rgb, K));
           float sw = sqrt(dot(texture2D(map, vMapUv - h).rgb, K)), se = sqrt(dot(texture2D(map, vMapUv + vec2(h.x, -h.y)).rgb, K));
           float m = sqrt(dot(sampledDiffuseColor.rgb, K)), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
-          if (hi - lo > max(0.06, hi * 0.12)) {
+          if (hi - lo > (uSharp < 0.0 ? max(0.06, hi * 0.12) : max(0.1, hi * 0.24))) {
+            slant = true;
             vec2 d = vec2((sw + se) - (nw + ne), (sw + nw) - (se + ne)) * vec2(1.0, -1.0);
             d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.015, 0.0078)), -3.0, 3.0) * uTexel;
             vec3 a = 0.5 * (texture2D(map, vMapUv - d * 0.1667).rgb + texture2D(map, vMapUv + d * 0.1667).rgb);
@@ -137,7 +142,8 @@ export class GameRenderer {
             float l = sqrt(dot(b, K));
             sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
           }
-        } else {
+        }
+        if (uSharp >= 0.0 && !slant) {
           vec3 sn = texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb, ss = texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb;
           vec3 se = texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb, sw = texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb;
           vec3 lo = min(sampledDiffuseColor.rgb, min(min(sn, ss), min(se, sw))), hi = max(sampledDiffuseColor.rgb, max(max(sn, ss), max(se, sw)));
@@ -225,6 +231,16 @@ export class GameRenderer {
     if (canvasToo) r.compile(scene, camera);
   }
 
+  /** Builds a mesh's shaders in the background; resolves when drawing with them costs no wait. */
+  ready(mesh: Object3D): Promise<unknown> {
+    const s = new Scene(), r = this.renderer;
+    s.add(mesh);
+    r.setRenderTarget(this.rt);
+    const p = r.compileAsync(s, this.camera);
+    r.setRenderTarget(null);
+    return p;
+  }
+
   /**
    * One draw of everything, hidden things and things out of view included, into the
    * real (multisampled) target and not shown. Compiling a shader is not enough on an
@@ -276,6 +292,7 @@ export class GameRenderer {
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
     const sharpen = this.look.sharpen ?? 0;
+    this.smoothU.value = this.look.smooth ? 1 : 0;
     this.sharpU.value = this.fine ? -1 : sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));

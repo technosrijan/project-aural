@@ -10,7 +10,7 @@ import type { GameRenderer } from '../render/gameRenderer';
  * the game's own code has finished, and how long the GPU takes to finish a frame.
  */
 export interface LabPart { id: string; on(l: LabHooks): void; off(l: LabHooks): void }
-export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void }
+export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void; look(level: number): void }
 
 const none = () => {};
 const flat = new MeshBasicMaterial({ color: 0x8090a0 });
@@ -23,6 +23,9 @@ const PARTS: LabPart[] = [
   { id: 'noGun', on: (l) => l.gun(false), off: (l) => l.gun(true) },
   { id: 'flatPaint', on: (l) => { l.gfx.scene.overrideMaterial = flat; }, off: (l) => { l.gfx.scene.overrideMaterial = null; } },
   { id: 'scale70', on: (l) => { l.gfx.forceScale = 0.7; }, off: (l) => { l.gfx.forceScale = 0; } },
+  // the same run at the two best graphics levels, whatever this phone plays at (game/autoTune.ts)
+  { id: 'asHigh', on: (l) => l.look(0), off: (l) => l.look(-1) },
+  { id: 'asLighter', on: (l) => l.look(1), off: (l) => l.look(-1) },
 ];
 const PART_S = Number(new URLSearchParams(location.search).get('part')) || 6, SKIP_S = 0.8;
 

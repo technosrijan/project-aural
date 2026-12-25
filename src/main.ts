@@ -51,7 +51,7 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
-import { AutoTune, dueNow, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
+import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
 import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
@@ -107,6 +107,12 @@ gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
 setSkin(world.skin, world.parts);
 gfx.scene.add(world.mesh);
+// what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
+const AUTO_KEY = 'aural:auto';
+const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try { return JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Saved | null; } catch { return null; } })(),
+  !matchMedia('(pointer: coarse)').matches && !isIOS);
+// decided before anything is built, so only one set of the map's shaders is
+if (tuning.render.auto && auto.graphics.light) world.setLight(true);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
 let texturesReady = false;
@@ -237,31 +243,35 @@ const pacer = new Pacer(), playLog = new PlayLog();
 let lastShown = 0;
 
 // ---------------------------------------------------------------- graphics and frame rate to suit the phone
-// what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
-const AUTO_KEY = 'aural:auto';
-const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try { return JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Saved | null; } catch { return null; } })(),
-  !matchMedia('(pointer: coarse)').matches && !isIOS);
 const refreshMeter = new RefreshMeter();
 /** refreshes still to leave empty, to time the screen itself, and how many of them are timed */
 let probing = 0, probeOf = 0;
 let probed = false, drewLast = false;
+// a test browser draws a frame a second on its processor, which says nothing about a phone: tests switch it on themselves
+let autoOn = !navigator.webdriver;
 function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = true; refreshMeter.clear(); }
 function keepAuto(): void { try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto.save())); } catch { /* private mode */ } }
 /** The renderer takes on what was picked. (New buffers cost a frame or so; it only ever goes up at a calm moment, and down on a phone that is late anyway.) */
 function useAuto(): void {
-  const g = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
+  const g: Graphics = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
   const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
   gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
   gfx.look = g;
+  world.setLight(!!g.light, (m) => gfx.ready(m));
   if (heavy) gfx.resize();
 }
 /** Settings, or a restored save, changed the graphics or the frame rate. */
 function renderPicked(): void {
   auto.choose({ graphics: tuning.render.auto, fps: tuning.render.fps });
   drs.reset(1); pacer.reset();
-  gfx.look = tuning.render.auto ? auto.graphics : tuning.render;
-  gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
+  useAuto();
   gfx.resize();
+}
+/** the performance check draws the same run as another graphics level would, then as before (-1) */
+function lookAs(level: number): void {
+  if (level < 0) { useAuto(); return; }
+  const g = LEVELS[level].g;
+  gfx.look = g; world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
 }
 
 renderPicked();
@@ -522,6 +532,7 @@ const lab = new PerfLab({
   radar: (v) => radar.show(v),
   agents: (v) => { labAgents = v; },
   gun: (v) => { labGun = v; },
+  look: (level) => lookAs(level),
 });
 let labAgents = true, labGun = true;
 function startLab(): void {
@@ -1244,7 +1255,7 @@ function frame(now: number): void {
     else { gfx.scale = gfx.look.renderScale; drs.reset(gfx.scale); }
     // out of the fight, or in the buy phase: nobody minds a hitch now
     const mt = sim.match, calm = !you.alive || (!!mt && (mt.phase === Phase.Buy || mt.phase === Phase.Over));
-    if (!stats.warm || panel.open) auto.pause();
+    if (!stats.warm || panel.open || !autoOn) auto.pause();
     else if (auto.frame(dtMs, performance.now() - cpu0, room ? gfx.scale : 1, floor, calm)) { pacer.reset(); useAuto(); keepAuto(); }
     if (auto.wantProbe && !probing) probeScreen(3);
   }
@@ -1585,7 +1596,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, auto, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,

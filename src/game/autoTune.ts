@@ -17,12 +17,16 @@
  */
 
 /** What a graphics step means to the renderer: the same numbers as the presets in Settings. */
-export interface Graphics { dynamicResolution: boolean; renderScale: number; minScale: number; maxDpr: number; msaa: boolean; sharpen: number }
+export interface Graphics { dynamicResolution: boolean; renderScale: number; minScale: number; maxDpr: number; msaa: boolean; sharpen: number;
+  /** the map drawn the lighter way (worldMesh.ts) */
+  light?: boolean;
+  /** without anti-aliasing: slanted edges smoothed in the last step, everything else still sharpened */
+  smooth?: boolean }
 export const LEVELS: { name: string; g: Graphics }[] = [
   { name: 'High', g: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 } },
-  { name: 'High without anti-aliasing', g: { dynamicResolution: true, renderScale: 1, minScale: 0.75, maxDpr: 2, msaa: false, sharpen: 0.45 } },
-  { name: 'Medium', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 2, msaa: false, sharpen: 0.5 } },
-  { name: 'Low', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 1.5, msaa: false, sharpen: 0.55 } },
+  { name: 'High (lighter)', g: { dynamicResolution: true, renderScale: 1, minScale: 0.75, maxDpr: 2, msaa: false, sharpen: 0.45, light: true, smooth: true } },
+  { name: 'Medium', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 1.75, msaa: false, sharpen: 0.5, light: true, smooth: true } },
+  { name: 'Low', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 1.5, msaa: false, sharpen: 0.55, light: true, smooth: true } },
 ];
 const LAST = LEVELS.length - 1;
 /** the picture stays crisp when the next rate down is still 60 or so: no further down than this for more frames than that */
