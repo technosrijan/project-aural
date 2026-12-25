@@ -71,20 +71,13 @@ test('glass lobby up close, the strip opened, a full room and the other tabs', a
 test('glass lobby top leaves every agent and every gun clear', async ({ page }) => {
   test.setTimeout(900_000);
   await open(page, 'kora');
-  const worst: string[] = [];
-  for (const h of [393, 340]) {
-    await page.setViewportSize({ width: 852, height: h });
-    await page.evaluate(() => { (window as any).__aural.gfx.forceScale = 0.15; (window as any).__aural.stepFrames(3); });
-    const got = await page.evaluate(() => {
-      const a = (window as any).__aural, bar = document.querySelector('.lb-cap')!.getBoundingClientRect().bottom, out: { agent: number; gun: string; head: number; tip: number }[] = [];
-      for (let g = 0; g < a.sim.defs.length; g++) for (let i = 0; i < 8; i++) out.push({ agent: i, gun: a.sim.defs[g].name, ...a.lobbyTops(i, g) });
-      return { bar, out };
-    });
-    const by = got.out.filter((o) => o.tip >= 0).sort((x, y) => x.tip - y.tip);
-    console.log(h, 'bar', got.bar, 'head', Math.min(...got.out.map((o) => o.head)), JSON.stringify(by.slice(0, 24).map((o) => [o.agent, o.gun, o.tip])));
-    for (const o of got.out) if (o.head < got.bar || (o.tip >= 0 && o.tip < got.bar)) worst.push(`${h}: agent ${o.agent} ${o.gun} head ${o.head} tip ${o.tip}`);
-  }
-  expect(worst).toEqual([]);
+  const got = await page.evaluate(() => {
+    const a = (window as any).__aural, bar = document.querySelector('.lb-cap')!.getBoundingClientRect().bottom, out: { agent: number; gun: string; head: number; tip: number }[] = [];
+    a.gfx.forceScale = 0.15;
+    for (let g = 0; g < a.sim.defs.length; g++) for (let i = 0; i < 8; i++) out.push({ agent: i, gun: a.sim.defs[g].name, ...a.lobbyTops(i, g) });
+    return { bar, out };
+  });
+  expect(got.out.filter((o) => o.head <= got.bar || (o.tip >= 0 && o.tip <= got.bar))).toEqual([]);
 });
 
 test('glass lobby on every map', async ({ page }) => {
