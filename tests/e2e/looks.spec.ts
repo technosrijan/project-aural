@@ -9,9 +9,12 @@ async function open(page: Page, look: string, map: string): Promise<(name: strin
   await page.addInitScript(() => {
     (window as any).__safe = [59, 0, 59, 21]; Object.defineProperty(window, 'orientation', { value: -90 }); Object.defineProperty(navigator, 'standalone', { value: true });
     if (sessionStorage.getItem('put')) return; sessionStorage.setItem('put', '1');
+    const d = new Date(), day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
     const put: Record<string, string> = {
       'aural.setup': '1', 'aural.name': 'Sriracha', 'aural.lobbyGun': 'verdict', 'aural.menu': JSON.stringify({ kind: 'tdm', size: 5 }),
-      'aural.profile': JSON.stringify({ agent: 4, xp: 6705, seenXp: 6705, matches: 12, wins: 7, kills: 90, deaths: 60, heads: 22, best: 14 }),
+      'aural.profile': JSON.stringify({ agent: 4, xp: 6705, seenXp: 6705, matches: 12, wins: 7, kills: 90, deaths: 60, heads: 22, best: 14, daily: { day, list: [
+        { id: 'rounds', text: 'Win 5 rounds in Strike, Retake or Duel', goal: 5, prog: 0, xp: 450, done: false }, { id: 'play', text: 'Finish 3 matches', goal: 3, prog: 1, xp: 500, done: false },
+        { id: 'retake', text: 'Play a match of Retake', goal: 1, prog: 0, xp: 350, done: false }] } }),
     };
     for (const k in put) localStorage.setItem(k, put[k]);
   });

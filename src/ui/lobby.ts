@@ -75,7 +75,7 @@ export function setParty(p: Party | null): void { party = p; live?.sync(); }
 export function closeLobby(): void { live?.close(); }
 
 /** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
-let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; daily: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
+let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; daily: HTMLElement; launch: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
 
 /** which of the two looks on trial is up: ?look=glass or ?look=cards */
 const LOOK = new URLSearchParams(location.search).get('look') === 'cards' ? 'cards' : 'glass';
@@ -136,6 +136,9 @@ export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   const li = Math.max(0, plateBox.findIndex((b) => b.i === 0));
   for (let j = li - 1; j >= 0; j--) { const n = plateBox[j + 1], b = plateBox[j]; if (b.x + b.w > n.x - GAP) b.x = n.x - GAP - b.w; }
   for (let j = li + 1; j < plateBox.length; j++) { const n = plateBox[j - 1], b = plateBox[j]; if (b.x < n.x + n.w + GAP) b.x = n.x + n.w + GAP; }
+  // never under the match card: a phone turned the other way has it further in, so the row gives way to the left
+  let edge = rectOf(live.launch).left - GAP;
+  for (let j = plateBox.length - 1; j >= 0 && plateBox[j].x + plateBox[j].w > edge; j--) { plateBox[j].x = edge - plateBox[j].w; edge = plateBox[j].x - GAP; }
   // and clear of the party seats
   const party = live.party.getBoundingClientRect().width > 0 ? rectOf(live.party) : null;
   for (const b of plateBox) {
@@ -479,7 +482,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   showing('lobby', true);
   requestAnimationFrame(moveBar);
   if (frost) placeFrost(el);
-  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), daily: $('.lb-daily'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
+  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), daily: $('.lb-daily'), launch: $('.lb-launch'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
   let done = false;
   const close = () => {
     el.remove(); showing('lobby', false);
