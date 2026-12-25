@@ -48,7 +48,7 @@ M = {
  'cayo': dict(sun=(0.28, 0.9, 0.32), zen=0x0f6fd0, mid=0x55b4ee, hor=0xd3f1f8, glow=0xfff6da, cloud=0xffffff, shade=0x9cc6e6, cover=0.7, big=1.15, seed=53, land='islands', near=0x3f8a55, rock=0x5f9a72, haze=0xbfe4f0),
  'hanabi': dict(sun=(0.42, 0.62, -0.36), zen=0x0b1444, mid=0x2c3480, hor=0xd8748a, glow=0xc8d4ff, cloud=0x8a78b8, shade=0x2c2c66, cover=0.5, big=0.9, seed=67, land='nighthills', near=0x141a3c, rock=0x1c2450, haze=0x5c4a80, night=1),
  'jantar': dict(sun=(0.7071, 0.6290, 0.3239), zen=0x2f74cc, mid=0x8dbde8, hor=0xfbe6cc, glow=0xffe2ae, cloud=0xfff6ea, shade=0xb7b6d2, cover=0.42, big=0.9, seed=83, land='hills', near=0x8c8a58, rock=0xa98a68, haze=0xefdcc6),
- 'taj': dict(sun=(0.6409, 0.5000, 0.5824), zen=0x4f8ad6, mid=0xa9c6ee, hor=0xffdccb, glow=0xffd0a0, cloud=0xfff0ec, shade=0xc0b4d8, cover=0.34, big=0.8, seed=97, land='hills', near=0x8f9a78, rock=0xb09a90, haze=0xf6dcd6),
+ 'taj': dict(sun=(0.6409, 0.5000, 0.5824), zen=0x4f8ad6, mid=0xa9c6ee, hor=0xffdccb, glow=0xffd0a0, cloud=0xfff0ec, shade=0xc0b4d8, cover=0.34, big=0.8, seed=97, land='plain', near=0x55704c, rock=0xb98a74, haze=0xf6dcd6),
 }
 
 def paint(name):
@@ -147,6 +147,7 @@ def land(name, C, col, az, el, S, haze, glow):
     """the far country, drawn from a height map by walking out from the eye along every direction"""
     kind = C['land']; ed = np.degrees(el)
     if kind == 'city': return city(C, col, az, ed, haze)
+    if kind == 'plain': return plain(C, col, ed, haze, glow)
     near, rock = lin(C['near']), lin(C['rock'])
     P = dict(hills=(1.2, 14, 0.95, 0), desert=(1.5, 16, 0.55, 0), peaks=(5.0, 34, 7.4, 1), islands=(1.6, 15, 0.75, 0), nighthills=(1.2, 12, 1.05, 0))[kind]
     d = np.geomspace(P[0], P[1], 700); X = np.sin(az)[:, None] * d; Z = np.cos(az)[:, None] * d
@@ -226,6 +227,35 @@ def city(C, col, az, ed, haze):
                 block = mix(block, wc * 1.1, (lit * (0.75 - 0.5 * far))[..., None])
                 col[np.ix_(rows, np.arange(i0, i1))] = block
             a += w * (0.75 + rng.random() * 0.5)
+
+def plain(C, col, ed, haze, glow):
+    """a river plain, dead flat: one line of trees behind another, paler the further off, with low roofs, a water tower and palms among them, and morning mist along the ground"""
+    rng = np.random.default_rng(C['seed']); near, brick = lin(C['near']), lin(C['rock']); deg = (np.arange(W) + 0.5) / W * 360
+    gone = lambda a: np.abs((deg - a + 180) % 360 - 180)                     # degrees round from a
+    rows = np.where((ed > -8) & (ed < 4))[0]; e = ed[rows][:, None]
+    LAYERS = 5
+    for k in range(LAYERS):
+        far = 1 - k / (LAYERS - 1); size = 0.34 + 0.75 * (1 - far); foot = 0.18 + 0.25 * (1 - far)
+        top = np.full(W, foot); shade = np.zeros(W); a = 0.0; what = np.zeros(W)            # what: 0 trees, 1 masonry
+        while a < 360:                                                       # crowns shoulder to shoulder, in clumps with gaps
+            w = size * (0.9 + 1.5 * rng.random()); clump = 0.55 + 0.45 * math.sin(a * 0.11 + k * 2.1) * math.sin(a * 0.037 + k)
+            h = foot + size * (0.45 + 0.75 * rng.random()) * clump; q = gone(a); b = foot + (h - foot) * np.sqrt(np.clip(1 - (q / w) ** 2, 0, 1)) * (0.94 + 0.06 * np.sin(q * 9 / size + a) * np.sin(q * 4.3 / size + 2 * a))
+            m = b > top; top[m] = b[m]; shade[m] = rng.random(); a += w * (0.55 + 0.5 * rng.random())
+        for i in range(9 if k < 4 else 5):                                   # flat roofs, now and then a water tower on its legs
+            a, w, h = rng.random() * 360, size * (0.5 + 0.9 * rng.random()), foot + size * (0.6 + 0.6 * rng.random()); m = (gone(a) < w) & (top < h); top[m] = h; what[m] = 1; shade[m] = rng.random()
+        c = mix(near[None] * (0.8 + 0.5 * shade[:, None]), brick[None] * (0.95 + 0.25 * shade[:, None]), what[:, None] * 0.8) * mix(np.ones(3), glow, 0.35)
+        g = np.clip(e / np.maximum(top, 1e-3)[None], 0, 1); c = c[None] * (0.82 + 0.3 * g)[..., None]            # crowns catch the light, their feet stand in shade
+        mist = np.clip(0.42 + 0.46 * far + 0.42 * (1 - g) ** 1.5, 0, 0.95); c = mix(c, haze, mist[..., None])
+        al = np.clip((top[None] - e) / 0.05 + 0.5, 0, 1); col[rows] = mix(col[rows], c, al[..., None])
+        if k in (2, 3):                                                      # palms and a tower standing over the trees
+            for i in range(7):
+                a = rng.random() * 360; h = foot + size * (1.5 + 0.5 * rng.random()); q = (deg - a + 180) % 360 - 180; trunk = np.clip((0.035 - np.abs(q)) / 0.03 + 0.5, 0, 1)[None] * (e < h)
+                r = size * 0.36; fr = np.abs(np.sin(np.arctan2(e - h, q[None]) * 4.5)) ** 0.7; head = (np.hypot(q[None], (e - h + r * 0.15) * 1.3) < r * (0.35 + 0.65 * fr)); al = np.maximum(trunk, head) * 1.0
+                col[rows] = mix(col[rows], mix(near * 0.8, haze, 0.4 + 0.42 * far), (al * np.clip((e - foot) / 0.1, 0, 1))[..., None])
+            a = 40 + rng.random() * 280; q = np.abs((deg - a + 180) % 360 - 180)[None]; h = foot + size * 1.75; al = ((q < size * 0.3) & (e > h - size * 0.4) & (e < h)) | ((np.abs(q - size * 0.2) < 0.035) & (e < h) & (e > foot))
+            col[rows] = mix(col[rows], mix(brick, haze, 0.45 + 0.4 * far), al[..., None] * 1.0)
+    # the mist itself, thickest right on the ground and thinning into the sky
+    band = np.exp(-np.clip(ed[rows], 0, None) / 1.1) * 0.34; col[rows] = mix(col[rows], haze, band[:, None, None])
 
 # rows: a share for below the horizon, the rest rising with a power so the low sky gets the detail
 V0 = 0.14
