@@ -19,7 +19,7 @@ const LOOK: MapDef['look'] = {
   floor: 'concrete', inlay: 0x8a96a8, cladding: 0x767f98,
   ground: [], groundTint: [1, 1, 1], groundGrass: 0,
   menuView: [26, 2.2, -44, 2.09, 0.1],
-  lobby: [8, 12.6, 2, 0.434],
+  lobby: [23.4, 0, -12, -0.05],
   rugs: [],
   wallUnder: 'none',
   roofs: 'flat',

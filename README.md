@@ -67,6 +67,8 @@ Every push to `main` runs the unit tests and the build and then goes live; the W
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
 
+Where the lobby stands on a map is one line in its look, `lobby: [x, floor height, z, yaw]`: a spot in its streets with the best sight behind, the camera half a metre up and your agent 4.2 m ahead (`tests/unit/lobby.test.ts` says if anything is in the way).
+
 After changing a map or anything that builds one, bake its light again: `node scripts/bakeLight.ts <map> 96`. A test fails if you forget.
 
 An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit in `street.hpp` and `hard.hpp`): `suit.sh <name>` builds it at three levels of detail, `suitview.py` shows it holding any gun, and `ship.py <name>` puts it in the game. The lobby's full figure is a file of its own, fetched only for whoever stands there. Arms and head are bent round whatever gun an agent holds while the game runs (`hold` in `src/render/agents.ts`); the hands are closed on each gun ahead of time (`grasps.sh`, then `grips.py`), once per build, slim and broad, so a new gun needs that run and no new animation. The four agents before these (Vesper, Kite, Bramble and Lumen) are in the history up to commit 9b09ce4.

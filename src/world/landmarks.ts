@@ -487,7 +487,14 @@ function bellHouse(g: Geo, m: LandmarkDef): void {
     side(D, mD, A, S, P, [-1, up, 0]);
     // a cap over the top, then the underside of the eaves, in maroon
     g.quad(P, Q, Rr, S, [0, 1, 0], Mat.RoofTile, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    g.quad(A, B, C, D, [0, -1, 0], Mat.Plank, [[0, 0], [ox * 2, 0], [ox * 2, oz * 2], [0, oz * 2]]);
+    // (it follows the dip of each eave: flat across, it would cut through the tiles), and a gilded board along the edge
+    const O: V3 = [cx, y + 0.03, cz];
+    for (const [a, mid, b, n] of [[A, mA, B, [0, 0, -1]], [B, mB, C, [1, 0, 0]], [C, mC, D, [0, 0, 1]], [D, mD, A, [-1, 0, 0]]] as [V3, V3, V3, V3][]) for (const [p, q] of [[a, mid], [mid, b]] as const) {
+      g.tri(p, q, O, [0, -1, 0], Mat.Plank, [[0, 0], [ox, 0], [ox, oz]], 0.75);
+      const low = (v: V3, d: number): V3 => [v[0] + n[0] * 0.02, v[1] + d, v[2] + n[2] * 0.02];
+      g.quad(low(p, -0.1), low(q, -0.1), low(q, 0.03), low(p, 0.03), n, Mat.Frame, [[0, 0], [ox * 0.5, 0], [ox * 0.5, 0.08], [0, 0.08]]);
+      g.quad(low(p, -0.1), low(q, -0.1), [q[0], q[1], q[2]], [p[0], p[1], p[2]], [-n[0], 0, -n[2]], Mat.Plank, [[0, 0], [ox * 0.5, 0], [ox * 0.5, 0.08], [0, 0.08]], 0.7);
+    }
     return [P, Q, Rr, S];
   };
   tier(H, hx + 0.95, hz + 0.95, 1.1, 1);

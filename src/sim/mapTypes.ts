@@ -135,7 +135,8 @@ export interface MapLook {
   groundGrass: number;
   /** where the main menu looks at the map from: x, eye y, z, yaw, pitch */
   menuView: readonly [number, number, number, number, number];
-  /** the lobby's camera, on a terrace over the roofs with the best thing on the map behind it (terrace.ts): x, eye y, z, yaw */
+  /** the lobby: a spot in the streets with the best thing on the map rising behind it: the camera's x, floor height, z and yaw. How the squad
+   * stands there and how the camera sees it is the same on every map (main.ts) */
   lobby?: readonly [number, number, number, number];
   /** patterned tile runners laid into the floor (x0, z0, x1, z1) */
   rugs: readonly (readonly [number, number, number, number])[];
