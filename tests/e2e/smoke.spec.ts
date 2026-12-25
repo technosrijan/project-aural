@@ -1583,8 +1583,9 @@ test('save data: a backup file brings everything back on a new install, and a ba
   await expect(fresh.locator('.sv-save')).toContainText('Sriracha');
   await fresh.screenshot({ path: 'test-results/screens/save-ready.png' });
   await Promise.all([fresh.waitForEvent('load', { timeout: 60000 }), fresh.locator('.sv [data-a=go]').click()]);
+  // it stands there for four seconds as the lobby opens, and a slow machine can take that long over a few frames: watched for from the start
+  await expect(fresh.locator('.sv-toast')).toContainText('Welcome back, Sriracha', { timeout: 90000 });
   await fresh.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 90000 });
-  await expect(fresh.locator('.sv-toast')).toContainText('Welcome back, Sriracha');
   await fresh.screenshot({ path: 'test-results/screens/save-after.png' });
   await expect(fresh.locator('.fs')).toHaveCount(0);
   await expect(fresh.locator('.lb-me-txt b')).toHaveText('Sriracha');

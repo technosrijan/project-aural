@@ -61,6 +61,9 @@ export class GameRenderer {
   private fine = false;
   setFine(on: boolean): void { if (on !== this.fine) { this.fine = on; this.blitQuad.material = on ? this.lobbyMat : this.blitMat; this.resize(); } }
 
+  /** frames that are stepped through and not looked at (tests) */
+  idle = false;
+
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
 
@@ -270,6 +273,7 @@ export class GameRenderer {
 
   /** Draws the world, then `overlay` (the gun) at full resolution over it with depth cleared. */
   render(overlay: { scene: Object3D; camera: Camera } | null = null): void {
+    if (this.idle) { this.scene.updateMatrixWorld(); return; }
     const r = this.renderer;
     r.info.reset();
     const s = this.forceScale || this.scale;

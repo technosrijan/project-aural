@@ -894,8 +894,10 @@ function stepFrames(n: number, ms = 1000 / 60): void {
   if (!n) { byHand = false; requestAnimationFrame(frame); return; }
   byHand = handing = true;
   let t = lastFrame;
-  for (let i = 0; i < n; i++) { t += ms; frame(t); }
-  handing = false;
+  // in the lobby only the last of them is drawn: nobody sees the others, and at full sharpness they take the test machine minutes
+  const quiet = base() === 'lobby';
+  for (let i = 0; i < n; i++) { t += ms; gfx.idle = quiet && i < n - 1; frame(t); }
+  handing = gfx.idle = false;
 }
 
 function frame(now: number): void {
