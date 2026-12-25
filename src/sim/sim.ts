@@ -10,7 +10,7 @@ import { BODY, rayBody, Zone } from './body';
 import { CATALOG, GUN_IDS } from '../arsenal/catalog';
 import { GUN_KEYS, Gun, Slot, WeaponState, adsWeight, falloff, spreadFor, type WeaponDef } from './weapons';
 import { NavGraph } from './nav';
-import { BotBrain, SKILLS, type Difficulty } from './bots';
+import { BotBrain, Duty, SKILLS, type Difficulty } from './bots';
 import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import { Drops } from './drops';
@@ -43,7 +43,7 @@ export const AGENT_GAP = 0.8;
 /** the most two agents are moved apart in one tick (m): enough to stop two people sprinting at each other */
 const PART_MAX = 0.13;
 const partP = new Vector3(), partS = new Vector3();
-/** guns bots pick from when they change between lives in deathmatch modes */
+/** guns bots pick from when they change between lives in deathmatch modes (the last is a one-shot scope: not on Easy) */
 const DM_BOT_GUNS = [Gun.Rifle, Gun.Rifle, Gun.Smg, Gun.Shotgun, Gun.Sniper];
 
 export const enum Team { Attack = 0, Defend = 1 }
@@ -152,6 +152,8 @@ export const enum Ev {
   /** switched to the other gun because the one in hand ran out of ammo: slot = new gun */
   OutOfAmmo = 15,
 }
+/** Ev.Charge: your bots settled on a site (target), because you headed there or waited */
+export const SQUAD_PLAN = 12;
 /** Ev.Pickup: only the spare ammo was taken; the gun in hand was swapped for the one on the floor */
 export const PICK_AMMO = 1, PICK_SWAP = 2;
 export const EVF_KILL = 1, EVF_WORLD = 2, EVF_HEAD = 4, EVF_SHIELD = 8, EVF_SELL = 16;
@@ -322,6 +324,9 @@ export class Sim {
     this.roster(b.count, b.difficulty);
   }
 
+  /** Do bots pick scoped guns themselves? Not on Easy: nobody learning the game should drop to one shot from across the map. */
+  get botsScope(): boolean { return this.botDifficulty !== 'easy'; }
+
   /** Enemies: anyone in another squad. */
   foes(a: Actor, b: Actor): boolean { return a.squad !== b.squad; }
 
@@ -412,7 +417,11 @@ export class Sim {
       // defender spawn, spread along the back so bots don't stack
       const k = this.rank(a) % 5;
       const ds = this.map.defenderSpawn;
-      p.pos.set(ds.x0 + k * ds.dx + this.rng.range(-0.5, 0.5), 0.1, ds.z + this.rng.range(-1, 1));
+      // (a few tries, so nobody comes in touching a wall or a stall)
+      for (let tries = 0; tries < 10; tries++) {
+        p.pos.set(ds.x0 + k * ds.dx + this.rng.range(-0.5, 0.5), 0.1, ds.z + this.rng.range(-1, 1));
+        if (!this.world.overlapsCapsule(p.pos, PLAYER_RADIUS, PLAYER_HEIGHT)) break;
+      }
       p.yaw = 0;
     }
     if (kind === 'tdm') this.tdmSpawn(a);
@@ -420,7 +429,7 @@ export class Sim {
     a.holdX = p.pos.x; a.holdZ = p.pos.z;
     if (kind === 'tdm' || kind === 'ffa') {
       // bots change guns now and then; you come back with what you picked
-      if (a.brain && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length)];
+      if (a.brain && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length - (this.botsScope ? 0 : 1))];
       if (a.nextGun >= 0) a.w.gun[0] = a.nextGun;
     }
     p.prevPos.copy(p.pos);
@@ -603,23 +612,50 @@ export class Sim {
     p.yaw = Math.atan2(nav.x[best], nav.z[best] - (this.map.arena.z0 + this.map.arena.z1) / 2);
   }
 
-  /** A place for a roaming bot to go next: a few tried, the one nearest an enemy, not where it stands. */
+  /**
+   * A place for a roaming bot to go next. It goes by what a person there would know: gunfire it can hear,
+   * roughly where from, else parts of the map it hasn't been to lately, leaning to the middle (or, in a
+   * team match, the enemy's half). It spreads out from its own team. It is never told where a quiet enemy is.
+   */
   roamNode(a: Actor): number {
-    const nav = this.nav, n = nav.x.length;
+    const nav = this.nav, n = nav.x.length, p = a.s.pos, rng = this.rng, b = a.brain!;
+    const kind = this.match?.kind;
     // Duel: only places inside the fence
-    const fenced = this.match?.kind === 'duel' && this.arenaNodes.length > 0 ? this.arenaNodes : null;
-    const pick = (): number => fenced ? fenced[this.rng.int(fenced.length)] : this.rng.int(n);
-    let best = pick(), bestS = -Infinity;
-    for (let k = 0; k < 5; k++) {
-      const i = pick();
-      const own = Math.hypot(nav.x[i] - a.s.pos.x, nav.z[i] - a.s.pos.z);
+    const fenced = kind === 'duel' && this.arenaNodes.length > 0 ? this.arenaNodes : null;
+    // the nearest shooting it can hear
+    let hx = NaN, hz = 0, hd = b.skill.hearing * 1.6;
+    for (const o of this.actors) {
+      if (!o.alive || !this.foes(a, o) || this.tick - o.lastShotTick > 4 * TICK_RATE) continue;
+      const d = Math.hypot(o.s.pos.x - p.x, o.s.pos.z - p.z);
+      if (d < hd) { hd = d; const blur = 3 + d * 0.15; hx = o.s.pos.x + rng.range(-blur, blur); hz = o.s.pos.z + rng.range(-blur, blur); }
+    }
+    // with nothing to go on: the middle of the arena; for a team, the far side of it
+    const A = this.map.arena, ds = this.map.defenderSpawn, as = this.map.attackerSpawn;
+    let cx = (A.x0 + A.x1) / 2, cz = (as.z + ds.z) / 2;
+    if (kind === 'tdm') { const f = a.team === Team.Attack ? 0.72 : 0.28; cx = as.x + (ds.x0 + 2 * ds.dx - as.x) * f; cz = as.z + (ds.z - as.z) * f; }
+    let best = -1, bestS = -Infinity;
+    for (let k = 0; k < 9; k++) {
+      const i = fenced ? fenced[rng.int(fenced.length)] : rng.int(n);
+      const x = nav.x[i], z = nav.z[i], own = Math.hypot(x - p.x, z - p.z);
       if (own < 6) continue;
-      let dmin = 80;
-      for (const o of this.actors) if (o.alive && this.foes(a, o)) dmin = Math.min(dmin, Math.hypot(o.s.pos.x - nav.x[i], o.s.pos.z - nav.z[i]));
-      const sc = -dmin + this.rng.range(0, 14);
+      let sc = rng.range(0, 14);
+      if (hx === hx) sc -= Math.hypot(x - hx, z - hz);
+      else if (!fenced) sc -= Math.hypot(x - cx, z - cz) * 0.3 + own * 0.2;
+      for (let q = 0; q < b.been.length; q++) { const v = b.been[q]; if (v >= 0 && Math.hypot(x - nav.x[v], z - nav.z[v]) < (fenced ? 7 : 14)) sc -= 12; }
+      if (kind === 'tdm') for (const o of this.actors) {
+        if (o !== a && o.alive && o.brain && o.squad === a.squad && Math.hypot(x - nav.x[o.brain.node], z - nav.z[o.brain.node]) < 12) sc -= 10;
+      }
       if (sc > bestS) { bestS = sc; best = i; }
     }
-    return best;
+    return best >= 0 ? best : fenced ? fenced[rng.int(fenced.length)] : rng.int(n);
+  }
+
+  /** The only defender left on its side of the map: it stays when the others go to help elsewhere. */
+  lastOnSite(a: Actor, x: number, z: number): boolean {
+    const mine = this.nearSite(a.s.pos.x, a.s.pos.z);
+    if (this.match?.kind !== 'strike' || mine === this.nearSite(x, z)) return false;
+    for (const o of this.actors) if (o !== a && o.alive && o.team === a.team && this.nearSite(o.s.pos.x, o.s.pos.z) === mine) return false;
+    return true;
   }
 
   /** Advances the world one fixed tick using the given player command. */
@@ -773,6 +809,7 @@ export class Sim {
       a.w.owned = 3;
       a.w.gun[0] = a.index === 0 ? opts.primary ?? Gun.Rifle
         : a.remote ? humans[a.index - 1]?.primary ?? Gun.Rifle : guns[(a.index * 7) % guns.length];
+      if (a.brain && !this.botsScope && CATALOG[a.w.gun[0]].stats.zoom > 2) a.w.gun[0] = Gun.Rifle;
       a.ladderStep = 0; a.ladderKills = 0;
       if (kind === 'ladder') a.load.smokes = 0;
     }
@@ -830,6 +867,8 @@ export class Sim {
     ch.carrier = carrier;
     if (carrier < 0) ch.state = ChargeState.Defused; // nobody to carry it (no attackers): no charge this round
     mt.plan = this.rng.int(2);
+    this.planSet = false; this.leadTick = this.tick + Math.round(mt.rules.buyS * TICK_RATE);
+    this.spots = null;
     const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
   }
 
@@ -851,6 +890,7 @@ export class Sim {
     let c1 = this.rng.int(n - 1); if (c1 >= c0) c1++;
     mt.cards[0] = c0; mt.cards[1] = c1;
     this.assignPosts();
+    this.spots = null;
     for (const a of this.actors) this.respawnActor(a);
     for (const a of this.actors) this.pickCard(a, a.brain ? this.rng.int(2) : 0, false);
     const e = this.events.push(Ev.Phase, -1); this.events.zone[e] = Phase.Buy;
@@ -888,12 +928,27 @@ export class Sim {
       if (nav.y[i] < 0.6 && nav.x[i] > x0 + 1 && nav.x[i] < x1 - 1 && nav.z[i] > z0 + 1 && nav.z[i] < z1 - 1) nodes.push(i);
     }
     nodes.sort((a, b) => alongX ? nav.x[a] - nav.x[b] : nav.z[a] - nav.z[b]);
-    this.arenaNodes = nodes;
     // bots route inside the fence only: a route out and round (the usual way between two spots) ends
     // pinned against the fence, and the two sides never meet
     const mask = new Uint8Array(nav.x.length);
     let inside = 0;
     for (let i = 0; i < nav.x.length; i++) if (nav.x[i] > x0 && nav.x[i] < x1 && nav.z[i] > z0 && nav.z[i] < z1) { mask[i] = 1; inside++; }
+    // the fence can cut a street off from the rest of the arena. Everyone starts, and bots walk, in the
+    // biggest part that hangs together, so the two sides can always reach each other.
+    let seen = 0, keep = 0, keepN = 0;
+    const part = new Uint8Array(nav.x.length), queue: number[] = [];
+    for (let i = 0; i < nav.x.length; i++) {
+      if (!mask[i] || part[i]) continue;
+      seen++; queue.length = 0; queue.push(i); part[i] = seen;
+      for (let h = 0; h < queue.length; h++) for (let k = 0; ; k++) {
+        const nb = nav.neighbour(queue[h], k);
+        if (nb < 0) break;
+        if (mask[nb] && !part[nb]) { part[nb] = seen; queue.push(nb); }
+      }
+      if (queue.length > keepN) { keepN = queue.length; keep = seen; }
+    }
+    for (let i = 0; i < mask.length; i++) if (part[i] !== keep) mask[i] = 0;
+    this.arenaNodes = nodes.filter((i) => mask[i]);
     nav.allowed = inside > 1 ? mask : null;
   }
 
@@ -1347,76 +1402,209 @@ export class Sim {
     return this.siteNodes[site];
   }
 
-  /** Every quarter second: where each bot should be heading for the mode's objective. */
+  /** Strike: the attackers' plan is settled (they know which site), and where the person with the charge last stood still. */
+  private planSet = false;
+  private leadX = 0; private leadZ = 0; private leadTick = 0;
+
+  /**
+   * Which site the attack goes to. With a person carrying the charge, their squad goes where they go: it stays
+   * with them until they are clearly headed for a site. If they wait around, the squad picks one and says so.
+   */
+  private squadPlan(mt: Match): void {
+    const ch = mt.charge, c = ch.state === ChargeState.Carried ? this.actors[ch.carrier] : null;
+    if (!c || c.brain) { this.planSet = true; return; }
+    const L = this.map.look, x = c.s.pos.x, z = c.s.pos.z;
+    const far = (r: readonly number[]): number => Math.hypot(x - (r[0] + r[2]) / 2, z - (r[1] + r[3]) / 2);
+    const A = far(L.siteRectA), B = far(L.siteRectB), min = Math.min(A, B), max = Math.max(A, B);
+    let want = -1;
+    if (min < 15 || min < max * 0.5) want = A < B ? 0 : 1;
+    else if (!this.planSet) {
+      if (Math.hypot(x - this.leadX, z - this.leadZ) > 5) { this.leadX = x; this.leadZ = z; this.leadTick = Math.max(this.leadTick, this.tick); }
+      else if (this.tick - this.leadTick > 12 * TICK_RATE) want = mt.plan;
+    }
+    if (want < 0 || (this.planSet && want === mt.plan)) return;
+    mt.plan = want; this.planSet = true;
+    for (const a of this.actors) if (a.brain && a.alive && a.team === Team.Attack) { this.chargeEv(a.index, SQUAD_PLAN, want); break; }
+  }
+
+  /** Nav points that look onto the planted charge, 4 to 17 m from it: where guards and covering defenders stand. Worked out once per plant. */
+  private spots: number[] | null = null;
+  private chargeSpots(ch: Match['charge']): number[] {
+    if (this.spots) return this.spots;
+    const nav = this.nav, out: number[] = [];
+    for (let i = 0; i < nav.n; i++) {
+      const d = Math.hypot(nav.x[i] - ch.x, nav.z[i] - ch.z);
+      if (d < 4 || d > 17 || Math.abs(nav.y[i] - ch.y) > 3) continue;
+      if (this.wallClear(nav.x[i], nav.y[i] + 1.5, nav.z[i], ch.x, ch.y + 0.6, ch.z)) out.push(i);
+    }
+    return this.spots = out;
+  }
+
+  /** The spot nobody on the team has taken, around `want` metres from the charge and not far out of the way. */
+  private spotFor(a: Actor, ch: Match['charge'], want: number): number {
+    const nav = this.nav;
+    let best = -1, bs = -Infinity;
+    for (const i of this.chargeSpots(ch)) {
+      let sc = this.rng.range(0, 3) - Math.abs(Math.hypot(nav.x[i] - ch.x, nav.z[i] - ch.z) - want) - Math.hypot(nav.x[i] - a.s.pos.x, nav.z[i] - a.s.pos.z) * 0.25;
+      for (const o of this.actors) {
+        if (o === a || !o.alive || o.team !== a.team) continue;
+        const x = o.brain ? nav.x[o.brain.post] : o.s.pos.x, z = o.brain ? nav.z[o.brain.post] : o.s.pos.z;
+        if (Math.hypot(nav.x[i] - x, nav.z[i] - z) < 4) sc -= 8;
+      }
+      if (sc > bs) { bs = sc; best = i; }
+    }
+    return best >= 0 ? best : nav.nearest(ch.x, ch.y, ch.z);
+  }
+
+  /** Another place to guard the charge from. */
+  otherSpot(a: Actor): number { return this.match ? this.spotFor(a, this.match.charge, 9) : a.brain!.post; }
+
+  /** The nearest nav point, on foot, clear of the blast. */
+  private wayOut(a: Actor, ch: Match['charge'], r: number): number {
+    const nav = this.nav;
+    return nav.nearestOnFoot(nav.nearest(a.s.pos.x, a.s.pos.y, a.s.pos.z), (i) => Math.hypot(nav.x[i] - ch.x, nav.z[i] - ch.z) > r + 4);
+  }
+
+  /** Every quarter second: what each bot should be doing for the mode's objective, and where. */
   private botObjectives(mt: Match): void {
     if (!hasCharge(mt.kind)) return; // roaming bots pick their own way
-    const ch = mt.charge, nav = this.nav;
-    // nearest attacking bot fetches a dropped charge
-    let fetcher = -1;
-    if (ch.state === ChargeState.Dropped) {
-      let bd = Infinity;
-      for (const a of this.actors) {
-        if (!a.brain || !a.alive || a.team !== Team.Attack) continue;
-        const d = Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z);
-        if (d < bd) { bd = d; fetcher = a.index; }
-      }
+    if (mt.charge.state === ChargeState.Planted) this.plantedObjectives(mt);
+    else this.siteObjectives(mt);
+  }
+
+  /** The charge is down: attackers guard it, defenders go and defuse it, and both get out when it can't be stopped any more. */
+  private plantedObjectives(mt: Match): void {
+    const ch = mt.charge, r = mt.rules, nav = this.nav;
+    const left = (ch.detonateAt - this.tick) / TICK_RATE;
+    const by = ch.defuseBy >= 0 ? this.actors[ch.defuseBy] : null;
+    const saved = by !== null && r.defuseS - ch.defuseT <= left; // a defuse is running and will make it
+    const dist = (a: Actor): number => Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z);
+    // who can still get there in time, and who goes: the nearest, who keeps the job unless someone is much closer
+    let defuser = -1, bd = Infinity, foes = 0;
+    for (const a of this.actors) {
+      if (!a.alive) continue;
+      if (a.team === Team.Attack) { foes++; continue; }
+      if (!a.brain) continue;
+      const d = dist(a);
+      if (left < r.defuseS + 0.2 + Math.max(0, d - 1.5) / 5.5) continue;
+      const v = d - (a.brain.duty === Duty.Defuse ? 4 : 0) + (a.brain.seen ? 6 : 0);
+      if (v < bd) { bd = v; defuser = a.index; }
     }
+    if (by && by.team === Team.Defend) defuser = by.index;
     const chargeNode = nav.nearest(ch.x, ch.y, ch.z);
-    // with four or more attacking, one goes a different way for the first part of the round: it holds the
-    // middle or the far side, so the attack isn't always the whole squad through one door
-    let lurker = -1, atk = 0;
-    if (ch.state === ChargeState.Carried && mt.phaseEnd - this.tick > (mt.rules.roundS - 45) * TICK_RATE) {
-      for (const a of this.actors) if (a.alive && a.team === Team.Attack) { atk++; if (a.brain && a.index !== ch.carrier) lurker = a.index; }
-      if (atk < 4) lurker = -1;
-    }
-    let defuser = -1, dd = Infinity;
-    if (ch.state === ChargeState.Planted) for (const a of this.actors) {
-      if (!a.brain || !a.alive || a.team !== Team.Defend) continue;
-      const d = Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z);
-      if (d < dd) { dd = d; defuser = a.index; }
-    }
     for (const a of this.actors) {
       const b = a.brain;
       if (!b || !a.alive) continue;
       b.act = false; b.goTo(NaN, NaN);
+      const d = dist(a);
+      // no time left to stand and trade shots on the way in
+      b.hurry = a.team === Team.Defend && left < r.defuseS + d / 5.5 + 12;
       if (a.team === Team.Attack) {
-        if (ch.state === ChargeState.Dropped && a.index === fetcher) {
-          b.retarget(this, a, chargeNode);
-          b.goTo(ch.x, ch.z);
-        } else if (ch.state === ChargeState.Planted) {
-          // guard the plant from somewhere nearby
-          if (Math.hypot(nav.x[b.post] - ch.x, nav.z[b.post] - ch.z) > 12) {
-            const near = this.nodesOnSite(ch.site).filter((n) => Math.hypot(nav.x[n] - ch.x, nav.z[n] - ch.z) < 12);
-            b.retarget(this, a, near.length ? near[this.rng.int(near.length)] : chargeNode);
-          }
-        } else {
-          if (a.index === lurker) {
-            let far = -1, fd = -1;
-            for (const name of this.map.pushTargets) {
-              const i = nav.names.indexOf(name);
-              if (i < 0) continue;
-              const r = mt.plan === 0 ? this.map.look.siteRectA : this.map.look.siteRectB;
-              const d = Math.hypot(nav.x[i] - (r[0] + r[2]) / 2, nav.z[i] - (r[1] + r[3]) / 2);
-              if (d > fd) { fd = d; far = i; }
-            }
-            if (far >= 0) { b.retarget(this, a, far); continue; }
-          }
-          const site = this.nodesOnSite(mt.plan);
-          if (!site.length) continue;
-          const carrying = ch.state === ChargeState.Carried && ch.carrier === a.index;
-          if (carrying) {
-            // plant as soon as it's on the site and nobody is in sight
-            if (this.siteAt(a.s.pos.x, a.s.pos.z) === mt.plan && !b.seen) b.act = true;
-          }
-          if (this.siteAt(nav.x[b.post], nav.z[b.post]) !== mt.plan) b.retarget(this, a, site[(a.index * 5 + mt.round) % site.length]);
-        }
-      } else if (ch.state === ChargeState.Planted) {
-        // defenders go to the charge; the nearest one walks right up to it and defuses when it's clear
-        b.retarget(this, a, chargeNode);
-        if (a.index === defuser) b.goTo(ch.x, ch.z);
-        if (Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) < 1.5 && !b.seen) b.act = true;
+        if (by) {
+          // the defuse makes a noise: after a moment the guards go and stop it
+          if (saved && ch.defuseT >= b.skill.defuseHearS && d < 35) b.order(this, a, Duty.Stop, chargeNode);
+        } else if (left < r.defuseS - 0.3) {
+          // too late for anyone to defuse: the round is won, get clear
+          if (d < r.blastR + 3) { b.hurry = true; if (b.duty !== Duty.Leave) b.order(this, a, Duty.Leave, this.wayOut(a, ch, r.blastR)); }
+          else b.order(this, a, Duty.Guard, b.duty === Duty.Leave ? b.post : nav.nearest(a.s.pos.x, a.s.pos.y, a.s.pos.z));
+        } else if (b.duty !== Duty.Guard) b.order(this, a, Duty.Guard, this.spotFor(a, ch, 9));
+        else b.order(this, a, Duty.Guard, b.post);
+      } else if (a.index === defuser) {
+        b.order(this, a, Duty.Defuse, chargeNode);
+        b.goTo(ch.x, ch.z);
+        if (d < 1.5 && !b.seen) b.act = true;
+      } else if (defuser < 0) {
+        // can't be stopped any more
+        if (d < r.blastR + 6) { if (b.duty !== Duty.Leave) b.order(this, a, Duty.Leave, this.wayOut(a, ch, r.blastR)); }
+        else if (b.duty !== Duty.Leave) b.order(this, a, Duty.Leave, nav.nearest(a.s.pos.x, a.s.pos.y, a.s.pos.z));
+      } else if (b.duty !== Duty.Cover) b.order(this, a, Duty.Cover, this.spotFor(a, ch, foes ? 7 : 5));
+      else b.order(this, a, Duty.Cover, b.post);
+    }
+  }
+
+  /** Strike before the plant: get the charge to a site. */
+  private siteObjectives(mt: Match): void {
+    const ch = mt.charge, nav = this.nav;
+    this.spots = null;
+    this.squadPlan(mt);
+    // nearest attacking bot fetches a dropped charge, nearest defender within reach watches over it
+    let fetcher = -1, watcher = -1;
+    if (ch.state === ChargeState.Dropped) {
+      let bd = Infinity, wd = 30;
+      for (const a of this.actors) {
+        if (!a.brain || !a.alive) continue;
+        const d = Math.hypot(a.s.pos.x - ch.x, a.s.pos.z - ch.z) - (a.brain.duty !== Duty.None ? 3 : 0);
+        if (a.team === Team.Attack) { if (d < bd) { bd = d; fetcher = a.index; } }
+        else if (d < wd) { wd = d; watcher = a.index; }
       }
     }
+    // with four or more attacking, one goes a different way for the first part of the round: it holds the
+    // middle or the far side, so the attack isn't always the whole squad through one door
+    let lurker = -1, atk = 0;
+    if (this.planSet && ch.state === ChargeState.Carried && mt.phaseEnd - this.tick > (mt.rules.roundS - 45) * TICK_RATE) {
+      for (const a of this.actors) if (a.alive && a.team === Team.Attack) { atk++; if (a.brain && a.index !== ch.carrier) lurker = a.index; }
+      if (atk < 4) lurker = -1;
+    }
+    const lead = this.planSet ? null : this.actors[ch.carrier];
+    for (const a of this.actors) {
+      const b = a.brain;
+      if (!b || !a.alive) continue;
+      b.act = false; b.goTo(NaN, NaN);
+      b.hurry = a.team === Team.Attack && (a.index === ch.carrier || a.index === fetcher) && mt.phaseEnd - this.tick < 25 * TICK_RATE;
+      if (a.team !== Team.Attack) {
+        if (a.index === watcher) b.order(this, a, Duty.Guard, b.duty === Duty.Guard ? b.post : this.spotFor(a, ch, 8));
+        else if (b.duty !== Duty.None) b.order(this, a, Duty.None, b.post);
+        continue;
+      }
+      if (a.index === fetcher) {
+        b.order(this, a, Duty.Carry, nav.nearest(ch.x, ch.y, ch.z));
+        b.goTo(ch.x, ch.z);
+        continue;
+      }
+      if (lead) {
+        // the person with the charge hasn't shown which site yet: stay around them
+        if (Math.hypot(nav.x[b.post] - lead.s.pos.x, nav.z[b.post] - lead.s.pos.z) > 8) b.order(this, a, Duty.None, this.besides(a, lead));
+        continue;
+      }
+      if (a.index === lurker) {
+        let far = -1, fd = -1;
+        for (const name of this.map.pushTargets) {
+          const i = nav.names.indexOf(name);
+          if (i < 0) continue;
+          const r = mt.plan === 0 ? this.map.look.siteRectA : this.map.look.siteRectB;
+          const d = Math.hypot(nav.x[i] - (r[0] + r[2]) / 2, nav.z[i] - (r[1] + r[3]) / 2);
+          // (the list also has the attackers' own spawn: no use there)
+          if (Math.hypot(nav.x[i] - this.map.attackerSpawn.x, nav.z[i] - this.map.attackerSpawn.z) < 25) continue;
+          if (d > fd) { fd = d; far = i; }
+        }
+        if (far >= 0) { b.order(this, a, Duty.None, far); continue; }
+      }
+      const site = this.nodesOnSite(mt.plan);
+      if (!site.length) continue;
+      const carrying = ch.state === ChargeState.Carried && ch.carrier === a.index;
+      const post = this.siteAt(nav.x[b.post], nav.z[b.post]) === mt.plan ? b.post : site[(a.index * 5 + mt.round) % site.length];
+      b.order(this, a, carrying ? Duty.Carry : Duty.None, post);
+      // plant as soon as it's on the site and nobody is in sight
+      if (carrying && this.siteAt(a.s.pos.x, a.s.pos.z) === mt.plan && !b.seen) b.act = true;
+    }
+  }
+
+  /** A nav point within 9 m of someone, on the side they're headed (standing still: the enemy's side), away from the others with them. */
+  private besides(a: Actor, lead: Actor): number {
+    const nav = this.nav, p = lead.s.pos, v = lead.s.vel, ds = this.map.defenderSpawn;
+    const going = Math.hypot(v.x, v.z) > 2;
+    const fx = going ? v.x : ds.x0 + 2 * ds.dx - p.x, fz = going ? v.z : ds.z - p.z, fl = Math.hypot(fx, fz) || 1;
+    let best = -1, bs = -Infinity;
+    for (let i = 0; i < nav.n; i++) {
+      const dx = nav.x[i] - p.x, dz = nav.z[i] - p.z, d = Math.hypot(dx, dz);
+      if (d < 2.5 || d > 9 || Math.abs(nav.y[i] - p.y) > 2) continue;
+      // in the same street, not the next one over
+      if (!this.wallClear(p.x, p.y + 1.2, p.z, nav.x[i], nav.y[i] + 1.2, nav.z[i])) continue;
+      let sc = (dx * fx + dz * fz) / fl + this.rng.range(0, 3);
+      for (const o of this.actors) if (o !== a && o.alive && o.brain && o.team === a.team && Math.hypot(nav.x[i] - nav.x[o.brain.post], nav.z[i] - nav.z[o.brain.post]) < 2.5) sc -= 6;
+      if (sc > bs) { bs = sc; best = i; }
+    }
+    return best >= 0 ? best : nav.nearest(p.x, p.y, p.z);
   }
 
   /** Buy phase: you can walk around your spawn but not out of it. */
@@ -1710,6 +1898,16 @@ export class Sim {
     losD.multiplyScalar(1 / len);
     losO.set(ax, ay, az);
     if (this.smokes.blocks(this.tick, ax, ay, az, bx, by, bz)) return false;
+    return this.world.raycast(losO, losD, len) >= len - 0.05;
+  }
+
+  /** The same, counting walls only: bullets go through smoke. */
+  wallClear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    losD.set(bx - ax, by - ay, bz - az);
+    const len = losD.length();
+    if (len < 1e-4) return true;
+    losD.multiplyScalar(1 / len);
+    losO.set(ax, ay, az);
     return this.world.raycast(losO, losD, len) >= len - 0.05;
   }
 

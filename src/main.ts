@@ -10,8 +10,7 @@ import { loadTuning, saveTuningSoon } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
-  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor,
-} from './sim/sim';
+  Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor, SQUAD_PLAN } from './sim/sim';
 import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, type Item, type MatchKind, type MatchRules } from './sim/match';
 import { MODE_INFO, DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
@@ -836,6 +835,7 @@ function onPhase(now: number, phase: Phase, winner: number, reason: number): voi
   const m = sim.match;
   if (!m) return;
   const you = sim.you, attacking = you.team === Team.Attack;
+  squadSite = -1;
   if (phase === Phase.Buy && m.kind === 'duel') {
     streak = 0;
     const card = DUEL_CARDS[m.cards[0]], last = m.rules.winRounds * 2 - 1;
@@ -933,12 +933,15 @@ function scoreRows(): ScoreRow[] {
   }));
 }
 
-/** The charge: banners and sounds. what: ChargeState, or 9 picked up, 10 plant started, 11 defuse started. */
+/** the site your squad's bots are going to this round (-1 not settled): shown while you carry the charge */
+let squadSite = -1;
+/** The charge: banners and sounds. what: ChargeState, or 9 picked up, 10 plant started, 11 defuse started, SQUAD_PLAN. */
 function onCharge(now: number, who: number, what: number, site: number): void {
   const m = sim.match;
   if (!m) return;
   const you = sim.you, mine = who >= 0 && sim.actors[who]?.squad === you.squad;
   const siteName = site === 0 ? 'A' : site === 1 ? 'B' : '';
+  if (what === SQUAD_PLAN) { if (mine) squadSite = site; return; }
   if (what === ChargeState.Planted) {
     matchHud.showBanner(now, 'CHARGE PLANTED', `Site ${siteName} · ${m.rules.fuseS} s to the blast` + (you.team === Team.Defend ? ' · defuse it' : ''), mine ? 'go' : 'lost', 2200);
     if (!bench.running) audio.armed();
@@ -1404,7 +1407,7 @@ function matchTick(now: number): void {
       : m.phase === Phase.Live ? `ROUND ${m.round} · ${retake ? (attacking ? 'GUARD' : 'RETAKE') : attacking ? 'ATTACK' : 'DEFEND'}` : '';
     if (m.phase === Phase.Buy && ch.carrier === 0) v.obj = 'You carry the charge this round';
     else if (m.phase === Phase.Live) {
-      if (ch.state === ChargeState.Carried && ch.carrier === 0) v.obj = sim.siteAt(you.s.pos.x, you.s.pos.z) >= 0 ? 'On site' : 'You have the charge';
+      if (ch.state === ChargeState.Carried && ch.carrier === 0) v.obj = sim.siteAt(you.s.pos.x, you.s.pos.z) >= 0 ? 'On site' : 'You have the charge' + (squadSite >= 0 ? ` · squad to ${squadSite === 0 ? 'A' : 'B'}` : '');
       else if (ch.state === ChargeState.Dropped) v.obj = attacking ? 'Charge dropped · pick it up' : 'They dropped the charge';
       else if (ch.state === ChargeState.Planted) {
         v.planted = true;
