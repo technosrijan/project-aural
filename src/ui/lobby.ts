@@ -9,6 +9,7 @@ import { logoMark } from './logo';
 import './lobby.css';
 import { dailies, dailyLeftMs, levelOf, markSeen, profile, rankOf, setAgent } from './profile';
 import { AGENTS } from '../render/agentDefs';
+import { LINEUP } from '../render/lineup';
 import { faceOf } from './faces';
 import { CATALOG, type GunClass } from '../arsenal/catalog';
 import { finishOf, lobbyPick, pickFinish, pickLobby } from '../arsenal/finishPick';
@@ -65,20 +66,21 @@ const MODE_HUE: Record<string, number> = { strike: 40, retake: 6, duel: 176, tdm
 
 /** who stands with you: nobody while you play alone, your friends once they are in your room */
 export interface PartyMember { name: string; agent: number; me: boolean; host: boolean }
-export interface Party { members: PartyMember[]; /** this phone runs the room */ hosting: boolean; /** what the room plays */ mode: string; line: string }
+export interface Party { /** you, and whoever stands beside you */ members: PartyMember[]; code: string; /** in the room but not on your side */ rest: number; /** everyone for themselves: no sides */ ffa: boolean; /** this phone runs the room */ hosting: boolean; /** what the room plays */ mode: string; line: string }
 let party: Party | null = null;
 export function setParty(p: Party | null): void { party = p; live?.sync(); }
 /** Takes the lobby away (a friend's match began under it). */
 export function closeLobby(): void { live?.close(); }
 
 /** the open lobby, for the frame loop: plates over the people on the stage and the armory's gun */
-let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
+let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLElement[]; party: HTMLElement; daily: HTMLElement; gunView: HTMLElement; tab: () => string; gun: () => number } | null = null;
 
-/** Places the name plates over the squad's heads (CSS px; null hides one). */
+/** Places the name plates (CSS px; null hides one): the front three in a row at their feet, the back two over their heads. */
 const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
 export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   if (!live) return;
   plateBox.length = 0;
+  const listRight = pts[3] || pts[4] ? rectOf(live.daily).right + 6 : 0;
   live.plates.forEach((p, i) => {
     const q = pts[i];
     if (!q) { p.style.opacity = '0'; return; }
@@ -87,7 +89,10 @@ export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
     const pp = p as HTMLElement & { _k?: string; _w?: number; _h?: number };
     const key = p.textContent ?? '';
     if (pp._k !== key || !pp._w) { pp._k = key; pp._w = p.offsetWidth; pp._h = p.offsetHeight; }
-    plateBox.push({ i, x: q.x - (pp._w ?? 0) / 2, y: q.y, w: pp._w ?? 0, h: pp._h ?? 0 });
+    const w = pp._w ?? 0, h = pp._h ?? 0;
+    // the back row's go over their heads, clear of the daily list and, on the right, of the gun held up in front of them
+    if (i > 2) p.style.transform = `translate(${Math.max(q.x - (i === 3 ? 4 : w / 2), listRight).toFixed(1)}px, ${(q.y - h).toFixed(1)}px)`;
+    else plateBox.push({ i, x: q.x - w / 2, y: q.y, w, h });
   });
   // keep them apart: the lead plate stays under you, the others step aside left and right
   plateBox.sort((a, b) => (a.x + a.w / 2) - (b.x + b.w / 2));
@@ -137,7 +142,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     '<div class="lb-scrim"></div>' +
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
-    '<div class="lb-plates">' + [0, 1, 2].map((i) => `<div class="lb-plate${i === 0 ? ' lead' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
+    '<div class="lb-plates">' + LINEUP.map((_, i) => `<div class="lb-plate${i === 0 ? ' lead' : i > 2 ? ' over' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
     `<header class="lb-top"><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
       '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav>' +
       '<div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
@@ -247,21 +252,18 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
 
   // ---- you on the stage, your friends beside you once they're in, and everyone's seat in the corner
   const syncSquad = () => {
-    const others = party?.members.filter((m) => !m.me) ?? [];
-    const onStage = [{ name, agent: p.agent }, ...others];
+    const onStage = [{ name, agent: p.agent }, ...(party?.members.filter((m) => !m.me) ?? [])];
     plates.forEach((pl, k) => {
       const m = onStage[k];
       pl.style.setProperty('--ac', accent(m?.agent ?? 0));
       (pl.querySelector('b') as HTMLElement).textContent = m?.name ?? '';
       (pl.querySelector('small') as HTMLElement).textContent = m ? AGENTS[m.agent].name : '';
     });
-    const seat = (m: PartyMember) => `<div class="lb-slot me" style="--ac:${accent(m.agent)}"><i class="lb-slot-art" style="background-image:url(${faceOf(m.agent)})"></i>` +
-      `<b>${esc(m.name)}</b><small>${m.host ? 'Host' : AGENTS[m.agent].name}</small><em aria-label="Ready"></em></div>`;
-    // three seats and a way to add more: past that, how many others there are
-    const seats = party ? party.members.slice(0, 3) : [], more = (party?.members.length ?? 0) - seats.length;
-    $('.lb-party').innerHTML = !party
-      ? `<button class="lb-together" data-a="friends"><i>${ICON.friends}</i><span><b>Play with friends</b><small>They join you here with a code</small></span></button>`
-      : seats.map(seat).join('') + `<button class="lb-slot inv" data-a="friends"><i class="lb-slot-art">${ICON.plus}</i><b>${more > 0 ? `+${more} more` : party.hosting ? 'Invite' : 'Room'}</b><small>${party.hosting ? 'Friends' : 'Settings'}</small></button>`;
+    // one button in the corner, the same with or without friends: everyone in the room stands on the stage
+    const here = party ? party.members.length + party.rest : 0;
+    $('.lb-party').innerHTML = `<button class="lb-together" data-a="friends"><i>${ICON.friends}</i><span>` + (!party
+      ? '<b>Play with friends</b><small>They join you here with a code</small>'
+      : `<b>Room ${esc(party.code)}</b><small>${here === 1 ? (party.hosting ? 'Share the code to invite friends' : 'You are in') : party.rest ? `${here} here, ${party.rest} ${party.ffa ? 'more' : 'on the other team'}` : party.ffa ? `${here} here` : `${here} here, all on your team`}</small>`) + '</span></button>';
     el.classList.toggle('in-party', !!party);
     const play = $<HTMLButtonElement>('.play');
     play.disabled = !!party && !party.hosting;
@@ -433,7 +435,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
   document.body.appendChild(el);
   showing('lobby', true);
   requestAnimationFrame(moveBar);
-  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
+  live = { sync: () => { if (tab !== 'agents') syncSquad(); }, close: () => close(), el, plates, party: $('.lb-party'), daily: $('.lb-daily'), gunView: $('.lb-gun-view'), tab: () => tab, gun: () => c.primary };
   let done = false;
   const close = () => {
     el.remove(); showing('lobby', false);

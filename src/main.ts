@@ -63,6 +63,7 @@ import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { base, showing } from './ui/screen';
 import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { acrossFor, AHEAD, backFor, EYE, LINEUP, STAGE_LENS, TILT } from './render/lineup';
 import { LobbyShadow } from './render/lobbyShadow';
 import { closeLobby, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
 import { profile, recordMatch } from './ui/profile';
@@ -145,7 +146,7 @@ enemyAgents.roomFor = allyAgents.roomFor = (x, y, z, dx, dz, far) => {
 const menuAgents = new AgentView(sunTest, 0.75, -1);
 menuAgents.relaxed = true;
 menuAgents.armourer = () => new HeldGun(gfx.renderer);
-const menuSquad: Actor[] = [0, 1, 2, 3].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
+const menuSquad: Actor[] = [0, ...LINEUP.map((_, k) => k + 1)].map((i) => new Actor(i, Team.Attack, 'Menu', 0));
 let menuSquadPlaced = false;
 // your agent stands on the stage (the Agents tab puts whoever you're looking at there)
 let menuLead = profile().agent;
@@ -359,19 +360,16 @@ function restoreAfterMenu(): void {
 
 /**
  * Stands the squad in the street its map names for the lobby, with the best thing on that map behind them: your
- * agent in front, friends a step behind to each side and turned in a little, each with their own gun. The camera
+ * agent in front, up to four friends behind (render/lineup.ts), each with their own gun. The camera
  * is low, the way a poster is shot, so there is room above their heads for a tower.
  */
 const STAGE = MAP.look.lobby ?? [MAP.look.menuView[0], 0, MAP.look.menuView[2], MAP.look.menuView[3]] as const;
-/** the camera's height over the floor, how far ahead your agent stands (metres), and how far up it looks (radians) */
-const EYE = 0.5, AHEAD = 4.2, TILT = 0.13;
 const stageYaw = STAGE[3], stageX = -Math.sin(stageYaw), stageZ = -Math.cos(stageYaw);
 /** how much further off the squad stands, to make room for friends */
 let stageBack = 0;
 function placeMenuSquad(): void {
-  // side (m, + right), ahead (m), turn (rad)
-  const SPOTS: [number, number, number][] = [[0, 0, 0], [0.7, 0.6, -0.35], [-0.7, 0.6, 0.35]], guns = [0, 2, 4], first = !menuSquadPlaced;
-  SPOTS.forEach(([side, back, turn], k) => {
+  const guns = [0, 2, 4, 1, 3], first = !menuSquadPlaced;
+  LINEUP.forEach(([side, back, turn], k) => {
     const a = menuSquad[k + 1], d = AHEAD + back + stageBack;
     menuShow[k + 1] = true;
     a.alive = true; a.acting = false;
@@ -382,7 +380,7 @@ function placeMenuSquad(): void {
   });
   menuSquadPlaced = true;
 }
-const menuShow = [false, false, false, false];
+const menuShow: boolean[] = [];
 // per bot: distance walked since its last footstep, and last position
 const stepDist = new Float32Array(16);
 // what the menu picked: Play again repeats it
@@ -1386,17 +1384,15 @@ function scopeSway(dt: number): void {
   yaw += (nx - swayX) * DEG; pitch += (ny - swayY) * DEG;
   swayX = nx; swayY = ny;
 }
-/** 0 alone, 1 or 2 with that many friends beside you */
+/** 0 alone, 1 to 4 with that many friends beside you */
 let menuWide = 0;
 /** does the place hold anyone: yours, or a friend's while the lobby shows the party */
 const poseLead = (): void => { const s = menuSquad[1].s; s.yaw = s.prevYaw = stageYaw + Math.PI + AGENTS[menuLead].turn; const w = menuSquad[1].w; w.gun[w.slot] = lobbyGun(); menuFriendGuns.forEach((h, k) => { const f = menuSquad[k + 2]?.w; if (f && h.gun >= 0) f.gun[f.slot] = h.gun; }); };
 const onStage = (i: number): boolean => menuShow[i] && !hud.editing && (i === 1 || (i - 2 < menuFriends.length && lobbyTab() !== 'agents'));
-/** the lobby's lens, degrees across */
-const STAGE_LENS = 62;
 // 0 the whole squad in view, 1 closed in on the front agent (Agents tab)
 let menuClose = 0;
 const plateV = new Vector3();
-const platePts: ({ x: number; y: number } | null)[] = [null, null, null];
+const platePts: ({ x: number; y: number } | null)[] = LINEUP.map(() => null);
 
 // ---------------------------------------------------------------- play with friends
 // the room and match (null when not in a room), and its screen; both load on first use
@@ -1431,7 +1427,10 @@ async function openFriends(join?: string): Promise<void> {
       party: (n) => {
         const others = n && n.linked ? n.state.players.filter((q) => q.id !== n.myId) : [];
         menuFriends.length = menuFriendGuns.length = 0;
-        for (const q of others.slice(0, 2)) {
+        // your own side stands with you; in a match of everyone for themselves, whoever came first
+        const ffa = !!n && (n.state.kind === 'ffa' || n.state.kind === 'ladder'), side = n?.state.players.find((q) => q.id === n.myId)?.squad ?? 0;
+        const mates = others.filter((q) => ffa || q.squad === side).slice(0, LINEUP.length - 1), rest = others.filter((q) => !mates.includes(q));
+        for (const q of mates) {
           menuFriends.push((q.agent ?? 0) % AGENTS.length);
           const g = q.gun ?? -1;
           menuFriendGuns.push({ gun: g < CATALOG.length ? g : -1, finish: q.finish ?? 0 });
@@ -1440,7 +1439,8 @@ async function openFriends(join?: string): Promise<void> {
         setParty(n && !n.closed && !n.inMatch ? {
           hosting: n.role === 'host', mode: mode?.name ?? 'Match', line: `${MAP.name} · Room ${n.state.code}`,
           members: [{ name: n.name, agent: profile().agent, me: true, host: n.role === 'host' },
-            ...others.map((q) => ({ name: q.name, agent: (q.agent ?? 0) % AGENTS.length, me: false, host: q.id === 'host' }))],
+            ...mates.map((q) => ({ name: q.name, agent: (q.agent ?? 0) % AGENTS.length, me: false, host: q.id === 'host' }))],
+          code: n.state.code, rest: rest.length, ffa,
         } : null);
       },
       toMenu: () => {
@@ -1543,9 +1543,15 @@ function begin(c: MenuChoice): void {
   act: (on: boolean) => { matchHud.actHeld = on; }, stepFrames, lobbyHold: (g: number) => pickLobby(g), lobbyGun, lobbyAt: (t: number) => menuAgents.skipTo(t),
   draws: () => ({ draws: gfx.drawCalls, tris: gfx.triangles }),
   menu: () => showMenu(),
-  onStage: () => [1, 2, 3].filter((k) => onStage(k)).length,
+  onStage: () => LINEUP.filter((_, k) => onStage(k + 1)).length,
   /** stands friends' agents beside you in the lobby (tests) */
-  lobbyParty: (agents: number[]) => { menuFriends.length = menuFriendGuns.length = 0; agents.forEach((n) => { menuFriends.push(n); menuFriendGuns.push({ gun: n % 5, finish: 0 }); }); },
+  lobbyParty: (agents: number[], names: string[] = []) => {
+    menuFriends.length = menuFriendGuns.length = 0; agents.forEach((n) => { menuFriends.push(n); menuFriendGuns.push({ gun: n % 5, finish: 0 }); });
+    setParty(names.length ? { hosting: true, code: 'ABCD', rest: 0, ffa: false, mode: 'Team Deathmatch', line: MAP.name,
+      members: [{ name: 'You', agent: profile().agent, me: true, host: true }, ...agents.map((agent, k) => ({ name: names[k] ?? '', agent, me: false, host: false }))] } : null);
+  },
+  /** where the squad's heads are on the screen, 0 to 100 across and down (tests: the same on every map) */
+  squadAt: () => LINEUP.map((_, k) => { const p = menuSquad[k + 1].s.pos; plateV.set(p.x, p.y + 1.7, p.z).project(gfx.camera); return [Math.round((plateV.x + 1) * 50), Math.round((1 - plateV.y) * 50)]; }),
   menuFrames: () => menuFrames,
   lastFrame: () => lastFrame,
   bootDone: () => !document.getElementById('boot'),
@@ -1625,10 +1631,10 @@ function menuFrame(now: number): void {
   poseLead();
   const close = lobbyTab() === 'agents' ? 1 : 0, since = menuLast ? now - menuLast : 0;
   menuClose += (close - menuClose) * Math.min(1, since / 220);
-  const wide = close ? 0 : Math.min(2, menuFriends.length);
+  const wide = close ? 0 : menuFriends.length;
   menuWide += (wide - menuWide) * Math.min(1, since / 260);
   // friends: the squad steps back, so the picture behind stays as it is; the Agents tab: the camera steps up to whoever stands in front
-  const back = 0.9 * Math.min(1, menuWide) + 0.5 * Math.max(0, menuWide - 1);
+  const back = backFor(menuWide);
   if (squad && (!menuSquadPlaced || Math.abs(back - stageBack) > 1e-3)) { stageBack = back; placeMenuSquad(); }
   const near = 0.8 * menuClose, lens = Math.tan((STAGE_LENS * Math.PI) / 360), tall = lens / gfx.camera.aspect;
   // feet a little over the bottom edge on any shape of screen, but never looking so high that they'd leave it
@@ -1636,7 +1642,7 @@ function menuFrame(now: number): void {
   const pitch = Math.min(TILT, feet) * (1 - menuClose) + chest * menuClose;
   // the front agent a little left of centre (the gap between the daily list and the match card); centred on the Agents tab
   // (with one friend, the pair sits in the middle of the gap)
-  const at = 0.487 + 0.013 * menuClose - 0.045 * Math.max(0, 1 - Math.abs(menuWide - 1));
+  const across = acrossFor(menuWide), at = across + (0.5 - across) * menuClose;
   const yaw = stageYaw - Math.atan((0.5 - at) * 2 * lens), fov = STAGE_LENS - tuning.camera.hfov;
   gfx.camera.position.set(STAGE[0] + stageX * near, STAGE[1] + EYE, STAGE[2] + stageZ * near);
   gfx.camera.rotation.set(pitch, yaw, 0);
@@ -1648,7 +1654,7 @@ function menuFrame(now: number): void {
     // the shadow they cast, and the closer dark right under their boots
     const p = menuSquad[1].s.pos;
     if (!stageShadow) { stageShadow = new LobbyShadow(LOOK.sunDir, world.sunMap); gfx.scene.add(stageShadow.mesh); }
-    stageShadow.update(gfx.renderer, menuAgents.mesh, p.x, p.y, p.z);
+    stageShadow.update(gfx.renderer, menuAgents.mesh, p.x, p.y, p.z, menuFriends.length > 0);
     shadows.begin();
     for (let i = 0; i < menuAgents.feetCount; i++) shadows.add(menuAgents.feet[i * 4], menuAgents.feet[i * 4 + 1], menuAgents.feet[i * 4 + 2], menuAgents.feet[i * 4 + 3]);
     shadows.end();
@@ -1661,17 +1667,19 @@ function menuFrame(now: number): void {
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   const cv = gfx.renderer.domElement, cr = rectOf(cv);
   let lineY = -Infinity;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < LINEUP.length; k++) {
     const a = menuSquad[k + 1];
     platePts[k] = null;
     if (!squad || !onStage(k + 1) || !menuFriends.length) continue; // alone, nobody needs telling who that is
-    plateV.set(a.s.pos.x, a.s.pos.y, a.s.pos.z).project(gfx.camera);
+    // whoever stands at the back has theirs over their head: at their feet it would be behind the ones in front
+    const over = k > 2;
+    plateV.set(a.s.pos.x, a.s.pos.y + (over ? 1.87 : 0), a.s.pos.z).project(gfx.camera);
     if (plateV.z >= 1) continue;
     const y = cr.top + (1 - plateV.y) * 0.5 * cr.height;
-    lineY = Math.max(lineY, y);
+    if (!over) lineY = Math.max(lineY, y);
     platePts[k] = { x: cr.left + (plateV.x + 1) * 0.5 * cr.width, y };
   }
-  for (const q of platePts) if (q) q.y = Math.min(lineY, cr.bottom - 64);
+  platePts.forEach((q, k) => { if (q && k < 3) q.y = Math.min(lineY, cr.bottom - 64); });
   lobbyPlates(platePts);
   const gr = menuGun >= 0 ? lobbyGunRect() : null;
   const dt = menuLast ? Math.min(0.1, (now - menuLast) / 1000) : 0;
