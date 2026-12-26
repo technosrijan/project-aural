@@ -3,11 +3,14 @@ import { MODE_INFO, type ModeId, type StrikeLength } from '../sim/modes';
 
 /**
  * Stops iOS from treating game touches as page gestures: scroll, bounce, pinch
- * zoom, double-tap zoom, the long-press callout and text selection. The tuning
- * panel and the text box are exempt so they still scroll and take input.
+ * zoom, double-tap zoom, the long-press callout and text selection. Every screen
+ * with something to press, slide or scroll has to be named here: on a phone, a
+ * touch that is stopped never becomes a tap, and never moves a slider. (Settings
+ * keeps its touches to itself.) The "touch:" tests open each of them.
  */
+const LIVE = '.bench-modal, .rotate-overlay, .start-screen, .fr, .hud-editbar, .hud-card, .hud-modal, .m-shop, .m-over, .m-money, .fs, .sv';
 export function suppressGestures(): void {
-  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.('.panel, .bench-modal, .rotate-overlay, .start-screen, .fr, .hud-editbar, .m-shop, .m-over, .m-money, .fs');
+  const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.(LIVE);
   const block = (e: Event) => { if (!exempt(e)) e.preventDefault(); };
   const opts = { passive: false } as const;
   document.addEventListener('touchstart', (e) => { if (!exempt(e)) e.preventDefault(); }, opts);

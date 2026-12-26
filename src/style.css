@@ -50,7 +50,7 @@ body.hud-editing .hud-card { display: block; }
 .hud-card h3 small { display: block; font-weight: 400; color: rgba(236, 244, 255, 0.72); font-size: 11px; }
 .hud-card .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .hud-card .row .lbl2 { width: 58px; flex: none; }
-.hud-card .row input[type=range] { flex: 1; min-width: 0; touch-action: pan-x; accent-color: var(--gold); height: 26px; }
+.hud-card .row input[type=range] { flex: 1; min-width: 0; accent-color: var(--gold); height: 26px; }
 .hud-card .val { width: 52px; flex: none; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
 .hud-card .lbl2 { color: rgba(236, 244, 255, 0.72); }
 .hud-card > .lbl2 { margin: 8px 0 4px; }

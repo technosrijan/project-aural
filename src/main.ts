@@ -1044,6 +1044,7 @@ function gunNow(): GunNow {
   gunIs.kind = !you.alive || you.abilityOut || you.acting || matchHud.shopShowing || spec?.cls === 'shotgun' ? 'hip' : scope ? 'scope' : 'aim';
   gunIs.able = loaded && w.reloadT <= 0 && (!scope || w.cooldown <= 0);
   gunIs.empty = !loaded && w.reloadT <= 0;
+  gunIs.due = w.tapBuf > 0 || w.burstLeft > 0;
   return gunIs;
 }
 

@@ -103,7 +103,7 @@ export class Controls {
   /** a peek, a crouch or aiming in holds the run off while it lasts (the stick pushed past the edge doesn't re-lock it) */
   private get holdsSprint(): boolean { return this.ads || this.crouch || this.leanL || this.leanR; }
   relockSprint(): void {
-    // (a fire button that aims keeps the sights up a moment longer: the run waits for them)
+    // (a fire button that aims may still have a shot to let out: the run waits for it)
     if (!this.relockPending || this.fireAim.busy) return;
     this.relockPending = false;
     if (!this.fireHeld && this.joyActive && this.joyOver && !this.holdsSprint && !this.walk) { this.sprint = true; this.updateBadge(); this.recompute(); }
