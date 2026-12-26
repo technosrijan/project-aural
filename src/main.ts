@@ -1646,7 +1646,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  world, sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,

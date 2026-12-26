@@ -186,9 +186,15 @@ float glyphB(vec2 q) {
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float sunShadow() {
   vec3 c = vSh;
+#ifdef X_NOSHADOW
+  return 1.0;
+#endif
+#ifdef X_ONE
+  return texture(uShadow, vec3(c.xy, c.z - uShBias));
+#endif
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z -= uShBias;
-#ifdef LIGHT
+#if defined(LIGHT) || defined(X_EARLY)
   // two readings, either side: where they agree this is plain sun or plain shade, which is nearly everywhere.
   // Only along a shadow's edge are the four below read too, so it runs as smooth as ever
   float s0 = texture(uShadow, vec3(c.xy - uShTexel * vec2(0.9, 0.45), c.z)), s1 = texture(uShadow, vec3(c.xy + uShTexel * vec2(0.9, 0.45), c.z));
@@ -328,6 +334,10 @@ vec3 roomAt(vec2 f, vec2 hs, vec3 rd, float h, float lamp, float day, bool shop)
 
 void main() {
   vec3 N = normalize(vN);
+#ifdef X_FLAT
+  gl_FragColor = vec4(N * 0.5 + 0.5, 1.0);
+  return;
+#endif
 #if PART == 1
   const int m = ${Mat.Window};
 #elif PART == 2
@@ -376,7 +386,11 @@ void main() {
   }
 
   // broad, slow noise, read once and used for wear, worn ground and the painted wash
+#ifdef X_NOMACRO
+  vec4 macro = vec4(0.5);
+#else
   vec4 macro = textureLod(uTex, vec3(vPos.xz * 0.05 + vPos.y * 0.03, ${L.Plaster}.0), 2.0);
+#endif
   float viewD = length(vPos - cameraPosition);
   vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec4 t = tex(uv, layer, box);
@@ -393,6 +407,9 @@ void main() {
   }
   vec3 albedo = t.rgb * tint;
 
+#ifdef X_NOUNDER
+  under = -1.0;
+#endif
   if (under >= 0.0) {
     float y = vPos.y;
     if (m == ${Mat.Floor}) {
@@ -451,7 +468,11 @@ ${rugGlsl()}
     albedo *= lip < 0.07 ? 1.18 : 1.0 - 0.28 * smoothstep(0.13, 0.07, lip);
   }
   // fine grain up close: the surface's own texture again at a finer scale, so it stays crisp at arm's length
+#ifdef X_NOGRAIN
+  if (false) {
+#else
   if (!box) {
+#endif
 #ifdef LIGHT
     float nearK = 1.0 - smoothstep(2.0, 6.0, viewD);
 #else
@@ -463,7 +484,11 @@ ${rugGlsl()}
   if (!box) albedo *= 0.92 + 0.14 * smoothstep(0.25, 0.75, macro.a);
   // painted edges: paint and stone catch the light where a corner has been knocked about, and the
   // last hand's width before an edge lifts a little, the way a painter turns a form
-  if (m != ${Mat.Window} && m != ${Mat.Sign} && m != ${Mat.Lamp} && m != ${Mat.Facade} && viewD < 34.0) {
+  if (m != ${Mat.Window} && m != ${Mat.Sign} && m != ${Mat.Lamp} && m != ${Mat.Facade} && viewD < 34.0
+#ifdef X_NOEDGE
+ && false
+#endif
+) {
     vec2 ed = vFace.zw - abs(vFace.xy);
     float e = min(ed.x, ed.y), size = min(vFace.z, vFace.w);
     float w = min(0.034, size * 0.3), fe = fwidth(e);
@@ -522,6 +547,7 @@ ${rugGlsl()}
 }`;
 
 export interface WorldMesh {
+  tryPaint(defs: Record<string, number> | null, split: boolean, ready: (probe: Mesh) => Promise<unknown>): Promise<void>;
   mesh: Group;
   /** the town's own shadow map, as the world's shader reads it */
   sunMap: { uShadow: { value: Texture | null }; uShadowM: { value: Matrix4 | null }; uShBias: { value: number } };
@@ -755,7 +781,13 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  const tryPaint = async (defs: Record<string, number> | null, split: boolean, ready: (probe: Mesh) => Promise<unknown>) => {
+    const m = !defs ? mat : split ? [1, 2, 3].map((k) => new ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: mat.uniforms, defines: { ...defs, PART: k } }))
+      : new ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: mat.uniforms, defines: { ...defs } });
+    await ready(new Mesh(world[0].geometry, m));
+    for (const x of world) x.material = m;
+  };
+  return { mesh, tryPaint, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer
