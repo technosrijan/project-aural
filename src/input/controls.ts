@@ -452,7 +452,7 @@ export class Controls {
 
   // ---------------------------------------------------------------- keyboard + mouse
   private onKey = (e: KeyboardEvent): void => {
-    if ((e.target as HTMLElement)?.closest?.('.lil-gui, textarea, input')) return;
+    if ((e.target as HTMLElement)?.closest?.('textarea, input')) return;
     const down = e.type === 'keydown';
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     if (down && !e.repeat) {

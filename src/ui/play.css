@@ -25,7 +25,7 @@ body.in-match #debug { top: calc(var(--sa-t) + 92px); }
 /* Chrome puts everything over the picture into one see-through sheet the size of the screen, and lays that over every
    frame. Given a small sheet each instead, a phone's GPU only touches the few places something is drawn. (opacity, not
    transform: text keeps its place on the pixels) */
-html.android :is(.combat, .match) > *, html.android :is(#crosshair, #hit-text, #debug, .sprint-badge, .radar, .radar-you) { will-change: opacity; }
+html.android :is(.combat, .match) > *, html.android :is(#crosshair, #debug, .sprint-badge, .radar, .radar-you) { will-change: opacity; }
 
 /* ---------------------------------------------------------------- the strip along the top: health, score, ammo in one line */
 .c-status, .m-bar { --strip: 30px; position: absolute; left: 50%; top: calc(var(--sa-t) + 5px); transform: translateX(-50%); display: flex; align-items: stretch; height: var(--strip); }

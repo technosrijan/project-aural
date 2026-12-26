@@ -214,7 +214,7 @@ export class GameRenderer {
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     const css = `${cssW}x${cssH}`;
     if (this.rt && this.rt.width === this.width && this.rt.height === this.height && this.rt.samples === samples && css === this.css) { this.updateProjection(false); return; }
-    this.css = css; this.stale = true;
+    this.css = css; this.cssHeight = cssH; this.stale = true;
     mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}`);
     this.renderer.setSize(this.width, this.height, false);
     this.canvas.style.width = cssW + 'px';
@@ -241,6 +241,8 @@ export class GameRenderer {
   }
 
   private css = '';
+  /** the game's height in css pixels, as of the last resize: asking the page for it makes it lay itself out there and then */
+  cssHeight = 1;
 
   /** Horizontal FOV is the tuning value; vertical follows the aspect ratio. */
   /** ads: 0 hip to 1 fully aimed (or a boolean) */

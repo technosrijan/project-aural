@@ -54,10 +54,6 @@
   animation: lb-left 0.5s 0.05s var(--ease) both; }
 /* a soft dark wash under the words, so they read over a sunlit wall */
 .lb-daily::before { content: ''; position: absolute; z-index: -1; left: 0; top: -12px; bottom: -14px; right: -14px; background: linear-gradient(90deg, rgba(8, 12, 18, 0.78), rgba(8, 12, 18, 0.58)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
-.lb-daily-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-.lb-daily-head span { font: 700 11px/1 var(--display); letter-spacing: 0.071em; text-transform: uppercase; color: var(--gold); }
-.lb-daily-head b { font: 700 11px/1 var(--display); color: var(--text); }
-.lb-daily-head small { margin-left: auto; white-space: nowrap; font: 600 8.5px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; color: rgba(238, 242, 247, 0.55); }
 .lb-daily-list { display: flex; flex-direction: column; gap: 9px; }
 .lb-ch { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 5px; align-items: start; }
 .lb-ch-txt { font: 600 10px/1.25 var(--display); letter-spacing: 0.02em; color: rgba(238, 242, 247, 0.92); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
@@ -319,7 +315,6 @@
 @keyframes lb-left { from { opacity: 0; transform: translateX(-22px); } }
 @keyframes lb-right { from { opacity: 0; transform: translateX(22px); } }
 @keyframes lb-sheen { 0% { left: -50%; } 45%, 100% { left: 130%; } }
-@keyframes lb-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.8; } }
 @keyframes lb-flash { from { opacity: 1; } to { opacity: 0; } }
 @keyframes lb-band { 0% { opacity: 0; transform: scaleX(0.6); } 18% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes lb-tick { to { opacity: 1; } }

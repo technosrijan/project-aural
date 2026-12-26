@@ -9,10 +9,10 @@
 @font-face { font-family: 'Chakra Petch'; font-weight: 700; font-display: swap; src: url('/fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
 
 :root {
-  --ink: #0a0e15; --ink-2: #121925; --panel: rgba(10, 14, 21, 0.78); --panel-hi: rgba(22, 30, 44, 0.9);
+  --ink: #0a0e15; --ink-2: #121925; --panel: rgba(10, 14, 21, 0.78);
   --line: rgba(214, 232, 255, 0.14); --line-hi: rgba(214, 232, 255, 0.32);
   --text: #eef2f7; --mute: #8f9bad; --faint: #5d6878;
-  --ally: #3fe0c8; --ally-deep: #13806f; --enemy: #ff4d5a; --enemy-deep: #a3202c; --gold: #ffc94a; --gold-deep: #c78a12;
+  --ally: #3fe0c8; --enemy: #ff4d5a; --gold: #ffc94a;
   --display: 'Chakra Petch', -apple-system, system-ui, sans-serif;
   --cut: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   --cut-s: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
@@ -73,10 +73,7 @@
 .start-screen .map-card.loading .map-dl { opacity: 1; animation: map-dl-spin 0.8s linear infinite; }
 .start-screen .map-card.failed small::after { content: ' · offline, tap to retry'; color: #ffb4a0; }
 @keyframes map-dl-spin { to { transform: rotate(360deg); } }
-@keyframes ss-in-left { from { opacity: 0; transform: translateX(-24px); } }
-@keyframes ss-in-right { from { opacity: 0; transform: translateX(24px); } }
 @keyframes ss-fade { from { opacity: 0; } }
-@keyframes ss-shine { 0% { transform: translateX(-100%); } 40%, 100% { transform: translateX(100%); } }
 /* one screen at a time (screen.ts): nothing of the fight unless it is what's up, and Customise hides whatever it opened over */
 body:not([data-base=play]) :is(#hud, .combat, .match, #crosshair, .radar, .m-shield, .m-act, .mu-pick, .mu-deck, .intro, .joy-base, .sprint-badge, #debug) { visibility: hidden; }
 body.hud-editing :is(.lobby, .fr) { display: none !important; }
@@ -114,7 +111,6 @@ body.hud-editing.hud-editing :is(#hud, #crosshair) { visibility: visible; }
 
 /* ---------------------------------------------------------------- kill feed, callouts, hit feedback */
 
-@keyframes co-pop { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 
 /* ---------------------------------------------------------------- armory (shop) */
 
@@ -184,9 +180,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .ss-halo { left: 35%; right: 35%; bottom: -6%; height: 34%; background: radial-gradient(ellipse 50% 40% at 50% 70%, rgba(255, 230, 190, 0.22), transparent 70%);
   mix-blend-mode: screen; animation: ss-breathe 5s ease-in-out infinite; }
 @keyframes ss-breathe { 50% { opacity: 0.65; } }
-.ss-fx .mote { left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; background: rgba(255, 240, 214, 0.85);
-  box-shadow: 0 0 6px rgba(255, 230, 190, 0.8); opacity: 0; animation: ss-mote var(--d) var(--w) linear infinite; }
-@keyframes ss-mote { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 0.7; } 85% { opacity: 0.5; } 100% { opacity: 0; transform: translate(26px, -60px); } }
 .ss-vig { inset: 0; background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55)); }
 /* the mark in the corner: the pulse glows and beats */
 .start-screen .brand-mark { width: 36px; height: 36px; background: none; clip-path: none; overflow: visible; flex: none; }
@@ -299,7 +292,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
    on the left, the players on the right, all inside the safe area */
 body.over-open .match { visibility: hidden; }
 @keyframes m-xp-up { 0% { transform: scaleX(var(--a)); } 50% { transform: scaleX(1); } 50.1% { transform: scaleX(0); } 100% { transform: scaleX(var(--b)); } }
-@keyframes m-xp-flash { 0% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } 40% { box-shadow: 0 0 14px rgba(255, 214, 110, 0.9); } 100% { box-shadow: 0 0 0 rgba(255, 214, 110, 0); } }
 
 /* ---------------------------------------------------------------- first-time control setup */
 .fs { position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 13, 0.86); color: var(--text);

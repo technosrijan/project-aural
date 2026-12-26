@@ -25,7 +25,6 @@ The packs as downloaded are in `assets-src/`; the figures you play as are our ow
 | --- | --- | --- |
 | [three.js](https://github.com/mrdoob/three.js) | MIT | Rendering |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | MIT | Collision queries for the player capsule and hitscan |
-| [lil-gui](https://github.com/georgealways/lil-gui) | MIT | Live tuning panel (about 30 kB; writing an equivalent panel by hand is not worth it) |
 | [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa) / Workbox | MIT | Manifest and offline service worker |
 | [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) | MIT | Signing the messages that let two phones find each other |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT | The join code as a QR picture |

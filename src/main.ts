@@ -1,6 +1,6 @@
 import { firstRun, needsFirstRun } from './ui/firstRun';
 import { welcomeBack } from './ui/saveUi';
-import { rectOf, setPromptDelay, updateViewport, vh } from './platform/viewport';
+import { rectOf, setPromptDelay, updateViewport } from './platform/viewport';
 import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
@@ -1346,7 +1346,7 @@ function frame(now: number): void {
     spec ? spec.name : '');
   const dm = !!sim.match && !isRoundMode(sim.match.kind) && sim.match.kind !== 'ladder' && sim.match.phase === Phase.Live;
   modeUi.deathPicker(dm && !you.alive, ITEM_OF_GUN[you.nextGun >= 0 ? you.nextGun : you.w.gun[0]] ?? 0);
-  const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (vh() / 2);
+  const conepx = (Math.tan(w.spread * DEG) / Math.tan((gfx.camera.fov * DEG) / 2)) * (gfx.cssHeight / 2);
   // a sniper at the hip always shows where its shot can land: it's a gamble, and you should see the odds
   const hipSniper = !scoped && CATALOG[w.current]?.cls === 'sniper' && w.equipT <= 0;
   const spreadPx = (tuning.game.spreadCircle || hipSniper) && you.alive ? conepx : 0;

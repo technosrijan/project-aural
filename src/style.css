@@ -1,4 +1,4 @@
-:root { color-scheme: dark; --ui: rgba(255,255,255,0.9); --ui-dim: rgba(255,255,255,0.35); }
+:root { color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
@@ -95,18 +95,10 @@ body.hud-editing .hud-card { display: block; }
 #crosshair.on-target { --xh: #ff5a4a; }
 #crosshair.kick { animation: kick 90ms ease-out; }
 @keyframes kick { from { transform: scale(1.5); } to { transform: scale(1); } }
-#hit-text { position: fixed; z-index: 3; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-weight: 700; font-size: 13px;
-  color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
-#hit-text.head { color: #ffd166; }
-
 #debug { position: fixed; z-index: 4; left: calc(var(--sa-l) + 150px); top: calc(var(--sa-t) + 54px);
   pointer-events: none; color: #e8e8e8; text-shadow: 0 1px 1px #000; }
 #debug canvas { display: block; width: 240px; height: 60px; }
 #debug pre { margin: 4px 0 0; font: 10.5px/1.3 ui-monospace, Menlo, monospace; white-space: pre; }
-
-.panel.lil-gui { position: fixed; z-index: 30; right: calc(var(--sa-r) + 8px); top: calc(var(--sa-t) + 8px);
-  max-height: calc(100% - 16px - var(--sa-t) - var(--sa-b)); overflow-y: auto; -webkit-overflow-scrolling: touch;
-  touch-action: pan-y; -webkit-user-select: text; user-select: text; --widget-height: 26px; --font-size: 12px; }
 
 .bench-modal, .rotate-overlay {
   position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
