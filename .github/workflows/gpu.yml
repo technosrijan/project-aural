@@ -14,3 +14,5 @@ jobs:
       - run: npx playwright install webkit
       - run: npx vite build
       - run: npx playwright test -c playwright.gpu.config.ts
+      - run: npx playwright test -c playwright.gpu.config.ts -g "hanabi|taj"
+        env: { MODE: 'autostart=match&mode=tdm&size=5' }

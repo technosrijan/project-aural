@@ -16,7 +16,7 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`paint cost ${map}`, asyn
   await page.setViewportSize({ width: 852, height: 393 });
   page.on('pageerror', (e) => console.log('ERR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('CONSOLE', m.text().slice(0, 300)); });
-  await page.goto(`./?autostart&map=${map}`);
+  await page.goto(`./?${process.env.MODE ?? 'autostart'}&map=${map}`);
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5 && (window as any).__aural.bakeMs() >= 0 && (window as any).__aural.texturesReady(), null, { timeout: 120_000 });
   await page.waitForTimeout(4000); // the sharp set
   const out = await page.evaluate(async ([spots]) => {
@@ -28,14 +28,9 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`paint cost ${map}`, asyn
     const done = () => { r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
     const hide = (l: any[]) => { const was = l.map((o) => o.visible); l.forEach((o) => { o.visible = false; }); return () => l.forEach((o, k) => { o.visible = was[k]; }); };
     let overlay: any = gun;
-    const ways: Record<string, () => Promise<() => void> | (() => void)> = {
-      now: () => () => {}, tiny: () => { g.forceScale = 0.05; return () => { g.forceScale = 0; }; }, half: () => { g.forceScale = 0.7; return () => { g.forceScale = 0; }; },
-      noWorld: () => hide(world), noFoliageEtc: () => hide(other), noRest: () => hide(rest), noGun: () => { overlay = null; return () => { overlay = gun; }; },
-      nothing: () => { const u = hide(g.scene.children.filter((o: any) => !o.isLight)); overlay = null; return () => { overlay = gun; u(); }; },
-      flat: async () => { await a.world.tryPaint({ X_FLAT: 1 }, false, (m: any) => g.ready(m)); return () => { void a.world.tryPaint(null, false, (m: any) => Promise.resolve()); }; },
-      flatTiny: async () => { await a.world.tryPaint({ X_FLAT: 1 }, false, (m: any) => g.ready(m)); g.forceScale = 0.05; return () => { g.forceScale = 0; void a.world.tryPaint(null, false, (m: any) => Promise.resolve()); }; },
-      noMsaa: () => { a.gfx.look = { ...a.gfx.look, msaa: false }; g.resize(); return () => { a.lookAs(0); }; },
-    };
+    const named = (o: any, k: number) => `${k}:${o.name || o.type}(${(() => { let n = 0, c = 0; o.traverse((q: any) => { if (q.isMesh || q.isPoints) { n++; c += (q.geometry.index?.count ?? q.geometry.attributes.position?.count ?? 0) / 3 * (q.isInstancedMesh ? q.count : q.geometry.instanceCount && isFinite(q.geometry.instanceCount) ? q.geometry.instanceCount : 1); } }); return `${n}m ${Math.round(c)}t`; })()})`;
+    const ways: Record<string, () => Promise<() => void> | (() => void)> = { now: () => () => {}, noRest: () => hide(rest) };
+    rest.forEach((o: any, k: number) => { if (o.visible) ways['-' + named(o, k)] = () => hide([o]); });
     const time = (n: number) => { done(); const t = performance.now(); for (let i = 0; i < n; i++) g.render(overlay); const sub = performance.now() - t; done(); return [(performance.now() - t) / n, sub / n]; };
     const res: any = { gpu: g.gpuName, size: `${g.width}x${g.height}`, samples: g.rt.samples, rest: rest.map((o: any) => o.name || o.type).join(',') };
     for (const [name, x, y, z, yaw, pitch] of spots as any) {
