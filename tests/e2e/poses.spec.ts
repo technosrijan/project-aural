@@ -13,7 +13,8 @@ test('poses: handed over with the draw, the agents look the same to the last bit
     const gun = { scene: a.vm.scene, camera: a.vm.camera }, skins = () => { const l: any[] = []; g.scene.traverseVisible((o: any) => { if (o.isSkinnedMesh) l.push(o); }); return l; };
     const shot = () => { const b = new Uint8Array(w * h * 4); g.render(gun); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
     let sent = 0; const f = gl.texSubImage2D; gl.texSubImage2D = (...x: any[]) => { sent++; return f.apply(gl, x); };
-    const poses = (numbers: boolean) => { for (let i = 1; i < 16; i++) a.agentAt(i)?.poses(numbers); }, out: any[] = [], who = new Set<number>();
+    // (made afresh at each switch: three.js keeps a material's numbers from its last build, and the game never switches)
+    const poses = (numbers: boolean) => { for (let i = 1; i < 16; i++) { const q = a.agentAt(i); if (q) { q.poses(numbers); q.mat.dispose(); } } }, out: any[] = [], who = new Set<number>();
     // as the game comes: every figure already draws the new way
     const born = skins().every((o: any) => o.material.userData.pose === o.skeleton);
     a.sim.you.godMode = true;
@@ -25,9 +26,10 @@ test('poses: handed over with the draw, the agents look the same to the last bit
       a.sim.actors.forEach((b: any, i: number) => { if (!i) return; b.s.pos.set((i - 5) * gap * 0.6, 0.1, 18 - near - (i % 3)); b.s.prevPos.copy(b.s.pos); });
       a.stepFrames(1); if (bare) for (const o of town) o.visible = false;
       const list = skins(); for (let i = 1; i < 10; i++) { const q = a.agentAt(i); if (q) who.add(q.agent); }
-      poses(false); shot(); sent = 0; const A = shot(), sentA = sent, again = shot();
+      // first as the game itself draws it, before any switch
+      const first = shot(); poses(false); shot(); sent = 0; const A = shot(), sentA = sent, again = shot();
       poses(true); shot(); sent = 0; const B = shot(), sentB = sent;
-      let far = 0, noise = 0; for (let q = 0; q < A.length; q++) { far = Math.max(far, Math.abs(A[q] - B[q])); noise = Math.max(noise, Math.abs(A[q] - again[q])); }
+      let far = 0, noise = 0; for (let q = 0; q < A.length; q++) { far = Math.max(far, Math.abs(A[q] - B[q]), Math.abs(A[q] - first[q])); noise = Math.max(noise, Math.abs(A[q] - again[q])); }
       // how much of the picture the agents take up: without them these pixels are others
       for (const o of list) o.visible = false; const C = shot(); for (const o of list) o.visible = true;
       let seen = 0; for (let q = 0; q < A.length; q += 4) if (Math.abs(A[q] - C[q]) + Math.abs(A[q + 1] - C[q + 1]) + Math.abs(A[q + 2] - C[q + 2]) > 12) seen++;
