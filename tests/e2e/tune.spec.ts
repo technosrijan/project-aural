@@ -227,6 +227,8 @@ test('first pick: a new phone is measured once in the lobby, and gets what holds
   await page.goto('./');
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.bootDone?.() && a.texturesReady() && a.menuFrames() > 5; }, null, { timeout: 90_000 });
   expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.picked, r.maxDpr, r.msaa, r.fps, r.adjust]; })).toEqual([false, 2, true, 60, false]);
+  // a guess leaves nothing behind: that is how the game knows a new phone, and offers its setup and a restore
+  expect(await page.evaluate(() => new Promise((ok) => setTimeout(() => ok(localStorage.getItem('aural.tuning.v2')), 700)))).toBeNull();
   // a phone that needs 20 ms a picture on High, and 11 on Medium
   await page.evaluate(() => { const a = (window as any).__aural, g = a.gfx; a.looks = []; g.idle = true; g.timePicture = () => { a.looks.push([g.look.maxDpr, g.look.msaa, g.width]); return g.look.msaa ? 20 : g.look.maxDpr === 2 ? 16 : 11; }; a.auto.setRefresh(60); a.autoRuns(true); });
   await page.waitForFunction(() => (window as any).__aural.tuning.render.picked, null, { timeout: 120_000 });

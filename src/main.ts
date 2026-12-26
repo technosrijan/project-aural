@@ -124,7 +124,7 @@ const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try 
 /** Graphics for a phone that has none picked yet: what was found for it before, or a first guess. measurePhone checks a guess. */
 const phonePick = () => ({ ...pickFor(Math.max(0, phoneLevel)), renderScale: 1, dynamicResolution: false, minScale: 0.85, fps: phoneFps });
 let phoneLevel = auto.first.level, phoneFps = auto.first.fps;
-if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tuning.render, g); tuning.render.picked = auto.known; tuning.render.fps ||= fps; saveTuningSoon(tuning); }
+if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tuning.render, g); tuning.render.picked = auto.known; tuning.render.fps ||= fps; if (auto.known) saveTuningSoon(tuning); } // (a guess isn't saved: a phone with nothing saved is a new one, and gets the first-time setup)
 else tuning.render.fps ||= phoneFps;
 auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
 /** what the renderer is given: the pick itself, or as far below it as auto-adjust has gone */
@@ -1092,7 +1092,7 @@ function frame(now: number): void {
     // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
     if ((!probed || (auto.wantProbe && !probing)) && boot?.finished !== false && menuFrames > 20) probeScreen(12);
     // and on a phone that is new here, once: what a picture costs it
-    else if (!tuning.render.picked && !measuring && autoOn && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open) void measurePhone();
+    else if (!tuning.render.picked && !measuring && autoOn && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open && !needsFirstRun()) void measurePhone();
     return;
   }
   const cpu0 = performance.now();
