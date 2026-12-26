@@ -10,18 +10,20 @@ import { Pacer } from '../../src/game/pacer';
 interface Phone { hz: (s: number) => number; cost: (level: number, scale: number, s: number) => number; cpu?: number; calm?: (s: number) => boolean }
 function play(auto: AutoTune, p: Phone, seconds: number, matchEvery = 300) {
   const drs = new ResolutionController(), pacer = new Pacer(), meter = new RefreshMeter();
-  let now = 0, last = 0, gpu = 0, acc = 0, probing = 0, probeOf = 0, drew = false, nextMatch = matchEvery * 1000, game = 0;
+  let now = 0, beat = 0, last = 0, gpu = 0, acc = 0, probing = 0, probeOf = 0, drew = false, nextMatch = matchEvery * 1000, game = 0;
   const log: { s: number; fps: number; level: number; calm: boolean }[] = [], shown: number[] = [];
   let was = `${auto.fps}/${auto.level}`, probes = 0;
   const probe = (n: number) => { probing = n + 2; probeOf = n; meter.clear(); probes++; };
-  probe(12);
+  probe(12); auto.matchStart();
   while (now < seconds * 1000) {
     const s = now / 1000, r = 1000 / p.hz(s);
     now += r;
     while (gpu > now + 1.5 * Math.max(r, 1000 / 60)) now += r; // too far behind: the callback waits
     const hz = meter.tick(now, !drew, probing > 0 ? probeOf : 24, probing > 0);
-    if (hz) { probing = 0; if (auto.setRefresh(hz)) pacer.reset(); }
-    if (probing > 0) { drew = false; if (--probing > 0) continue; auto.wantProbe = false; }
+    const news = auto.beat(now - beat); beat = now;
+    if (hz) probing = 0;
+    if ((hz && auto.setRefresh(hz)) || news) { pacer.reset(); drs.reset(1); }
+    if (probing > 0) { drew = false; if (--probing > 0) continue; auto.probeDone(); }
     if (last && !dueNow(now, last, auto.every, auto.refresh)) { drew = false; continue; }
     drew = true;
     const dt = last ? now - last : 16.67; last = now;
@@ -99,7 +101,7 @@ describe('a lock each phone can hold', () => {
     expect(onTime(r.shown, 1000 / a.fps)).toBeGreaterThan(0.95);
   });
   it('steps up only at a calm moment, and at most once a match', () => {
-    const a = new AutoTune('Adreno (TM) 740', '', { v: 1, gpu: 'Adreno (TM) 740', build: '', level: 1, fps: 60, refresh: 120, fails: {} }), r = play(a, { hz: steady(120), cost: () => 5 }, 1500, 300);
+    const a = new AutoTune('Adreno (TM) 740', '', { v: 2, gpu: 'Adreno (TM) 740', build: '', level: 1, fps: 60, top: 120, low: 0, fails: {} }), r = play(a, { hz: steady(120), cost: () => 5 }, 1500, 300);
     const ups = r.log;
     expect(ups.every((x) => x.calm), JSON.stringify(ups)).toBe(true);
     for (let m = 0; m < 5; m++) expect(ups.filter((x) => x.s >= m * 300 && x.s < (m + 1) * 300).length).toBeLessThanOrEqual(1);
@@ -114,7 +116,65 @@ describe('a lock each phone can hold', () => {
     const a = new AutoTune('Apple GPU'), r = play(a, { hz: (s) => (s > 200 && s < 500 ? 30 : 60), cost: (_, k) => 9 + 6 * k * k }, 900);
     expect(r.log.map((x) => x.fps)).toEqual([30, 60]);
     expect(r.log.every((x) => x.level === 0)).toBe(true);
-    expect(r.log[0].s).toBeLessThan(212); expect(r.log[1].s).toBeLessThan(512);
+    expect(r.log[0].s).toBeLessThan(203); expect(r.log[1].s).toBeLessThanOrEqual(501);
+  });
+});
+
+/** An iPhone 15's own cost of a frame, step by step. There is no rule for it anywhere: these results are the rule for every phone. */
+const iphone = (l: number, k: number) => [9, 8, 7, 6][l] + 6 * k * k;
+const reopen = (a: AutoTune, gpu: string) => new AutoTune(gpu, 'x', JSON.parse(JSON.stringify(a.save())) as Saved);
+
+describe('saving power is not being slow', () => {
+  for (const slow of [1, 1.6, 2.5]) {
+    it(`Low Power Mode as a match starts, with a GPU ${slow}x slower: still High, and 60 at once when it ends in the match`, () => {
+      const a = new AutoTune('Apple GPU', 'x'), r = play(a, { hz: (s) => (s < 0.4 || s > 120 ? 60 : 30), cost: (l, k, s) => iphone(l, k) * (s > 120 ? 1 : slow) }, 240);
+      expect(r.log.map((x) => [x.fps, x.level])).toEqual([[30, 0], [60, 0]]);
+      expect(r.log[0].s).toBeLessThanOrEqual(6); expect(r.log[1].s).toBeLessThanOrEqual(121);
+    });
+    it(`the same, with the app closed in Low Power Mode and opened again without it (GPU ${slow}x slower)`, () => {
+      const a = new AutoTune('Apple GPU', 'x'); play(a, { hz: (s) => (s < 0.4 ? 60 : 30), cost: (l, k) => iphone(l, k) * slow }, 300, 60);
+      const b = reopen(a, 'Apple GPU'), r = play(b, { hz: steady(60), cost: iphone }, 600);
+      expect([b.fps, b.level]).toEqual([60, 0]); expect(r.log).toEqual([]);
+    });
+  }
+  it('a first start in Low Power Mode, and it is still High at 60 afterwards', () => {
+    const a = new AutoTune('Apple GPU', 'x'); play(a, { hz: steady(30), cost: (l, k) => iphone(l, k) * 1.6 }, 300);
+    expect([a.fps, a.level, a.saving]).toEqual([30, 0, true]); expect(a.say()).toContain('saving power');
+    const b = reopen(a, 'Apple GPU'); play(b, { hz: steady(60), cost: iphone }, 60);
+    expect([b.fps, b.level, b.saving]).toEqual([60, 0, false]);
+  });
+  it('a choice saved by the first Auto, made in Low Power Mode, is dropped', () => {
+    const old = { v: 1, gpu: 'Apple GPU', build: 'x', level: 3, fps: 30, refresh: 30, fails: {} } as unknown as Saved;
+    const a = new AutoTune('Apple GPU', 'x', old); expect([a.fps, a.level, a.refresh]).toEqual([60, 0, 60]);
+  });
+  it('a phone with a 120 Hz screen in its battery saver goes back to just what it had', () => {
+    const p: Phone = { hz: (s) => (s > 600 && s < 900 ? 60 : 120), cost: (l, k, s) => ([19, 17.5, 13, 10][l] + 3 * k * k) * (s > 600 && s < 900 ? 2 : 1) };
+    const a = new AutoTune('Adreno (TM) 650', 'x'), r = play(a, p, 1200);
+    const before = r.log.filter((x) => x.s < 600).pop()!, after = r.log.filter((x) => x.s >= 600);
+    expect(after.every((x) => x.level === before.level && x.fps === before.fps), JSON.stringify(r.log)).toBe(true);
+    // and closed while it saves power
+    const b = new AutoTune('Adreno (TM) 650', 'x'); play(b, { ...p, hz: (s) => (s > 600 ? 60 : 120) }, 890);
+    const c = reopen(b, 'Adreno (TM) 650'); expect([c.fps, c.level, c.refresh]).toEqual([before.fps, before.level, 120]);
+  });
+  it('a phone too slow to prove it by its frames alone is timed again at the next match', () => {
+    const a = new AutoTune('Mali-G57', 'x'); play(a, { hz: (s) => (s < 0.4 ? 60 : 30), cost: () => 21 }, 100);
+    expect(a.saving).toBe(true);
+    play(a, { hz: steady(60), cost: () => 21 }, 400); expect([a.saving, a.fps]).toEqual([false, 30]);
+  });
+  it('a screen the player set to 60 for good is taken as it is from the third start', () => {
+    let a = new AutoTune('Adreno (TM) 740', 'x'); play(a, { hz: steady(120), cost: () => 6 }, 60);
+    for (let k = 0; k < 3; k++) { a = reopen(a, 'Adreno (TM) 740'); play(a, { hz: steady(60), cost: () => 6 }, 60); expect(a.saving).toBe(k < 2); }
+  });
+});
+
+describe('a rough patch is not a slow phone', () => {
+  it('sixteen bad seconds, now and then, change nothing for an iPhone 15', () => {
+    const a = new AutoTune('Apple GPU'), r = play(a, { hz: steady(60), cost: (l, k, s) => iphone(l, k) * (s % 120 > 104 ? 2.4 : 1) }, 1200);
+    expect(r.log).toEqual([]);
+  });
+  it('a phone that is slow all the time still gets there within a minute and a half', () => {
+    const a = new AutoTune('Mali-G57'), r = play(a, { hz: steady(60), cost: () => 24 }, 300);
+    expect(a.fps).toBe(30); expect(r.log.find((x) => x.fps === 30)!.s).toBeLessThan(90);
   });
 });
 

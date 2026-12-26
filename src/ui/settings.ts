@@ -23,6 +23,8 @@ export interface SettingsHooks {
   frameRates(): number[];
   /** in words: the graphics and frame rate the game picked for this phone, and why */
   autoSays(): string;
+  /** in words: what the renderer draws right now */
+  graphicsNow(): string;
   audioChanged(): void;
   requestGyro(): Promise<string>;
   editHud(): void;
@@ -215,7 +217,7 @@ export class SettingsScreen {
     // a graphics change can make the game hard to use: it puts itself back unless kept
     let left = 10;
     const revert = () => { for (const [p, v] of before) setP(this.t, p, v); saveTuningSoon(this.t); this.hooks.renderChanged(); this.closeModal(); this.render(); };
-    const m = this.modal(`<h3>Keep these graphics settings?</h3><p>Going back to the old settings in <b class="st-count">${left}</b> s.</p>` +
+    const m = this.modal(`<h3>Keep these graphics settings?</h3><p class="st-now">They’re on already, no restart needed: ${this.hooks.graphicsNow()}.</p><p>Going back to the old settings in <b class="st-count">${left}</b> s.</p>` +
       `<div class="st-mbtns"><button class="st-btn" data-a="revert">Revert</button><button class="st-btn primary" data-a="keep">Keep</button></div>`);
     clearInterval(this.revertTimer);
     this.revertTimer = window.setInterval(() => {

@@ -200,6 +200,12 @@ export class GameRenderer {
     this.resize();
   }
 
+  /** What a match is drawn at, with nothing taken off by dynamic resolution. `smooth` is read off the picture in use, not off the settings. */
+  get matchPicture(): { width: number; height: number; smooth: boolean } {
+    const k = Math.min(window.devicePixelRatio || 1, this.look.maxDpr);
+    return { width: Math.round(Math.max(1, vw()) * k), height: Math.round(Math.max(1, vh()) * k), smooth: (this.rt?.samples ?? 0) > 0 };
+  }
+
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
     const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;

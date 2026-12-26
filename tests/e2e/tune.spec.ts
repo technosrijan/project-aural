@@ -78,7 +78,7 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
   // what the main loop would have reported on such a phone, without drawing it all here
   const after = await page.evaluate(() => {
     const a = (window as any).__aural, t = a.auto;
-    for (let i = 0; i < 6000 && t.fps > 40; i++) t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false);
+    for (let i = 0; i < 12000 && t.fps > 40; i++) { if (t.wantProbe) t.setRefresh(120); t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false); }
     a.stepFrames(24, 1000 / 120); const n0 = a.stats.totalFrames; a.stepFrames(24, 1000 / 120);
     const r = { fps: t.fps, level: t.level, drawn: a.stats.totalFrames - n0, says: t.say(), rates: t.rates };
     // a refresh the lock would leave out is drawn after all when the canvas has just been emptied
@@ -117,5 +117,86 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
   await page.reload();
   await page.waitForFunction(() => (window as any).__aural?.tuning, null, { timeout: 60_000 });
   expect(await page.evaluate(() => (window as any).__aural.tuning.render.fps)).toBe(30);
+  expect(errors).toEqual([]);
+});
+
+test('graphics apply at once, no restart: anti-aliasing, sharpness and far floors, in the lobby and in a match', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60_000 });
+  // read off the GPU's own objects, not off the settings
+  const gpu = () => page.evaluate(() => {
+    const a = (window as any).__aural, g = a.gfx, gl: WebGL2RenderingContext = g.renderer.getContext(), ext = gl.getExtension('EXT_texture_filter_anisotropic');
+    let u: any = null; g.scene.traverse((o: any) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.name === 'world') u = m.uniforms; });
+    a.stepFrames(1); // the new picture is made when it is first drawn into
+    const p = g.renderer.properties.get(g.rt), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, p.__webglMultisampledFramebuffer ?? p.__webglFramebuffer);
+    const samples = gl.getParameter(gl.SAMPLES); gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    let far = 0;
+    if (ext && u) { g.renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, g.renderer.properties.get(u.uTex.value).__webglTexture); far = gl.getTexParameter(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT); }
+    a.stepFrames(0);
+    return { samples, width: g.rt.width, far: ext ? far : -1, wide: window.innerWidth };
+  });
+  const st = page.locator('.settings'), pick = async (v: string) => {
+    await st.locator('.st-cat[data-cat=graphics]').click();
+    await st.locator(`.st-row[data-id=quality] button[data-v=${v}]`).click();
+    await st.locator('.st-bar [data-a=apply]').click();
+    const says = await st.locator('.st-modal .st-now').innerText();
+    return says;
+  };
+  const keep = () => st.locator('.st-modal [data-a=keep]').click();
+  await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 60_000 });
+  await page.locator('.ss-act[data-a=settings]').click();
+  expect(await pick('medium')).toMatch(/no restart needed.*anti-aliasing off/);
+  await page.screenshot({ path: 'test-results/screens/settings-applied.png' });
+  await keep(); expect((await gpu()).samples).toBe(0);
+  expect(await pick('ultra')).toMatch(/anti-aliasing on/);
+  await keep(); const ultra = await gpu(); expect(ultra.samples).toBe(4); if (ultra.far > 0) expect(ultra.far).toBe(8);
+  // Revert is as much a change as Apply
+  expect(await pick('low')).toMatch(/anti-aliasing off/); expect((await gpu()).samples).toBe(0);
+  await st.locator('.st-modal [data-a=revert]').click(); expect((await gpu()).samples).toBe(4);
+  // and in a match, where the picture's size changes too
+  await page.goto('./?autostart&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5 && (window as any).__aural.texturesReady(), null, { timeout: 90_000 });
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.panel.show(); });
+  await pick('low'); await keep(); const low = await gpu();
+  await pick('high'); await keep(); const high = await gpu();
+  expect(low.samples).toBe(0); expect(high.samples).toBe(4);
+  const dpr = await page.evaluate(() => window.devicePixelRatio);
+  if (dpr >= 2) expect(high.width).toBeGreaterThan(low.width * 1.2);
+  if (high.far > 0) expect(high.far).toBe(4);
+  expect(errors).toEqual([]);
+});
+
+test('low power mode: a screen halved to 30 in a match changes no graphics, saves nothing, and is 60 again at once', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?autostart&map=piazza');
+  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 90_000 });
+  // the game's own loop on a made-up screen: its callbacks come `hz` times a second of its own time
+  const was = await page.evaluate(() => {
+    const w = window as any, a = w.__aural, real = window.requestAnimationFrame.bind(window);
+    let now = performance.now() + 100, queue: FrameRequestCallback[] = [];
+    w.screen_ = { hz: 60, beats: 0 };
+    window.requestAnimationFrame = (f) => queue.push(f);
+    const tick = () => { now += 1000 / w.screen_.hz; w.screen_.beats++; const q = queue; queue = []; for (const f of q) f(now); setTimeout(tick, 0); };
+    real(() => setTimeout(tick, 0));
+    a.sim.you.godMode = true; a.gfx.idle = true; a.autoRuns(true);
+    return { level: a.auto.level };
+  });
+  const after = async (hz: number, beats: number) => {
+    await page.evaluate((h) => { const s = (window as any).screen_; s.hz = h; s.beats = 0; }, hz);
+    await page.waitForFunction((n) => (window as any).screen_.beats >= n, beats, { timeout: 120_000 });
+    return page.evaluate(() => { const a = (window as any).__aural.auto; return { hz: a.refresh, fps: a.fps, level: a.level, says: a.say(), saved: JSON.parse(localStorage.getItem('aural:auto') ?? 'null') }; });
+  };
+  expect(await after(60, 300)).toMatchObject({ hz: 60, fps: 60, level: was.level });
+  const low = await after(30, 1200); // forty seconds of it
+  expect(low).toMatchObject({ hz: 30, fps: 30, level: was.level });
+  expect(low.says).toContain('saving power');
+  expect(low.saved).toMatchObject({ fps: 60, level: was.level });
+  expect(await after(60, 60)).toMatchObject({ hz: 60, fps: 60, level: was.level }); // one second
   expect(errors).toEqual([]);
 });

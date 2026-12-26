@@ -249,7 +249,7 @@ let lastShown = 0;
 const refreshMeter = new RefreshMeter();
 /** refreshes still to leave empty, to time the screen itself, and how many of them are timed */
 let probing = 0, probeOf = 0;
-let probed = false, drewLast = false;
+let probed = false, drewLast = false, lastBeat = 0;
 // a test browser draws a frame a second on its processor, which says nothing about a phone: tests switch it on themselves
 let autoOn = !navigator.webdriver;
 function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = true; refreshMeter.clear(); }
@@ -262,6 +262,8 @@ function useAuto(): void {
   gfx.look = g;
   world.setLight(!!g.light, (m) => gfx.ready(m));
   if (heavy) gfx.resize();
+  // Ultra's sharper far floors
+  world.setAnisotropy(g.maxDpr >= 3 ? 8 : 4);
 }
 /** Settings, or a restored save, changed the graphics or the frame rate. */
 function renderPicked(): void {
@@ -284,6 +286,7 @@ const panel = new SettingsScreen(tuning, {
   renderChanged: () => renderPicked(),
   frameRates: () => auto.rates,
   autoSays: () => auto.say(),
+  graphicsNow: () => { const m = gfx.matchPicture; return `${m.width} × ${m.height} pixels in a match, anti-aliasing ${m.smooth ? 'on' : 'off'}, ${auto.fps} fps`; },
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
@@ -992,10 +995,13 @@ function frame(now: number): void {
   if (!byHand) requestAnimationFrame(frame);
   // how fast the screen itself runs, read off refreshes nothing was drawn on
   if (!byHand) {
-    const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0);
-    if (hz) { probing = 0; if (auto.setRefresh(hz)) { pacer.reset(); keepAuto(); mark(`screen ${auto.refresh} Hz, ${auto.fps} fps`); } }
+    const hz = refreshMeter.tick(now, !drewLast, probing > 0 ? probeOf : 24, probing > 0), news = autoOn && auto.beat(now - lastBeat);
+    lastBeat = now;
+    if (hz) probing = 0;
+    // (what went before was judged by the wrong speed: the resolution starts afresh too)
+    if ((hz && auto.setRefresh(hz)) || news) { pacer.reset(); drs.reset(1); useAuto(); keepAuto(); mark(`screen ${auto.refresh} Hz, ${auto.fps} fps`); }
     if (gfx.stale) probing = 0; // nothing on the canvas: this one is needed
-    if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.wantProbe = false; }
+    if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.probeDone(); }
   }
   // the frame rate it is locked to: the refreshes in between are left out, evenly
   // (the performance check always aims for 60, so its figures compare from phone to phone)
@@ -1015,7 +1021,7 @@ function frame(now: number): void {
     menuFrame(now);
     auto.pause();
     // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
-    if (!probed && boot?.finished !== false && menuFrames > 20) probeScreen(12);
+    if ((!probed || (auto.wantProbe && !probing)) && boot?.finished !== false && menuFrames > 20) probeScreen(12);
     return;
   }
   const cpu0 = performance.now();
@@ -1452,7 +1458,8 @@ function matchTick(now: number): void {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); }
+  // (Low Power Mode may have been switched while the player was away)
+  if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });
 
 // the menu's sounds start on its first tap (that tap is also what lets iOS play audio)

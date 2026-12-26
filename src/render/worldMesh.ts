@@ -4,7 +4,7 @@ import {
 import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
 import { ownSet, ownSharp, sharpIndex } from '../world/ownTextures';
-import { loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
+import { setTextureAnisotropy, loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
 import { HI_LAYERS } from '../world/atlas';
 import { buildSignMesh } from './signMesh';
 import { buildFlagMesh } from './flagMesh';
@@ -531,6 +531,8 @@ export interface WorldMesh {
   textures: Promise<boolean>;
   /** the lighter way of drawing the map, for phones short of time: `ready` builds its shaders in the background and says when they can be used (without it, they are used at once) */
   setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): void;
+  /** how sharp far floors are (4, or 8 on Ultra), at once */
+  setAnisotropy(n: number): void;
   /** start loading the sharp texture set (once play starts); safe to call again */
   sharpen(): void;
   /** wind: seconds since start; and the eye, for leaving out what's too small to see from there */
@@ -603,7 +605,7 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
  */
 export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMesh {
   // each step sharpens far floors a little and costs another read for every pixel of them
-  const maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
+  let maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
   const S = staticGeo(), w = S.world, pg = S.props, fol = S.foliage, plates = S.plates;
   const attrs = (g: BufferGeometry, src: { pos: ArrayLike<number>; nor: ArrayLike<number>; uv: ArrayLike<number>; mat: ArrayLike<number>; face: ArrayLike<number>; idx: ArrayLike<number> }) => {
     const n = src.mat.length, i8 = new Int8Array(n * 4), fc = new Int16Array(n * 4);
@@ -683,6 +685,12 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
       }, 500);
     });
   };
+  const setAnisotropy = (n: number) => {
+    n = Math.min(n, renderer.capabilities.getMaxAnisotropy());
+    if (n === maxAnisotropy) return;
+    maxAnisotropy = n;
+    setTextureAnisotropy(renderer, mat.uniforms.uTex.value, n); setTextureAnisotropy(renderer, mat.uniforms.uTexHi.value, n);
+  };
   const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length, g.getAttribute('aMat').array);
   let light: ShaderMaterial[] | null = null, wantLight = false;
   const setLight = (on: boolean, ready?: (probe: Mesh) => Promise<unknown>) => {
@@ -747,7 +755,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

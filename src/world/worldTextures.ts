@@ -61,6 +61,16 @@ async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size:
   return t;
 }
 
+/** On a set that is already on the GPU: sending it again for this would be a long hitch. */
+export function setTextureAnisotropy(renderer: WebGLRenderer, t: DataArrayTexture, n: number): void {
+  t.anisotropy = n;
+  const gl = renderer.getContext() as WebGL2RenderingContext, ext = gl.getExtension('EXT_texture_filter_anisotropic');
+  const made = (renderer.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture;
+  if (!ext || !made) return;
+  renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, made);
+  gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
+}
+
 async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number, own: OwnSet | null): Promise<DataArrayTexture> {
   const [data] = await loadLevels(prefix, TEX, LAYER_COUNT, false, own);
   const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, TEX, TEX, LAYER_COUNT);
