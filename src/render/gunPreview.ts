@@ -1,23 +1,45 @@
 import {
-  Box3, Color, DirectionalLight, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, type WebGLRenderer,
+  Box3, DirectionalLight, Euler, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3,
 } from 'three';
 import { gunLibrary, partMesh } from './gunLibrary';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
+import { finished } from './finished';
+import type { GameRenderer } from './gameRenderer';
 import { decalSheet } from './decalSheet';
 import { sightGlass, type SightGlass } from './sightGlass';
 
+/** The turn: a slow swing past the side views, where a gun reads best. */
+const turn = (t: number, out: Euler): Euler => out.set(0.12 + 0.05 * Math.sin(t * 0.7), Math.PI / 2 + 0.95 * Math.sin(t * 0.45), 0);
+
+/** How much of the glow behind it a gun may fill at any point of its turn: 1 is the glow's dark rim (.lb-gun-view in lobby.css). */
+export const FILL = 0.72;
+
+/**
+ * How far back the camera stands so that every one of these points stays inside the glow, an ellipse filling the
+ * window, through the whole turn.
+ */
+export function standBack(points: Vector3[], fov: number, aspect: number, fill = FILL): number {
+  const th = Math.tan((fov * Math.PI) / 360), e = new Euler(), v = new Vector3();
+  let d = 0.3;
+  for (const pitch of [0.07, 0.17]) for (let k = -6; k <= 6; k++) {
+    e.set(pitch, Math.PI / 2 + (0.95 * k) / 6, 0);
+    for (const p of points) { v.copy(p).applyEuler(e); d = Math.max(d, v.z + Math.hypot(v.x / aspect, v.y) / (th * fill)); }
+  }
+  return d;
+}
+
 /**
  * A gun turning slowly on a stand, for the armory (and later the inspect screen).
- * Drawn by the game's own renderer into a rectangle of the screen after the frame,
- * so it costs one small extra pass and no second WebGL context.
+ * Drawn by the game's own renderer over the finished frame, through the frame's own (antialiased) picture,
+ * so it costs one small extra pass while it shows, no memory and no second WebGL context.
  */
 export class GunPreview {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(24, 2, 0.05, 10);
   private readonly mat: GunMaterial;
   private readonly decalMat: GunMaterial;
-  private readonly glass: SightGlass = sightGlass(false);
+  private readonly glass: SightGlass = finished(sightGlass(false));
   private readonly spin = new Group();
   private readonly holder = new Group();
   private gun = -1;
@@ -25,13 +47,14 @@ export class GunPreview {
   private want = -1;
   private t = 0;
   private readonly box = new Box3();
-  private readonly size = new Vector3();
   private readonly center = new Vector3();
-  private readonly oldClear = new Color();
+  /** the corners of the gun's parts, round the middle it turns about */
+  private corners: Vector3[] = [];
+  private fitted = 0;
 
-  constructor(renderer: WebGLRenderer) {
-    this.mat = gunMaterial(gunStudio(renderer));
-    this.decalMat = gunMaterial(gunStudio(renderer), decalSheet());
+  constructor(private readonly gfx: GameRenderer) {
+    this.mat = finished(gunMaterial(gunStudio(gfx.renderer)));
+    this.decalMat = finished(gunMaterial(gunStudio(gfx.renderer), decalSheet()));
     this.mat.envMapIntensity = this.decalMat.envMapIntensity = 1;
     this.scene.add(new HemisphereLight(0xdfe8f5, 0x3a3226, 2.1));
     const key = new DirectionalLight(0xfff2de, 4.4); key.position.set(-1, 1.4, 1.2); this.scene.add(key);
@@ -57,46 +80,34 @@ export class GunPreview {
         this.holder.add(holder);
       }
       this.mat.setFinish(gun, finish); this.decalMat.setFinish(gun, finish);
-      // centre the gun on the stand and frame it by its length
+      // Centre the gun on the stand. It is measured as it was made, whichever way the last one had turned the stand.
       this.holder.position.set(0, 0, 0);
-      this.holder.updateMatrixWorld(true);
-      this.box.setFromObject(this.holder);
-      this.box.getCenter(this.center); this.box.getSize(this.size);
-      this.holder.position.copy(this.center).multiplyScalar(-1);
+      this.spin.rotation.set(0, 0, 0);
+      this.spin.updateMatrixWorld(true);
+      const parts = this.holder.children.map((o) => new Box3().setFromObject(o));
+      this.box.makeEmpty();
+      for (const b of parts) this.box.union(b);
+      this.box.getCenter(this.center);
+      this.holder.position.copy(this.center).negate();
+      this.corners = parts.flatMap(({ min, max }) => [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z).sub(this.center)))));
+      this.fitted = 0;
       this.gun = gun; this.finish = finish;
       this.t = 0;
     }).catch(() => undefined);
   }
 
-  /** Draws into the screen rectangle r (backing-store px, from the top left of the canvas; canvasH likewise). */
-  render(renderer: WebGLRenderer, r: { x: number; y: number; w: number; h: number }, canvasH: number, dt: number): void {
+  /** Draws into the screen rectangle r (backing-store px, from the top left of the canvas). */
+  render(r: { x: number; y: number; w: number; h: number }, dt: number): void {
     if (r.w < 8 || r.h < 8) return;
     this.t += dt;
-    // a slow turn that swings past the side views, where a gun reads best
-    this.spin.rotation.set(0.12 + 0.05 * Math.sin(this.t * 0.7), Math.PI / 2 + 0.95 * Math.sin(this.t * 0.45), 0);
-    const len = Math.max(this.size.z, this.size.y * 2.2, 0.2);
-    this.camera.aspect = r.w / r.h;
-    const vfov = this.camera.fov * Math.PI / 180;
-    const th = Math.tan(vfov / 2);
-    const dist = Math.max((len * 0.55) / (th * this.camera.aspect), (this.size.y * 0.8) / th, (len * 0.3) / th);
-    this.camera.position.set(0, 0.02, dist);
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateProjectionMatrix();
-    const y = canvasH - r.y - r.h;
-    const ac = renderer.autoClear;
-    renderer.autoClear = false;
-    renderer.setScissorTest(true);
-    renderer.setScissor(r.x, y, r.w, r.h);
-    renderer.setViewport(r.x, y, r.w, r.h);
-    renderer.getClearColor(this.oldClear);
-    const oldA = renderer.getClearAlpha();
-    renderer.setClearColor(0x27313f, 1);
-    renderer.clear(true, true, false);
-    renderer.setClearColor(this.oldClear, oldA);
-    if (this.gun >= 0 && this.want === this.gun) renderer.render(this.scene, this.camera);
-    renderer.setScissorTest(false);
-    const full = renderer.domElement;
-    renderer.setViewport(0, 0, full.width, full.height);
-    renderer.autoClear = ac;
+    turn(this.t, this.spin.rotation);
+    const aspect = r.w / r.h;
+    if (aspect !== this.fitted) {
+      this.fitted = this.camera.aspect = aspect;
+      this.camera.position.set(0, 0, standBack(this.corners, this.camera.fov, aspect));
+      this.camera.updateProjectionMatrix();
+    }
+    this.holder.visible = this.gun >= 0 && this.want === this.gun;
+    this.gfx.inset(this, r, 0x27313f);
   }
 }

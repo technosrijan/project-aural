@@ -59,6 +59,9 @@ export class GameRenderer {
   /** the copy onto the screen: one for a match, and the lobby's own, so a match carries nothing of the lobby's work */
   private readonly blitMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
   private readonly lobbyMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
+  /** and one for an inset(), whose colours are finished before it is copied */
+  private readonly insetMat = new MeshBasicMaterial({ depthTest: false, depthWrite: false, toneMapped: false });
+  private readonly insetClear = new Color();
   private readonly blitQuad = new Mesh(new PlaneGeometry(2, 2), this.blitMat);
   private tuning: Tuning;
   /** the graphics in use: the player's own (tuning.render), or what the phone was found to hold (game/autoTune.ts) */
@@ -67,6 +70,7 @@ export class GameRenderer {
   fineDpr = 3;
   private readonly sharpU = { value: 0 };
   private readonly smoothU = { value: 0 };
+  private readonly plainU = { value: 0 };
   private readonly texelU = { value: new Vector2(1, 1) };
   private readonly hurtU = { value: 0 };
   private readonly lowU = { value: 0 };
@@ -194,6 +198,17 @@ export class GameRenderer {
     // both come from the same lines above, so three.js needs telling that they are two shaders
     this.lobbyMat.customProgramCacheKey = () => 'copy-lobby';
     this.blitMat.customProgramCacheKey = () => 'copy-match';
+    // the inset, as it is; without anti-aliasing its edges are smoothed here, like the lobby's
+    this.insetMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uPlain = this.plainU; sh.uniforms.uTexel = this.texelU;
+      sh.fragmentShader = 'uniform float uPlain;\nuniform vec2 uTexel;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+        if (uPlain > 0.5) {
+          ${SMOOTH('max(0.06, hi * 0.12)', '')}
+        }
+        diffuseColor *= sampledDiffuseColor;`);
+    };
+    this.insetMat.customProgramCacheKey = () => 'copy-inset';
     this.blitQuad.frustumCulled = false;
     this.blitScene.add(this.blitQuad);
 
@@ -233,7 +248,7 @@ export class GameRenderer {
       resolveStencilBuffer: false,
       storeMultisampledDepthBuffer: false,
     });
-    for (const m of [this.blitMat, this.lobbyMat]) { m.map = this.rt.texture; m.needsUpdate = true; }
+    for (const m of [this.blitMat, this.lobbyMat, this.insetMat]) { m.map = this.rt.texture; m.needsUpdate = true; }
     this.texelU.value.set(1 / this.width, 1 / this.height);
     this.resU.value.set(this.width, this.height);
     this.rt.texture.matrixAutoUpdate = true;
@@ -382,5 +397,36 @@ export class GameRenderer {
     }
     this.drawCalls = r.info.render.calls;
     this.triangles = r.info.render.triangles;
+  }
+
+  /**
+   * After render(): draws `what` into a rectangle of the screen (backing-store px, from the top left) on a plain
+   * `back`, over what is there. It goes through the same picture as the frame, which the screen has its copy of by
+   * now, so it is antialiased like the rest and needs no memory of its own. Its materials finish their colours
+   * themselves (see finished() in render/finished.ts), as they would on the canvas.
+   */
+  inset(what: { scene: Object3D; camera: Camera }, r: { x: number; y: number; w: number; h: number }, back: number): void {
+    const g = this.renderer, rt = this.rt!, q = this.blitQuad, copy = q.material;
+    const x = Math.round(r.x), w = Math.round(r.w), h = Math.round(r.h), y = this.height - Math.round(r.y) - h;
+    // the whole picture is emptied, not only the rectangle: a phone's GPU then has nothing to load back first
+    rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height);
+    g.setRenderTarget(rt);
+    g.getClearColor(this.insetClear);
+    const a = g.getClearAlpha();
+    g.setClearColor(back, 1); g.clear(true, true, false);
+    rt.viewport.set(x, y, w, h); rt.scissor.set(x, y, w, h);
+    g.setRenderTarget(rt);
+    g.autoClear = false;
+    g.render(what.scene, what.camera);
+    g.setRenderTarget(null);
+    g.setClearColor(this.insetClear, a);
+    rt.texture.repeat.set(1, 1);
+    this.plainU.value = rt.samples ? 0 : 1;
+    q.material = this.insetMat;
+    g.setScissor(x, y, w, h); g.setScissorTest(true);
+    g.render(this.blitScene, this.blitCamera);
+    g.setScissorTest(false);
+    q.material = copy;
+    g.autoClear = true;
   }
 }

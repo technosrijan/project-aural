@@ -602,6 +602,60 @@ test('holding: every agent in a match with every gun, from both sides (pictures 
   expect(errors).toEqual([]);
 });
 
+test('armory gun: whichever gun was up before, the next one is whole and in the middle all the way round', async ({ page }) => {
+  test.setTimeout(200_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.locator('.lb-tabs button[data-tab=armory]').dispatchEvent('click');
+  await page.waitForFunction(() => (window as any).__aural.shopGun.gun >= 0, null, { timeout: 30000 });
+  // it goes through the antialiased picture: one more resolve than the lobby's own
+  expect(await page.evaluate(() => { const { shopGun: g, gfx } = (window as any).__aural, n = gfx.resolves; g.render({ x: 300, y: 60, w: 600, h: 500 }, 0); return gfx.resolves - n; })).toBe(1);
+  const out = await page.evaluate(async () => {
+    const a = (window as any).__aural, g = a.shopGun, real = a.gfx.inset, res: { gun: number; far: number; off: number }[] = [];
+    // the numbers are what is asked for here, not the pictures
+    a.gfx.inset = () => undefined;
+    const view = document.querySelector('.lb-gun-view')!.getBoundingClientRect(), r = { x: 0, y: 0, w: view.width, h: view.height };
+    for (let gun = 0; gun < 15; gun++) {
+      // the last gun is a good way round when this one is picked
+      g.t = 2.5; g.render(r, 0);
+      g.show(gun, 0);
+      while (g.gun !== gun) await new Promise((ok) => setTimeout(ok, 20));
+      let far = 0, off = 0;
+      for (let t = 0; t < 14; t += 0.7) {
+        g.t = t; g.render(r, 0);
+        g.scene.updateMatrixWorld(true); g.camera.updateMatrixWorld(true);
+        const lo = [9, 9], hi = [-9, -9];
+        g.holder.traverse((o: any) => {
+          if (!o.isMesh) return;
+          const at = o.geometry.getAttribute('position'), v = o.position.clone();
+          for (let i = 0; i < at.count; i += 3) {
+            v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(g.camera);
+            far = Math.max(far, Math.hypot(v.x, v.y));
+            lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y);
+          }
+        });
+        off = Math.max(off, Math.abs(lo[0] + hi[0]) / 2, Math.abs(lo[1] + hi[1]) / 2);
+      }
+      res.push({ gun, far: +far.toFixed(3), off: +off.toFixed(3) });
+    }
+    a.gfx.inset = real;
+    return res;
+  });
+  console.log('armory', JSON.stringify(out));
+  expect(out.length).toBe(15);
+  for (const o of out) {
+    expect(o.far, `gun ${o.gun} leaves the glow`).toBeLessThan(0.74);
+    expect(o.far, `gun ${o.gun} is small`).toBeGreaterThan(0.55);
+    expect(o.off, `gun ${o.gun} is off to a side`).toBeLessThan(0.16);
+  }
+  await page.locator('.lb-gun[data-gun="5"]').dispatchEvent('click');
+  await page.waitForTimeout(2500);
+  await page.locator('.lb-gun[data-gun="1"]').dispatchEvent('click');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/screens/armory-switched.png' });
+});
+
 test('lobby gun: Show in lobby gives your agent that gun, and it stays', async ({ page }) => {
   test.setTimeout(200_000);
   await page.setViewportSize({ width: 852, height: 393 });

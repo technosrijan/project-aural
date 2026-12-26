@@ -241,7 +241,7 @@ const combat = new CombatHud();
 const matchHud = new MatchHud();
 matchHud.gunDefs = () => CATALOG.map((_, i) => sim.gunDef(i));
 // the lobby armory's turning gun, drawn into the hole in its panel
-const shopGun = new GunPreview(gfx.renderer);
+const shopGun = new GunPreview(gfx);
 
 gunMarkStyles(CATALOG.length);
 const hud = new Hud(tuning);
@@ -1725,7 +1725,7 @@ function begin(c: MenuChoice): void {
   viewNow: () => ({ yaw, pitch }),
   combat: () => ({ shots, hits, heads, botsInView, kills: sim.you.kills, deaths: sim.you.deaths, hp: sim.you.hp }),
   startMatch, startPractice, matchHud, radar, combatHud: combat, warmMs: () => lastWarmMs,
-  vm, guns: gunLibrary,
+  vm, guns: gunLibrary, shopGun,
   buy: (code: number) => { pendingBuy = code; },
   ability: () => { pendingButtons |= BTN_ABILITY; },
   match: () => {
@@ -1891,7 +1891,7 @@ function menuFrame(now: number): void {
   menuLast = now;
   if (gr) {
     const k = cv.height / Math.max(1, cr.height);
-    shopGun.render(gfx.renderer, { x: (gr.left - cr.left) * k, y: (gr.top - cr.top) * k, w: gr.width * k, h: gr.height * k }, cv.height, dt);
+    shopGun.render({ x: (gr.left - cr.left) * k, y: (gr.top - cr.top) * k, w: gr.width * k, h: gr.height * k }, dt);
   }
   menuHidden = true;
   menuFrames++;
