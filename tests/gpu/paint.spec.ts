@@ -41,29 +41,30 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`paint cost ${map}`, asyn
       const all = skins(), proto = Object.getPrototypeOf(all[0].skeleton).update;
       const off = () => { for (const o of all) { delete o.skeleton.update; if (o.skeleton.first) o.skeleton.boneTexture = o.skeleton.first; } };
       const early = () => { for (const o of all) { const k = o.skeleton; if (!k.boneTexture) k.computeBoneTexture(); k.first ??= k.boneTexture; proto.call(k); r.initTexture(k.boneTexture); k.update = () => {}; } };
-      let n = 0;
-      // each pose into a texture the chip isn't reading from any more
-      const ring = (size: number, first: boolean) => () => { n++; for (const o of all) { const k = o.skeleton; if (!k.boneTexture) k.computeBoneTexture(); k.first ??= k.boneTexture;
-        k.ring ??= Array.from({ length: 6 }, () => { const t = k.first.clone(); t.image = { ...k.first.image }; t.needsUpdate = true; return t; });
-        k.boneTexture = k.ring[n % size]; proto.call(k); if (first) r.initTexture(k.boneTexture); k.update = () => {}; } };
-      const still = () => { for (const o of all) o.skeleton.update = () => {}; };
-      const none = () => {};
+      const still = () => { for (const o of all) o.skeleton.update = () => {}; }, none = () => {};
       const overlay = { scene: a.vm.scene, camera: a.vm.camera };
       const time = (m: number, before: () => void, ov: any) => { done(); const t = performance.now(); for (let i = 0; i < m; i++) { before(); g.render(ov); } done(); return (performance.now() - t) / m; };
       const t: Record<string, number[]> = {}, add = (k: string, v: number) => (t[k] ??= []).push(v);
-      // the gun without its own clear of the depth: what the clear itself costs (the picture is wrong)
-      const noClear = () => { const was = r.clearDepth; r.clearDepth = () => {}; return () => { r.clearDepth = was; }; };
-      for (let round = 0; round < 9; round++) {
-        await new Promise((ok) => setTimeout(ok, 30)); off(); time(6, none, overlay);
-        for (const [k, f] of [['now', none], ['first', early], ['ring3', ring(3, false)], ['ring3 first', ring(3, true)], ['ring6 first', ring(6, true)], ['still', still]] as any) { off(); time(3, f, overlay); add(k, time(30, f, overlay)); }
-        off(); const u = noClear(); add('now, depth kept', time(30, none, overlay)); u(); add('now, no gun', time(30, none, null));
-        still(); add('still, no gun', time(30, none, null)); const v = noClear(); add('still, depth kept', time(30, none, overlay)); v(); off();
-        all.forEach((o: any) => { o.visible = false; }); add('no figures', time(30, none, overlay)); all.forEach((o: any) => { o.visible = true; });
-        g.forceScale = 0.05; add('tiny now', time(30, none, null)); still(); add('tiny still', time(30, none, null)); g.forceScale = 0; off();
-      }
-      // three pictures of the same moment have to be one and the same
       const shot = () => { const w = g.width, h = g.height, b = new Uint8Array(w * h * 4); g.render(overlay); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
-      off(); const A = shot(); ring(3, true)(); const B = shot(); off(); let far = 0; for (let q = 0; q < A.length; q++) far = Math.max(far, Math.abs(A[q] - B[q])); res[name + ' ring picture differs by'] = far;
+      const apart = (A: Uint8Array, B: Uint8Array) => { let far = 0, n = 0; for (let q = 0; q < A.length; q++) { const d = Math.abs(A[q] - B[q]); if (d) n++; far = Math.max(far, d); } return `${far} at ${n}`; };
+      for (let q = 0; q < 6; q++) add('before: now', time(30, none, overlay));
+      off(); const A = shot(), A2 = shot();
+      // poses as numbers handed over with the draw
+      const orig = new Map<any, any>();
+      const bones = async (on: boolean) => { for (const o of all) { const m = o.material, k = o.skeleton; if (!orig.has(m)) orig.set(m, m.onBeforeCompile); const was = orig.get(m);
+        m.onBeforeCompile = on ? (sh: any, rr: any) => { was(sh, rr); sh.uniforms.uBones = { value: k.boneMatrices.subarray(0, k.bones.length * 16) };
+          sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', `#ifdef USE_SKINNING\nuniform mat4 bindMatrix;\nuniform mat4 bindMatrixInverse;\nuniform mat4 uBones[${k.bones.length}];\nmat4 getBoneMatrix(const in float i) { return uBones[int(i)]; }\n#endif`); } : was;
+        m.needsUpdate = true; } g.render(overlay); done(); await new Promise((ok) => setTimeout(ok, 300)); };
+      res.bones = all[0].skeleton.bones.length; res.maxU = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+      await bones(true); const B = shot(); res[name + ' pictures: twice the same way, and the new way'] = [apart(A, A2), apart(A, B)];
+      for (let q = 0; q < 6; q++) add('uniform bones', time(30, none, overlay));
+      off(); still(); for (let q = 0; q < 6; q++) add('still', time(30, none, overlay)); off();
+      const ways: any = { now: [null, false], split: [{}, true], early: [{ X_EARLY: 1 }, false], 'split+early': [{ X_EARLY: 1 }, true], light: [{ LIGHT: 1 }, true], '-shadow': [{ X_NOSHADOW: 1 }, false], '-macro': [{ X_NOMACRO: 1 }, false], '-under': [{ X_NOUNDER: 1 }, false], '-grain': [{ X_NOGRAIN: 1 }, false], '-edge': [{ X_NOEDGE: 1 }, false], flat: [{ X_FLAT: 1 }, false] };
+      for (let round = 0; round < 9; round++) for (const [k, [defs, split]] of Object.entries(ways) as any) { await a.world.tryPaint(defs, split, (m: any) => g.ready(m)); time(6, none, overlay); add('u ' + k, time(40, none, overlay)); }
+      await a.world.tryPaint(null, false, (m: any) => g.ready(m));
+      for (let round = 0; round < 7; round++) { add('real frames, uniform', (() => { put(); done(); const s = performance.now(); a.stepFrames(24); done(); return (performance.now() - s) / 24; })()); }
+      await bones(false);
+      for (let round = 0; round < 7; round++) { add('real frames, now', (() => { put(); done(); const s = performance.now(); a.stepFrames(24); done(); return (performance.now() - s) / 24; })()); }
       const S = (l: number[]) => [...l].sort((p, q) => p - q);
       res[name] = Object.fromEntries(Object.keys(t).map((k) => [k, `${S(t[k])[0].toFixed(2)} ${S(t[k])[3].toFixed(2)}`])); res[name].skins = all.length;
     }
