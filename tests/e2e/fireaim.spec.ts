@@ -42,12 +42,21 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('right');
   await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); a.stepFrames(2); });
 
-  // a rifle: the sights first, then the shots; back at the hip a moment after
+  // a rifle: the sights first, then the shots; let go, and they are on their way down in the very next frame
   await gun('Tempest');
   expect(await play('+ fire', 3)).toMatchObject({ mag: 25, ads: true });
   const spray = await play(30);
   expect(spray.mag).toBeLessThan(23); expect(spray.ads).toBe(true);
-  expect(await play('- fire', 30)).toMatchObject({ ads: false });
+  expect((await play('- fire', 1)).ads).toBe(false);
+  expect(await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(9); return a.vm.adsWeight; })).toBe(0);
+  // quick taps from the hip: each gives its shot, however short, and leaves no sights up
+  for (const n of [1, 3, 5]) {
+    await gun('Tempest');
+    expect(await play('+ fire', n, '- fire', 3)).toMatchObject({ mag: 24, ads: false });
+  }
+  // tapped faster than the gun can fire: the second shot still comes, aimed
+  await gun('Tempest');
+  expect(await play('+ fire', 1, '- fire', 1, '+ fire', 1, '- fire', 12)).toMatchObject({ mag: 23, ads: false });
   // the left one is still only a fire button, and with both down the gun never waits
   await gun('Tempest');
   expect(await play('+ fireLeft', 2)).toMatchObject({ mag: 24, ads: false });

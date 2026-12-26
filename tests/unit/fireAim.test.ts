@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FireAim, LINGER_MS, RAISE_MS, type AimKind, type GunNow } from '../../src/input/fireAim';
+import { FireAim, RAISE_MS, type AimKind, type GunNow } from '../../src/input/fireAim';
 
 const F = 1000 / 60;
 /** a hand on such a button: frames at 60 a second, and what the trigger and the sights did in each */
@@ -15,7 +15,7 @@ function hand(kind: AimKind) {
 }
 
 describe('a fire button that aims', () => {
-  it('brings the sights up, fires once they are there, and lets them down after', () => {
+  it('brings the sights up, fires once they are there, and lets them down the moment you let go', () => {
     const h = hand('aim');
     h.press();
     expect(h.run(F)).toEqual({ pulls: 0, first: -1, up: true });
@@ -24,17 +24,33 @@ describe('a fire button that aims', () => {
     expect(r.first).toBeLessThan(RAISE_MS + 2 * F);
     expect(r.pulls).toBeGreaterThan(10);
     h.lift();
-    expect(h.run(LINGER_MS - 3 * F)).toMatchObject({ pulls: 0, up: true });
-    expect(h.run(5 * F)).toMatchObject({ pulls: 0, up: false });
+    expect(h.run(F)).toMatchObject({ pulls: 0, up: false });
   });
-  it('a quick tap still gives its one shot, aimed, and the next tap needs no wait', () => {
+  it('a quick tap still gives its one shot, aimed, and the sights go with it', () => {
+    for (const held of [0, 2 * F, 5 * F]) {
+      const h = hand('aim');
+      h.press(); if (held) expect(h.run(held)).toMatchObject({ pulls: 0, up: true });
+      h.lift();
+      expect(h.run(F)).toMatchObject({ pulls: 1, up: true });
+      expect(h.run(F)).toMatchObject({ pulls: 0, up: false });
+    }
+  });
+  it('a shot the gun is not ready for yet goes off aimed, and only that keeps the sights up', () => {
     const h = hand('aim');
-    h.press(); h.lift(); // between two frames
-    expect(h.run(200).pulls).toBe(1);
+    h.press(); h.run(F); h.lift(); h.run(F);
+    h.g.due = true;
+    expect(h.run(6 * F)).toMatchObject({ pulls: 0, up: true });
+    h.g.due = false;
+    expect(h.run(F)).toMatchObject({ pulls: 0, up: false });
+  });
+  it('pressed again while the sights are still going down, it waits only for the way back up', () => {
+    const h = hand('aim');
+    h.press(); h.run(400); h.lift(); h.run(3 * F);
     h.press();
-    expect(h.run(F).pulls).toBe(1);
-    h.lift(); h.run(600);
-    expect(h.a.on).toBe(false);
+    const r = h.run(300);
+    expect(r.first).toBeLessThan(RAISE_MS - 2 * F);
+    h.lift(); h.run(400); h.press();
+    expect(h.run(300).first).toBeGreaterThanOrEqual(RAISE_MS - F - 1);
   });
   it('leaves the aim button\'s own aim alone, and fires at once with it', () => {
     const h = hand('aim');
