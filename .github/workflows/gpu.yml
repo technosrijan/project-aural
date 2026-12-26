@@ -1,0 +1,16 @@
+name: Paint cost on a Mac's graphics chip
+on:
+  push:
+    branches: ['gpu/**']
+jobs:
+  gpu:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install webkit chromium
+      - run: npx vite build --minify false
+      - run: npx playwright test -c playwright.gpu.config.ts
