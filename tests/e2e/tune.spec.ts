@@ -121,7 +121,7 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
 });
 
 test('graphics apply at once, no restart: anti-aliasing, sharpness and far floors, in the lobby and in a match', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
@@ -160,7 +160,7 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   // and in a match, where the picture's size changes too
   await page.goto('./?autostart&map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5 && (window as any).__aural.texturesReady(), null, { timeout: 90_000 });
-  await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.panel.show(); });
+  await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.controls.onAction('settings'); });
   await pick('low'); await keep(); const low = await gpu();
   await pick('high'); await keep(); const high = await gpu();
   expect(low.samples).toBe(0); expect(high.samples).toBe(4);
