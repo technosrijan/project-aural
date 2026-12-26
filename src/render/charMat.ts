@@ -1,4 +1,4 @@
-import { Color, MeshLambertMaterial } from 'three';
+import { Color, MeshLambertMaterial, type Skeleton } from 'three';
 import { LOOK } from './look';
 
 /**
@@ -33,6 +33,16 @@ export interface CharMatOpts {
 export interface Air { light: Float32Array; sun: { value: number } }
 export const airOf = (m: MeshLambertMaterial): Air => m.userData.air as Air;
 
+/**
+ * How a figure's joints reach the graphics chip. three.js puts them in a small texture for each figure, sent among the
+ * draws of the picture; a phone's chip has to stop for each one. Handed over as plain numbers with the draw itself they
+ * cost next to nothing, and the picture is the same to the last bit. The material is built anew when this changes.
+ */
+export function posesAsNumbers(m: MeshLambertMaterial, s: Skeleton | null): void {
+  if ((m.userData.pose ?? null) === s) return;
+  m.userData.pose = s; m.needsUpdate = true;
+}
+
 export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMaterial {
   const opts: CharMatOpts = { rim: 0.35, rimColor: 0xfff2dc, glow: 1.6, animated: false, toon: true, air: false, ...o };
   const m = new MeshLambertMaterial({ vertexColors: true });
@@ -50,6 +60,17 @@ export function characterMaterial(o: Partial<CharMatOpts> = {}): MeshLambertMate
     sh.uniforms.uRim = rim;
     sh.uniforms.uRimColor = { value: rimColor };
     sh.uniforms.uGlowK = glow;
+    const pose = m.userData.pose as Skeleton | null | undefined;
+    if (pose) {
+      if (!pose.boneTexture) pose.computeBoneTexture();
+      sh.uniforms.uBones = { value: pose.boneMatrices!.subarray(0, pose.bones.length * 16) };
+      sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', `#ifdef USE_SKINNING
+uniform mat4 bindMatrix;
+uniform mat4 bindMatrixInverse;
+uniform mat4 uBones[${pose.bones.length}];
+mat4 getBoneMatrix(const in float i) { return uBones[int(i)]; }
+#endif`);
+    }
     if (opts.air) { sh.uniforms.uAir = { value: air.light }; sh.uniforms.uSunK = air.sun; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -127,7 +148,7 @@ ${opts.line ? `
 }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}`;
+  m.customProgramCacheKey = () => `char-${opts.animated ? 1 : 0}-${opts.toon ? 1 : 0}-${opts.air ? 1 : 0}-${opts.line ? 1 : 0}-${opts.rim}-${opts.glow}-${opts.rimColor}-${(m.userData.pose as Skeleton | null | undefined)?.bones.length ?? 0}`;
   return m;
 }
 

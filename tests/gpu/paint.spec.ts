@@ -50,11 +50,7 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`paint cost ${map}`, asyn
       for (let q = 0; q < 6; q++) add('before: now', time(30, none, overlay));
       off(); const A = shot(), A2 = shot();
       // poses as numbers handed over with the draw
-      const orig = new Map<any, any>();
-      const bones = async (on: boolean) => { for (const o of all) { const m = o.material, k = o.skeleton; if (!orig.has(m)) orig.set(m, m.onBeforeCompile); const was = orig.get(m);
-        m.onBeforeCompile = on ? (sh: any, rr: any) => { was(sh, rr); sh.uniforms.uBones = { value: k.boneMatrices.subarray(0, k.bones.length * 16) };
-          sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', `#ifdef USE_SKINNING\nuniform mat4 bindMatrix;\nuniform mat4 bindMatrixInverse;\nuniform mat4 uBones[${k.bones.length}];\nmat4 getBoneMatrix(const in float i) { return uBones[int(i)]; }\n#endif`); } : was;
-        m.needsUpdate = true; } g.render(overlay); done(); await new Promise((ok) => setTimeout(ok, 300)); };
+      const bones = async (on: boolean) => { for (const o of all) a.posesAsNumbers(o.material, on ? o.skeleton : null); g.render(overlay); done(); await new Promise((ok) => setTimeout(ok, 300)); };
       res.bones = all[0].skeleton.bones.length; res.maxU = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
       await bones(true); const B = shot(); res[name + ' pictures: twice the same way, and the new way'] = [apart(A, A2), apart(A, B)];
       for (let q = 0; q < 6; q++) add('uniform bones', time(30, none, overlay));

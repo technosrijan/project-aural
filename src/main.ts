@@ -31,6 +31,7 @@ import { GunPreview } from './render/gunPreview';
 import { CATALOG } from './arsenal/catalog';
 import { finishOf, pickLobby } from './arsenal/finishPick';
 import { GameRenderer, ResolutionController } from './render/gameRenderer';
+import { posesAsNumbers } from './render/charMat';
 import { buildWorldMesh } from './render/worldMesh';
 import { Sky } from './render/sky';
 import { DummyView } from './render/dummies';
@@ -1646,7 +1647,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  world, sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  world, posesAsNumbers, sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
