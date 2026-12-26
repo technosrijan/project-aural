@@ -25,9 +25,6 @@ export interface SettingsHooks {
   autoSays(): string;
   /** in words: what the renderer draws right now */
   graphicsNow(): string;
-  /** the blind test (game/way.ts): 1, 2, or 0 before a pick */
-  way(): number;
-  setWay(n: number): void;
   audioChanged(): void;
   requestGyro(): Promise<string>;
   editHud(): void;
@@ -64,7 +61,7 @@ interface Base {
 }
 interface Slider extends Base { kind: 'slider'; min: number; max: number; step: number; fmt?: (v: number) => string }
 interface Toggle extends Base { kind: 'toggle'; get?: () => boolean; set?: (v: boolean) => void }
-interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string }[]; get?: () => Val; set?: (v: Val) => void; cards?: { [k: string]: string }; none?: string }
+interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string }[]; get?: () => Val; set?: (v: Val) => void; cards?: { [k: string]: string } }
 interface Action extends Base { kind: 'action'; button: string; run: () => void | Promise<void>; status?: () => string }
 interface Head { kind: 'head'; id: string; label: string; adv?: boolean; when?: () => boolean; paths: string[] }
 interface Custom extends Base { kind: 'custom'; build: () => HTMLElement }
@@ -348,7 +345,7 @@ export class SettingsScreen {
         const cards = r.cards;
         row.innerHTML = label + `<div class="st-c"><div class="st-seg${cards ? ' st-cards' : ''}">` + r.options.map((o) =>
           `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"><b>${o.label}</b>${cards?.[String(o.v)] ? `<small>${cards[String(o.v)]}</small>` : ''}</button>`).join('') +
-          (r.options.some((o) => same(o.v, cur)) ? '' : `<span class="st-custom">${r.none ?? 'Custom'}</span>`) + '</div></div>';
+          (r.options.some((o) => same(o.v, cur)) ? '' : '<span class="st-custom">Custom</span>') + '</div></div>';
         row.querySelectorAll<HTMLButtonElement>('.st-c .st-seg button').forEach((b, i) => b.addEventListener('click', () => {
           const v = r.options[i].v;
           if (r.set) r.set(v); else this.put(r, r.paths[0], v);
@@ -395,11 +392,6 @@ export class SettingsScreen {
       // a pick this screen can't show (it was made on a faster one) reads as the one in use
       get: () => { const f = this.val('render.fps') as number, r = h.frameRates(); return !f ? 0 : r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
       set: (v) => { this.put(fpsRow, 'render.fps', v); h.renderChanged(); },
-    };
-    const wayRow: Seg = {
-      kind: 'seg', id: 'way', label: 'Smoothness test', paths: [], none: 'Not picked yet',
-      desc: 'Two ways of drawing the very same picture. Play a match on 1 and a match on 2, and keep the one that feels smoother. It changes at once.',
-      options: [{ v: 1, label: '1' }, { v: 2, label: '2' }], get: () => h.way(), set: (v) => h.setWay(v as number),
     };
     const shakeRow: Seg = {
       kind: 'seg', id: 'shake', label: 'Screen shake', desc: 'How much shots, hits and landings shake the view.', paths: ['feel.shake', 'feel.landingDip'],
@@ -519,7 +511,7 @@ export class SettingsScreen {
         id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: 'Picture quality, frame rate, field of view and camera motion. Quality changes wait for Apply.',
         rows: [
           { kind: 'head', id: 'gr-q', label: 'Quality', paths: [] },
-          qualityRow, fpsRow, wayRow,
+          qualityRow, fpsRow,
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
           { kind: 'toggle', id: 'gun', label: 'Show your gun', desc: 'Hide it for a clearer view; you still see sights when aiming.', paths: ['feel.viewmodel'] },

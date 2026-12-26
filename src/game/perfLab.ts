@@ -10,9 +10,7 @@ import type { GameRenderer } from '../render/gameRenderer';
  * the game's own code has finished, and how long the GPU takes to finish a frame.
  */
 export interface LabPart { id: string; cost?: boolean; on(l: LabHooks): void; off(l: LabHooks): void }
-export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void; look(level: number): void;
-  /** the blind test's way 1 or 2 (game/way.ts), 0 for the one in use */
-  way(n: number): void }
+export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void; look(level: number): void }
 
 const none = () => {};
 const flat = new MeshBasicMaterial({ color: 0x8090a0 });
@@ -28,11 +26,8 @@ const PARTS: LabPart[] = [
   // the same run at the two best graphics levels, whatever this phone plays at (game/autoTune.ts)
   { id: 'asHigh', on: (l) => l.look(0), off: (l) => l.look(-1) },
   { id: 'asLighter', on: (l) => l.look(1), off: (l) => l.look(-1) },
-  // both ways of the blind test: at the screen's own pace, then drawn over and over without waiting for the screen, which says what a picture really costs
-  { id: 'way1', on: (l) => l.way(1), off: (l) => l.way(0) },
-  { id: 'way2', on: (l) => l.way(2), off: (l) => l.way(0) },
-  { id: 'cost1', cost: true, on: (l) => l.way(1), off: (l) => l.way(0) },
-  { id: 'cost2', cost: true, on: (l) => l.way(2), off: (l) => l.way(0) },
+  // drawn over and over without waiting for the screen, which says what a picture really costs
+  { id: 'cost', cost: true, on: none, off: none },
 ];
 const PART_S = Number(new URLSearchParams(location.search).get('part')) || 6, SKIP_S = 0.8;
 

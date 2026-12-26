@@ -17,8 +17,6 @@ export class PlayLog {
   private readonly scale = new Float32Array(N);
   private readonly agents = new Uint8Array(N);
   private n = 0;
-  /** something about how it is drawn changed: what went before doesn't count */
-  clear(): void { this.n = 0; }
   private gyroSeen = 0;
   private dragSeen = 0;
 

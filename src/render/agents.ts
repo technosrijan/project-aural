@@ -833,6 +833,7 @@ export class AgentView {
   warm(fn: () => void): void {
     if (!this.lib) return;
     const t = new Agent(this.lib, 0, this.rim, this.rimColor, this.relaxed);
+    t.poses(this.numbers);
     this.mesh.add(t.root);
     fn();
     this.mesh.remove(t.root);

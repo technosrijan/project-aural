@@ -54,7 +54,6 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
 import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
-import { WayTest } from './game/way';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -171,18 +170,9 @@ const heldNow = (): Held => { const gun = lobbyGun(); return { gun, finish: fini
 menuAgents.finish = (i, gun) => (i === 1 ? finishOf(gun) : menuFriendGuns[i - 2]?.gun === gun ? menuFriendGuns[i - 2].finish : 0);
 menuAgents.pin = (i) => (i === 1 ? menuLead : menuFriends[i - 2] ?? 0);
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
-// the blind test of two ways to draw the same picture (like Auto's findings it belongs to the phone, not to a save file)
-const WAY_KEY = 'aural:way';
-const way = new WayTest((() => { try { return JSON.parse(localStorage.getItem(WAY_KEY) ?? 'null'); } catch { return null; } })());
-// a few old phones have no room for that many numbers beside a draw
-const wayFits = (gfx.renderer.getContext().getParameter(gfx.renderer.getContext().MAX_VERTEX_UNIFORM_VECTORS) as number) >= 512;
-function useWay(n = way.pick): void { const on = wayFits && way.isNew(n); for (const v of [enemyAgents, allyAgents, menuAgents]) v.poses(on); }
-function pickWay(n: number): void {
-  way.pick = n; useWay(); playLog.clear();
-  try { localStorage.setItem(WAY_KEY, JSON.stringify(way.save())); } catch { /* private mode */ }
-  if (base() === 'play') warmPlay(); // built now, behind Settings, not at the first agent you meet
-}
-useWay();
+// how agents' poses reach the graphics chip (posesAsNumbers in charMat.ts): beside the draw, except on a few old phones without room for that many numbers
+const poseRoom = (gfx.renderer.getContext().getParameter(gfx.renderer.getContext().MAX_VERTEX_UNIFORM_VECTORS) as number) >= 512;
+for (const v of [enemyAgents, allyAgents, menuAgents]) v.poses(poseRoom);
 let agentsReady = false;
 void loadAgents(menuLead).then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
@@ -298,7 +288,6 @@ audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => renderPicked(),
-  way: () => way.pick, setWay: (n) => pickWay(n),
   frameRates: () => auto.rates,
   autoSays: () => auto.say(),
   graphicsNow: () => { const m = gfx.matchPicture; return `${m.width} × ${m.height} pixels in a match, anti-aliasing ${m.smooth ? 'on' : 'off'}, ${auto.fps} fps`; },
@@ -566,23 +555,20 @@ const lab = new PerfLab({
   agents: (v) => { labAgents = v; },
   gun: (v) => { labGun = v; },
   look: (level) => { void lookAs(level); },
-  way: (n) => useWay(n || way.pick),
 });
 let labAgents = true, labGun = true;
 async function startLab(): Promise<void> {
   if (sim.match) startPractice();
   bench.lab = true;
   startBench(1e9);
-  // everything a later part draws with is built before the first: another graphics level (no anti-aliasing: every surface's
-  // set-up again) and both ways of the blind test. Built at the switch, it showed as dropped frames in that part
+  // everything a later part draws with is built before the first: another graphics level has no anti-aliasing, so every surface is
+  // set up again. Built at the switch, it showed as dropped frames in that part
   await lookAs(1); warmPlay(); await lookAs(-1);
-  for (const n of [1, 2]) { useWay(n); warmPlay(); }
-  useWay();
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
     bench.running = false;
     bench.restore(sim);
-    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), ways: way.order, standalone: isStandalone,
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
     (window as any).__aural.lab = r;
     showBenchResult(r);
@@ -591,7 +577,7 @@ async function startLab(): Promise<void> {
 
 /** what the game is locked to, for every set of figures */
 function picked(): object {
-  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto', test: way.code };
+  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto' };
 }
 
 function finishBench(): void {
@@ -1667,7 +1653,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, auto, lookAs, way, useWay, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
