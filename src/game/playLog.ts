@@ -15,17 +15,20 @@ export class PlayLog {
   private readonly rate = new Float32Array(N);
   private readonly drags = new Uint8Array(N);
   private readonly scale = new Float32Array(N);
+  private readonly agents = new Uint8Array(N);
   private n = 0;
+  /** something about how it is drawn changed: what went before doesn't count */
+  clear(): void { this.n = 0; }
   private gyroSeen = 0;
   private dragSeen = 0;
 
   /** turn: how far the gyro turned the view this frame (deg); rate: the newest reading (deg/s); age: how old it was (ms) */
-  frame(dtMs: number, cpuMs: number, behind: number, ticks: number, gyro: number, age: number, turn: number, rate: number, drags: number, scale: number): void {
+  frame(dtMs: number, cpuMs: number, behind: number, ticks: number, gyro: number, age: number, turn: number, rate: number, drags: number, scale: number, agents = 0): void {
     const i = this.n++ % N;
     this.dt[i] = dtMs; this.cpu[i] = cpuMs; this.behind[i] = behind; this.ticks[i] = ticks; this.age[i] = age;
     this.samples[i] = Math.min(255, Math.max(0, gyro - this.gyroSeen)); this.gyroSeen = gyro;
     this.drags[i] = Math.min(255, Math.max(0, drags - this.dragSeen)); this.dragSeen = drags;
-    this.turn[i] = turn; this.rate[i] = rate; this.scale[i] = scale;
+    this.turn[i] = turn; this.rate[i] = rate; this.scale[i] = scale; this.agents[i] = agents;
   }
   get ready(): boolean { return this.n > 300; }
 
@@ -62,7 +65,7 @@ export class PlayLog {
       gyro: gyro.length ? { 'readings per frame 0 1 2 3+': got, 'ageMs p5 p50 p95 max': pct(gyro, [0.05, 0.5, 0.95, 1]), turningFrames: turned,
         stepChangeDeg: +rms(even).toFixed(3), stepChangeOldWay: +rms(raw).toFixed(3) } : 'off',
       drag: { framesWithNone: none, framesWithTwo: two },
-      resolutionChanges: resized, cpuMs: { 'p50 p95 max': pct(all(this.cpu), [0.5, 0.95, 1]) }, slowFrames: slow,
+      agentsDrawn: +(all(this.agents).reduce((s, v) => s + v, 0) / n).toFixed(1), resolutionChanges: resized, cpuMs: { 'p50 p95 max': pct(all(this.cpu), [0.5, 0.95, 1]) }, slowFrames: slow,
     };
   }
 }

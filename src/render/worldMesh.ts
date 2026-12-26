@@ -530,7 +530,7 @@ export interface WorldMesh {
   /** resolves when the painted textures are in (false if they failed to load) */
   textures: Promise<boolean>;
   /** the lighter way of drawing the map, for phones short of time: `ready` builds its shaders in the background and says when they can be used (without it, they are used at once) */
-  setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): void;
+  setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): Promise<void>;
   /** how sharp far floors are (4, or 8 on Ultra), at once */
   setAnisotropy(n: number): void;
   /** start loading the sharp texture set (once play starts); safe to call again */
@@ -693,7 +693,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
   };
   const { all: world, fine, coarse } = parted(g, idx, mat, w.index.length, g.getAttribute('aMat').array);
   let light: ShaderMaterial[] | null = null, wantLight = false;
-  const setLight = (on: boolean, ready?: (probe: Mesh) => Promise<unknown>) => {
+  const setLight = async (on: boolean, ready?: (probe: Mesh) => Promise<unknown>) => {
     if (on === wantLight) return;
     wantLight = on;
     const use = (m: ShaderMaterial | ShaderMaterial[]) => { for (const x of world) x.material = m; };
@@ -702,7 +702,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     // the same numbers and textures as the one shader: both read the one set
     const parts = [PART_WINDOW, PART_FLOOR, PART_WALL].map((k) => new ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: mat.uniforms, defines: { PART: k, LIGHT: 1 } }));
     if (!ready) { light = parts; use(parts); return; }
-    ready(new Mesh(world[0].geometry, parts)).then(() => { mark('lighter painting ready'); light = parts; if (wantLight) use(parts); }, (e) => console.warn('light shaders', e));
+    await ready(new Mesh(world[0].geometry, parts)).then(() => { mark('lighter painting ready'); light = parts; if (wantLight) use(parts); }, (e) => console.warn('light shaders', e));
   };
   const foliage = buildFoliageMesh(fol.geo, mat.uniforms);
   const mesh = new Group();

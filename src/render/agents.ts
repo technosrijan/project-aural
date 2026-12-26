@@ -11,7 +11,7 @@ import { Slot } from '../sim/weapons';
 import { Fingers, gripsOf, type Grips } from './grasp';
 import GRASPS from './grasps.gen.json';
 import { AGENTS, type AgentDef } from './agentDefs';
-import { airOf, characterMaterial, type Air } from './charMat';
+import { airOf, characterMaterial, type Air, posesAsNumbers } from './charMat';
 import { loadFull, loadSculpted } from './sculpted';
 import type { HeldGun } from './heldGun';
 import { finishOf } from '../arsenal/finishPick';
@@ -287,6 +287,7 @@ export class Agent {
   }
 
   /** the lobby: the gun in full detail, in place of the small one, once its file is here */
+  poses(numbers: boolean): void { if (this.skin) posesAsNumbers(this.mat, numbers ? this.skin.skeleton : null); }
   private real: HeldGun | null = null;
   give(g: HeldGun): void { this.real = g; this.gun.parent!.add(g.root); }
   showGun(kind: number, visible: boolean, finish: number): void {
@@ -757,6 +758,10 @@ export class AgentView {
   /** fixes who plays whom (the menu squad: your agent in front) */
   pin: ((i: number) => number) | null = null;
 
+  /** how their poses reach the graphics chip (posesAsNumbers in charMat.ts) */
+  private numbers = false;
+  poses(numbers: boolean): void { this.numbers = numbers; for (const a of this.agents) a?.poses(numbers); }
+
   /** the figure actor i is drawn as (tests) */
   figure(i: number): Agent | null { return this.agents[i]; }
 
@@ -846,7 +851,7 @@ export class AgentView {
       if (!ag || ag.agent !== want) {
         if (ag) this.mesh.remove(ag.root);
         ag = this.agents[i] = new Agent(this.lib, want, this.rim, this.rimColor, this.relaxed);
-        ag.relaxed = this.relaxed;
+        ag.relaxed = this.relaxed; ag.poses(this.numbers);
         if (this.armourer) ag.give(this.armourer());
         this.mesh.add(ag.root);
       }

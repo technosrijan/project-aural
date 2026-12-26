@@ -9,8 +9,10 @@ import type { GameRenderer } from '../render/gameRenderer';
  * without a new picture), how long the page takes to lay out, paint and hand over the picture after
  * the game's own code has finished, and how long the GPU takes to finish a frame.
  */
-export interface LabPart { id: string; on(l: LabHooks): void; off(l: LabHooks): void }
-export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void; look(level: number): void }
+export interface LabPart { id: string; cost?: boolean; on(l: LabHooks): void; off(l: LabHooks): void }
+export interface LabHooks { gfx: GameRenderer; hud(v: boolean): void; radar(v: boolean): void; agents(v: boolean): void; gun(v: boolean): void; look(level: number): void;
+  /** the blind test's way 1 or 2 (game/way.ts), 0 for the one in use */
+  way(n: number): void }
 
 const none = () => {};
 const flat = new MeshBasicMaterial({ color: 0x8090a0 });
@@ -26,9 +28,15 @@ const PARTS: LabPart[] = [
   // the same run at the two best graphics levels, whatever this phone plays at (game/autoTune.ts)
   { id: 'asHigh', on: (l) => l.look(0), off: (l) => l.look(-1) },
   { id: 'asLighter', on: (l) => l.look(1), off: (l) => l.look(-1) },
+  // both ways of the blind test: at the screen's own pace, then drawn over and over without waiting for the screen, which says what a picture really costs
+  { id: 'way1', on: (l) => l.way(1), off: (l) => l.way(0) },
+  { id: 'way2', on: (l) => l.way(2), off: (l) => l.way(0) },
+  { id: 'cost1', cost: true, on: (l) => l.way(1), off: (l) => l.way(0) },
+  { id: 'cost2', cost: true, on: (l) => l.way(2), off: (l) => l.way(0) },
 ];
 const PART_S = Number(new URLSearchParams(location.search).get('part')) || 6, SKIP_S = 0.8;
 
+interface CostResult { id: string; msPerPicture: number[]; times: number }
 interface PartResult { id: string; frames: number; missed: number; p50: number; p90: number; p95: number; p99: number; late: number[]; js: number; js95: number; paint: number; paint95: number; gpu: number; gpu95: number; draws: number; tris: number }
 
 const pct = (a: number[], p: number) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1); };
@@ -38,7 +46,8 @@ export class PerfLab {
   private readonly parts = PARTS;
   private k = -1;
   private t = 0;
-  private results: PartResult[] = [];
+  private results: (PartResult | CostResult)[] = [];
+  private costs: number[] = [];
   private dt: number[] = []; private js: number[] = []; private paint: number[] = []; private gpu: number[] = [];
   private readonly ch = new MessageChannel();
   private jsEnd = 0;
@@ -65,10 +74,12 @@ export class PerfLab {
     if (this.k >= 0) {
       const p = this.parts[this.k];
       p.off(this.l);
-      if (p.id !== 'settle') this.results.push(this.summary(p.id));
+      // (the middle one, and the quickest tenth)
+      if (p.cost) this.results.push({ id: p.id, msPerPicture: [pct(this.costs, 0.5), pct(this.costs, 0.1)], times: this.costs.length });
+      else if (p.id !== 'settle') this.results.push(this.summary(p.id));
     }
     this.k++;
-    this.t = 0; this.dt = []; this.js = []; this.paint = []; this.gpu = [];
+    this.t = 0; this.dt = []; this.js = []; this.paint = []; this.gpu = []; this.costs = [];
     if (this.k < this.parts.length) { this.onPart(); this.parts[this.k].on(this.l); return; }
     this.running = false;
     this.onDone(this.results);
@@ -79,6 +90,11 @@ export class PerfLab {
   /** once a frame, after drawing. dtMs: since the last frame; jsMs: this frame's own code */
   frame(dtMs: number, jsMs: number): void {
     this.t += dtMs / 1000;
+    if (this.parts[this.k].cost) {
+      if (this.t > SKIP_S) this.costs.push(this.l.gfx.timePicture(8));
+      if (this.t > SKIP_S + PART_S * 0.6) this.next();
+      return;
+    }
     if (this.t > SKIP_S) {
       this.dt.push(dtMs); this.js.push(jsMs);
       this.jsEnd = performance.now();

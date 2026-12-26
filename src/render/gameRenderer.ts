@@ -324,9 +324,23 @@ export class GameRenderer {
     for (let i = undo.length - 1; i >= 0; i--) undo[i]();
   }
 
+  private lastOverlay: { scene: Object3D; camera: Camera } | null = null;
+  /** The performance check: what the last picture costs (ms) when the chip draws it n times over and nothing waits for the screen. */
+  timePicture(n: number): number {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, px = new Uint8Array(4), o = this.lastOverlay;
+    // (reading a pixel back waits until everything asked for so far is drawn)
+    const wait = () => { this.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+    wait();
+    const t = performance.now();
+    for (let i = 0; i < n; i++) this.render(o);
+    wait();
+    return (performance.now() - t) / n;
+  }
+
   /** Draws the world, then `overlay` (the gun) at full resolution over it with depth cleared. */
   render(overlay: { scene: Object3D; camera: Camera } | null = null): void {
     if (this.idle) { this.scene.updateMatrixWorld(); return; }
+    this.lastOverlay = overlay;
     const r = this.renderer;
     r.info.reset();
     const s = this.forceScale || this.scale;

@@ -33,6 +33,8 @@ test('full performance check: every part runs and the result comes up', async ({
   console.log('LAB', JSON.stringify(r));
   mkdirSync('test-results/screens', { recursive: true });
   await page.screenshot({ path: 'test-results/screens/perf-check.png' });
-  expect(r.parts.map((p: any) => p.id)).toEqual(['normal', 'noHud', 'noRadar', 'noAgents', 'noGun', 'flatPaint', 'scale70', 'asHigh', 'asLighter']);
+  expect(r.parts.map((p: any) => p.id)).toEqual(['normal', 'noHud', 'noRadar', 'noAgents', 'noGun', 'flatPaint', 'scale70', 'asHigh', 'asLighter', 'way1', 'way2', 'cost1', 'cost2']);
+  expect(r.map).toBeTruthy(); expect(r.test).toMatch(/^-k$/); expect(r.ways).toMatch(/^(km|mk)$/);
+  for (const p of r.parts.slice(-2)) { expect(p.times).toBeGreaterThan(0); expect(p.msPerPicture[0]).toBeGreaterThan(0); }
   expect(errors).toEqual([]);
 });

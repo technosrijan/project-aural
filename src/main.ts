@@ -54,6 +54,7 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
 import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
+import { WayTest } from './game/way';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
@@ -170,6 +171,18 @@ const heldNow = (): Held => { const gun = lobbyGun(); return { gun, finish: fini
 menuAgents.finish = (i, gun) => (i === 1 ? finishOf(gun) : menuFriendGuns[i - 2]?.gun === gun ? menuFriendGuns[i - 2].finish : 0);
 menuAgents.pin = (i) => (i === 1 ? menuLead : menuFriends[i - 2] ?? 0);
 gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
+// the blind test of two ways to draw the same picture (like Auto's findings it belongs to the phone, not to a save file)
+const WAY_KEY = 'aural:way';
+const way = new WayTest((() => { try { return JSON.parse(localStorage.getItem(WAY_KEY) ?? 'null'); } catch { return null; } })());
+// a few old phones have no room for that many numbers beside a draw
+const wayFits = (gfx.renderer.getContext().getParameter(gfx.renderer.getContext().MAX_VERTEX_UNIFORM_VECTORS) as number) >= 512;
+function useWay(n = way.pick): void { const on = wayFits && way.isNew(n); for (const v of [enemyAgents, allyAgents, menuAgents]) v.poses(on); }
+function pickWay(n: number): void {
+  way.pick = n; useWay(); playLog.clear();
+  try { localStorage.setItem(WAY_KEY, JSON.stringify(way.save())); } catch { /* private mode */ }
+  if (base() === 'play') warmPlay(); // built now, behind Settings, not at the first agent you meet
+}
+useWay();
 let agentsReady = false;
 void loadAgents(menuLead).then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
@@ -273,10 +286,11 @@ function renderPicked(): void {
   gfx.resize();
 }
 /** the performance check draws the same run as another graphics level would, then as before (-1) */
-function lookAs(level: number): void {
+async function lookAs(level: number): Promise<void> {
   if (level < 0) { useAuto(); return; }
   const g = LEVELS[level].g;
-  gfx.look = g; world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
+  gfx.look = g; const ready = world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
+  await ready;
 }
 
 renderPicked();
@@ -284,6 +298,7 @@ audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => renderPicked(),
+  way: () => way.pick, setWay: (n) => pickWay(n),
   frameRates: () => auto.rates,
   autoSays: () => auto.say(),
   graphicsNow: () => { const m = gfx.matchPicture; return `${m.width} × ${m.height} pixels in a match, anti-aliasing ${m.smooth ? 'on' : 'off'}, ${auto.fps} fps`; },
@@ -550,18 +565,24 @@ const lab = new PerfLab({
   radar: (v) => radar.show(v),
   agents: (v) => { labAgents = v; },
   gun: (v) => { labGun = v; },
-  look: (level) => lookAs(level),
+  look: (level) => { void lookAs(level); },
+  way: (n) => useWay(n || way.pick),
 });
 let labAgents = true, labGun = true;
-function startLab(): void {
+async function startLab(): Promise<void> {
   if (sim.match) startPractice();
   bench.lab = true;
   startBench(1e9);
+  // everything a later part draws with is built before the first: another graphics level (no anti-aliasing: every surface's
+  // set-up again) and both ways of the blind test. Built at the switch, it showed as dropped frames in that part
+  await lookAs(1); warmPlay(); await lookAs(-1);
+  for (const n of [1, 2]) { useWay(n); warmPlay(); }
+  useWay();
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
     bench.running = false;
     bench.restore(sim);
-    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), standalone: isStandalone,
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), ways: way.order, standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
     (window as any).__aural.lab = r;
     showBenchResult(r);
@@ -570,7 +591,7 @@ function startLab(): void {
 
 /** what the game is locked to, for every set of figures */
 function picked(): object {
-  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto' };
+  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto', test: way.code };
 }
 
 function finishBench(): void {
@@ -610,7 +631,7 @@ function benchSummary(r: Record<string, number>): string {
 }
 
 function showPlayLog(): void {
-  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
+  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, map: MAP.id, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
 }
 /** For a glitch: what happened in the last minutes, and on what phone. The GPU's error flag is only read here, because asking stalls it. */
 function showGlitches(): void {
@@ -1320,7 +1341,7 @@ function frame(now: number): void {
   stats.lateMs = auto.lateMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, cpuMs);
-  if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale);
+  if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount);
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1646,7 +1667,7 @@ function begin(c: MenuChoice): void {
 }
 
 (window as any).__aural = {
-  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, controls, hud, tuning, stats, gfx, auto, lookAs, way, useWay, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
