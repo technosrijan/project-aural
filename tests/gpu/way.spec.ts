@@ -23,10 +23,17 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`way ${map}`, async ({ pa
       put(); a.stepFrames(4);
       // (petals, fireworks and the sea run on the clock: it stands still while the two are compared)
       const clock = performance.now; const at = clock.call(performance); performance.now = () => at;
-      a.useWay(old); shot(); const A = shot(), A2 = shot(); a.useWay(fresh); shot(); const B = shot(); performance.now = clock;
+      a.useWay(old); shot(); const A = shot(), A2 = shot(); a.useWay(fresh); shot(); const B = shot();
+      const list: any[] = [], town: any[] = []; g.scene.traverseVisible((o: any) => { if (o.isSkinnedMesh) list.push(o); if (o.name === 'world') town.push(o); });
+      const seen = (P: Uint8Array) => { for (const o of list) o.visible = false; const C = shot(); for (const o of list) o.visible = true; let n = 0; for (let q = 0; q < P.length; q += 4) if (Math.abs(P[q] - C[q]) + Math.abs(P[q + 1] - C[q + 1]) + Math.abs(P[q + 2] - C[q + 2]) > 12) n++; return n; };
+      const inTown = seen(B); for (const o of town) o.visible = false;
+      a.useWay(old); shot(); const D = shot(); a.useWay(fresh); shot(); const E = shot(); const bare = seen(E); for (const o of town) o.visible = true; performance.now = clock;
+      // moving: a second of the match, every tenth frame drawn both ways
+      let moving = 0, movingSeen = 0; for (let f = 0; f < 6; f++) { a.stepFrames(10); const at2 = clock.call(performance); performance.now = () => at2; a.useWay(old); shot(); const F = shot(); a.useWay(fresh); shot(); const G = shot(); movingSeen += seen(G); performance.now = clock; for (let q = 0; q < F.length; q++) moving = Math.max(moving, Math.abs(F[q] - G[q])); }
+      put(); a.stepFrames(1);
       const t: any = { k: [], m: [], fk: [], fm: [] };
       for (let r = 0; r < 9; r++) for (const [n, c] of [[old, 'k'], [fresh, 'm']] as any) { a.useWay(n); g.timePicture(4); t[c].push(g.timePicture(30)); put(); g.timePicture(1); const s = performance.now(); a.stepFrames(20); g.timePicture(1); t['f' + c].push((performance.now() - s) / 20); await new Promise((ok) => setTimeout(ok, 20)); }
-      res[name] = `same way twice ${apart(A, A2)}, other way ${apart(A, B)}; picture ${S(t.k)} -> ${S(t.m)} ms; whole frame ${S(t.fk)} -> ${S(t.fm)} ms; ${g.drawCalls} draws ${g.triangles} tris`;
+      res[name] = `same way twice ${apart(A, A2)}, other way ${apart(A, B)}, agents on ${inTown} px; town away: ${apart(D, E)}, agents on ${bare} px; moving ${moving}, agents on ${Math.round(movingSeen / 6)} px; picture ${S(t.k)} -> ${S(t.m)} ms; whole frame ${S(t.fk)} -> ${S(t.fm)} ms; ${g.drawCalls} draws ${g.triangles} tris`;
     }
     a.useWay(0); return res;
   }, spots);
