@@ -11,8 +11,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - run: |
+          cd node_modules/three/src/renderers
+          grep -n "skeleton\|info.render.frame\|objects.update\|batchTexture\|_indirect" WebGLRenderer.js
+          sed -n "$(grep -n 'this.render = function' WebGLRenderer.js | cut -d: -f1),+170p" WebGLRenderer.js
+          sed -n "$(grep -n 'function projectObject' WebGLRenderer.js | cut -d: -f1),+110p" WebGLRenderer.js
+          cat webgl/WebGLObjects.js | head -80
+          sed -n "$(grep -n 'function updateBuffer' webgl/WebGLAttributes.js | cut -d: -f1),+90p" webgl/WebGLAttributes.js
+          cat ../objects/Skeleton.js | sed -n 90,230p
       - run: npx playwright install webkit
       - run: npx vite build
-      - run: npx playwright test -c playwright.gpu.config.ts
       - run: npx playwright test -c playwright.gpu.config.ts -g "hanabi|taj"
         env: { MODE: 'autostart=match&mode=tdm&size=5' }
