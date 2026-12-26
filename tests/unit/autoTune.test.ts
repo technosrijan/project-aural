@@ -216,6 +216,7 @@ describe('the player decides', () => {
     const s = JSON.parse(JSON.stringify(a.save())) as Saved, b = new AutoTune('Adreno (TM) 650', 'x', s);
     expect([b.fps, b.level, b.refresh]).toEqual([a.fps, a.level, 120]);
     expect(b.known).toBe(false);
+    expect(b.first).toEqual({ level: 1, fps: 60 });
     // another phone's findings (a restored save, a new phone) count for nothing
     expect(new AutoTune('Apple GPU', 'x', s).fps).toBe(60);
   });

@@ -123,7 +123,7 @@ const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try 
   !matchMedia('(pointer: coarse)').matches && !isIOS);
 /** Graphics for a phone that has none picked yet: what was found for it before, or a first guess. measurePhone checks a guess. */
 const phonePick = () => ({ ...pickFor(Math.max(0, phoneLevel)), renderScale: 1, dynamicResolution: false, minScale: 0.85, fps: phoneFps });
-let phoneLevel = auto.level, phoneFps = auto.wanted;
+let phoneLevel = auto.first.level, phoneFps = auto.first.fps;
 if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tuning.render, g); tuning.render.picked = auto.known; tuning.render.fps ||= fps; saveTuningSoon(tuning); }
 else tuning.render.fps ||= phoneFps;
 auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
@@ -333,7 +333,7 @@ async function measurePhone(): Promise<void> {
   });
   measuring = false;
   if (!tuning.render.picked) {
-    phoneLevel = pick.level; if (pick.fps < 59) phoneFps = pick.fps;
+    phoneLevel = pick.level; if (pick.fps < 59) phoneFps = pick.fps; auto.first = { level: phoneLevel, fps: phoneFps };
     Object.assign(tuning.render, phonePick()); tuning.render.picked = true; saveTuningSoon(tuning); drawnWith = JSON.stringify(tuning.render);
     mark(`first pick: ${LEVELS[pick.level].name}, ${tuning.render.fps} fps`);
   }
@@ -348,7 +348,7 @@ const panel = new SettingsScreen(tuning, {
   phonePick,
   frameRates: () => auto.bestRates,
   topRate: () => auto.best,
-  ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Same as High here' : auto.guess > 0 ? 'Too heavy here' : ''),
+  ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Ultra looks the same as High on this screen.' : auto.guess > 0 ? 'Ultra is too heavy for this phone.' : ''),
   graphicsNow: () => {
     const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
     return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`], why: auto.say() };

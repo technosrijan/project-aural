@@ -1712,7 +1712,10 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   const quality = st.locator('.st-row[data-id=quality]');
   await st.locator('.st-cat[data-cat=graphics]').click();
   await expect(quality.locator('button.on')).toHaveAttribute('data-v', 'high');
-  await expect(st.locator('.st-row[data-id=fps] .st-seg button')).toHaveText([/^30/, /^60/, /^90Your screen shows 60/, /^120Your screen shows 60/]);
+  await expect(st.locator('.st-row[data-id=fps] .st-seg button')).toHaveText(['30', '60', '90', '120']);
+  await expect(st.locator('.st-row[data-id=fps]')).toContainText('Your screen goes up to 60');
+  // all of it in sight at once, on the smallest screen this runs at
+  await expect(st.locator('.st-row[data-id=adjust] .st-switch')).toBeInViewport({ ratio: 1 });
   await expect(st.locator('.st-row[data-id=fps] button[data-v="120"]')).toBeDisabled();
   await expect(st.locator('.st-row[data-id=msaa] .st-switch')).toHaveClass(/on/);
   await expect(st.locator('.st-row[data-id=adjust] .st-switch')).not.toHaveClass(/on/);

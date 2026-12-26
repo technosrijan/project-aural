@@ -62,7 +62,9 @@ interface Base {
 /** late: takes effect when the finger lets go, not on the way */
 interface Slider extends Base { kind: 'slider'; min: number; max: number; step: number; fmt?: (v: number) => string; late?: boolean }
 interface Toggle extends Base { kind: 'toggle'; get?: () => boolean; set?: (v: boolean) => void }
-interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string; off?: string }[]; get?: () => Val; set?: (v: Val) => void; cards?: { [k: string]: string } }
+interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string; off?: string }[]; get?: () => Val; set?: (v: Val) => void;
+  /** the main choices: as wide as each other, in four columns */
+  four?: boolean }
 interface Action extends Base { kind: 'action'; button: string; run: () => void | Promise<void>; status?: () => string }
 interface Head { kind: 'head'; id: string; label: string; adv?: boolean; when?: () => boolean; paths: string[] }
 interface Custom extends Base { kind: 'custom'; build: () => HTMLElement }
@@ -291,9 +293,8 @@ export class SettingsScreen {
       }
       case 'seg': {
         const cur = r.get ? r.get() : this.val(r.paths[0]);
-        const cards = r.cards;
-        row.innerHTML = label + `<div class="st-c"><div class="st-seg${cards ? ' st-cards' : ''}">` + r.options.map((o) =>
-          `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"${o.off ? ' disabled' : ''}><b>${o.label}</b>${o.off || cards?.[String(o.v)] ? `<small>${o.off || cards![String(o.v)]}</small>` : ''}</button>`).join('') +
+        row.innerHTML = label + `<div class="st-c"><div class="st-seg${r.four ? ' st-four' : ''}">` + r.options.map((o) =>
+          `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"${o.off ? ` disabled aria-label="${o.label}, ${o.off}"` : ''}><b>${o.label}</b></button>`).join('') +
           (r.options.some((o) => same(o.v, cur)) ? '' : '<span class="st-custom">Custom</span>') + '</div></div>';
         row.querySelectorAll<HTMLButtonElement>('.st-c .st-seg button').forEach((b, i) => b.addEventListener('click', () => {
           const v = r.options[i].v;
@@ -334,15 +335,17 @@ export class SettingsScreen {
     };
     const qualityRow: Seg = {
       kind: 'seg', id: 'quality', label: 'Graphics quality', paths: ['render.maxDpr', 'render.sharpen', 'render.renderScale'], after: drawn,
+      get desc() { const q = qualityOf(t.render), off = q === 'ultra' ? '' : h.ultra(); return ({ low: 'Lightest on the phone.', medium: 'Balanced.', high: 'Crisp.', ultra: 'Sharpest, and the heaviest.' }[q as string] ?? 'Your own numbers, from Advanced.') + (off && ` ${off}`); },
       get options() { const off = h.ultra(); return [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra', off: qualityOf(t.render) === 'ultra' ? '' : off }]; },
-      cards: { low: 'Lightest', medium: 'Balanced', high: 'Crisp', ultra: 'Sharpest, heavy' },
+      four: true,
       get: () => qualityOf(t.render) ?? 'custom',
       set: (v) => rowSet({ ...Object.fromEntries(Object.entries(QUALITY[v as QualityName]).map(([f, x]) => ['render.' + f, x])), 'render.renderScale': 1 }),
     };
     const fpsRow: Seg = {
-      kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'], after: drawn, cards: {},
+      kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'], after: drawn, four: true,
       // the rates this screen can't reach are there too, and say so
-      get options() { const top = h.topRate(); return [...h.frameRates().map((x) => ({ v: x, label: String(x) })).reverse(), ...[90, 120].filter((x) => x > top + 1).map((x) => ({ v: x, label: String(x), off: `Your screen shows ${top}` }))]; },
+      get desc() { const top = h.topRate(); return top < 119 ? `Your screen goes up to ${top}.` : ''; },
+      get options() { const top = h.topRate(); return [...h.frameRates().map((x) => ({ v: x, label: String(x) })).reverse(), ...[90, 120].filter((x) => x > top + 1).map((x) => ({ v: x, label: String(x), off: 'faster than this screen' }))]; },
       // a pick this screen can't show (it was made on another one) reads as the one in use
       get: () => { const f = t.render.fps, r = h.frameRates(); return r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
     };

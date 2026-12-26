@@ -99,7 +99,7 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   expect([after.skipped, after.forced]).toEqual([0, 1]);
   expect(after.fps).toBe(40);
   expect(Math.abs(after.drawn - 8)).toBeLessThanOrEqual(1);
-  expect(after.says).toContain('40 fps');
+  expect(after.says).toContain('Auto-adjust lowered this');
   await page.evaluate(() => (window as any).__aural.menu());
   await page.locator('.ss-act[data-a=settings]').click();
   // the glitch report: what happened lately, in words, and nothing typed by anyone
@@ -154,7 +154,7 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   const st = page.locator('.settings'), pick = async (v: string) => {
     await st.locator('.st-cat[data-cat=graphics]').click();
     await st.locator(`.st-row[data-id=quality] button[data-v=${v}]`).click();
-    return st.locator('.st-now').innerText();
+    return st.locator('.st-now').textContent();
   };
   await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 60_000 });
   await page.locator('.ss-act[data-a=settings]').click();
@@ -162,7 +162,7 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   expect((await gpu()).samples).toBe(0);
   // anti-aliasing is a switch of its own, there for everybody
   await st.locator('.st-row[data-id=msaa] .st-switch').click();
-  expect(await st.locator('.st-now').innerText()).toMatch(/Medium[^]*Anti-aliasing on/); expect((await gpu()).samples).toBe(4);
+  expect(await st.locator('.st-now').textContent()).toMatch(/Medium[^]*Anti-aliasing on/); expect((await gpu()).samples).toBe(4);
   expect(await pick('high')).toMatch(/High[^]*Anti-aliasing on/);
   await st.locator('.st-row[data-id=msaa] .st-switch').click(); expect((await gpu()).samples).toBe(0);
   await expect(st.locator('.st-row[data-id=quality] button.on')).toHaveAttribute('data-v', 'high');
@@ -228,7 +228,7 @@ test('first pick: a new phone is measured once in the lobby, and gets what holds
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.bootDone?.() && a.texturesReady() && a.menuFrames() > 5; }, null, { timeout: 90_000 });
   expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.picked, r.maxDpr, r.msaa, r.fps, r.adjust]; })).toEqual([false, 2, true, 60, false]);
   // a phone that needs 20 ms a picture on High, and 11 on Medium
-  await page.evaluate(() => { const a = (window as any).__aural, g = a.gfx; a.looks = []; g.timePicture = () => { a.looks.push([g.look.maxDpr, g.look.msaa, g.width]); return g.look.msaa ? 20 : g.look.maxDpr === 2 ? 16 : 11; }; a.auto.setRefresh(60); a.autoRuns(true); });
+  await page.evaluate(() => { const a = (window as any).__aural, g = a.gfx; a.looks = []; g.idle = true; g.timePicture = () => { a.looks.push([g.look.maxDpr, g.look.msaa, g.width]); return g.look.msaa ? 20 : g.look.maxDpr === 2 ? 16 : 11; }; a.auto.setRefresh(60); a.autoRuns(true); });
   await page.waitForFunction(() => (window as any).__aural.tuning.render.picked, null, { timeout: 120_000 });
   const r = await page.evaluate(() => { const a = (window as any).__aural, r = a.tuning.render; a.autoRuns(false); return { r: [r.maxDpr, r.msaa, r.fps, r.adjust], look: [a.gfx.look.maxDpr, a.gfx.look.dynamicResolution], n: a.looks.length, widths: [...new Set(a.looks.map((x: any) => x[2]))] }; });
   expect(r.r).toEqual([1.75, false, 60, false]); expect(r.look).toEqual([1.75, false]); expect(r.n).toBe(12); expect(r.widths.length).toBe(2);

@@ -68,7 +68,9 @@ export function guessLevel(gpu: string): number {
 /** What is kept from one start to the next. top: the fastest this screen has been seen to run; low: starts in a row it ran slower than that. */
 export interface Saved { v: 2; gpu: string; build: string; level: number; fps: number; top: number; low: number; fails: Record<string, number>;
   /** the player's pick it was found under */
-  pick?: string }
+  pick?: string;
+  /** what this phone got at first, which a reset goes back to */
+  first?: { level: number; fps: number } }
 export interface Choice {
   /** the auto-adjust switch: off, nothing here ever changes the pick */
   adjust: boolean;
@@ -93,6 +95,8 @@ export class AutoTune {
   private pick = '';
   /** found by a version that picked the graphics itself: as good as measured */
   known = false;
+  /** what this phone got before anybody picked */
+  first: { level: number; fps: number };
   /** the first guess at this phone's step */
   readonly guess: number;
   /** the rate the game is after: kept as it is while the screen runs slower to save power */
@@ -130,11 +134,12 @@ export class AutoTune {
       if (saved.build === build) this.fails = { ...saved.fails };
       this.pick = saved.pick ?? '';
     }
+    this.first = saved?.gpu === gpu && saved.v === 2 && saved.first ? { ...saved.first } : { level: Math.max(0, this.level), fps: this.want };
     this.settle();
   }
 
   /** (a step up still on trial has not been earned) */
-  save(): Saved { return { v: 2, gpu: this.gpu, build: this.build, level: this.trial?.level ?? this.level, fps: this.trial?.want ?? this.want, top: this.top, low: this.low, fails: { ...this.fails }, pick: this.pick }; }
+  save(): Saved { return { v: 2, gpu: this.gpu, build: this.build, level: this.trial?.level ?? this.level, fps: this.trial?.want ?? this.want, top: this.top, low: this.low, fails: { ...this.fails }, pick: this.pick, first: { ...this.first } }; }
 
   /**
    * The screen runs slower than this phone can: Low Power Mode, a battery saver, a hot phone. That is the phone's
@@ -160,7 +165,6 @@ export class AutoTune {
   get bestRates(): number[] { return ratesFor(this.best); }
   /** the screen has been timed */
   get timed(): boolean { return this.top > 0; }
-  get wanted(): number { return this.want; }
   /** draw on every how many-th refresh */
   get every(): number { return Math.max(1, Math.round(this.refresh / this.fps)); }
   /** time between drawn frames (ms) */
