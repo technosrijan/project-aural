@@ -1,6 +1,7 @@
 import { CATALOG } from '../arsenal/catalog';
 import { backUp, hereCard, lastBackup, openRestore } from './saveUi';
-import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
+import { QUALITY, type QualityName, qualityOf } from '../game/graphics';
+import { carryRender, defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
 
 /**
  * The settings screen. One source of truth: every control reads and writes the shared
@@ -10,8 +11,8 @@ import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../confi
  *  - Standard view: plain words, presets and a handful of controls per category.
  *  - Advanced view: the same categories plus the granular numbers under them, and a
  *    Developer page (gun and movement tuning, data export) that players never need.
- *  - Graphics changes wait for Apply, then ask to be kept, and put themselves back after
- *    a few seconds if not; everything else applies at once.
+ *  - Everything applies at once, graphics too. Graphics that take the page down within
+ *    seconds are not tried again at the next start (main.ts).
  *  - A mark on every changed setting and a count per category, a reset per category and
  *    one for everything, behind a confirmation.
  */
@@ -19,12 +20,15 @@ import { defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../confi
 export interface SettingsHooks {
   layoutChanged(): void;
   renderChanged(): void;
-  /** the even frame rates this screen can show, fastest first */
+  /** the graphics and frame rate the game picked for this phone at first: what a reset goes back to */
+  phonePick(): object;
+  /** the even frame rates this screen can show, fastest first, and how fast it goes */
   frameRates(): number[];
-  /** in words: the graphics and frame rate the game picked for this phone, and why */
-  autoSays(): string;
-  /** in words: what the renderer draws right now */
-  graphicsNow(): string;
+  topRate(): number;
+  /** why Ultra is not for this phone, or nothing */
+  ultra(): string;
+  /** what is drawn right now, and why if that isn't what was picked */
+  graphicsNow(): { is: string[]; why: string };
   audioChanged(): void;
   requestGyro(): Promise<string>;
   editHud(): void;
@@ -51,17 +55,14 @@ interface Base {
   adv?: boolean;
   /** tuning paths this row changes (for the changed mark and resets) */
   paths: string[];
-  /** waits for Apply (graphics) */
-  stage?: boolean;
-  /** takes effect after a restart */
-  restart?: boolean;
   /** hidden unless this holds */
   when?: () => boolean;
   after?: () => void;
 }
-interface Slider extends Base { kind: 'slider'; min: number; max: number; step: number; fmt?: (v: number) => string }
+/** late: takes effect when the finger lets go, not on the way */
+interface Slider extends Base { kind: 'slider'; min: number; max: number; step: number; fmt?: (v: number) => string; late?: boolean }
 interface Toggle extends Base { kind: 'toggle'; get?: () => boolean; set?: (v: boolean) => void }
-interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string }[]; get?: () => Val; set?: (v: Val) => void; cards?: { [k: string]: string } }
+interface Seg extends Base { kind: 'seg'; options: { v: Val; label: string; off?: string }[]; get?: () => Val; set?: (v: Val) => void; cards?: { [k: string]: string } }
 interface Action extends Base { kind: 'action'; button: string; run: () => void | Promise<void>; status?: () => string }
 interface Head { kind: 'head'; id: string; label: string; adv?: boolean; when?: () => boolean; paths: string[] }
 interface Custom extends Base { kind: 'custom'; build: () => HTMLElement }
@@ -75,13 +76,6 @@ const getP = (o: any, p: string): any => p.split('.').reduce((a, k) => (a == nul
 const setP = (o: any, p: string, v: any): void => { const ks = p.split('.'); const last = ks.pop()!; const t = ks.reduce((a, k) => a[k], o); t[last] = v; };
 const same = (a: any, b: any) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : a === b);
 
-/** The graphics presets: each a full set of the render numbers it stands for. */
-export const QUALITY: Record<string, { dynamicResolution: boolean; minScale: number; maxDpr: number; msaa: boolean; sharpen: number }> = {
-  low: { dynamicResolution: true, minScale: 0.45, maxDpr: 1.5, msaa: false, sharpen: 0.55 },
-  medium: { dynamicResolution: true, minScale: 0.5, maxDpr: 2, msaa: false, sharpen: 0.5 },
-  high: { dynamicResolution: true, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
-  ultra: { dynamicResolution: true, minScale: 0.9, maxDpr: 3, msaa: true, sharpen: 0.35 },
-};
 const COMFORT = { 'feel.shake': 0, 'feel.landingDip': 0, 'feel.headBob': 0, 'feel.viewmodelSway': 0.3, 'feel.sprintFov': 0 };
 
 const ICON: Record<string, string> = {
@@ -100,16 +94,12 @@ export class SettingsScreen {
   private readonly def: Tuning = defaultTuning();
   private readonly cats: Category[];
   private cat = 'gameplay';
-  /** graphics edits waiting for Apply */
-  private readonly pending = new Map<string, any>();
-  private revertTimer = 0;
   private gyroStatus = '';
   private backedUp = '';
   /** what a setting was before its Reset was pressed, until Settings is closed */
   private readonly undo = new Map<string, any[]>();
   private readonly body: HTMLDivElement;
   private readonly rail: HTMLDivElement;
-  private readonly bar: HTMLDivElement;
 
   constructor(private readonly t: Tuning, private readonly hooks: SettingsHooks) {
     this.cats = this.spec();
@@ -122,10 +112,9 @@ export class SettingsScreen {
       '<div class="st-mode" role="tablist"><button data-m="std">Standard</button><button data-m="adv">Advanced</button></div>' +
       '<div class="st-top-r"><button class="st-leave">Leave match</button><button class="st-close" aria-label="Close">' +
       '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>' +
-      '<nav class="st-rail"></nav><div class="st-body"></div><div class="st-bar"></div><div class="st-modal"></div>';
+      '<nav class="st-rail"></nav><div class="st-body"></div><div class="st-modal"></div>';
     this.rail = el.querySelector('.st-rail')!;
     this.body = el.querySelector('.st-body')!;
-    this.bar = el.querySelector('.st-bar')!;
     el.querySelector('.st-close')!.addEventListener('click', () => this.requestClose());
     el.querySelector('.st-leave')!.addEventListener('click', () => this.confirm('Leave this match?', 'The match ends for you.', 'Leave', () => { this.hide(); this.hooks.toMenu(); }));
     el.querySelectorAll<HTMLButtonElement>('.st-mode button').forEach((b) => b.addEventListener('click', () => {
@@ -144,26 +133,22 @@ export class SettingsScreen {
   show(): void {
     this.backedUp = '';
     this.undo.clear();
+    Object.assign(this.def.render, this.hooks.phonePick());
     this.el.style.display = '';
     this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
     this.render();
   }
-  hide(): void { this.pending.clear(); this.el.style.display = 'none'; this.closeModal(); }
+  hide(): void { this.el.style.display = 'none'; this.closeModal(); }
   toggle(): void { if (this.open) this.requestClose(); else this.show(); }
 
   private requestClose(): void {
-    if (this.pending.size) {
-      this.confirm('Apply graphics changes?', 'You changed graphics settings that haven’t been applied yet.', 'Apply', () => { this.apply(); this.hide(); }, 'Discard', () => this.hide());
-      return;
-    }
     this.hooks.sound('tap');
     this.hide();
   }
 
   // ------------------------------------------------------------------ values
-  private val(p: string): any { return this.pending.has(p) ? this.pending.get(p) : getP(this.t, p); }
-  private put(row: Base, p: string, v: any): void {
-    if (row.stage) { if (same(getP(this.t, p), v)) this.pending.delete(p); else this.pending.set(p, v); return; }
+  private val(p: string): any { return getP(this.t, p); }
+  private put(p: string, v: any): void {
     setP(this.t, p, v);
     saveTuningSoon(this.t);
   }
@@ -188,45 +173,19 @@ export class SettingsScreen {
 
   private resetRows(rows: Row[]): void {
     for (const r of rows) for (const p of r.paths) setP(this.t, p, structuredClone(getP(this.def, p)));
-    this.pending.clear();
     this.undo.clear();
     saveTuningSoon(this.t);
     this.hooks.layoutChanged(); this.hooks.renderChanged(); this.hooks.audioChanged();
     this.hooks.setOverlay(this.t.debug.overlay);
   }
 
-  /** One setting back to how the game came, or, right after that, back to what it was. Graphics wait for Apply as ever. */
+  /** One setting back to how the game came, or, right after that, back to what it was. */
   private resetRow(r: Row & Base): void {
     const was = this.changed(r) ? undefined : this.undo.get(r.id);
     if (was) this.undo.delete(r.id); else this.undo.set(r.id, r.paths.map((p) => structuredClone(this.val(p))));
-    r.paths.forEach((p, i) => this.put(r, p, was ? was[i] : structuredClone(getP(this.def, p))));
-    if (!r.stage) { this.hooks.layoutChanged(); this.hooks.renderChanged(); this.hooks.audioChanged(); this.hooks.setOverlay(this.t.debug.overlay); }
+    r.paths.forEach((p, i) => this.put(p, was ? was[i] : structuredClone(getP(this.def, p))));
+    this.hooks.layoutChanged(); this.hooks.renderChanged(); this.hooks.audioChanged(); this.hooks.setOverlay(this.t.debug.overlay);
     this.render();
-  }
-
-  // ------------------------------------------------------------------ graphics apply / revert
-  private apply(): void {
-    if (!this.pending.size) return;
-    const before = new Map<string, any>();
-    for (const [p, v] of this.pending) { before.set(p, getP(this.t, p)); setP(this.t, p, v);  }
-    this.pending.clear();
-    saveTuningSoon(this.t);
-    this.hooks.renderChanged();
-    this.hooks.sound('confirm');
-    this.render();
-    // a graphics change can make the game hard to use: it puts itself back unless kept
-    let left = 10;
-    const revert = () => { for (const [p, v] of before) setP(this.t, p, v); saveTuningSoon(this.t); this.hooks.renderChanged(); this.closeModal(); this.render(); };
-    const m = this.modal(`<h3>Keep these graphics settings?</h3><p class="st-now">They’re on already, no restart needed: ${this.hooks.graphicsNow()}.</p><p>Going back to the old settings in <b class="st-count">${left}</b> s.</p>` +
-      `<div class="st-mbtns"><button class="st-btn" data-a="revert">Revert</button><button class="st-btn primary" data-a="keep">Keep</button></div>`);
-    clearInterval(this.revertTimer);
-    this.revertTimer = window.setInterval(() => {
-      left--;
-      const c = m.querySelector('.st-count'); if (c) c.textContent = String(left);
-      if (left <= 0) { clearInterval(this.revertTimer); revert(); }
-    }, 1000);
-    m.querySelector('[data-a=revert]')!.addEventListener('click', () => { clearInterval(this.revertTimer); revert(); });
-    m.querySelector('[data-a=keep]')!.addEventListener('click', () => { clearInterval(this.revertTimer); this.closeModal(); });
   }
 
   // ------------------------------------------------------------------ modals
@@ -237,9 +196,9 @@ export class SettingsScreen {
     return m;
   }
   private closeModal(): void { const m = this.el.querySelector<HTMLElement>('.st-modal'); if (m) { m.classList.remove('on'); m.innerHTML = ''; } }
-  private confirm(title: string, text: string, yes: string, onYes: () => void, no = 'Cancel', onNo?: () => void): void {
-    const m = this.modal(`<h3>${title}</h3><p>${text}</p><div class="st-mbtns"><button class="st-btn" data-a="no">${no}</button><button class="st-btn primary" data-a="yes">${yes}</button></div>`);
-    m.querySelector('[data-a=no]')!.addEventListener('click', () => { this.closeModal(); onNo?.(); });
+  private confirm(title: string, text: string, yes: string, onYes: () => void): void {
+    const m = this.modal(`<h3>${title}</h3><p>${text}</p><div class="st-mbtns"><button class="st-btn" data-a="no">Cancel</button><button class="st-btn primary" data-a="yes">${yes}</button></div>`);
+    m.querySelector('[data-a=no]')!.addEventListener('click', () => this.closeModal());
     m.querySelector('[data-a=yes]')!.addEventListener('click', () => { this.closeModal(); onYes(); });
   }
 
@@ -257,7 +216,6 @@ export class SettingsScreen {
       b.dataset.cat = c.id;
       b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[c.id] ?? ''}</svg><span>${c.name}</span>`;
       b.addEventListener('click', () => {
-        if (this.pending.size && c.id !== this.cat) { this.confirm('Apply graphics changes?', 'You changed graphics settings that haven’t been applied yet.', 'Apply', () => { this.apply(); this.cat = c.id; this.render(); }, 'Discard', () => { this.pending.clear(); this.cat = c.id; this.render(); }); return; }
         this.cat = c.id; this.hooks.sound('tap'); this.render(); this.body.scrollTop = 0;
       });
       this.rail.appendChild(b);
@@ -274,7 +232,7 @@ export class SettingsScreen {
     // body
     const c = this.catDef();
     const scroll = this.body.scrollTop;
-    this.body.innerHTML = `<header class="st-head"><h2>${c.name}</h2><p>${c.blurb}</p></header>`;
+    this.body.innerHTML = `<header class="st-head"><h2>${c.name}</h2>${c.blurb ? `<p>${c.blurb}</p>` : ''}</header>`;
     let group: HTMLElement | null = null;
     const newGroup = (label?: string, isAdv = false) => {
       group = document.createElement('section');
@@ -295,25 +253,16 @@ export class SettingsScreen {
     rc.addEventListener('click', () => { this.resetRows(c.rows); this.hooks.sound('confirm'); this.render(); });
     this.body.appendChild(rc);
     this.body.scrollTop = scroll;
-
-    // the apply bar: only while graphics changes wait
-    this.bar.classList.toggle('on', this.pending.size > 0);
-    this.bar.innerHTML = this.pending.size
-      ? `<span>${this.pending.size === 1 ? '1 graphics change' : `${this.pending.size} graphics changes`} not applied</span><button class="st-btn" data-a="cancel">Cancel</button><button class="st-btn primary" data-a="apply">Apply</button>`
-      : '';
-    this.bar.querySelector('[data-a=cancel]')?.addEventListener('click', () => { this.pending.clear(); this.hooks.sound('tap'); this.render(); });
-    this.bar.querySelector('[data-a=apply]')?.addEventListener('click', () => this.apply());
   }
 
   private rowEl(r: Exclude<Row, Head>): HTMLElement {
     const row = document.createElement('div');
-    row.className = `st-row st-${r.kind}` + (this.changed(r) ? ' mod' : '') + (r.stage && r.paths.some((p) => this.pending.has(p)) ? ' pend' : '');
+    row.className = `st-row st-${r.kind}` + (this.changed(r) ? ' mod' : '');
     row.dataset.id = r.id;
     // a setting that isn't as the game came says so with a way back, and once pressed, with a way to take that back
     const undo = !this.changed(r) && this.undo.has(r.id);
     const reset = r.paths.length ? `<button class="st-reset${undo ? ' undo' : ''}" aria-label="${undo ? 'Undo' : 'Reset'} ${r.label}"><svg viewBox="0 0 24 24"><path d="M5 5v5h5"/><path d="M5.5 10a7.5 7.5 0 111 6.5"/></svg>${undo ? 'Undo' : 'Reset'}</button>` : '';
-    const tags = (r.restart ? '<em class="st-tag">Restart</em>' : '') + (r.adv ? '' : '');
-    const label = `<div class="st-l"><b>${r.label}${tags}${reset}</b>${r.desc ? `<small>${r.desc}</small>` : ''}</div>`;
+    const label = `<div class="st-l"><b>${r.label}${reset}</b>${r.desc ? `<small>${r.desc}</small>` : ''}</div>`;
     const done = () => { r.after?.(); this.render(); };
     switch (r.kind) {
       case 'slider': {
@@ -323,9 +272,9 @@ export class SettingsScreen {
         const fill = () => inp.style.setProperty('--f', `${((+inp.value - r.min) / (r.max - r.min)) * 100}%`);
         fill();
         inp.addEventListener('input', () => {
-          const x = +inp.value; out.textContent = fmt(x); fill(); this.put(r, p, x);
+          const x = +inp.value; out.textContent = fmt(x); fill(); this.put(p, x);
           row.classList.toggle('mod', !same(x, getP(this.def, p)));
-          if (!r.stage) r.after?.();
+          if (!r.late) r.after?.();
         });
         inp.addEventListener('change', done);
         break;
@@ -334,8 +283,8 @@ export class SettingsScreen {
         const on = r.get ? r.get() : !!this.val(r.paths[0]);
         row.innerHTML = label + `<div class="st-c"><button class="st-switch${on ? ' on' : ''}" role="switch" aria-checked="${on}"><i></i></button></div>`;
         row.querySelector('.st-c button')!.addEventListener('click', () => {
-          if (r.set) r.set(!on); else this.put(r, r.paths[0], !on);
-          if (!r.stage) saveTuningSoon(this.t);
+          if (r.set) r.set(!on); else this.put(r.paths[0], !on);
+          saveTuningSoon(this.t);
           this.hooks.sound('select'); done();
         });
         break;
@@ -344,12 +293,12 @@ export class SettingsScreen {
         const cur = r.get ? r.get() : this.val(r.paths[0]);
         const cards = r.cards;
         row.innerHTML = label + `<div class="st-c"><div class="st-seg${cards ? ' st-cards' : ''}">` + r.options.map((o) =>
-          `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"><b>${o.label}</b>${cards?.[String(o.v)] ? `<small>${cards[String(o.v)]}</small>` : ''}</button>`).join('') +
+          `<button data-v="${String(o.v)}" class="${same(o.v, cur) ? 'on' : ''}"${o.off ? ' disabled' : ''}><b>${o.label}</b>${o.off || cards?.[String(o.v)] ? `<small>${o.off || cards![String(o.v)]}</small>` : ''}</button>`).join('') +
           (r.options.some((o) => same(o.v, cur)) ? '' : '<span class="st-custom">Custom</span>') + '</div></div>';
         row.querySelectorAll<HTMLButtonElement>('.st-c .st-seg button').forEach((b, i) => b.addEventListener('click', () => {
           const v = r.options[i].v;
-          if (r.set) r.set(v); else this.put(r, r.paths[0], v);
-          if (!r.stage) saveTuningSoon(this.t);
+          if (r.set) r.set(v); else this.put(r.paths[0], v);
+          saveTuningSoon(this.t);
           this.hooks.sound('select'); done();
         }));
         break;
@@ -373,61 +322,65 @@ export class SettingsScreen {
   private spec(): Category[] {
     const t = this.t, h = this.hooks;
     // composite controls: one player-facing choice standing for several numbers
-    const rowSet = (row: Base, values: Record<string, any>) => { for (const [p, v] of Object.entries(values)) this.put(row, p, v); };
-    const qualityRow: Seg = {
-      kind: 'seg', id: 'quality', label: 'Graphics quality', stage: true, restart: false,
-      desc: 'Auto finds the best picture your phone can hold and keeps it there. Or pick one yourself: it stays until you change it.',
-      paths: ['render.auto', 'render.dynamicResolution', 'render.minScale', 'render.maxDpr', 'render.msaa', 'render.sharpen'],
-      options: [{ v: 'auto', label: 'Auto' }, { v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' }],
-      cards: { auto: 'Suits your phone', low: 'Smoothest, softest', medium: 'Balanced', high: 'Crisp', ultra: 'Sharpest, heaviest' },
-      get: () => (this.val('render.auto') ? 'auto' : undefined) ?? Object.keys(QUALITY).find((k) => Object.entries(QUALITY[k]).every(([f, v]) => same(this.val('render.' + f), v))) ?? 'custom',
-      // back on Auto, the numbers by hand go back to how the game came
-      set: (v) => rowSet(qualityRow, { 'render.auto': v === 'auto', ...Object.fromEntries(Object.entries(v === 'auto' ? QUALITY.high : QUALITY[v as string]).map(([f, x]) => ['render.' + f, x])) }),
+    const rowSet = (values: Record<string, any>) => { for (const [p, v] of Object.entries(values)) this.put(p, v); };
+    const drawn = () => h.renderChanged(), adjusting = () => t.render.adjust;
+    const nowRow: Custom = {
+      kind: 'custom', id: 'now', label: '', paths: [], build: () => {
+        const { is, why } = h.graphicsNow(), d = document.createElement('div');
+        d.className = 'st-now';
+        d.innerHTML = `<small>In use now</small><p>${is.map((x) => `<b>${x}</b>`).join('')}</p>${why ? `<em>${why}</em>` : ''}`;
+        return d;
+      },
     };
-    const byHand = () => !this.val('render.auto');
+    const qualityRow: Seg = {
+      kind: 'seg', id: 'quality', label: 'Graphics quality', paths: ['render.maxDpr', 'render.sharpen', 'render.renderScale'], after: drawn,
+      get options() { const off = h.ultra(); return [{ v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra', off: qualityOf(t.render) === 'ultra' ? '' : off }]; },
+      cards: { low: 'Lightest', medium: 'Balanced', high: 'Crisp', ultra: 'Sharpest, heavy' },
+      get: () => qualityOf(t.render) ?? 'custom',
+      set: (v) => rowSet({ ...Object.fromEntries(Object.entries(QUALITY[v as QualityName]).map(([f, x]) => ['render.' + f, x])), 'render.renderScale': 1 }),
+    };
     const fpsRow: Seg = {
-      kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'],
-      get desc() { return `Auto locks to the fastest rate your phone holds without stutter. ${h.autoSays()}`; },
-      get options() { return [{ v: 0, label: 'Auto' }, ...h.frameRates().map((x) => ({ v: x, label: String(x) }))]; },
-      // a pick this screen can't show (it was made on a faster one) reads as the one in use
-      get: () => { const f = this.val('render.fps') as number, r = h.frameRates(); return !f ? 0 : r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
-      set: (v) => { this.put(fpsRow, 'render.fps', v); h.renderChanged(); },
+      kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'], after: drawn, cards: {},
+      // the rates this screen can't reach are there too, and say so
+      get options() { const top = h.topRate(); return [...h.frameRates().map((x) => ({ v: x, label: String(x) })).reverse(), ...[90, 120].filter((x) => x > top + 1).map((x) => ({ v: x, label: String(x), off: `Your screen shows ${top}` }))]; },
+      // a pick this screen can't show (it was made on another one) reads as the one in use
+      get: () => { const f = t.render.fps, r = h.frameRates(); return r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
     };
     const shakeRow: Seg = {
       kind: 'seg', id: 'shake', label: 'Screen shake', desc: 'How much shots, hits and landings shake the view.', paths: ['feel.shake', 'feel.landingDip'],
       options: [{ v: 0, label: 'Off' }, { v: 0.5, label: 'Reduced' }, { v: 1, label: 'Full' }],
       get: () => (same(t.feel.shake, t.feel.landingDip) ? t.feel.shake : -1),
-      set: (v) => rowSet(shakeRow, { 'feel.shake': v, 'feel.landingDip': v }),
+      set: (v) => rowSet({ 'feel.shake': v, 'feel.landingDip': v }),
     };
     const assistRow: Seg = {
       kind: 'seg', id: 'assist', label: 'Aim assist', desc: 'Slows your aim a little as it crosses an enemy. It never moves your aim for you.', paths: ['aimAssist.enabled', 'aimAssist.strength'],
       options: [{ v: 0, label: 'Off' }, { v: 0.25, label: 'Light' }, { v: 0.45, label: 'Standard' }, { v: 0.65, label: 'Strong' }],
       get: () => (t.aimAssist.enabled ? t.aimAssist.strength : 0),
-      set: (v) => rowSet(assistRow, v === 0 ? { 'aimAssist.enabled': false } : { 'aimAssist.enabled': true, 'aimAssist.strength': v }),
+      set: (v) => rowSet(v === 0 ? { 'aimAssist.enabled': false } : { 'aimAssist.enabled': true, 'aimAssist.strength': v }),
     };
     const diffRow: Seg = {
       kind: 'seg', id: 'difficulty', label: 'Bot difficulty', desc: 'How quickly bots react, how well they aim and how smart they play, in matches and practice.', paths: ['match.difficulty', 'bots.difficulty'],
       options: [{ v: 'easy', label: 'Easy' }, { v: 'normal', label: 'Normal' }, { v: 'hard', label: 'Hard' }],
-      get: () => t.match.difficulty, set: (v) => rowSet(diffRow, { 'match.difficulty': v, 'bots.difficulty': v }),
+      get: () => t.match.difficulty, set: (v) => rowSet({ 'match.difficulty': v, 'bots.difficulty': v }),
     };
     const comfortRow: Toggle = {
       kind: 'toggle', id: 'comfort', label: 'Comfort mode', desc: 'Turns off head bob, screen shake and the sprint zoom, and calms gun sway. For motion sickness.',
       paths: Object.keys(COMFORT),
       get: () => Object.entries(COMFORT).every(([p, v]) => same(getP(t, p), v)),
-      set: (on) => rowSet(comfortRow, on ? COMFORT : Object.fromEntries(Object.keys(COMFORT).map((p) => [p, getP(this.def, p)]))),
+      set: (on) => rowSet(on ? COMFORT : Object.fromEntries(Object.keys(COMFORT).map((p) => [p, getP(this.def, p)]))),
     };
     const bobRow: Toggle = {
       kind: 'toggle', id: 'bob', label: 'Head bob', desc: 'The view rises and falls with your steps.', paths: ['feel.headBob'],
-      get: () => t.feel.headBob > 0, set: (on) => this.put(bobRow, 'feel.headBob', on ? 1 : 0),
+      get: () => t.feel.headBob > 0, set: (on) => this.put('feel.headBob', on ? 1 : 0),
     };
     const sprintZoomRow: Toggle = {
       kind: 'toggle', id: 'sprintzoom', label: 'Sprint zoom', desc: 'The view widens a little while you sprint.', paths: ['feel.sprintFov'],
-      get: () => t.feel.sprintFov > 0, set: (on) => this.put(sprintZoomRow, 'feel.sprintFov', on ? 8 : 0),
+      get: () => t.feel.sprintFov > 0, set: (on) => this.put('feel.sprintFov', on ? 8 : 0),
     };
     const peekBtnRow: Toggle = {
       kind: 'toggle', id: 'peek-btns', label: 'Peek buttons', desc: 'Show the two peek buttons on screen. Place them in Customize.', paths: ['hud.leanL.visible', 'hud.leanR.visible'], after: () => h.layoutChanged(),
       get: () => t.hud.leanL?.visible !== false && t.hud.leanR?.visible !== false,
-      set: (on) => { if (t.hud.leanL) this.put(peekBtnRow, 'hud.leanL.visible', on); if (t.hud.leanR) this.put(peekBtnRow, 'hud.leanR.visible', on); },
+      set: (on) => { if (t.hud.leanL) this.put('hud.leanL.visible', on); if (t.hud.leanR) this.put('hud.leanR.visible', on); },
     };
     const gyroOn = () => t.gyro.mode !== 'off';
     const layout = () => h.layoutChanged();
@@ -508,21 +461,21 @@ export class SettingsScreen {
         ],
       },
       {
-        id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: 'Picture quality, frame rate, field of view and camera motion. Quality changes wait for Apply.',
+        id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: '',
         rows: [
-          { kind: 'head', id: 'gr-q', label: 'Quality', paths: [] },
-          qualityRow, fpsRow,
+          nowRow, qualityRow, fpsRow,
+          { kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', desc: 'Smooth edges. Off gives the phone less to draw.', paths: ['render.msaa'], after: drawn },
+          { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
           { kind: 'toggle', id: 'gun', label: 'Show your gun', desc: 'Hide it for a clearer view; you still see sights when aiming.', paths: ['feel.viewmodel'] },
           shakeRow, bobRow, sprintZoomRow,
-          { kind: 'head', id: 'gr-adv', label: 'Rendering', adv: true, paths: [], when: byHand },
-          { kind: 'toggle', id: 'drs', adv: true, stage: true, label: 'Dynamic resolution', desc: 'Lowers the resolution for a moment when a frame runs long, so the frame rate holds.', paths: ['render.dynamicResolution'], when: byHand },
-          { kind: 'slider', id: 'minscale', adv: true, stage: true, label: 'Lowest resolution', desc: 'The furthest dynamic resolution may drop, as a share of full.', paths: ['render.minScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => byHand() && !!this.val('render.dynamicResolution') },
-          { kind: 'slider', id: 'scale', adv: true, stage: true, label: 'Fixed resolution', desc: 'The resolution used when dynamic resolution is off.', paths: ['render.renderScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, when: () => byHand() && !this.val('render.dynamicResolution') },
-          { kind: 'slider', id: 'dpr', adv: true, stage: true, label: 'Pixel density cap', desc: 'Most pixels drawn per screen point. Your screen goes up to 3; 2 looks nearly as sharp for far less work.', paths: ['render.maxDpr'], min: 1, max: 3, step: 0.25, fmt: (v) => `${v}×`, when: byHand },
-          { kind: 'toggle', id: 'msaa', adv: true, stage: true, label: 'Anti-aliasing (MSAA)', desc: 'Smooths jagged edges. Costs some performance.', paths: ['render.msaa'], when: byHand },
-          { kind: 'slider', id: 'sharpen', adv: true, stage: true, label: 'Sharpening', desc: 'Brings back detail when the resolution drops.', paths: ['render.sharpen'], min: 0, max: 1, step: 0.05, fmt: pct, when: byHand },
+          { kind: 'head', id: 'gr-adv', label: 'Rendering', adv: true, paths: [] },
+          { kind: 'slider', id: 'dpr', adv: true, late: true, label: 'Pixel density', desc: 'Pixels drawn per screen point. Your screen goes up to 3; 2 looks nearly as sharp for far less work.', paths: ['render.maxDpr'], min: 1, max: 3, step: 0.25, fmt: (v) => `${v}×`, after: drawn },
+          { kind: 'slider', id: 'sharpen', adv: true, late: true, label: 'Sharpening', paths: ['render.sharpen'], min: 0, max: 1, step: 0.05, fmt: pct, after: drawn },
+          { kind: 'slider', id: 'scale', adv: true, late: true, label: 'Resolution', desc: 'A share of full.', paths: ['render.renderScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, after: drawn, when: () => !adjusting() && !t.render.dynamicResolution },
+          { kind: 'toggle', id: 'drs', adv: true, label: 'Dynamic resolution', desc: 'Lowers only the resolution, for a moment, when frames run late. Auto-adjust does this too.', paths: ['render.dynamicResolution'], after: drawn, when: () => !adjusting() },
+          { kind: 'slider', id: 'minscale', adv: true, late: true, label: 'Lowest resolution', desc: 'The furthest dynamic resolution may drop.', paths: ['render.minScale'], min: 0.4, max: 1, step: 0.01, fmt: pct, after: drawn, when: () => !adjusting() && t.render.dynamicResolution },
           { kind: 'head', id: 'gr-adv2', label: 'Camera and gun', adv: true, paths: [] },
           { kind: 'slider', id: 'adszoom', adv: true, label: 'Aim zoom', desc: 'How much aiming down sights magnifies (sniper scopes have their own).', paths: ['camera.adsZoom'], min: 1, max: 2.5, step: 0.05, fmt: (v) => `${v.toFixed(2)}×`, after: render },
           { kind: 'slider', id: 'vmfov', adv: true, label: 'Gun field of view', desc: 'Lower draws your gun bigger and closer.', paths: ['feel.viewmodelFov'], min: 35, max: 80, step: 1, fmt: (v) => `${v}°` },
@@ -594,7 +547,7 @@ export class SettingsScreen {
             });
             btns.querySelector('[data-a=imp]')!.addEventListener('click', () => {
               try {
-                mergeKnown(t, JSON.parse(io.value)); this.sanitize(); saveTuningSoon(t);
+                const o = JSON.parse(io.value); carryRender(o); mergeKnown(t, o); this.sanitize(); saveTuningSoon(t);
                 h.layoutChanged(); h.renderChanged(); h.audioChanged(); h.setOverlay(t.debug.overlay);
                 io.value = 'Imported.'; this.render();
               } catch (e) { io.value = 'Could not read that: ' + (e as Error).message; }

@@ -162,9 +162,11 @@ export interface Tuning {
     footsteps: boolean;
   };
   render: {
-    /** the game picks the graphics to suit the phone (game/autoTune.ts); the numbers below wait until it doesn't */
-    auto: boolean;
-    /** frames a second to lock to; 0 lets the game pick */
+    /** auto-adjust (game/autoTune.ts): off, nothing below ever changes by itself */
+    adjust: boolean;
+    /** false until there is a pick for this phone: the game's own first one (main.ts), or the player's */
+    picked: boolean;
+    /** frames a second to lock to; 0 before there is a pick */
     fps: number;
     dynamicResolution: boolean;
     /** fixed render scale when dynamic resolution is off; start scale when on */
@@ -286,7 +288,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { auto: true, fps: 0, dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
+    render: { adjust: false, picked: false, fps: 0, dynamicResolution: false, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,
@@ -327,9 +329,24 @@ export function mergeKnown(dst: any, src: any): void {
   }
 }
 
-/** saved graphics that are still as the game came: nobody chose them */
-export function untouched(saved: any, def: Tuning['render']): boolean {
-  return (['dynamicResolution', 'renderScale', 'minScale', 'maxDpr', 'msaa', 'sharpen'] as const).every((k) => saved[k] === undefined || saved[k] === def[k]);
+/** graphics saved before 25 Dec that are still as the game came: nobody chose them */
+function untouched(r: any): boolean {
+  const came: Record<string, unknown> = { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 };
+  return Object.keys(came).every((k) => r[k] === undefined || r[k] === came[k]);
+}
+
+/**
+ * 26 Dec: graphics are one pick that stays, with auto-adjust as a switch of its own, off. A pick made by hand before
+ * then stays; what the game chose itself becomes the first pick (main.ts). Saves from both sides look alike but for `adjust`.
+ */
+export function carryRender(o: any): void {
+  const r = o?.render;
+  if (!r || typeof r !== 'object' || 'adjust' in r) return;
+  const byHand = typeof r.auto === 'boolean' ? !r.auto : !untouched(r);
+  if (byHand) r.picked = true; else for (const k of ['maxDpr', 'msaa', 'sharpen', 'renderScale']) delete r[k];
+  // the old Medium drew twice the pixels and let go of half of them in a fight: it is the new one now
+  if (r.maxDpr === 2 && r.msaa === false && r.sharpen === 0.5) r.maxDpr = 1.75;
+  delete r.dynamicResolution; delete r.minScale;
 }
 
 export function loadTuning(): Tuning {
@@ -351,17 +368,14 @@ export function loadTuning(): Tuning {
         if (Array.isArray(o.hudSlots)) for (const sl of o.hudSlots) shrink(sl?.items);
         delete o.weapons;
       }
-      // 22 Dec: the picture stays crisp: dynamic resolution never drops below 85%
-      if (!(o.rev >= 5) && o.render && typeof o.render.minScale === 'number' && o.render.minScale < 0.85) o.render.minScale = 0.85;
-      // 25 Dec: the game can pick the graphics itself. Whoever had chosen something keeps exactly that
-      if (!(o.rev >= 6) && o.render && typeof o.render === 'object') o.render.auto = untouched(o.render, t.render);
+      carryRender(o);
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
     else {
       // carry v1 settings over (look, HUD layout, gyro...), but not movement
       const old = localStorage.getItem('aural.tuning.v1');
-      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; if (o.render) o.render.auto = untouched(o.render, t.render); mergeKnown(t, o); }
+      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; carryRender(o); mergeKnown(t, o); }
     }
   } catch { /* corrupt storage: keep defaults */ }
   return t;

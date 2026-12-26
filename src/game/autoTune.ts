@@ -1,5 +1,5 @@
 /**
- * Picks the graphics and the frame rate a phone can really hold, and locks the game to it.
+ * Locks the game to a frame rate the screen can show evenly and, with auto-adjust on, to one the phone can really hold.
  *
  * A web page can't set the screen's refresh rate, only leave refreshes out, so the rates on offer are whole
  * fractions of what the screen runs at: 120, 60, 40 and 30 on a 120 Hz screen, 60 and 30 on a 60 Hz one. Drawing
@@ -9,9 +9,11 @@
  * There is no way to ask the GPU how busy it is, so the evidence is how many frames were shown against how many
  * should have been, in windows of two seconds of play. Dynamic resolution (resolution.ts) answers first, within
  * a second. When it is at its floor and the phone falls short for most of the last half minute, one thing gives way:
- * first the graphics, and only then the frame rate. Going back up needs a clean stretch and a calm moment, is tried
+ * first the graphics, and only then the frame rate, and never above what the player picked. Going back up needs a clean stretch and a calm moment, is tried
  * once a match, and waits twice as long after every time it fails, so a phone at its limit (or one slowly getting
  * warm) settles instead of going up and down.
+ *
+ * With auto-adjust off, which is how the game comes, none of that happens: the pick stays as it is.
  *
  * Power saving is not a slow phone. Low Power Mode halves an iPhone's screen to 30, which looks just like a phone that
  * draws every other frame too late, so before anything gives way the screen itself is timed. While it runs slower than
@@ -20,20 +22,10 @@
  * Pure numbers in, decisions out: no page, no clock, so tests play whole matches on made-up phones.
  */
 
-/** What a graphics step means to the renderer: the same numbers as the presets in Settings. */
-export interface Graphics { dynamicResolution: boolean; renderScale: number; minScale: number; maxDpr: number; msaa: boolean; sharpen: number;
-  /** the map drawn the lighter way (worldMesh.ts) */
-  light?: boolean;
-  /** without anti-aliasing: slanted edges smoothed in the last step, everything else still sharpened */
-  smooth?: boolean }
-export const LEVELS: { name: string; g: Graphics }[] = [
-  { name: 'High', g: { dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 } },
-  { name: 'High (lighter)', g: { dynamicResolution: true, renderScale: 1, minScale: 0.75, maxDpr: 2, msaa: false, sharpen: 0.45, light: true, smooth: true } },
-  { name: 'Medium', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 1.75, msaa: false, sharpen: 0.5, light: true, smooth: true } },
-  { name: 'Low', g: { dynamicResolution: true, renderScale: 1, minScale: 0.6, maxDpr: 1.5, msaa: false, sharpen: 0.55, light: true, smooth: true } },
-];
+import { LEVELS, type Graphics } from './graphics';
+
 const LAST = LEVELS.length - 1;
-/** the picture stays crisp when the next rate down is still 60 or so: no further down than this for more frames than that */
+/** more frames than 60 are only tried for with a picture at least this good */
 const CRISP = 1;
 
 const WINDOW_MS = 2000;
@@ -74,11 +66,15 @@ export function guessLevel(gpu: string): number {
 }
 
 /** What is kept from one start to the next. top: the fastest this screen has been seen to run; low: starts in a row it ran slower than that. */
-export interface Saved { v: 2; gpu: string; build: string; level: number; fps: number; top: number; low: number; fails: Record<string, number>; note?: string }
+export interface Saved { v: 2; gpu: string; build: string; level: number; fps: number; top: number; low: number; fails: Record<string, number>;
+  /** the player's pick it was found under */
+  pick?: string }
 export interface Choice {
-  /** the player lets the game pick the graphics */
-  graphics: boolean;
-  /** the frame rate the player picked, 0 to let the game pick */
+  /** the auto-adjust switch: off, nothing here ever changes the pick */
+  adjust: boolean;
+  /** the graphics step the player picked (levelOf in graphics.ts) */
+  level: number;
+  /** the frame rate the player picked, 0 before there is one */
   fps: number;
 }
 
@@ -93,15 +89,19 @@ export class AutoTune {
   wantProbe = false;
   /** set when the game itself, not drawing, takes most of the frame: lighter graphics won't help */
   busyCode = false;
-  private choice: Choice = { graphics: true, fps: 0 };
-  /** the rate the game itself is after (the player's pick doesn't touch it): kept as it is while the screen runs slower to save power */
+  private choice: Choice = { adjust: true, level: 0, fps: 0 };
+  private pick = '';
+  /** found by a version that picked the graphics itself: as good as measured */
+  known = false;
+  /** the first guess at this phone's step */
+  readonly guess: number;
+  /** the rate the game is after: kept as it is while the screen runs slower to save power */
   private want: number;
   /** the fastest this screen has been seen to run (Hz), 0 before it has been timed; and how many starts in a row it ran slower */
   private top = 0;
   private low = 0;
   private counted = false;
   private fails: Record<string, number> = {};
-  private note = '';
 
   private t = 0; private shown = 0; private cpu = 0;
   private readonly recent: number[] = [];
@@ -117,45 +117,57 @@ export class AutoTune {
   private trial: { level: number; want: number; key: string; left: number; bad: number } | null = null;
 
   constructor(readonly gpu = '', readonly build = '', saved?: Saved | null, private readonly desktop = false) {
-    this.level = guessLevel(gpu);
+    this.level = this.guess = guessLevel(gpu);
     this.want = desktop ? 1000 : 60;
     // (saves of the first version could hold what a phone did in Low Power Mode as if it were the phone's best: left behind)
     if (saved && saved.v === 2 && saved.gpu === gpu) {
-      this.level = Math.min(LAST, Math.max(0, saved.level | 0));
+      this.level = Math.min(LAST, Math.max(-1, saved.level | 0));
       if (saved.fps >= 24) this.want = saved.fps;
       if (saved.top >= 50 && saved.top <= 400) this.refresh = this.top = saved.top;
       this.low = saved.low | 0;
+      this.known = saved.pick === undefined;
       // a new version may draw differently, so what failed before may be tried again
-      if (saved.build === build) { this.fails = { ...saved.fails }; this.note = saved.note ?? ''; }
+      if (saved.build === build) this.fails = { ...saved.fails };
+      this.pick = saved.pick ?? '';
     }
     this.settle();
   }
 
   /** (a step up still on trial has not been earned) */
-  save(): Saved { return { v: 2, gpu: this.gpu, build: this.build, level: this.trial?.level ?? this.level, fps: this.trial?.want ?? this.want, top: this.top, low: this.low, fails: { ...this.fails }, note: this.note }; }
+  save(): Saved { return { v: 2, gpu: this.gpu, build: this.build, level: this.trial?.level ?? this.level, fps: this.trial?.want ?? this.want, top: this.top, low: this.low, fails: { ...this.fails }, pick: this.pick }; }
 
   /**
    * The screen runs slower than this phone can: Low Power Mode, a battery saver, a hot phone. That is the phone's
    * doing and it ends, so nothing is judged by it and nothing learned from it. (Nobody sells a phone with a 30 Hz
    * screen, so one that says so is saving power even if it was never seen faster.)
    */
-  get saving(): boolean { return this.refresh < Math.max(this.top, 60) * 0.9; }
+  get saving(): boolean { return this.refresh < this.best * 0.9; }
 
   choose(c: Choice): void {
-    if (c.graphics === this.choice.graphics && c.fps === this.choice.fps) return;
+    if (c.adjust === this.choice.adjust && c.level === this.choice.level && c.fps === this.choice.fps) return;
     this.choice = { ...c };
+    // auto-adjust goes on from where it was with this very pick, and starts from the pick itself with any other
+    const pick = `${c.level}/${c.fps}`;
+    if (!c.adjust || pick !== this.pick) this.afresh(); else { this.level = Math.max(this.level, c.level); this.want = Math.min(this.want, c.fps); }
+    this.pick = pick;
     this.settle(); this.forget();
   }
 
   /** the rates this screen can show, fastest first */
   get rates(): number[] { return ratesFor(this.refresh); }
+  /** the screen at its best, whatever it runs at now (Hz), and the rates it can show then */
+  get best(): number { return Math.max(this.top, 60); }
+  get bestRates(): number[] { return ratesFor(this.best); }
+  /** the screen has been timed */
+  get timed(): boolean { return this.top > 0; }
+  get wanted(): number { return this.want; }
   /** draw on every how many-th refresh */
   get every(): number { return Math.max(1, Math.round(this.refresh / this.fps)); }
   /** time between drawn frames (ms) */
   get targetMs(): number { return (1000 / this.refresh) * this.every; }
   /** a frame that took longer than this missed its refresh (ms) */
   get lateMs(): number { return this.targetMs + 500 / this.refresh; }
-  get graphics(): Graphics { return LEVELS[this.level].g; }
+  get graphics(): Graphics { return LEVELS[Math.max(0, this.level)].g; }
 
   /** a rate this screen can show: the fastest that is no faster than `fps`, or its slowest */
   private under(fps: number): number { const r = this.rates; return r.find((x) => x <= fps + 1) ?? r[r.length - 1]; }
@@ -165,8 +177,15 @@ export class AutoTune {
     return u <= fps * 0.8 && up ? up : u;
   }
   /** the rate that is after, on the screen as it runs now */
-  private get own(): number { return this.want >= 58 ? this.near(this.want) : this.under(this.want); }
-  private settle(): void { this.fps = this.choice.fps ? this.under(this.choice.fps) : this.own; }
+  private get own(): number { return this.rate(this.want); }
+  /** what a picked frame rate comes to on this screen */
+  rate(fps: number): number { return fps >= 58 ? this.near(fps) : this.under(fps); }
+  private settle(): void { this.fps = this.own; }
+  /** back to the player's pick or, before there is one, to the first guess */
+  private afresh(): void {
+    this.level = this.choice.fps ? this.choice.level : this.guess; this.want = this.choice.fps || (this.desktop ? 1000 : 60);
+    this.fails = {}; this.trial = null;
+  }
 
   /** What a probe, or the screen itself, says it runs at. True when that is news. */
   setRefresh(hz: number): boolean {
@@ -177,7 +196,7 @@ export class AutoTune {
     if (first) this.top = top;
     else if (r > this.top * 1.1) {
       // faster than ever before, so all that was learned came from a phone saving power: from the start
-      this.top = r; this.level = guessLevel(this.gpu); this.want = this.desktop ? 1000 : 60; this.fails = {}; this.note = ''; this.trial = null;
+      this.top = r; this.afresh();
     } else if (!this.counted) {
       // set to a slower screen for good (three starts running), not to save power for an evening
       this.low = r >= 50 && r < this.top * 0.9 ? this.low + 1 : 0;
@@ -227,6 +246,7 @@ export class AutoTune {
    */
   frame(dtMs: number, cpuMs: number, scale: number, floor: number, calm: boolean): boolean {
     if (dtMs > 250) { this.pause(); return false; } // away, or a loading stall
+    if (!this.choice.adjust) return false;
     this.t += dtMs; this.shown++; this.cpu += cpuMs;
     if (this.t < WINDOW_MS) return calm && this.climb();
     const missing = 1 - (this.shown * this.targetMs) / this.t, cpu = this.cpu / this.shown, secs = this.t / 1000;
@@ -252,15 +272,13 @@ export class AutoTune {
   }
 
   private stepDown(): boolean {
-    const r = this.rates, slowest = r[r.length - 1], own = this.own, slower = r[r.indexOf(own) + 1] ?? slowest, was = this.key(this.level, this.fps);
-    if (this.choice.graphics && !this.busyCode && this.level < (!this.choice.fps && slower >= 58 && slower < own ? CRISP : LAST)) {
+    const r = this.rates, slowest = r[r.length - 1], own = this.own, was = this.key(this.level, this.fps);
+    if (!this.busyCode && this.level < LAST) {
       this.level++;
-      this.note = 'lighter';
-    } else if (!this.choice.fps && own > slowest) {
-      this.want = this.fps = slower;
+    } else if (own > slowest) {
+      this.want = this.fps = r[r.indexOf(own) + 1] ?? slowest;
       // there is more time for every frame now: some of the picture can come back
-      if (this.choice.graphics) this.level = this.busyCode ? this.level : Math.max(0, this.level - 2);
-      this.note = 'slower';
+      if (!this.busyCode) this.level = Math.max(this.choice.level, this.level - 2);
     } else return false;
     this.fail(was);
     this.steps++;
@@ -274,11 +292,11 @@ export class AutoTune {
 
   /** what a step up would be: the frame rate as far as 60 first, then the picture, then more frames than 60 */
   private next(): { level: number; fps: number } | null {
-    const r = this.rates, faster = this.choice.fps ? 0 : r[r.indexOf(this.own) - 1] ?? 0, gfx = this.choice.graphics;
+    const r = this.rates, most = this.choice.fps ? this.rate(this.choice.fps) : r[0], faster = this.own < most ? r[r.indexOf(this.own) - 1] ?? 0 : 0;
     if (faster && this.own < 58) return { level: this.level, fps: faster };
     // more than 60 only where the GPU is known to be a fast one: elsewhere the try itself would be a few seconds of stutter
-    const crisp = (!gfx || this.level <= CRISP) && guessLevel(this.gpu) === 0;
-    if (gfx && this.level > 0) {
+    const crisp = this.level <= Math.max(CRISP, this.choice.level) && this.guess === 0;
+    if (this.level > this.choice.level) {
       const up = { level: this.level - 1, fps: this.fps };
       // where the better picture didn't hold, more frames with the crisp one we have is still worth a try
       if (!faster || !crisp || !this.fails[this.key(up.level, up.fps)]) return up;
@@ -294,7 +312,7 @@ export class AutoTune {
     if (this.clean < Math.min(CLIMB_MAX_S, CLIMB_S * 2 ** (this.fails[key] ?? 0))) return false;
     this.trial = { level: this.level, want: this.want, key, left: TRIAL, bad: 0 };
     this.level = up.level;
-    if (!this.choice.fps && up.fps !== this.own) this.want = up.fps;
+    if (up.fps !== this.own) this.want = up.fps;
     this.settle();
     this.climbed = true;
     this.changed();
@@ -310,24 +328,18 @@ export class AutoTune {
       this.trial = null; this.changed();
       return true;
     }
-    if (--t.left <= 0) { this.trial = null; delete this.fails[t.key]; this.note = 'better'; }
+    if (--t.left <= 0) { this.trial = null; delete this.fails[t.key]; }
     return false;
   }
 
   /** a new match: one step up may be tried again, and the clean stretch goes on counting */
   matchStart(): void { this.climbed = false; this.pause(); this.skip = 1; this.recheck(); if (this.saving) this.wantProbe = true; }
 
-  /** In words for Settings: what is in use now, and why. */
+  /** In words for Settings: why what is drawn now isn't what was picked. Empty when it is. */
   say(): string {
-    const { graphics, fps } = this.choice;
-    if (this.saving) return `Now ${this.fps} fps: your phone is saving power and runs its screen at ${this.refresh}. When that ends, Aural goes back to ${graphics ? `${LEVELS[this.level].name} graphics at ` : ''}${fps || (this.want > 400 ? this.top : this.want)} fps by itself.`;
-    const faster = this.rates[this.rates.indexOf(this.fps) - 1];
-    const now = `Now ${this.fps} fps on your ${this.refresh} Hz screen` + (graphics ? `, with ${LEVELS[this.level].name} graphics` : '');
-    const why = this.busyCode ? ', as much as this phone’s processor can keep up with'
-      : fps ? (graphics && this.note === 'lighter' ? ', the best picture that holds it' : '')
-        : this.note === 'slower' && faster ? `: ${faster} wasn’t steady here`
-          : graphics && this.note === 'lighter' ? ', the best picture that holds it' : '';
-    return `${now}${why}.`;
+    const most = this.choice.fps || Math.min(this.want, this.best);
+    if (this.saving) return `Your phone is saving power, so its screen runs at ${this.refresh}. When that ends, Aural goes back to ${most} fps by itself.`;
+    return this.choice.adjust && this.choice.fps && (this.level > this.choice.level || this.fps < this.rate(this.choice.fps)) ? 'Auto-adjust lowered this to keep play smooth.' : '';
   }
 }
 

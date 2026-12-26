@@ -235,7 +235,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-group h4 em { font-style: normal; color: var(--gold); border: 1px solid rgba(255, 201, 74, 0.4); padding: 2px 5px; letter-spacing: 0.057em; }
 .st-advgroup { padding-left: 10px; border-left: 2px solid rgba(255, 201, 74, 0.25); }
 .st-row { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 9px 12px; margin-bottom: 3px; background: rgba(255, 255, 255, 0.035); clip-path: var(--cut-s); }
-.st-row.pend { background: rgba(255, 201, 74, 0.08); }
 .st-l { flex: 1; min-width: 0; }
 .st-l b { display: flex; align-items: center; gap: 7px; font: 600 13px/1.2 var(--display); letter-spacing: 0.05em; }
 .st-l small { display: block; margin-top: 3px; font: 500 11px/1.35 var(--display); color: var(--mute); }
@@ -245,7 +244,6 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-reset.undo { color: var(--ally); }
 .st-reset::after { content: ''; position: absolute; inset: -14px -10px; }
 .st-reset svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.st-tag { font: 700 9.5px/1 var(--display); font-style: normal; letter-spacing: 0.054em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255, 201, 74, 0.45); padding: 2px 4px; }
 .st-c { flex: none; display: flex; align-items: center; gap: 10px; }
 .st-slider .st-c { width: min(44%, 300px); }
 .st-slider input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 28px; background: none; margin: 0; }
@@ -269,16 +267,22 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-c .st-cards button b { font: 700 13px/1 var(--display); letter-spacing: 0.052em; }
 .st-c .st-cards button small { font: 500 10px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: inherit; opacity: 0.75; }
 .st-c .st-cards button.on { background: linear-gradient(180deg, rgba(255, 201, 74, 0.22), rgba(255, 201, 74, 0.06)); color: var(--text); border-color: var(--gold); }
+.st-c .st-cards button:disabled { opacity: 0.42; }
+/* what is drawn right now, at a glance */
+.st-row[data-id=now] { min-height: 0; background: none; padding: 0 0 2px; }
+.st-row[data-id=now] > .st-l { display: none; }
+.st-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.st-now > small { font: 600 10.3px/1 var(--display); letter-spacing: 0.071em; text-transform: uppercase; color: var(--ally); }
+.st-now p { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; }
+.st-now b { font: 600 13px/1.2 var(--display); letter-spacing: 0.03em; }
+.st-now b + b::before { content: ''; display: inline-block; width: 3px; height: 3px; margin: 0 9px; vertical-align: middle; background: var(--faint); }
+.st-now em { flex: 1 1 100%; font: 500 11px/1.35 var(--display); font-style: normal; color: var(--gold); }
 .st-btn { padding: 9px 14px; border: 1px solid var(--line-hi); background: rgba(255, 255, 255, 0.05); color: var(--text); font: 600 10.5px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; clip-path: var(--cut-s); }
 .st-btn.primary { border-color: transparent; background: linear-gradient(180deg, #ffd56e, var(--gold)); color: #1b1405; }
 .st-btn:active, .st-c .st-seg button:active, .st-cat:active, .st-switch:active { transform: scale(0.97); }
 .st-status { font: 500 11px/1.3 var(--display); color: var(--mute); max-width: 180px; }
 .st-resetcat[hidden] { display: none; }
 .st-resetcat:not([hidden]) { display: block; margin: 16px 0 0; padding: 8px 0; border: 0; background: none; color: var(--mute); font: 600 10px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
-.st-bar { grid-column: 2; display: none; align-items: center; gap: 8px; padding: 10px calc(var(--sa-r) + 18px) calc(var(--sa-b) + 10px) 22px;
-  border-top: 1px solid rgba(255, 201, 74, 0.35); background: rgba(20, 16, 6, 0.92); }
-.st-bar.on { display: flex; animation: ss-fade 0.2s both; }
-.st-bar span { margin-right: auto; font: 600 11px/1 var(--display); letter-spacing: 0.052em; text-transform: uppercase; color: var(--gold); }
 .st-modal { display: none; position: absolute; inset: 0; z-index: 2; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6); }
 .st-modal.on { display: flex; animation: ss-fade 0.18s both; }
 .st-mcard { width: min(420px, calc(86 * var(--vw))); padding: 18px 20px; background: var(--ink-2); border: 1px solid var(--line-hi); clip-path: var(--cut); }

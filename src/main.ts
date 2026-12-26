@@ -6,7 +6,7 @@ import './style.css';
 import './ui/theme.css';
 import { Color, Vector3 } from 'three';
 import { registerSW } from 'virtual:pwa-register';
-import { loadTuning, saveTuningSoon } from './config/tuning';
+import { loadTuning, mergeKnown, saveTuningSoon } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
@@ -51,7 +51,8 @@ import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
-import { AutoTune, dueNow, type Graphics, LEVELS, RefreshMeter, type Saved } from './game/autoTune';
+import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
+import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import { fullScreen } from './platform/fullscreen';
 import { PlayLog } from './game/playLog';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
@@ -95,6 +96,12 @@ window.addEventListener('unhandledrejection', (e) => showError('Unhandled: ' + S
 
 const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
+// a graphics change that took the page down within its first seconds is not tried again: back to what was on before it
+const TRY_KEY = 'aural:trying';
+try {
+  const before = localStorage.getItem(TRY_KEY);
+  if (before) { localStorage.removeItem(TRY_KEY); mergeKnown(tuning.render, JSON.parse(before)); saveTuningSoon(tuning); }
+} catch { /* private mode */ }
 suppressGestures();
 rotateOverlay();
 document.documentElement.classList.toggle('android', isAndroid);
@@ -114,8 +121,16 @@ gfx.scene.add(world.mesh);
 const AUTO_KEY = 'aural:auto';
 const auto = new AutoTune(gfx.gpuName, __BUILD_ID__.split(' ')[0], (() => { try { return JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null') as Saved | null; } catch { return null; } })(),
   !matchMedia('(pointer: coarse)').matches && !isIOS);
+/** Graphics for a phone that has none picked yet: what was found for it before, or a first guess. measurePhone checks a guess. */
+const phonePick = () => ({ ...pickFor(Math.max(0, phoneLevel)), renderScale: 1, dynamicResolution: false, minScale: 0.85, fps: phoneFps });
+let phoneLevel = auto.level, phoneFps = auto.wanted;
+if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tuning.render, g); tuning.render.picked = auto.known; tuning.render.fps ||= fps; saveTuningSoon(tuning); }
+else tuning.render.fps ||= phoneFps;
+auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
+/** what the renderer is given: the pick itself, or as far below it as auto-adjust has gone */
+const lookNow = (): Graphics => (tuning.render.adjust && auto.level > levelOf(tuning.render) ? auto.graphics : lookOf(tuning.render, tuning.render.adjust));
 // decided before anything is built, so only one set of the map's shaders is
-if (tuning.render.auto && auto.graphics.light) world.setLight(true);
+if (lookNow().light) world.setLight(true);
 let bakeMs = -1;
 world.baked.then((ms) => { bakeMs = ms; });
 let texturesReady = false;
@@ -259,9 +274,9 @@ function probeScreen(n: number): void { probing = n + 2; probeOf = n; probed = t
 function keepAuto(): void { try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto.save())); } catch { /* private mode */ } }
 /** The renderer takes on what was picked. (New buffers cost a frame or so; it only ever goes up at a calm moment, and down on a phone that is late anyway.) */
 function useAuto(): void {
-  const g: Graphics = tuning.render.auto ? auto.graphics : tuning.render, was = gfx.look;
+  const g = lookNow(), was = gfx.look;
   const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
-  gfx.fineDpr = tuning.render.auto && auto.level >= 2 ? 2 : 3;
+  gfx.fineDpr = g.maxDpr < 2 ? 2 : 3;
   gfx.look = g;
   world.setLight(!!g.light, (m) => gfx.ready(m));
   if (heavy) gfx.resize();
@@ -270,7 +285,7 @@ function useAuto(): void {
 }
 /** Settings, or a restored save, changed the graphics or the frame rate. */
 function renderPicked(): void {
-  auto.choose({ graphics: tuning.render.auto, fps: tuning.render.fps });
+  auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
   drs.reset(1); pacer.reset();
   useAuto();
   gfx.resize();
@@ -283,14 +298,61 @@ async function lookAs(level: number): Promise<void> {
   await ready;
 }
 
+let drawnWith = JSON.stringify(tuning.render), tryFor = 0;
+const tried = () => { clearTimeout(tryFor); try { localStorage.removeItem(TRY_KEY); } catch { /* private mode */ } };
+addEventListener('pagehide', tried);
+/** The player changed something in Settings. On at once, and kept once the page has lived with it for a few seconds. */
+function renderChanged(): void {
+  const now = JSON.stringify(tuning.render);
+  if (now !== drawnWith) {
+    tuning.render.picked = true; saveTuningSoon(tuning);
+    try { if (!localStorage.getItem(TRY_KEY)) localStorage.setItem(TRY_KEY, drawnWith); } catch { /* private mode */ }
+    clearTimeout(tryFor); tryFor = window.setTimeout(tried, 6000);
+    drawnWith = JSON.stringify(tuning.render);
+  }
+  renderPicked(); keepAuto();
+}
+
+/** set while a phone's first pick is being measured: what the next lobby frame does before it is drawn */
+let measureNext: (() => void) | null = null, measuring = false;
+/**
+ * A new phone's first pick is a guess by its graphics chip, so once the lobby stands a few pictures are timed at match
+ * size, and the pick goes down until they fit. A fast phone is done after the first few (a tenth of a second); after
+ * that the pick is the player's and nothing moves it.
+ */
+async function measurePhone(): Promise<void> {
+  measuring = true;
+  const pick = await firstPick(auto.rates, Math.max(0, auto.level), async (level) => {
+    gfx.look = LEVELS[level].g;
+    await world.setLight(!!gfx.look.light, (m) => gfx.ready(m));
+    return new Promise<number>((done) => { measureNext = () => {
+      const scale = gfx.scale; gfx.look = LEVELS[level].g; gfx.scale = 1; gfx.setFine(false); gfx.timePicture(2);
+      const ms = Math.min(gfx.timePicture(4), gfx.timePicture(4), gfx.timePicture(4));
+      gfx.setFine(true); gfx.scale = scale; mark(`level ${level}: ${ms.toFixed(1)} ms a picture`); done(ms);
+    }; });
+  });
+  measuring = false;
+  if (!tuning.render.picked) {
+    phoneLevel = pick.level; if (pick.fps < 59) phoneFps = pick.fps;
+    Object.assign(tuning.render, phonePick()); tuning.render.picked = true; saveTuningSoon(tuning); drawnWith = JSON.stringify(tuning.render);
+    mark(`first pick: ${LEVELS[pick.level].name}, ${tuning.render.fps} fps`);
+  }
+  renderPicked(); keepAuto();
+}
+
 renderPicked();
 audioSettings();
 const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
-  renderChanged: () => renderPicked(),
-  frameRates: () => auto.rates,
-  autoSays: () => auto.say(),
-  graphicsNow: () => { const m = gfx.matchPicture; return `${m.width} × ${m.height} pixels in a match, anti-aliasing ${m.smooth ? 'on' : 'off'}, ${auto.fps} fps`; },
+  renderChanged: () => renderChanged(),
+  phonePick,
+  frameRates: () => auto.bestRates,
+  topRate: () => auto.best,
+  ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Same as High here' : auto.guess > 0 ? 'Too heavy here' : ''),
+  graphicsNow: () => {
+    const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
+    return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`], why: auto.say() };
+  },
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
@@ -577,7 +639,7 @@ async function startLab(): Promise<void> {
 
 /** what the game is locked to, for every set of figures */
 function picked(): object {
-  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: tuning.render.auto ? `auto: ${LEVELS[auto.level].name}` : 'picked by hand', fpsPicked: tuning.render.fps || 'auto' };
+  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
@@ -1029,6 +1091,8 @@ function frame(now: number): void {
     auto.pause();
     // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
     if ((!probed || (auto.wantProbe && !probing)) && boot?.finished !== false && menuFrames > 20) probeScreen(12);
+    // and on a phone that is new here, once: what a picture costs it
+    else if (!tuning.render.picked && !measuring && autoOn && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open) void measurePhone();
     return;
   }
   const cpu0 = performance.now();
@@ -1347,7 +1411,7 @@ function frame(now: number): void {
     o.pointers = controls.activePointers; o.speed = speed; o.grounded = p.grounded; o.accurate = accurate;
     o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}  bots ${sim.actors.length - 1} in view ${botsInView}  spread ${w.spread.toFixed(2)}°`;
     o.gyro = `${tuning.gyro.mode}${controls.gyroActive ? '' : ' (no access yet)'}  a ${controls.gyroRawA.toFixed(0)} b ${controls.gyroRawB.toFixed(0)} g ${controls.gyroRawG.toFixed(0)} deg/s`;
-    o.lock = `locked to ${auto.fps} of ${auto.refresh} Hz  ${tuning.render.auto ? LEVELS[auto.level].name : 'own graphics'}`;
+    o.lock = `locked to ${auto.fps} of ${auto.refresh} Hz  ${qualityOf(gfx.look) ?? 'own graphics'}`;
     o.pxPerCm = `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`;
     overlay.update(now, o);
   }
@@ -1803,6 +1867,7 @@ function menuFrame(now: number): void {
   sky.update(gfx.camera.position);
   gfx.vignette = 0;
   gfx.render(null);
+  if (measureNext) { const time = measureNext; measureNext = null; time(); gfx.render(null); }
   lobbyFrost(gfx.renderer.domElement, menuFrames, wide);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   const cv = gfx.renderer.domElement, cr = rectOf(cv);

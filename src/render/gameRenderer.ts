@@ -5,7 +5,7 @@ import {
   Vector2, WebGLRenderTarget,
 } from 'three';
 import type { Tuning } from '../config/tuning';
-import type { Graphics } from '../game/autoTune';
+import type { Graphics } from '../game/graphics';
 import { LOOK } from './look';
 import { mark } from '../debug/glitchLog';
 export { ResolutionController } from './resolution';

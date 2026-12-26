@@ -1436,7 +1436,7 @@ test('sights: every gun aimed in, and its reticle on the shot (screenshots of th
     await page.screenshot({ path: `test-results/screens/sight-${g}.png` });
     await expectAimAtShot(page, `gun ${g}`);
     // a phone under load draws fewer pixels: the mark must not move when it does
-    await page.evaluate(() => { const a = (window as any).__aural, r = a.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; a.gfx.look = r; }); // (Automatic keeps a set of its own)
+    await page.evaluate(() => { const a = (window as any).__aural, r = a.tuning.render; r.dynamicResolution = false; r.renderScale = 0.8; a.gfx.look = r; });
     await page.waitForFunction(() => { return (window as any).__aural.gfx.scale === 0.8; });
     await page.waitForTimeout(250);
     await expectAimAtShot(page, `gun ${g} at 80% resolution`);
@@ -1458,7 +1458,7 @@ for (const half of [0, 1]) test(`sights after dying ${half + 1} of 2: the mark i
     const how = ends[i % ends.length], g = guns[(i * 7 + 2) % guns.length], next = guns[(i * 5 + 1) % guns.length];
     await page.evaluate(([how, g, i]) => {
       const a = (window as any).__aural, p = a.sim.you, r = a.tuning.render;
-      r.dynamicResolution = false; r.renderScale = (how as string).includes('90%') ? 0.9 : [1, 0.9][(i as number) & 1];
+      r.dynamicResolution = false; r.renderScale = (how as string).includes('90%') ? 0.9 : [1, 0.9][(i as number) & 1]; a.gfx.look = r;
       a.sim.match.phaseEnd = a.sim.tick + 1e6; p.godMode = true; p.w.owned |= 1; p.w.gun[0] = g; p.w.slot = 0; a.sim.refillGuns(p); p.w.equipT = 0; p.w.reloadT = 0;
       a.controls.ads = /aimed|firing|leaning|new gun/.test(how as string); a.controls.fireHeld = /firing/.test(how as string);
     }, [how, g, i] as const);
@@ -1708,28 +1708,25 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await dmg.locator('.st-reset').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.game.damageNumbers)).toBe(false);
   await expect(st.locator('.st-row[data-id=spread] .st-reset')).toBeHidden();
-  // graphics: a preset waits for Apply, then asks to be kept
+  // graphics: on at once, and said so in a line; what this screen can't show is there, but not to be picked
+  const quality = st.locator('.st-row[data-id=quality]');
   await st.locator('.st-cat[data-cat=graphics]').click();
-  await st.locator('.st-row[data-id=quality] button[data-v=low]').click();
-  await expect(st.locator('.st-bar')).toHaveClass(/on/);
-  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(2);
+  await expect(quality.locator('button.on')).toHaveAttribute('data-v', 'high');
+  await expect(st.locator('.st-row[data-id=fps] .st-seg button')).toHaveText([/^30/, /^60/, /^90Your screen shows 60/, /^120Your screen shows 60/]);
+  await expect(st.locator('.st-row[data-id=fps] button[data-v="120"]')).toBeDisabled();
+  await expect(st.locator('.st-row[data-id=msaa] .st-switch')).toHaveClass(/on/);
+  await expect(st.locator('.st-row[data-id=adjust] .st-switch')).not.toHaveClass(/on/);
   await page.screenshot({ path: 'test-results/screens/settings-graphics.png' });
-  await st.locator('.st-bar [data-a=apply]').click();
-  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(1.5);
-  await expect(st.locator('.st-modal')).toHaveClass(/on/);
-  await st.locator('.st-modal [data-a=revert]').click();
+  await quality.locator('button[data-v=low]').click();
+  expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.maxDpr, r.msaa, r.dynamicResolution]; })).toEqual([1.5, false, false]);
+  await expect(st.locator('.st-now')).toContainText('Low');
+  // its Reset, and back
+  await quality.locator('.st-reset').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(2);
+  await quality.locator('.st-reset').click();
+  expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(1.5);
   // (Medium, not Ultra: CI's software renderer would crawl at 3x pixels after the reload below)
-  await st.locator('.st-row[data-id=quality] button[data-v=medium]').click();
-  await st.locator('.st-bar [data-a=apply]').click();
-  await st.locator('.st-modal [data-a=keep]').click();
-  expect(await page.evaluate(() => (window as any).__aural.tuning.render.msaa)).toBe(false);
-  // its Reset waits for Apply like any graphics change
-  await st.locator('.st-row[data-id=quality] .st-reset').click();
-  await expect(st.locator('.st-bar')).toHaveClass(/on/);
-  expect(await page.evaluate(() => (window as any).__aural.tuning.render.msaa)).toBe(false);
-  await st.locator('.st-row[data-id=quality] .st-reset').click();
-  await expect(st.locator('.st-bar')).not.toHaveClass(/on/);
+  await quality.locator('button[data-v=medium]').click();
   // a slider: field of view
   const fov = st.locator('.st-row[data-id=fov] input');
   await fov.evaluate((el: HTMLInputElement) => { el.value = '110'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
@@ -1739,6 +1736,8 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await expect(st.locator('.st-row[data-id=dpr]')).toBeVisible();
   await expect(st.locator('.st-cat')).toHaveCount(8);
   await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced.png' });
+  await st.locator('.st-row[data-id=dpr]').scrollIntoViewIfNeeded(); await page.locator('.st-body').evaluate((b) => { b.scrollTop = (b.querySelector('.st-advgroup') as HTMLElement).offsetTop - b.offsetTop; });
+  await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced-2.png' });
   await st.locator('.st-cat[data-cat=controls]').click();
   await page.screenshot({ path: 'test-results/screens/settings-controls-advanced.png' });
   await st.locator('.st-mode button[data-m=std]').click();

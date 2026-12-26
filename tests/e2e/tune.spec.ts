@@ -61,7 +61,7 @@ for (const [map, spots] of Object.entries(SPOTS)) {
   });
 }
 
-test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, then a steady 40, and Settings says so', async ({ page }) => {
+test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every frame gets lighter, then a steady 40, and Settings says so', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -76,9 +76,17 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
   expect(every.fps).toBe(60);
   expect(Math.abs(every.drawn - 12)).toBeLessThanOrEqual(1);
   // what the main loop would have reported on such a phone, without drawing it all here
+  const late = () => page.evaluate(() => { const t = (window as any).__aural.auto; for (let i = 0; i < 12000 && t.fps > 40; i++) { if (t.wantProbe) t.setRefresh(120); t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false); } return [t.fps, t.level]; });
+  // as the game comes, a pick stays a pick, and the resolution with it
+  expect(await late()).toEqual([60, 0]);
+  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx.look; return [g.dynamicResolution, g.renderScale, g.msaa]; })).toEqual([false, 1, true]);
+  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
+  await page.locator('.st-cat[data-cat=graphics]').click();
+  await page.locator('.st-row[data-id=adjust] .st-switch').click();
+  await page.locator('.st-close').click();
+  expect((await late())[0]).toBe(40);
   const after = await page.evaluate(() => {
     const a = (window as any).__aural, t = a.auto;
-    for (let i = 0; i < 12000 && t.fps > 40; i++) { if (t.wantProbe) t.setRefresh(120); t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false); }
     a.stepFrames(24, 1000 / 120); const n0 = a.stats.totalFrames; a.stepFrames(24, 1000 / 120);
     const r = { fps: t.fps, level: t.level, drawn: a.stats.totalFrames - n0, says: t.say(), rates: t.rates };
     // a refresh the lock would leave out is drawn after all when the canvas has just been emptied
@@ -106,10 +114,14 @@ test('frame rate lock: a 120 Hz phone that is late every frame gets lighter, the
   await page.locator('.ss-act[data-a=settings]').click();
   await page.locator('.st-cat[data-cat=graphics]').click();
   const row = page.locator('.st-row[data-id=fps]');
-  await expect(row.locator('.st-seg button')).toHaveText(['Auto', '120', '60', '40', '30']);
-  await expect(row).toContainText('Now 40 fps');
-  await page.screenshot({ path: 'test-results/screens/settings-fps-auto.png' });
-  // your pick always wins, at once, and is still there after a restart
+  await expect(row.locator('.st-seg button')).toHaveText(['30', '40', '60', '120']);
+  await expect(row.locator('button.on')).toHaveText('60'); // the pick stays the pick
+  const now = page.locator('.st-now');
+  await expect(now).toContainText('40 fps'); await expect(now).toContainText('Auto-adjust lowered this');
+  await page.screenshot({ path: 'test-results/screens/settings-adjusted.png' });
+  // your own pick, with nothing else touching it, at once, and still there after a restart
+  await page.locator('.st-row[data-id=adjust] .st-switch').click();
+  await expect(now).toContainText('60 fps'); await expect(now).not.toContainText('Auto-adjust');
   await row.locator('button[data-v="30"]').click();
   expect(await page.evaluate(() => { const a = (window as any).__aural; return [a.auto.fps, a.auto.every, a.tuning.render.fps]; })).toEqual([30, 4, 30]);
   await page.screenshot({ path: 'test-results/screens/settings-fps-picked.png' });
@@ -142,27 +154,34 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   const st = page.locator('.settings'), pick = async (v: string) => {
     await st.locator('.st-cat[data-cat=graphics]').click();
     await st.locator(`.st-row[data-id=quality] button[data-v=${v}]`).click();
-    await st.locator('.st-bar [data-a=apply]').click();
-    const says = await st.locator('.st-modal .st-now').innerText();
-    return says;
+    return st.locator('.st-now').innerText();
   };
-  const keep = () => st.locator('.st-modal [data-a=keep]').click();
   await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 60_000 });
   await page.locator('.ss-act[data-a=settings]').click();
-  expect(await pick('medium')).toMatch(/no restart needed.*anti-aliasing off/);
-  await page.screenshot({ path: 'test-results/screens/settings-applied.png' });
-  await keep(); expect((await gpu()).samples).toBe(0);
-  expect(await pick('ultra')).toMatch(/anti-aliasing on/);
-  await keep(); const ultra = await gpu(); expect(ultra.samples).toBe(4); if (ultra.far > 0) expect(ultra.far).toBe(8);
-  // Revert is as much a change as Apply
-  expect(await pick('low')).toMatch(/anti-aliasing off/); expect((await gpu()).samples).toBe(0);
-  await st.locator('.st-modal [data-a=revert]').click(); expect((await gpu()).samples).toBe(4);
+  expect(await pick('medium')).toMatch(/Medium[^]*Anti-aliasing off/);
+  expect((await gpu()).samples).toBe(0);
+  // anti-aliasing is a switch of its own, there for everybody
+  await st.locator('.st-row[data-id=msaa] .st-switch').click();
+  expect(await st.locator('.st-now').innerText()).toMatch(/Medium[^]*Anti-aliasing on/); expect((await gpu()).samples).toBe(4);
+  expect(await pick('high')).toMatch(/High[^]*Anti-aliasing on/);
+  await st.locator('.st-row[data-id=msaa] .st-switch').click(); expect((await gpu()).samples).toBe(0);
+  await expect(st.locator('.st-row[data-id=quality] button.on')).toHaveAttribute('data-v', 'high');
+  await page.locator('.st-body').screenshot({ path: 'test-results/screens/settings-aa-off.png' });
+  expect(await pick('ultra')).toMatch(/Ultra[^]*Anti-aliasing on/);
+  const ultra = await gpu(); expect(ultra.samples).toBe(4); if (ultra.far > 0) expect(ultra.far).toBe(8);
+  // a pick that took the page down in its first seconds is not tried again
+  await page.waitForTimeout(500); // (saved)
+  // (leaving the page in peace means it held, so the crash is put back after that)
+  await page.addInitScript(() => { if (sessionStorage.getItem('once')) return; sessionStorage.setItem('once', '1'); localStorage.setItem('aural:trying', JSON.stringify({ maxDpr: 1.5, msaa: false, sharpen: 0.55 })); });
+  await page.goto('./');
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60_000 });
+  expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.maxDpr, r.msaa, localStorage.getItem('aural:trying')]; })).toEqual([1.5, false, null]);
   // and in a match, where the picture's size changes too
   await page.goto('./?autostart&map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5 && (window as any).__aural.texturesReady(), null, { timeout: 90_000 });
   await page.evaluate(() => { const a = (window as any).__aural; a.sim.you.godMode = true; a.controls.onAction('settings'); });
-  await pick('low'); await keep(); const low = await gpu();
-  await pick('high'); await keep(); const high = await gpu();
+  await pick('low'); const low = await gpu();
+  await pick('high'); const high = await gpu();
   expect(low.samples).toBe(0); expect(high.samples).toBe(4);
   const dpr = await page.evaluate(() => window.devicePixelRatio);
   if (dpr >= 2) expect(high.width).toBeGreaterThan(low.width * 1.2);
@@ -198,5 +217,29 @@ test('low power mode: a screen halved to 30 in a match changes no graphics, save
   expect(low.says).toContain('saving power');
   expect(low.saved).toMatchObject({ fps: 60, level: was.level });
   expect(await after(60, 60)).toMatchObject({ hz: 60, fps: 60, level: was.level }); // one second
+  expect(errors).toEqual([]);
+});
+
+test('first pick: a new phone is measured once in the lobby, and gets what holds 60; after that it is left alone', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.waitForFunction(() => { const a = (window as any).__aural; return a?.bootDone?.() && a.texturesReady() && a.menuFrames() > 5; }, null, { timeout: 90_000 });
+  expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.picked, r.maxDpr, r.msaa, r.fps, r.adjust]; })).toEqual([false, 2, true, 60, false]);
+  // a phone that needs 20 ms a picture on High, and 11 on Medium
+  await page.evaluate(() => { const a = (window as any).__aural, g = a.gfx; a.looks = []; g.timePicture = () => { a.looks.push([g.look.maxDpr, g.look.msaa, g.width]); return g.look.msaa ? 20 : g.look.maxDpr === 2 ? 16 : 11; }; a.auto.setRefresh(60); a.autoRuns(true); });
+  await page.waitForFunction(() => (window as any).__aural.tuning.render.picked, null, { timeout: 120_000 });
+  const r = await page.evaluate(() => { const a = (window as any).__aural, r = a.tuning.render; a.autoRuns(false); return { r: [r.maxDpr, r.msaa, r.fps, r.adjust], look: [a.gfx.look.maxDpr, a.gfx.look.dynamicResolution], n: a.looks.length, widths: [...new Set(a.looks.map((x: any) => x[2]))] }; });
+  expect(r.r).toEqual([1.75, false, 60, false]); expect(r.look).toEqual([1.75, false]); expect(r.n).toBe(12); expect(r.widths.length).toBe(2);
+  // Settings shows it as any pick, not as something changed
+  await page.locator('.ss-act[data-a=settings]').click();
+  await page.locator('.st-cat[data-cat=graphics]').click();
+  await expect(page.locator('.st-row[data-id=quality] button.on')).toHaveAttribute('data-v', 'medium');
+  await expect(page.locator('.st-row.mod')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__aural?.tuning, null, { timeout: 60_000 });
+  expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.picked, r.maxDpr, r.msaa]; })).toEqual([true, 1.75, false]);
   expect(errors).toEqual([]);
 });

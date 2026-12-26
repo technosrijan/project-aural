@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { AutoTune, dueNow, guessLevel, LEVELS, RefreshMeter, ratesFor, snapHz, type Saved } from '../../src/game/autoTune';
+import { LEVELS } from '../../src/game/graphics';
+import { AutoTune, dueNow, guessLevel, RefreshMeter, ratesFor, snapHz, type Saved } from '../../src/game/autoTune';
 import { ResolutionController } from '../../src/render/resolution';
 import { Pacer } from '../../src/game/pacer';
 
@@ -110,7 +111,7 @@ describe('a lock each phone can hold', () => {
   it('does not try for more than 60 on a phone that is no flagship, unless the player picks it', () => {
     const a = new AutoTune('Adreno (TM) 650'); play(a, { hz: steady(120), cost: () => 9 }, 1500);
     expect(a.fps).toBe(60); expect(a.level).toBe(0);
-    a.choose({ graphics: true, fps: 120 }); expect(a.fps).toBe(120);
+    a.choose({ adjust: true, level: 0, fps: 120 }); expect(a.fps).toBe(120);
   });
   it('Low Power Mode halves the screen: 30 without blaming the graphics, and 60 again after it', () => {
     const a = new AutoTune('Apple GPU'), r = play(a, { hz: (s) => (s > 200 && s < 500 ? 30 : 60), cost: (_, k) => 9 + 6 * k * k }, 900);
@@ -179,26 +180,42 @@ describe('a rough patch is not a slow phone', () => {
 });
 
 describe('the player decides', () => {
-  it('a picked frame rate is never changed; Auto graphics may still get lighter to hold it', () => {
-    const a = new AutoTune('Adreno (TM) 650'); a.choose({ graphics: true, fps: 60 });
-    const r = play(a, { hz: steady(120), cost: (_, k) => 17.6 + 4.1 * k * k }, 600);
-    expect(a.fps).toBe(60); expect(r.log.every((x) => x.fps === 60)).toBe(true); expect(a.level).toBe(LEVELS.length - 1);
+  it('auto-adjust off, as the game comes: nothing ever moves, however slow the phone', () => {
+    const a = new AutoTune('Adreno (TM) 650'); a.choose({ adjust: false, level: 0, fps: 60 });
+    const r = play(a, { hz: steady(120), cost: () => 40 }, 600);
+    expect(r.log).toEqual([]); expect([a.fps, a.level]).toEqual([60, 0]); expect(a.say()).toBe('');
   });
-  it('picked graphics are never changed; Auto frame rate finds what they can hold', () => {
-    const a = new AutoTune('Adreno (TM) 650'); a.choose({ graphics: false, fps: 0 });
-    const r = play(a, { hz: steady(120), cost: () => 21 }, 600);
-    expect(a.fps).toBe(40); expect(new Set(r.log.map((x) => x.level)).size).toBe(1);
+  it('auto-adjust on: the picture gives way first, all of it, and only then the frame rate', () => {
+    const a = new AutoTune('Adreno (TM) 650'); a.choose({ adjust: true, level: 0, fps: 60 });
+    const r = play(a, { hz: steady(120), cost: (_, k) => 17.6 + 4.1 * k * k }, 600), first = r.log.findIndex((x) => x.fps < 60);
+    expect(r.log[first - 1].level).toBe(LEVELS.length - 1); expect(a.fps).toBe(40); expect(a.say()).toContain('Auto-adjust');
   });
-  it('both picked: nothing moves', () => {
-    const a = new AutoTune('Adreno (TM) 650'); a.choose({ graphics: false, fps: 40 });
-    play(a, { hz: steady(120), cost: () => 40 }, 300);
+  it('and goes back up when there is room, never above the pick', () => {
+    const a = new AutoTune('Apple GPU'); a.choose({ adjust: true, level: 2, fps: 60 });
+    const r = play(a, { hz: steady(60), cost: (_l, _k, s) => (s < 120 ? 24 : 5) }, 2400);
+    expect(Math.max(...r.log.map((x) => x.level))).toBe(3); expect(Math.min(...r.log.map((x) => x.level))).toBe(2);
+    expect([a.fps, a.level, a.say()]).toEqual([60, 2, '']);
+    // 30 picked on a fast phone stays 30
+    const b = new AutoTune('Apple GPU'); b.choose({ adjust: true, level: 0, fps: 30 }); play(b, { hz: steady(60), cost: () => 5 }, 1200); expect(b.fps).toBe(30);
+  });
+  it('Ultra is one step above High, and is come back to', () => {
+    const a = new AutoTune('Apple GPU'); a.choose({ adjust: true, level: -1, fps: 60 });
+    const r = play(a, { hz: steady(60), cost: (l, _k, s) => (l < 0 && s < 120 ? 24 : 8) }, 1500);
+    expect(r.log.map((x) => x.level)).toEqual([0, -1]);
+  });
+  it('switched off, the pick is back at once; another pick starts from itself', () => {
+    const a = new AutoTune('Adreno (TM) 650', 'x'); a.choose({ adjust: true, level: 0, fps: 60 }); play(a, { hz: steady(120), cost: () => 21 }, 300);
     expect(a.fps).toBe(40);
+    // closed and opened again: still where it was
+    const b = new AutoTune('Adreno (TM) 650', 'x', JSON.parse(JSON.stringify(a.save())) as Saved); b.choose({ adjust: true, level: 0, fps: 60 }); expect([b.fps, b.level]).toEqual([a.fps, a.level]);
+    a.choose({ adjust: false, level: 0, fps: 60 }); expect([a.fps, a.level]).toEqual([60, 0]);
+    b.choose({ adjust: true, level: 2, fps: 60 }); expect([b.fps, b.level]).toEqual([60, 2]);
   });
   it('remembers what it found, and starts there next time', () => {
     const a = new AutoTune('Adreno (TM) 650', 'x'); play(a, { hz: steady(120), cost: (_, k) => 17.6 + 4.1 * k * k }, 300);
     const s = JSON.parse(JSON.stringify(a.save())) as Saved, b = new AutoTune('Adreno (TM) 650', 'x', s);
     expect([b.fps, b.level, b.refresh]).toEqual([a.fps, a.level, 120]);
-    expect(b.say()).toContain('40 fps');
+    expect(b.known).toBe(false);
     // another phone's findings (a restored save, a new phone) count for nothing
     expect(new AutoTune('Apple GPU', 'x', s).fps).toBe(60);
   });
