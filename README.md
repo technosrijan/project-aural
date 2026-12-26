@@ -41,6 +41,10 @@ A new version loads by itself the next time you open the game. For a match with 
 Settings, Controls, "Fire button aims" makes the right, the left or both fire buttons aim down sights as they fire
 (`src/input/fireAim.ts`): off by default.
 
+Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-adjust (`src/game/graphics.ts` says what each stands for).
+A pick stays as it is through a match. Auto-adjust, off as the game comes, lets a phone that can't keep up lower the picture first and the
+frame rate after, and come back (`src/game/autoTune.ts`). A new phone gets its first pick by timing a few pictures in the lobby, once.
+
 Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
 ## Develop
@@ -67,7 +71,7 @@ Every push to `main` runs the unit tests and the build and then goes live; the W
 - `src/audio` every sound, made in code
 - `src/net` matches with friends: the host's phone runs the match, the others predict their own moves
 - `src/arsenal` the guns' numbers and looks
-- `src/game` even frame pacing, camera feel, aim help, the benchmark and the performance check
+- `src/game` graphics and frame rate for the phone, even frame pacing, camera feel, aim help, the benchmark and the performance check
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
 
@@ -85,7 +89,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## How fast it runs
 
-The target is 60 frames a second on an iPhone 15. The picture's sharpness steps down to 85% by itself if the phone falls behind. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
+The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
 
 A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so a very strict mobile network can refuse the connection.
 
