@@ -645,8 +645,8 @@ test('armory gun: whichever gun was up before, the next one is whole and in the 
   console.log('armory', JSON.stringify(out));
   expect(out.length).toBe(15);
   for (const o of out) {
-    expect(o.far, `gun ${o.gun} leaves the glow`).toBeLessThan(0.74);
-    expect(o.far, `gun ${o.gun} is small`).toBeGreaterThan(0.55);
+    expect(o.far, `gun ${o.gun} leaves the glow`).toBeLessThan(0.82);
+    expect(o.far, `gun ${o.gun} is small`).toBeGreaterThan(0.6);
     expect(o.off, `gun ${o.gun} is off to a side`).toBeLessThan(0.16);
   }
   await page.locator('.lb-gun[data-gun="5"]').dispatchEvent('click');

@@ -13,7 +13,7 @@ import { sightGlass, type SightGlass } from './sightGlass';
 const turn = (t: number, out: Euler): Euler => out.set(0.12 + 0.05 * Math.sin(t * 0.7), Math.PI / 2 + 0.95 * Math.sin(t * 0.45), 0);
 
 /** How much of the glow behind it a gun may fill at any point of its turn: 1 is the glow's dark rim (.lb-gun-view in lobby.css). */
-export const FILL = 0.72;
+export const FILL = 0.8;
 
 /**
  * How far back the camera stands so that every one of these points stays inside the glow, an ellipse filling the
