@@ -20,10 +20,11 @@ for (const [map, spots] of Object.entries(SPOTS)) test(`paint cost ${map}`, asyn
   await page.waitForTimeout(4000); // the sharp set
   const out = await page.evaluate(async ([spots, ways]) => {
     const a = (window as any).__aural, g = a.gfx, r = g.renderer, gl: WebGL2RenderingContext = r.getContext(), px = new Uint8Array(4);
-    a.sim.you.godMode = true; a.stepFrames(1);
+    a.sim.you.godMode = true; a.lookAs(0); a.stepFrames(1);
+    let mat: any; a.world.mesh.traverse((o: any) => { if (o.name === 'world') mat = Array.isArray(o.material) ? o.material[0] : o.material; });
     const done = () => { r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
     const time = (n: number) => { done(); const t = performance.now(); for (let i = 0; i < n; i++) g.render({ scene: a.vm.scene, camera: a.vm.camera ?? g.camera }); done(); return (performance.now() - t) / n; };
-    const res: any = { gpu: g.gpuName, size: `${g.width}x${g.height}`, dpr: devicePixelRatio, samples: g.rt.samples, hi: a.world.mesh.children[0].material.uniforms.uHiOn.value };
+    const res: any = { gpu: g.gpuName, size: `${g.width}x${g.height}`, dpr: devicePixelRatio, samples: g.rt.samples, hi: mat.uniforms.uHiOn.value };
     for (const [name, x, y, z, yaw, pitch] of spots as any) {
       const p = a.sim.player; p.pos.set(x, y, z); p.prevPos.copy(p.pos); p.vel.set(0, 0, 0); a.setView(yaw, pitch); a.stepFrames(3); a.stepFrames(0);
       const t: Record<string, number[]> = {};
