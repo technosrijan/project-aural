@@ -1,0 +1,29 @@
+name: Touches in Safari on a simulated iPhone
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  gpu:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - run: sudo safaridriver --enable
+      - run: |
+          npx vite preview --port 4173 &
+          D=$(xcrun simctl list devices available | grep -E "iPhone 1[56]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" | tail -1
+          xcrun simctl openurl "$D" http://localhost:4173/project-aural/manifest.webmanifest || true; sleep 25
+          node tools-sim.mjs "$D"
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cd /tmp/shots
+          SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
+          git init -q -b "$SHOTS"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch none; git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
