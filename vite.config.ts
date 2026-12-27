@@ -35,7 +35,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      injectRegister: null, // src/platform/offline.ts does it
       includeAssets: ['icons/riff-180.png'],
       manifest: {
         name: 'Aural',
@@ -56,16 +56,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2}'],
-        // a map's own big files (textures, models) download when the map is first played, then stay for offline play
-        // (and the sharp texture set, which the game fetches itself a moment after it starts)
-        globIgnores: ['icons/*512*', 'maps/*/**', 'world/hi-*', 'assets/sky-*', 'assets/light-*', 'assets/own-*'],
-        runtimeCaching: [
-          // each map's sky, baked light and own textures: named by content, so a copy once fetched is good for ever
-          { urlPattern: /\/assets\/(?:sky|light|own)-.+\.(?:webp|bin)$/, handler: 'CacheFirst', options: { cacheName: 'aural-light', expiration: { maxEntries: 24 } } },
-          { urlPattern: /\/maps\/[^/]+\/.+\.(?:webp|glb|bin|json)$/, handler: 'CacheFirst', options: { cacheName: 'aural-maps', expiration: { maxEntries: 64 } } },
-          { urlPattern: /\/world\/hi-[a-z]+\.webp\?v=\w+$/, handler: 'CacheFirst', options: { cacheName: 'aural-sharp-v', expiration: { maxEntries: 4 } } },
-        ],
+        // The whole game, every map included, is saved in one go, so with no internet all of it plays or (on a phone
+        // that never finished saving) none of it does. A file missing here is a game that can't start offline:
+        // tests/e2e/offline.spec.ts goes through the build and names it.
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2,bin}'],
+        // Beware 'maps/*/**' here: it also leaves out maps/<name>.js, and without its map the game stops while loading.
+        globIgnores: ['icons/*512*'],
+        // the sharp textures are asked for with their fingerprint (?v=)
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
+        // names that carry their content's own hash never need fetching twice
+        dontCacheBustURLsMatching: /^(?:assets|maps)\/.+-[\w-]{8}\.\w+$/,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

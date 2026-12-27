@@ -5,7 +5,7 @@ import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
 import { Color, Vector3 } from 'three';
-import { registerSW } from 'virtual:pwa-register';
+import { keepOffline, offlineState } from './platform/offline';
 import { loadTuning, mergeKnown, saveTuningSoon } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
@@ -75,9 +75,10 @@ import { profile, recordMatch } from './ui/profile';
 import type { Held, HostStartConfig, NetController } from './net/controller';
 import type { FriendsScreen } from './net/lobbyUi';
 
-registerSW({ immediate: true });
-// earlier versions kept the sharp wall pictures under one name for ever, so new ones never arrived: drop those copies
-void globalThis.caches?.delete('aural-sharp').then(() => caches.delete('aural-maps')).catch(() => undefined);
+// a newer version waits for the lobby: it never starts the page again under a match or a friend's room
+const offline = keepOffline(() => base() === 'lobby' && !net && !!boot?.finished && !hud.editing && !panel.open);
+// where earlier versions kept what they had saved of each map: the whole game is saved together now (vite.config.ts)
+for (const old of ['aural-sharp', 'aural-sharp-v', 'aural-maps', 'aural-light']) void globalThis.caches?.delete(old).catch(() => false);
 
 // Any startup or frame error shows on screen, so a blank screen on a phone is never a mystery.
 function showError(msg: string): void {
@@ -144,7 +145,7 @@ const bootStep = () => {
 };
 bootStep();
 // the notice after a restore waits until the loading screen has gone: a slow phone would miss it behind that
-const bootDone = () => boot?.done(welcomeBack);
+const bootDone = () => boot?.done(() => { welcomeBack(); offline.loaded(); });
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
@@ -346,6 +347,7 @@ const panel = new SettingsScreen(tuning, {
   layoutChanged: () => hud.layout(),
   renderChanged: () => renderChanged(),
   phonePick,
+  offline: offlineState,
   frameRates: () => auto.bestRates,
   topRate: () => auto.best,
   ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Ultra looks the same as High on this screen.' : auto.guess > 0 ? 'Ultra is too heavy for this phone.' : ''),

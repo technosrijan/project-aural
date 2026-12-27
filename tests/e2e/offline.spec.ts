@@ -1,0 +1,116 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { extname, join, relative } from 'node:path';
+import { MAP_LIST } from '../../src/sim/mapList';
+
+const DIST = 'dist', BASE = '/project-aural/';
+const built = (dir = DIST): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? built(p) : [relative(DIST, p)]; });
+const saved = (): Set<string> => new Set([...readFileSync(join(DIST, 'sw.js'), 'utf8').matchAll(/url:"([^"]+)"/g)].map((m) => m[1]));
+
+/** Files the game itself never asks for: iOS and the browser keep these on their own, or nobody but us reads them. */
+const NOT_NEEDED = [/^sw\.js$/, /^workbox-\w+\.js$/, /\.map$/, /^brand\/launch-/, /^fonts\/OFL/, /^guns\/bake\.json$/];
+
+test('offline: every file of the build is saved on the phone', () => {
+  const have = saved(), files = built();
+  expect(files.filter((f) => !have.has(f) && !NOT_NEEDED.some((n) => n.test(f)))).toEqual([]);
+  for (const m of MAP_LIST) for (const what of [`^maps/${m.id}-.+\\.js$`, `^maps/${m.id}\\.webp$`, `^assets/light-${m.id}-`, `^assets/sky-${m.id}-`]) {
+    expect([...have].filter((f) => new RegExp(what).test(f)), `${m.name}: ${what}`).toHaveLength(1);
+  }
+  const mb = [...have].reduce((n, f) => n + statSync(join(DIST, f)).size, 0) / 1e6;
+  console.log(`saved for offline play: ${have.size} files, ${mb.toFixed(1)} MB`);
+  expect(mb).toBeLessThan(40);
+});
+
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+/** A server of our own, so the test can really take it away: a browser's "offline" switch breaks saved copies too in WebKit. */
+async function serve(slow = 0): Promise<{ url: string; stop(): Promise<void>; asked: string[] }> {
+  const asked: string[] = [];
+  const s: Server = createServer((q, r) => {
+    const p = decodeURIComponent(new URL(q.url!, 'http://x').pathname);
+    asked.push(p);
+    let body: Buffer;
+    try { if (!p.startsWith(BASE) || p.includes('..')) throw 0; body = readFileSync(join(DIST, p.slice(BASE.length) || 'index.html')); } catch { r.writeHead(404).end(); return; }
+    setTimeout(() => r.writeHead(200, { 'content-type': TYPES[extname(p) || '.html'] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body), slow);
+  });
+  await new Promise<void>((ok) => s.listen(0, 'localhost', ok));
+  return { url: `http://localhost:${(s.address() as { port: number }).port}${BASE}`, asked, stop: () => new Promise((ok) => { s.close(() => ok()); s.closeAllConnections(); }) };
+}
+const lobbyUp = (page: Page) => page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady(), null, { timeout: 90000 });
+
+test('offline: opened once with internet, then every map starts a match against bots without it', async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
+  const s = await serve();
+  const wrong: string[] = [];
+  page.on('pageerror', (e) => wrong.push(String(e)));
+  page.on('console', (m) => { if (/^(sky|agents|light|world textures|sharp textures|sun shadow|own|offline)/.test(m.text())) wrong.push(m.text()); });
+  await page.goto(s.url);
+  test.skip(!(await page.evaluate(() => 'serviceWorker' in navigator)), 'no service workers in this browser build');
+  await lobbyUp(page);
+  // the saving starts once the lobby can be seen
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 90000 });
+  await s.stop();
+  const gone = s.asked.length;
+  await expect(page.evaluate(() => fetch('nothing-here').then(() => 'answered', () => 'no network'))).resolves.toBe('no network');
+
+  // from the home screen, as he starts it, on the map that was open; then another map from the lobby
+  await page.goto(s.url);
+  await lobbyUp(page);
+  await page.screenshot({ path: 'test-results/screens/offline-lobby.png' });
+  await page.evaluate(() => (window as any).__was = true);
+  await page.locator('.lb-change').click();
+  await page.locator('.map-chip[data-map=taj]').click();
+  await page.waitForFunction(() => !(window as any).__was && (window as any).__aural?.mapId === 'taj', null, { timeout: 60000 });
+  await lobbyUp(page);
+
+  for (const m of MAP_LIST) {
+    await page.goto(`${s.url}?map=${m.id}&autostart=match&mode=tdm&size=3`);
+    await page.waitForFunction((id) => { const a = (window as any).__aural; return a?.mapId === id && a.texturesReady() && a.lightOk() && a.bots().agents && a.match()?.kind === 'tdm'; }, m.id, { timeout: 90000 });
+    const t0 = await page.evaluate(() => (window as any).__aural.sim.tick);
+    await page.waitForFunction((t) => (window as any).__aural.sim.tick > t + 30, t0, { timeout: 60000 });
+    if (m.id === 'jantar' || m.id === 'piazza') await page.screenshot({ path: `test-results/screens/offline-${m.id}.png` });
+  }
+  // a gun nobody has held yet, and the friends screen, which has to say what is missing and let you out again
+  expect(await page.evaluate(async () => { const g = (window as any).__aural.guns; for (let i = 0; i < 15; i++) await g.load(i); return !!g.get(14); })).toBe(true);
+  await page.goto(s.url);
+  await lobbyUp(page);
+  await page.locator('[data-a=friends], .lb-friends').first().click();
+  await page.locator('.fr [data-a=host]').click();
+  await expect(page.locator('.fr-status')).toContainText('needs internet');
+  await page.screenshot({ path: 'test-results/screens/offline-friends.png' });
+  await page.locator('.fr [data-a=leave]').click();
+  await page.locator('.fr [data-a=menu]').click();
+  await expect(page.locator('.start-screen')).toBeVisible();
+  expect(s.asked.length).toBe(gone);
+  expect(wrong).toEqual([]);
+});
+
+test('offline: a first visit that loses the connection says so and can try again', async ({ browser }) => {
+  const s = await serve(), ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 852, height: 393 } }), page = await ctx.newPage();
+  await page.route('**/maps/piazza-*.js', (r) => r.abort());
+  await page.goto(s.url);
+  await expect(page.locator('#boot-what')).toContainText('Tap to try again', { timeout: 30000, ignoreCase: true });
+  await page.screenshot({ path: 'test-results/screens/offline-lost.png' });
+  await page.unroute('**/maps/piazza-*.js');
+  await page.locator('#boot').click({ position: { x: 400, y: 150 } });
+  await lobbyUp(page);
+  await ctx.close(); await s.stop();
+});
+
+test('offline: a new version waits for the lobby, never the middle of a match', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
+  await page.goto('./?autostart=match&mode=tdm&size=3');
+  await page.waitForFunction(() => (window as any).__aural?.match?.());
+  test.skip(!(await page.evaluate(() => 'serviceWorker' in navigator)), 'no service workers in this browser build');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 90000 });
+  await page.evaluate(() => { (window as any).__same = true; navigator.serviceWorker.dispatchEvent(new Event('controllerchange')); });
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => (window as any).__same && !!(window as any).__aural.match())).toBe(true);
+  // the address starts a match each time: take that off, as from the home screen
+  await page.evaluate(() => { history.replaceState(null, '', location.pathname); (window as any).__aural.menu(); });
+  await page.waitForFunction(() => !(window as any).__same, null, { timeout: 15000 });
+  await lobbyUp(page);
+});

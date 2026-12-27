@@ -146,9 +146,16 @@
         function paint(f) { shown = Math.max(shown, Math.min(1, f)); fill.style.transform = 'scaleX(' + shown + ')'; pct.textContent = Math.round(shown * 100) + '%'; }
         // the script itself is most of the first wait: creep toward a third while it arrives
         var creep = setInterval(function () { if (shown < 0.3) paint(shown + 0.012); }, 120);
+        // a script that never came (the connection dropped on a first visit) says so, instead of standing at 30% for ever
+        function lost(e) {
+          var n = e.target && e.target.tagName; if (window.__boot.begun || (n && n !== 'SCRIPT')) return;
+          clearInterval(creep); what.textContent = navigator.onLine === false ? 'No internet. Connect, then tap to try again' : 'Loading stopped. Tap to try again';
+          el.style.pointerEvents = 'auto'; el.onclick = function () { location.reload(); };
+        }
+        addEventListener('error', lost, true); addEventListener('unhandledrejection', lost);
         window.__boot = {
-          finished: false,
-          set: function (f, label) { clearInterval(creep); paint(f); if (label) what.textContent = label; },
+          finished: false, begun: false,
+          set: function (f, label) { this.begun = true; clearInterval(creep); paint(f); if (label) what.textContent = label; },
           // then: called once the loading screen is off the page and the lobby can be seen
           done: function (then) {
             if (this.finished || /[?&]boot=hold/.test(q)) return; this.finished = true;
