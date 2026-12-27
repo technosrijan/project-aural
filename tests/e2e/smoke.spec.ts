@@ -1827,8 +1827,9 @@ test('peek and crouch: the buttons lean the view out and crouch it down (mixed p
   const y0 = await page.evaluate(() => (window as any).__aural.sim.player.pos.y);
   const tap = async (sel: string, id: number) => {
     const b = (await page.locator(sel).boundingBox())!;
-    await pointer(page, 'pointerdown', id, b.x + b.width / 2, b.y + b.height / 2);
-    await pointer(page, 'pointerup', id, b.x + b.width / 2, b.y + b.height / 2);
+    // (down and up in one go: on a slow machine a tap over two calls is a long press)
+    await page.evaluate(([id, clientX, clientY]) => { for (const t of ['pointerdown', 'pointerup'])
+      document.getElementById('input-layer')!.dispatchEvent(new PointerEvent(t, { clientX, clientY, pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true })); }, [id, b.x + b.width / 2, b.y + b.height / 2]);
   };
   await tap('.hud-leanR', 51);
   await page.waitForFunction(() => Math.abs((window as any).__aural.sim.player.lean - 1) < 1e-3, null, { timeout: 15000 });

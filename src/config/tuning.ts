@@ -240,6 +240,8 @@ export interface Tuning {
     adsMode: PressMode;
     crouchMode: PressMode;
     peekMode: PressMode;
+    /** mixed: ms a finger stays down before the press counts as a hold, which ends when it lifts; anything shorter is a tap */
+    mixedMs: number;
   };
   /** how the settings screen was left: which view, so it opens the way the player likes it */
   prefs: {
@@ -301,7 +303,7 @@ export function defaultTuning(): Tuning {
     hudSlots: [null, null, null],
     debug: { overlay: false },
     audio: { master: 1, ui: 1, heartbeat: true, ambient: true, tapFeel: true, around: false },
-    input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed' },
+    input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed', mixedMs: 180 },
     prefs: { advanced: false },
   };
 }

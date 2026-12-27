@@ -134,7 +134,7 @@ export class Controls {
   private releaseMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', now: number): void {
     const mode = id === 'ads' ? this.tuning.input.adsMode : id === 'crouch' ? this.tuning.input.crouchMode : this.tuning.input.peekMode;
     const held = now - (this.downAt.get(id) ?? now);
-    if (mode === 'hold' || (mode === 'mixed' && this.fromOff.get(id) && held > 260)) this.setMode(id, false);
+    if (mode === 'hold' || (mode === 'mixed' && this.fromOff.get(id) && held > this.tuning.input.mixedMs)) this.setMode(id, false);
   }
   private setMode(id: 'ads' | 'crouch' | 'leanL' | 'leanR', on: boolean): void {
     if (id === 'ads') { this.aimOn = on; this.rescopePending = false; if (on) this.cancelSprint(); }

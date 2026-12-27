@@ -442,6 +442,7 @@ export class SettingsScreen {
           assistRow,
           { kind: 'action', id: 'layout', label: 'Button layout and crosshair', desc: 'Move and resize every button, save layouts, and style your crosshair.', button: 'Customize', paths: [], run: () => { this.hide(); h.editHud(); } },
           { kind: 'head', id: 'c-adv-touch', label: 'Touch response', adv: true, paths: [] },
+          { kind: 'slider', id: 'mixed-ms', adv: true, label: 'Mixed: hold after', desc: 'For aim, crouch and peek on Mixed. Keep your finger down longer than this and it lets go when you lift; anything shorter is a tap and stays on.', paths: ['input.mixedMs'], min: 100, max: 400, step: 10, fmt: (v) => `${(v / 1000).toFixed(2)} s` },
           { kind: 'slider', id: 'vert', adv: true, label: 'Vertical speed', desc: 'Up and down swipes compared with left and right.', paths: ['look.verticalMult'], min: 0.3, max: 1.5, step: 0.01, fmt: pct },
           { kind: 'slider', id: 'curve', adv: true, label: 'Acceleration curve', desc: '1 is linear. Higher makes slow swipes finer and fast flicks turn further.', paths: ['look.curveExponent'], min: 1, max: 2, step: 0.01 },
           { kind: 'slider', id: 'curve-ref', adv: true, label: 'Curve neutral speed', desc: 'Swipe speed (cm/s) at which the curve neither slows nor speeds the view.', paths: ['look.curveRefSpeed'], min: 2, max: 40, step: 0.5 },
