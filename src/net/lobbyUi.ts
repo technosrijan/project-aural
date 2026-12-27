@@ -265,6 +265,10 @@ export class FriendsScreen {
     const n = this.net;
     if (a === 'menu') { this.hide(); this.d.toMenu(); return; }
     if (a === 'leave') { this.leave(); this.render(); return; }
+    if ((a === 'host' || a === 'join') && navigator.onLine === false) {
+      this.status = 'No internet. A match with friends needs it; against bots you can play without.'; this.statusOk = false;
+      this.render(); this.el.querySelector('.fr-status')!.scrollIntoView({ block: 'nearest' }); return;
+    }
     if (a === 'host') { void this.host(); return; }
     if (a === 'join') { void this.join((this.el.querySelector('input.code') as HTMLInputElement).value); return; }
     if (!n) return;

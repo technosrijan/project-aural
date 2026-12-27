@@ -79,11 +79,25 @@ test('offline: opened once with internet, then every map starts a match against 
   expect(await page.evaluate(async () => { const g = (window as any).__aural.guns; for (let i = 0; i < 15; i++) await g.load(i); return !!g.get(14); })).toBe(true);
   await page.goto(s.url);
   await lobbyUp(page);
+  await page.evaluate(() => (window as any).__aural.menu());
+  await page.locator('.ss-act[data-a=settings]').click();
+  await page.locator('.settings .st-cat', { hasText: 'Performance' }).click();
+  await expect(page.locator('.st-row[data-id=offline]')).toContainText('Ready');
+  await page.locator('.st-row[data-id=offline]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/screens/offline-settings.png' });
+  await page.goto(s.url);
+  await lobbyUp(page);
   await page.locator('[data-a=friends], .lb-friends').first().click();
   await page.locator('.fr [data-a=host]').click();
   await expect(page.locator('.fr-status')).toContainText('needs internet');
   await page.screenshot({ path: 'test-results/screens/offline-friends.png' });
   await page.locator('.fr [data-a=leave]').click();
+  // the phone itself knows it is offline (flight mode): no room is opened, and the screen says why
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+  await page.locator('.fr [data-a=host]').click();
+  await expect(page.locator('.fr-status')).toContainText('No internet');
+  await expect(page.locator('.fr-status')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'test-results/screens/offline-friends-none.png' });
   await page.locator('.fr [data-a=menu]').click();
   await expect(page.locator('.start-screen')).toBeVisible();
   expect(s.asked.length).toBe(gone);
