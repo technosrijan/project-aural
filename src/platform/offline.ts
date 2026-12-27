@@ -34,8 +34,8 @@ export function keepOffline(free: () => boolean): { loaded(): void } {
 }
 
 /** For Settings: whether the game can start with no internet. */
-export function offlineState(): { is: string[]; why: string } {
-  if (!sw) return { is: ['Not in this browser'], why: '' };
-  if (sw.controller && !reg?.installing) return { is: ['Ready', 'Every map is saved on this phone'], why: '' };
-  return { is: [sw.controller ? 'Ready, and saving a newer version' : 'Saving the game to this phone'], why: sw.controller ? '' : 'Stay online with Aural open for a minute, then look here again.' };
+export function offlineState(): { ready: boolean; say: string } {
+  if (!sw) return { ready: false, say: 'This browser can’t keep the game. Add Aural to your home screen and open it from there.' };
+  if (!sw.controller) return { ready: false, say: 'Saving the whole game to this phone. Stay online with Aural open for a minute, then look here again.' };
+  return { ready: true, say: 'The whole game, every map included, is saved on this phone.' + (reg?.installing ? ' A newer version is on its way.' : '') };
 }

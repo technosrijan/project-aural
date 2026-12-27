@@ -29,7 +29,8 @@ export interface SettingsHooks {
   ultra(): string;
   /** what is drawn right now, and why if that isn't what was picked */
   graphicsNow(): { is: string[]; why: string };
-  offline(): { is: string[]; why: string };
+  /** whether the game can start with no internet */
+  offline(): { ready: boolean; say: string };
   audioChanged(): void;
   requestGyro(): Promise<string>;
   editHud(): void;
@@ -326,15 +327,14 @@ export class SettingsScreen {
     // composite controls: one player-facing choice standing for several numbers
     const rowSet = (values: Record<string, any>) => { for (const [p, v] of Object.entries(values)) this.put(p, v); };
     const drawn = () => h.renderChanged(), adjusting = () => t.render.adjust;
-    const says = (id: string, title: string, what: () => { is: string[]; why: string }): Custom => ({
-      kind: 'custom', id, label: '', paths: [], build: () => {
-        const { is, why } = what(), d = document.createElement('div');
+    const nowRow: Custom = {
+      kind: 'custom', id: 'now', label: '', paths: [], build: () => {
+        const { is, why } = h.graphicsNow(), d = document.createElement('div');
         d.className = 'st-now';
-        d.innerHTML = `<small>${title}</small><p>${is.map((x) => `<b>${x}</b>`).join('')}</p>${why ? `<em>${why}</em>` : ''}`;
+        d.innerHTML = `<small>In use now</small><p>${is.map((x) => `<b>${x}</b>`).join('')}</p>${why ? `<em>${why}</em>` : ''}`;
         return d;
       },
-    });
-    const nowRow = says('now', 'In use now', h.graphicsNow);
+    };
     const qualityRow: Seg = {
       kind: 'seg', id: 'quality', label: 'Graphics quality', paths: ['render.maxDpr', 'render.sharpen', 'render.renderScale'], after: drawn,
       get desc() { const q = qualityOf(t.render), off = q === 'ultra' ? '' : h.ultra(); return ({ low: 'Lightest on the phone.', medium: 'Balanced.', high: 'Crisp.', ultra: 'Sharpest, and the heaviest.' }[q as string] ?? 'Your own numbers, from Advanced.') + (off && ` ${off}`); },
@@ -524,7 +524,7 @@ export class SettingsScreen {
           { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
-          says('offline', 'Without internet', h.offline),
+          { kind: 'custom', id: 'offline', label: 'Play without internet', get desc() { return h.offline().say; }, paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${h.offline().ready ? 'Ready' : 'Not yet'}</span>`; return d; } },
         ],
       },
       {
