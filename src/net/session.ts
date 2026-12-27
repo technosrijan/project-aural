@@ -133,7 +133,7 @@ export class HostSession {
     const all = [...this.guests.values()];
     const own = phone ? all.find((g) => g.phone === phone && !live(g.id)) : undefined;
     if (own) return own;
-    const named = all.filter((g) => g.name === name);
+    const named = name ? all.filter((g) => g.name === name) : [];
     return named.length === 1 && !live(named[0].id) ? named[0] : null;
   }
 

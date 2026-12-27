@@ -171,7 +171,7 @@ export class NetController {
         }
         p.agent = agentNo(m.agent); p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish);
         this.phones.set(from, String(m.phone ?? '').slice(0, 40));
-        this.reseat();
+        this.reseat(from);
         this.pushLobby();
       } else if (m.t === 'squad') {
         const p = this.state.players.find((x) => x.id === from);
@@ -206,15 +206,16 @@ export class NetController {
   /**
    * Host: puts people who came back with a new link into the place they had. Looked at when someone joins and
    * every couple of seconds after, since their old link can seem alive for a while after the app was closed.
+   * A name alone counts only on the way in (`joining`): a namesake already waiting here is somebody else.
    */
-  private reseat(): void {
+  private reseat(joining = ''): void {
     const h = this.host, links = this.room.links, live = (id: string) => !!links.get(id)?.heard(2500);
     for (const p of this.state.players.slice(1)) {
       if (!live(p.id)) continue;
       const phone = this.phones.get(p.id) ?? '';
       const mine = h?.guests.get(p.id);
       if (mine) { p.squad = this.sim.actors[mine.actor]?.squad === 0 ? 0 : 1; if (phone) mine.phone = phone; }
-      const back = h && !mine && this.state.playing ? h.findDropped(phone, p.name, live) : null;
+      const back = h && !mine && this.state.playing ? h.findDropped(phone, p.id === joining ? p.name : '', live) : null;
       if (back) {
         const old = back.id;
         p.squad = this.sim.actors[back.actor]?.squad === 0 ? 0 : 1;

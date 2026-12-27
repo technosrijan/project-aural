@@ -119,7 +119,14 @@ describe('dropping out of a friends\' match and coming back', () => {
     expect(fresh(a)).toBe(true);
     expect(b.net.client).toBeNull();
     expect(names(host)).toBe('Host,Aman,Aman');
-    done(host, a, b);
+    // not even when the first one drops out: that place is kept for them
+    swipeAway(a);
+    await play(6000, host, b);
+    expect(b.net.client).toBeNull();
+    phone = 'pa';
+    const c = await player('Aman', host.net.code);
+    expect(await until(() => fresh(c), 12000, host, b, c)).toBe(true);
+    done(host, b, c);
   }, 40000);
 
   it('another network: a new link within seconds, before either phone calls the old one dead', async () => {
