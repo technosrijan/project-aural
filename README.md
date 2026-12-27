@@ -1,6 +1,6 @@
 # Aural
 
-An original tactical FPS that runs as an iPhone Home Screen web app: no app store, no download screen, playable offline once loaded.
+An original tactical FPS that runs as an iPhone Home Screen web app: no app store, no download screen, playable with no internet once it has been opened and saved.
 
 - **Seven modes:** Strike (plant or stop the charge), Retake, Duel, Team deathmatch, Deathmatch, Gun ladder and Practice, against bots or with friends.
 - **Bots that play the mode:** they go with you to the site you pick, defuse and cover each other, guard a plant and clear out before it goes off. Easy, Normal and Hard aim, react and team up differently; they hear and see only what a person there could.
@@ -16,7 +16,8 @@ Live build: https://technosrijan.github.io/project-aural/
 
 1. Open the link in Safari.
 2. Share, then Add to Home Screen. Open Aural from the Home Screen icon (full screen, no browser bars).
-3. Hold the phone sideways and tap Play.
+3. The first time, leave it open in the lobby with internet for a minute: the whole game (about 15 MB, every map) is saved on the phone, and from then on it opens and plays against bots with no internet. Settings, Performance says when it is ready. iPhones keep a Home Screen app's storage apart from Safari's, so open it from the icon.
+4. Hold the phone sideways and tap Play.
 
 A new version loads by itself the next time you open the game. For a match with friends, everyone needs the same version: close and open it once on each phone first.
 
@@ -71,6 +72,7 @@ Every push to `main` runs the unit tests and the build and then goes live; the W
 - `src/audio` every sound, made in code
 - `src/net` matches with friends: the host's phone runs the match, the others predict their own moves
 - `src/arsenal` the guns' numbers and looks
+- `src/platform/offline.ts` and `vite.config.ts` the copy of the game a phone keeps; `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved
 - `src/game` graphics and frame rate for the phone, even frame pacing, camera feel, aim help, the benchmark and the performance check
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
