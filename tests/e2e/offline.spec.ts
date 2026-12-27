@@ -1,6 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, webkit, devices, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { extname, join, relative } from 'node:path';
 import { MAP_LIST } from '../../src/sim/mapList';
 
@@ -40,28 +41,33 @@ async function serve(): Promise<{ url: string; stop(): Promise<void>; asked: str
 }
 const lobbyUp = (page: Page) => page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady(), null, { timeout: 90000 });
 
-test('offline: opened once with internet, then every map starts a match against bots without it', async ({ page }) => {
+test('offline: opened once with internet, then every map starts a match against bots without it', async () => {
   test.setTimeout(600_000);
-  await page.setViewportSize({ width: 852, height: 393 });
-  await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
-  const s = await serve();
-  const wrong: string[] = [];
-  await page.routeWebSocket(/^wss:/, (ws) => ws.close()); // the servers friends meet through are the real ones: gone too
-  page.on('pageerror', (e) => wrong.push(String(e)));
-  page.on('console', (m) => { if (/^(sky|agents|light|world textures|sharp textures|sun shadow|own|offline)/.test(m.text())) wrong.push(m.text()); });
+  const s = await serve(), wrong: string[] = [], keeps = mkdtempSync(join(tmpdir(), 'aural-'));
+  // a phone of its own, whose storage outlives the browser: closing it drops whatever the browser itself still held
+  const start = async () => {
+    const ctx = await webkit.launchPersistentContext(keeps, { ...devices['iPhone 15 Pro landscape'], viewport: { width: 852, height: 393 } }), page = ctx.pages()[0] ?? await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
+    await page.routeWebSocket(/^wss:/, (ws) => ws.close()); // the servers friends meet through are the real ones: gone too
+    page.on('pageerror', (e) => wrong.push(String(e)));
+    page.on('console', (m) => { if (/^(sky|agents|light|world textures|sharp textures|sun shadow|own|offline)/.test(m.text())) wrong.push(m.text()); });
+    return page;
+  };
+  let page = await start();
   await page.goto(s.url);
   test.skip(!(await page.evaluate(() => 'serviceWorker' in navigator)), 'no service workers in this browser build');
   await lobbyUp(page);
   // the saving starts once the lobby can be seen
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 90000 });
+  await page.context().close();
   await s.stop();
   const gone = s.asked.length;
-  await expect(page.evaluate(() => fetch('nothing-here').then(() => 'answered', () => 'no network'))).resolves.toBe('no network');
-
+  page = await start();
   // from the home screen, as he starts it, on the map that was open; then another map from the lobby
   await page.goto(s.url);
-  await lobbyUp(page);
+  await lobbyUp(page).catch(async (e) => { await page.screenshot({ path: 'test-results/screens/offline-lobby.png' }); console.log('stands at', await page.locator('.b-row').innerText()); throw e; });
   await page.screenshot({ path: 'test-results/screens/offline-lobby.png' });
+  expect(await page.evaluate(() => fetch('nothing-here').then(() => 'answered', () => 'no network'))).toBe('no network');
   await page.evaluate(() => (window as any).__was = true);
   await page.locator('.lb-change').click();
   await page.locator('.map-chip[data-map=taj]').click();
@@ -86,6 +92,7 @@ test('offline: opened once with internet, then every map starts a match against 
   await page.locator('.fr [data-a=leave]').click();
   await page.locator('.fr [data-a=menu]').click();
   await expect(page.locator('.start-screen')).toBeVisible();
+  await page.context().close();
   expect(s.asked.length).toBe(gone);
   expect(wrong).toEqual([]);
 });
@@ -101,7 +108,7 @@ test('offline: a first visit that loses the connection says so and can try again
   const before = s.asked.length;
   await page.locator('#boot').click({ position: { x: 400, y: 150 } });
   await expect.poll(() => s.asked.length, { timeout: 15000 }).toBeGreaterThan(before);
-  await lobbyUp(page);
+  await lobbyUp(page).catch(async (e) => { console.log('asked again:', s.asked.slice(before).join(' '), '|', await page.evaluate(() => [document.getElementById('boot')?.innerText, !!(window as any).__aural, performance.now() | 0, document.body.innerText.slice(0, 300)].join(' ## '))); await page.screenshot({ path: 'test-results/screens/offline-lost2.png' }); throw e; });
   await ctx.close(); await s.stop();
 });
 
