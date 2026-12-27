@@ -24,17 +24,19 @@ test('offline: every file of the build is saved on the phone', () => {
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 /** A server of our own, so the test can really take it away: a browser's "offline" switch breaks saved copies too in WebKit. */
-async function serve(slow = 0): Promise<{ url: string; stop(): Promise<void>; asked: string[] }> {
+async function serve(): Promise<{ url: string; stop(): Promise<void>; asked: string[]; drop: { it: RegExp | null } }> {
+  const drop = { it: null as RegExp | null };
   const asked: string[] = [];
   const s: Server = createServer((q, r) => {
     const p = decodeURIComponent(new URL(q.url!, 'http://x').pathname);
     asked.push(p);
+    if (drop.it?.test(p)) { r.destroy(); return; } // the connection goes, halfway through
     let body: Buffer;
     try { if (!p.startsWith(BASE) || p.includes('..')) throw 0; body = readFileSync(join(DIST, p.slice(BASE.length) || 'index.html')); } catch { r.writeHead(404).end(); return; }
-    setTimeout(() => r.writeHead(200, { 'content-type': TYPES[extname(p) || '.html'] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body), slow);
+    r.writeHead(200, { 'content-type': TYPES[extname(p) || '.html'] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
   });
   await new Promise<void>((ok) => s.listen(0, 'localhost', ok));
-  return { url: `http://localhost:${(s.address() as { port: number }).port}${BASE}`, asked, stop: () => new Promise((ok) => { s.close(() => ok()); s.closeAllConnections(); }) };
+  return { url: `http://localhost:${(s.address() as { port: number }).port}${BASE}`, asked, drop, stop: () => new Promise((ok) => { s.close(() => ok()); s.closeAllConnections(); }) };
 }
 const lobbyUp = (page: Page) => page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady(), null, { timeout: 90000 });
 
@@ -44,6 +46,7 @@ test('offline: opened once with internet, then every map starts a match against 
   await page.addInitScript(() => localStorage.setItem('aural.setup', '1'));
   const s = await serve();
   const wrong: string[] = [];
+  await page.routeWebSocket(/^wss:/, (ws) => ws.close()); // the servers friends meet through are the real ones: gone too
   page.on('pageerror', (e) => wrong.push(String(e)));
   page.on('console', (m) => { if (/^(sky|agents|light|world textures|sharp textures|sun shadow|own|offline)/.test(m.text())) wrong.push(m.text()); });
   await page.goto(s.url);
@@ -89,12 +92,15 @@ test('offline: opened once with internet, then every map starts a match against 
 
 test('offline: a first visit that loses the connection says so and can try again', async ({ browser }) => {
   const s = await serve(), ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 852, height: 393 } }), page = await ctx.newPage();
-  await page.route('**/maps/piazza-*.js', (r) => r.abort());
+  page.on('console', (m) => console.log('page:', m.text())); page.on('pageerror', (e) => console.log('page error:', String(e)));
+  s.drop.it = /maps\/piazza-.+\.js$/;
   await page.goto(s.url);
   await expect(page.locator('#boot-what')).toContainText('Tap to try again', { timeout: 30000, ignoreCase: true });
   await page.screenshot({ path: 'test-results/screens/offline-lost.png' });
-  await page.unroute('**/maps/piazza-*.js');
+  s.drop.it = null;
+  const before = s.asked.length;
   await page.locator('#boot').click({ position: { x: 400, y: 150 } });
+  await expect.poll(() => s.asked.length, { timeout: 15000 }).toBeGreaterThan(before);
   await lobbyUp(page);
   await ctx.close(); await s.stop();
 });
