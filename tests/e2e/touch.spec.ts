@@ -26,7 +26,8 @@ test('touch: customise, its sliders, buttons and boxes, and the share box answer
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 5, null, { timeout: 60000 });
-  await page.evaluate(() => (window as any).__aural.hud.setEditing(true));
+  // (the match behind it stands still: drawing it takes a slow test machine most of its time)
+  await page.evaluate(() => { const a = (window as any).__aural; a.hud.setEditing(true); a.stepFrames(1); });
   const get = (path: string) => page.evaluate((p) => p.split('.').reduce((o: any, k: string) => o[k], (window as any).__aural.tuning), path);
   await alive(page, '.hud-editbar', 7);
   await alive(page, '.hud-card', 25);
