@@ -15,6 +15,8 @@ export const enum Msg {
   Json = 4,
   Ping = 5,
   Pong = 6,
+  /** nothing but "still here", so a quiet link means a dead one */
+  Here = 7,
 }
 
 export interface NetInput {

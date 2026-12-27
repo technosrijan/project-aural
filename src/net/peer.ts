@@ -34,6 +34,10 @@ export class PeerLink {
   state: LinkState = 'connecting';
   readonly startedAt = performance.now();
   openedAt = 0;
+  /** when anything last came through: the browser itself can take half a minute to call a dead link dead */
+  heardAt = performance.now();
+  /** the offer this link was made from (host) */
+  offerSdp = '';
   onOpen: () => void = () => {};
   onClose: (why: string) => void = () => {};
   onData: (chan: Chan, data: ArrayBuffer | string) => void = () => {};
@@ -52,7 +56,7 @@ export class PeerLink {
       ch.binaryType = 'arraybuffer';
       ch.onopen = () => this.checkOpen();
       ch.onclose = () => this.close('channel closed');
-      ch.onmessage = (e) => this.onData(k, e.data as ArrayBuffer | string);
+      ch.onmessage = (e) => { this.heardAt = performance.now(); this.onData(k, e.data as ArrayBuffer | string); };
     }
     this.pc.onicecandidate = (e) => {
       if (e.candidate) {
@@ -77,6 +81,9 @@ export class PeerLink {
       this.sig.send({ t: 'offer', to: this.remoteId, d: { sdp: this.pc.localDescription, x: this.extra } });
     } catch (e) { this.close('offer failed: ' + String(e)); }
   }
+
+  /** open, and something came through lately (both phones say something every two seconds, see Room.beacon) */
+  heard(withinMs: number): boolean { return this.state === 'open' && performance.now() - this.heardAt < withinMs; }
 
   /** Feed a signalling message from the remote side. */
   async handle(m: SignalMsg): Promise<void> {
@@ -112,7 +119,7 @@ export class PeerLink {
   private checkOpen(): void {
     if (this.state !== 'connecting' || this.u.readyState !== 'open' || this.r.readyState !== 'open') return;
     this.state = 'open';
-    this.openedAt = performance.now();
+    this.openedAt = this.heardAt = performance.now();
     clearTimeout(this.timer);
     this.onOpen();
   }

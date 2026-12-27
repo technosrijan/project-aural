@@ -7,7 +7,7 @@ import { Chan, type PeerLink } from './peer';
 import { Room } from './room';
 import { settleSides, sideCap, sideFor, sideSize, switchSide } from './sides';
 import { ClientSession, HostSession, makeStart, type NetHooks, type StartMsg } from './session';
-import { makeCode } from './signal';
+import { makeCode, makeId } from './signal';
 
 /**
  * Play with friends: the room, the lobby before a match, and the match session.
@@ -18,7 +18,7 @@ import { makeCode } from './signal';
 export interface Held { gun: number; finish: number }
 const NO_GUN: Held = { gun: -1, finish: 0 };
 
-export interface LobbyPlayer { id: string; name: string; squad: number; /** the agent they picked */ agent?: number; /** the gun in their agent's hands in the lobby, and its finish */ gun?: number; finish?: number }
+export interface LobbyPlayer { id: string; name: string; squad: number; /** the agent they picked */ agent?: number; /** the gun in their agent's hands in the lobby, and its finish */ gun?: number; finish?: number; /** has a place in the match that's on */ in?: boolean }
 
 export interface LobbyState {
   code: string;
@@ -57,6 +57,8 @@ export interface NetMainHooks extends NetHooks {
   switchMap(map: string, code: string): void;
   /** a line for the lobby's status (connecting, linked, ping) */
   onStatus(text: string, ok: boolean): void;
+  /** host: a bot took over for someone who dropped out, or they're back */
+  onStandIn(name: string, bot: boolean): void;
   mapId: string;
 }
 
@@ -69,6 +71,8 @@ export class NetController {
   closed = false;
   private room!: Room;
   private held: Held;
+  /** host: which phone each person here is on (never sent on) */
+  private phones = new Map<string, string>();
 
   private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0, held: Held = NO_GUN) {
     this.held = held;
@@ -97,6 +101,7 @@ export class NetController {
     r.onVersionMismatch = () => this.hooks.onStatus('The host has a different version of Aural. Both of you: reopen the app to update.', false);
     r.onLink = (l, name) => this.onLink(l, name);
     r.onLinkClosed = (id, why) => this.onLinkClosed(id, why);
+    r.onBeat = () => { if (this.role === 'host' && !this.closed) this.reseat(); };
     r.onData = (from, _chan, data) => {
       if (typeof data === 'string') { let m: Json; try { m = JSON.parse(data); } catch { return; } this.onJson(from, m); return; }
       if (this.host) this.host.onData(from, data);
@@ -128,7 +133,7 @@ export class NetController {
 
   private onLink(l: PeerLink, name: string): void {
     if (this.role === 'guest') {
-      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId, agent: this.agent, ...this.held });
+      this.sendJson(l.remoteId, { t: 'join', name: this.name, map: this.hooks.mapId, agent: this.agent, ...this.held, phone: phoneId() });
       this.status(this.room.sig.up);
       return;
     }
@@ -149,7 +154,7 @@ export class NetController {
       this.status(this.room.sig.up);
     } else if (id === this.room.hostId || !this.room.hostId) {
       this.status(this.room.sig.up);
-      if (this.client?.started) this.hooks.onStall(true);
+      if (this.client?.started) this.client.cutOff();
       this.hooks.onStatus(`Lost the host (${why}). Trying again…`, false);
     }
   }
@@ -165,13 +170,8 @@ export class NetController {
           this.state.players.push(p);
         }
         p.agent = agentNo(m.agent); p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish);
-        // back after dropping out of the match in progress: straight into their old place
-        const back = this.host?.findDropped(name, (id) => id !== from && this.room.links.get(id)?.state === 'open');
-        if (back && back.id !== from && this.state.playing) {
-          p.squad = this.sim.actors[back.actor]?.squad === 0 ? 0 : 1;
-          this.host!.rebind(back.id, from);
-          this.sendJson(from, makeStart(this.sim, back.actor, this.hooks.mapId, this.name) as unknown as Json);
-        }
+        this.phones.set(from, String(m.phone ?? '').slice(0, 40));
+        this.reseat();
         this.pushLobby();
       } else if (m.t === 'squad') {
         const p = this.state.players.find((x) => x.id === from);
@@ -186,6 +186,10 @@ export class NetController {
       if (m.t === 'lobby') {
         this.state = m.state as LobbyState;
         if (this.state.map !== this.hooks.mapId) { this.hooks.switchMap(this.state.map, this.state.code); return; }
+        // it ended, or began again without you, while you were cut off
+        // (not on the list at all: the host hasn't got to our join yet)
+        const me = this.state.players.find((p) => p.id === this.room.id);
+        if (this.client?.started && (!this.state.playing || (me && !me.in))) this.endClient('The match ended while you were away');
         this.hooks.onLobby(this.state);
       } else if (m.t === 'start') {
         const s = m as unknown as StartMsg;
@@ -199,6 +203,31 @@ export class NetController {
     }
   }
 
+  /**
+   * Host: puts people who came back with a new link into the place they had. Looked at when someone joins and
+   * every couple of seconds after, since their old link can seem alive for a while after the app was closed.
+   */
+  private reseat(): void {
+    const h = this.host, links = this.room.links, live = (id: string) => !!links.get(id)?.heard(2500);
+    for (const p of this.state.players.slice(1)) {
+      if (!live(p.id)) continue;
+      const phone = this.phones.get(p.id) ?? '';
+      const mine = h?.guests.get(p.id);
+      if (mine) { p.squad = this.sim.actors[mine.actor]?.squad === 0 ? 0 : 1; if (phone) mine.phone = phone; }
+      const back = h && !mine && this.state.playing ? h.findDropped(phone, p.name, live) : null;
+      if (back) {
+        const old = back.id;
+        p.squad = this.sim.actors[back.actor]?.squad === 0 ? 0 : 1;
+        h!.rebind(old, p.id, phone);
+        this.pushLobby();
+        this.sendJson(p.id, makeStart(this.sim, back.actor, this.hooks.mapId, this.name) as unknown as Json);
+        links.get(old)?.close('replaced');
+      }
+      // the same phone's older, silent link: not another player
+      if (phone) for (const q of this.state.players.slice(1)) if (q.id !== p.id && this.phones.get(q.id) === phone && !live(q.id)) links.get(q.id)?.close('replaced');
+    }
+  }
+
   private endClient(why: string): void {
     if (this.client) { this.client.close(); this.client = null; }
     this.hooks.onLeave(why);
@@ -209,6 +238,7 @@ export class NetController {
   private pushLobby(): void {
     if (this.role !== 'host') return;
     saveSettings(this.state);
+    for (const p of this.state.players) p.in = p.id === 'host' || !!this.host?.guests.has(p.id);
     this.hooks.onLobby(this.state);
     this.broadcastJson({ t: 'lobby', state: this.state });
   }
@@ -269,7 +299,8 @@ export class NetController {
     this.host?.close();
     this.hooks.hostStart({ mode: st.kind, size: ffa ? st.size : sideSize(st.size, taken[0], taken[1], st.kind), length: st.length, fill: st.fill, difficulty: st.difficulty, humans });
     // humans sit right after the host, in this order
-    this.host = new HostSession(this.room, this.sim, guests.map((p, k) => ({ id: p.id, name: p.name, actor: 1 + k })));
+    this.host = new HostSession(this.room, this.sim, guests.map((p, k) => ({ id: p.id, name: p.name, actor: 1 + k, phone: this.phones.get(p.id) })));
+    this.host.onStandIn = (name, bot) => this.hooks.onStandIn(name, bot);
     st.playing = true;
     this.pushLobby();
     guests.forEach((p, k) => this.sendJson(p.id, makeStart(this.sim, 1 + k, this.hooks.mapId, this.name) as unknown as Json));
@@ -301,6 +332,9 @@ export class NetController {
     return m;
   }
 
+  /** host: closing the room now would end a match under friends who are playing it */
+  get wouldEnd(): boolean { return this.role === 'host' && !!this.host && !this.matchOver() && this.state.players.length > 1; }
+
   /** is the match over on this phone */
   matchOver(): boolean { return this.sim.match?.phase === Phase.Over; }
 
@@ -314,6 +348,16 @@ export class NetController {
     // let the goodbye go out before the links close
     setTimeout(() => this.room.close(), 150);
   }
+}
+
+/** this phone's own number, made up once: how the host knows a reopened app from a friend with the same name. Not under `aural.`, so a backup doesn't carry it to another phone. */
+const PHONE = 'phone.aural';
+let madeUp = '';
+function phoneId(): string {
+  try { const s = localStorage.getItem(PHONE); if (s) return s; } catch { /* private mode */ }
+  madeUp ||= makeId();
+  try { localStorage.setItem(PHONE, madeUp); } catch { /* private mode: for as long as the page is open */ }
+  return madeUp;
 }
 
 /** an agent number from another phone: a small whole number or the first agent */

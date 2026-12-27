@@ -45,7 +45,7 @@ test('connection test: link through public relays', async ({ browser }) => {
 // The whole thing: one page hosts a Team Deathmatch from Play with friends, the other
 // joins by code, and both play it: the guest sees the host where the host is.
 test('play with friends: host a match, a second phone joins and plays it', async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const ctx = await browser.newContext();
   const host = await ctx.newPage(), guest = await ctx.newPage();
   for (const [p, n] of [[host, 'host'], [guest, 'guest']] as const) p.on('pageerror', (e) => console.log(`PAGEERROR ${n}:`, e.stack || e.message));
@@ -107,5 +107,23 @@ test('play with friends: host a match, a second phone joins and plays it', async
   expect(g.hostPos).not.toBeNull();
   const d = Math.hypot(g.hostPos![0] - h.pos[0], g.hostPos![2] - h.pos[2]);
   expect(d).toBeLessThan(2.5);
+  // the host can't end it for everyone by accident: Back to lobby asks first, and the answer hears a finger
+  await host.evaluate(() => (window as any).__aural.matchHud.onMenu());
+  await host.locator('.fr button[data-a="menu"]').click();
+  await expect(host.locator('.fr-ask')).toContainText('End the match for everyone?');
+  expect(await host.evaluate(() => [...document.querySelectorAll('.fr-ask button')].map((b) => { const e = new Event('touchstart', { bubbles: true, cancelable: true }); b.dispatchEvent(e); return e.defaultPrevented; }))).toEqual([false, false]);
+  await host.screenshot({ path: 'test-results/screens/end-for-everyone.png' });
+  await host.locator('.fr-ask [data-q=no]').click();
+  await expect.poll(() => hud(host)).toBe(SHOWN);
+  // the friend closes the app and opens it again: back in the same match, in the same place, and once in the room
+  const deaths = await host.evaluate(() => { const a = (window as any).__aural.sim.actors[1]; a.deaths += 5; return a.deaths; });
+  await guest.close();
+  const again = await ctx.newPage();
+  await again.goto(`./?sig=local&join=${code}`);
+  await again.waitForFunction((n) => { const s = (window as any).__aural?.sim; return s?.net === 'client' && s.actors[0].deaths >= n; }, deaths, { timeout: 150_000 });
+  await expect.poll(() => host.evaluate(() => (window as any).__aural.sim.actors.filter((a: any) => a.remote).length), { timeout: 30000 }).toBe(1);
+  await host.evaluate(() => (window as any).__aural.matchHud.onMenu());
+  await expect.poll(() => host.evaluate(() => document.querySelectorAll('.fr .fr-p:not(.bot)').length), { timeout: 15000 }).toBe(2);
+  await again.screenshot({ path: 'test-results/screens/back-in-the-match.png' });
   await ctx.close();
 });

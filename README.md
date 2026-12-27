@@ -7,7 +7,7 @@ An original tactical FPS that runs as an iPhone Home Screen web app: no app stor
 - **Eight maps:** Piazza, Bazaar, Relay, Kora, Cayo, Hanabi, Jantar (Jaipur: the Jantar Mantar and the Hawa Mahal) and Taj (Agra: the forecourt of the Taj Mahal).
 - **Fifteen guns**, each with its own sight, sound, recoil and three finishes.
 - **Eight agents**, all in full armour, no faces: Riff (guitar gear), Tiffin (delivery rider), Drizzle (raincoat), Nilnil (goalkeeper), Hustle (mirror ball), Floatie (lifeguard), Shutter (photographer) and B4 (snack machine). They move the same and are hit the same; each has a look and a lobby animation of their own.
-- **Friends:** a four-letter code or a QR picture, phone to phone, with no account and no server of ours.
+- **Friends:** a four-letter code or a QR picture, phone to phone, with no account and no server of ours. Someone who drops out mid-match can come straight back: a bot plays for them meanwhile.
 - **Touch and gyro**, with every button's place, size and opacity yours to set.
 
 Live build: https://technosrijan.github.io/project-aural/

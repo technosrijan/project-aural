@@ -27,8 +27,12 @@ const TMS = 1000 / TICK_RATE;
 const MAX_ACTORS = 16;
 /** most inputs held for a guest before some are skipped */
 const MAX_QUEUE = 10;
+/** ticks without a word from a guest before a bot plays for them: 5 s, and 20 s while their phone is still loading the match */
+const STAND_IN = 5 * TICK_RATE, STAND_IN_FIRST = 20 * TICK_RATE;
 /** buttons that act on the press */
 const PRESSES = BTN_RELOAD | BTN_SWAP | BTN_ABILITY | BTN_JUMP;
+/** bits beside the slot of the gun in hand: a bot is playing this character */
+const S_BOT = 2;
 /** a world update every this many ticks (60 / 2 = 30 per second) */
 const SNAP_EVERY = 2;
 
@@ -66,6 +70,8 @@ function packFlags(a: Actor, tick: number): number {
 
 interface Guest {
   id: string;
+  /** their phone, so a reopened app finds its place again */
+  phone: string;
   name: string;
   actor: number;
   queue: NetInput[];
@@ -77,6 +83,10 @@ interface Guest {
   spare: boolean;
   readonly pre: InputCommand;
   heardAt: number;
+  /** ticks since their last input, whether there has been one, and whether a bot is playing for them */
+  quiet: number;
+  heard: boolean;
+  bot: boolean;
   ping: PingStats;
   /** the last events index forwarded */
   sent: number;
@@ -89,13 +99,15 @@ export class HostSession {
   private w = new Writer();
   private ew = new Writer();
   private lastEvent: number;
+  /** a bot took over for someone, or they are back */
+  onStandIn: (name: string, bot: boolean) => void = () => {};
 
-  constructor(readonly room: Room, readonly sim: Sim, players: { id: string; name: string; actor: number }[]) {
+  constructor(readonly room: Room, readonly sim: Sim, players: { id: string; name: string; actor: number; phone?: string }[]) {
     for (const p of players) {
       const g: Guest = {
-        id: p.id, name: p.name, actor: p.actor, queue: [], lastTick: -1,
+        id: p.id, phone: p.phone ?? '', name: p.name, actor: p.actor, queue: [], lastTick: -1,
         last: { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 }, ack: 0, low: MAX_QUEUE, spare: false, pre: makeCommand(),
-        heardAt: 0, ping: new PingStats(), sent: 0,
+        heardAt: 0, quiet: 0, heard: false, bot: false, ping: new PingStats(), sent: 0,
       };
       g.last.yaw = sim.actors[p.actor]?.s.yaw ?? 0;
       this.guests.set(p.id, g);
@@ -104,7 +116,7 @@ export class HostSession {
     sim.setStandard(true, defaultTuning().movement);
   }
 
-  /** a guest dropped: a bot-free actor that stands still (it can still be shot) */
+  /** a guest dropped: they stand still until a bot steps in (preTick) or they're back */
   drop(id: string): void {
     const g = this.guests.get(id);
     if (!g) return;
@@ -112,18 +124,25 @@ export class HostSession {
     g.last = { ...g.last, moveX: 0, moveY: 0, buttons: 0, buy: 0 };
   }
 
-  /** someone who dropped out of this match, by name (they came back with a new link) */
-  findDropped(name: string, linked: (id: string) => boolean): Guest | null {
-    for (const g of this.guests.values()) if (g.name === name && !linked(g.id)) return g;
-    return null;
+  /**
+   * The place of someone who dropped out and came back with a new link. By their phone; or by name (they
+   * joined from the browser and came back in the app, say), as long as nobody else here goes by that name.
+   * `live`: that link still works, so whoever has the place is playing.
+   */
+  findDropped(phone: string, name: string, live: (id: string) => boolean): Guest | null {
+    const all = [...this.guests.values()];
+    const own = phone ? all.find((g) => g.phone === phone && !live(g.id)) : undefined;
+    if (own) return own;
+    const named = all.filter((g) => g.name === name);
+    return named.length === 1 && !live(named[0].id) ? named[0] : null;
   }
 
   /** their actor carries on under their new link */
-  rebind(oldId: string, newId: string): void {
+  rebind(oldId: string, newId: string, phone = ''): void {
     const g = this.guests.get(oldId);
     if (!g) return;
     this.guests.delete(oldId);
-    g.id = newId; g.queue.length = 0; g.lastTick = -1; g.ack = 0;
+    g.id = newId; if (phone) g.phone = phone; g.queue.length = 0; g.lastTick = -1; g.ack = 0;
     this.guests.set(newId, g);
   }
 
@@ -139,6 +158,7 @@ export class HostSession {
       for (const c of d.list) {
         if (c.tick <= g.lastTick) continue;
         g.lastTick = c.tick;
+        g.quiet = 0; g.heard = true;
         // what they saw is sent for the newest input; one that only arrives now, with a later packet, saw that much less
         c.seenAt = d.viewTick - (newest - c.tick); c.selfLag = d.selfLag;
         g.queue.push(c);
@@ -164,6 +184,12 @@ export class HostSession {
       const a = sim.actors[g.actor];
       if (!a) continue;
       a.pre = null; a.skip = false;
+      // counted in ticks of the match, so a pause of the host's own phone puts no bots in
+      if (g.quiet++ > (g.heard ? STAND_IN : STAND_IN_FIRST)) {
+        if (!g.bot && sim.match?.phase !== Phase.Over) { g.bot = true; sim.standIn(a); this.onStandIn(g.name, true); }
+        continue;
+      }
+      if (g.bot) { g.bot = false; sim.handBack(a); this.onStandIn(g.name, false); }
       // far behind (a stall): skip ahead, keeping any button presses among what's dropped
       while (g.queue.length > MAX_QUEUE) { const c = g.queue.shift()!; g.ack = c.tick; g.queue[0].buttons |= c.buttons & PRESSES; if (c.buy && !g.queue[0].buy) g.queue[0].buy = c.buy; g.last = c; }
       const cmd = a.cmd as InputCommand;
@@ -220,7 +246,7 @@ export class HostSession {
       w.u8(packFlags(a, t));
       w.f32(p.pos.x); w.f32(p.pos.y); w.f32(p.pos.z);
       w.ang(p.yaw); w.i16(Math.round(p.pitch * 10000));
-      w.u8(Math.max(0, a.hp)); w.u8(a.load.shield); w.u8(a.w.current); w.u8(a.w.slot);
+      w.u8(Math.max(0, a.hp)); w.u8(a.load.shield); w.u8(a.w.current); w.u8(a.w.slot | (a.brain ? S_BOT : 0));
       w.u8(a.kills); w.u8(a.deaths); w.u8(a.squad);
       w.u8(Math.round(p.crouch * 255)); w.i8(Math.round(Math.max(-1, Math.min(1, p.leanOff / 0.4)) * 127));
       w.u8(a.ladderStep);
@@ -320,6 +346,11 @@ export class ClientSession {
   private predicted = new Float32Array(128 * 3);
   private sentInputs: NetInput[] = [];
   private forceSnap = true;
+  /** a bot played for you while you were away (or you've just come in): take your gun as the host has it */
+  private settle = true;
+  /** updates in a row that came later than the clock says, and the best of them */
+  private late = 0;
+  private lateBest = -Infinity;
   private wasAlive = true;
   private renderTick = 0;
   readonly ping = new PingStats();
@@ -359,6 +390,7 @@ export class ClientSession {
     this.frames.length = 0;
     this.forceSnap = true;
     this.wasAlive = false;
+    this.settle = true;
     this.started = true;
     this.smokeMap.fill(-1);
     this.hooks.onStart(m.kind);
@@ -400,7 +432,12 @@ export class ClientSession {
     if (this.frames.length && tick <= this.frames[this.frames.length - 1].tick) return; // late, out of order
     // clock: the fastest-arriving updates set the host's clock; a slow drift lets it creep back
     const cand = tick * TMS - now;
-    this.offsetMs = cand > this.offsetMs ? cand : this.offsetMs + (cand - this.offsetMs) * 0.02;
+    if (cand > this.offsetMs) { this.offsetMs = cand; this.late = 0; this.lateBest = -Infinity; }
+    else if (cand < this.offsetMs - 50) {
+      // the host's phone paused, or lost time: once a run of updates agrees (one late packet doesn't count), go by them
+      this.lateBest = Math.max(this.lateBest, cand);
+      if (++this.late >= 8) { this.offsetMs = this.lateBest; this.late = 0; this.lateBest = -Infinity; }
+    } else { this.offsetMs += (cand - this.offsetMs) * 0.02; this.late = 0; this.lateBest = -Infinity; }
     if (this.lastSnapAt) {
       const gap = now - this.lastSnapAt;
       this.jitterMs += (Math.abs(gap - this.lastGap) - this.jitterMs) * 0.05;
@@ -410,7 +447,7 @@ export class ClientSession {
     if (this.stalled) { this.stalled = false; this.hooks.onStall(false); }
 
     const f: SnapFrame = { tick, pos: new Float32Array(MAX_ACTORS * 3), yaw: new Float32Array(MAX_ACTORS), pitch: new Float32Array(MAX_ACTORS), at: now };
-    let myX = 0, myY = 0, myZ = 0, myYaw = 0, myFlags = 0;
+    let myX = 0, myY = 0, myZ = 0, myYaw = 0, myFlags = 0, mySlot = 0;
     for (let h = 0; h < n; h++) {
       const flags = r.u8();
       const x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.ang(), pitch = r.i16() / 10000;
@@ -423,7 +460,8 @@ export class ClientSession {
       a.team = flags & F_DEF ? Team.Defend : Team.Attack;
       a.squad = this.sq(squad);
       a.guardUntil = flags & F_GUARD ? sim.tick + 2 : 0;
-      if (i === 0) { myX = x; myY = y; myZ = z; myYaw = yaw; myFlags = flags; continue; }
+      if (i === 0) { myX = x; myY = y; myZ = z; myYaw = yaw; myFlags = flags; mySlot = slot; continue; }
+      a.remote = (slot & S_BOT) === 0;
       // others' crouch and peek, for their bodies and their hit shapes here
       a.s.crouch = a.s.prevCrouch = crouch; a.s.leanOff = a.s.prevLeanOff = leanOff; a.s.lean = leanOff / 0.36;
       a.alive = (flags & F_ALIVE) !== 0;
@@ -450,8 +488,11 @@ export class ClientSession {
       w.owned = owned; w.gun[0] = g0; w.gun[1] = g1;
       if (!(owned & (1 << w.slot))) w.slot = owned & 1 ? 0 : 1;
     }
+    const settle = this.settle || (mySlot & S_BOT) !== 0;
+    this.settle = (mySlot & S_BOT) !== 0;
+    if (settle) { w.slot = mySlot & 1; w.reloadT = 0; w.equipT = 0; this.forceSnap = true; }
     // ammo: the host's count, unless your gun is mid-string or reloading (then yours is newer)
-    if (invChanged || (w.reloadT === 0 && w.equipT === 0 && w.sinceShot > 0.35)) {
+    if (settle || invChanged || (w.reloadT === 0 && w.equipT === 0 && w.sinceShot > 0.35)) {
       w.mag[0] = mag0; w.mag[1] = mag1; w.reserve[0] = res0; w.reserve[1] = res1;
     }
     if (alive && !this.wasAlive) {
@@ -594,6 +635,9 @@ export class ClientSession {
       s.pitch = a0.pitch[i] + (a1.pitch[i] - a0.pitch[i]) * f;
     }
   }
+
+  /** the link itself is gone: the next world update ends the wait */
+  cutOff(): void { this.stalled = true; this.hooks.onStall(true); }
 
   /** ping to the host (ms) */
   pingMs(): number { return this.ping.summary(this.clock()).p50; }

@@ -1619,6 +1619,7 @@ async function openFriends(join?: string): Promise<void> {
         matchHud.showBanner(performance.now(), 'MATCH OVER', why, 'info');
       },
       stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'Their phone went quiet (app closed or out of range)', 'info'); },
+      standIn: (name, bot) => matchHud.showBanner(performance.now(), bot ? `${name} DROPPED OUT` : `${name} IS BACK`, bot ? 'A bot plays for them until they are back' : '', 'info'),
       setNet: (n) => { net = n; },
       agent: () => profile().agent,
       held: heldNow,
