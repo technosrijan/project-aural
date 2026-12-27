@@ -90,18 +90,13 @@ test('offline: opened once with internet, then every map starts a match against 
   expect(wrong).toEqual([]);
 });
 
-test('offline: a first visit that loses the connection says so and can try again', async ({ browser }) => {
+test('offline: a first visit that loses the connection says so', async ({ browser }) => {
   const s = await serve(), ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 852, height: 393 } }), page = await ctx.newPage();
-  page.on('console', (m) => console.log('page:', m.text())); page.on('pageerror', (e) => console.log('page error:', String(e)));
   s.drop.it = /maps\/piazza-.+\.js$/;
   await page.goto(s.url);
-  await expect(page.locator('#boot-what')).toContainText('Tap to try again', { timeout: 30000, ignoreCase: true });
+  await expect(page.locator('#boot-what')).toContainText('open it again', { timeout: 30000, ignoreCase: true });
+  await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/screens/offline-lost.png' });
-  s.drop.it = null;
-  const before = s.asked.length;
-  await page.locator('#boot').click({ position: { x: 400, y: 150 } });
-  await expect.poll(() => s.asked.length, { timeout: 15000 }).toBeGreaterThan(before);
-  await lobbyUp(page);
   await ctx.close(); await s.stop();
 });
 

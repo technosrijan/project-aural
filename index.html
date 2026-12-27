@@ -146,11 +146,11 @@
         function paint(f) { shown = Math.max(shown, Math.min(1, f)); fill.style.transform = 'scaleX(' + shown + ')'; pct.textContent = Math.round(shown * 100) + '%'; }
         // the script itself is most of the first wait: creep toward a third while it arrives
         var creep = setInterval(function () { if (shown < 0.3) paint(shown + 0.012); }, 120);
-        // a script that never came (the connection dropped on a first visit) says so, instead of standing at 30% for ever
+        // a script that never came (the connection dropped on a first visit) says so, instead of standing at 30% for ever.
+        // No "tap to try again": until the app is closed, Safari remembers that the script failed and doesn't ask for it again
         function lost(e) {
           var n = e.target && e.target.tagName; if (window.__boot.begun || (n && n !== 'SCRIPT')) return;
-          clearInterval(creep); what.textContent = navigator.onLine === false ? 'No internet. Connect, then tap to try again' : 'Loading stopped. Tap to try again';
-          el.style.pointerEvents = 'auto'; el.onclick = function () { location.reload(); };
+          clearInterval(creep); what.textContent = navigator.onLine === false ? 'No internet. Connect, then close Aural and open it again' : 'Loading stopped. Close Aural and open it again';
         }
         addEventListener('error', lost, true); addEventListener('unhandledrejection', lost);
         window.__boot = {
