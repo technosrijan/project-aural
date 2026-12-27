@@ -1,4 +1,5 @@
 import { Chan, PeerLink } from './peer';
+import { Msg } from './protocol';
 import { openSignal, type Signal, type SignalMsg } from './signal';
 
 /**
@@ -7,7 +8,10 @@ import { openSignal, type Signal, type SignalMsg } from './signal';
  * direct link to the host (a star: guests only ever talk to the host).
  */
 
-export const NET_VERSION = 2;
+export const NET_VERSION = 3;
+/** a guest whose link has been silent this long, while the host still calls out, makes a new one */
+const DEAD_MS = 4000;
+const HERE = new Uint8Array([Msg.Here, 0, 0, 0, 0, 0, 0, 0]).buffer;
 
 export class Room {
   readonly links = new Map<string, PeerLink>();
@@ -21,7 +25,12 @@ export class Room {
   onSignalUp: (n: number) => void = () => {};
   /** a host on another version of the game answered */
   onVersionMismatch: (theirs: number) => void = () => {};
+  /** every beacon, after it (host): time to look who is back and who isn't */
+  onBeat: () => void = () => {};
   private timer: ReturnType<typeof setInterval> | null = null;
+  private beatAt = performance.now();
+  /** guest: calls from the host in a row that found the link silent */
+  private silent = 0;
 
   private constructor(readonly sig: Signal, readonly code: string, readonly role: 'host' | 'guest', readonly name: string) {
     sig.onMessage = (m) => this.onSignal(m);
@@ -37,10 +46,21 @@ export class Room {
 
   get id(): string { return this.sig.id; }
 
+  /** this phone itself was away (the app in the background): silence until now says nothing about the links */
+  private asleep(): boolean {
+    const now = performance.now(), slept = now - this.beatAt > 4000;
+    if (slept) for (const l of this.links.values()) l.heardAt = now;
+    this.beatAt = now;
+    return slept;
+  }
+
   private beacon(): void {
     if (this.closed) return;
+    this.asleep();
+    this.broadcast(Chan.U, HERE);
     if (this.role === 'host') this.sig.send({ t: 'host', d: { v: NET_VERSION, n: this.name } });
     else if (!this.hostLink()) this.sig.send({ t: 'hello', d: { v: NET_VERSION, n: this.name } });
+    this.onBeat();
   }
 
   hostLink(): PeerLink | null { return this.hostId ? this.links.get(this.hostId) ?? null : null; }
@@ -54,10 +74,13 @@ export class Room {
         this.sig.send({ t: 'host', to: m.f, d: { v: NET_VERSION, n: this.name } });
       } else if (m.t === 'offer') {
         let l = this.links.get(m.f);
-        if (l && l.state === 'open') return; // already linked (duplicate offer through another relay)
+        const sdp = String((m.d as { sdp?: { sdp?: string } } | undefined)?.sdp?.sdp ?? '');
+        if (l && l.offerSdp === sdp) return; // had this one (duplicate offer through another relay)
+        // a new offer from a phone we think we're linked to: its old link died, and it knew before we did
         if (l) l.close('replaced');
         this.names.set(m.f, String(d.x?.n ?? 'Player').slice(0, 16));
         l = this.makeLink(m.f, false);
+        l.offerSdp = sdp;
         void l.handle(m);
       } else if (m.t === 'ice') {
         void this.links.get(m.f)?.handle(m);
@@ -66,7 +89,12 @@ export class Room {
       if (m.t === 'host') {
         if (d.v !== NET_VERSION) { this.onVersionMismatch(Number(d.v) || 0); return; }
         const cur = this.hostLink();
-        if (cur && cur.state !== 'closed') return;
+        if (cur?.state === 'connecting' || cur?.heard(DEAD_MS) || (cur && this.asleep())) { this.silent = 0; return; }
+        // (twice in a row: after a pause the host's call can get here just ahead of its first packet)
+        if (cur && ++this.silent < 2) return;
+        this.silent = 0;
+        // the host is there and the link is silent (this phone changed networks, say): start over with a new one
+        cur?.close('no answer');
         this.hostId = m.f;
         this.names.set(m.f, String(d.n ?? 'Host').slice(0, 16));
         this.makeLink(m.f, true);

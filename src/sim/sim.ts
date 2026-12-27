@@ -33,7 +33,7 @@ const penO = new Vector3();
 /** how many ticks back positions are kept, for checking shots against what the shooter saw */
 const HIST = 32, HIST_ACTORS = 16, HIST_F = 6;
 /** the furthest back a shot is checked (ticks, a quarter second): keeps very laggy shots fair */
-const MAX_REWIND = 15;
+const MAX_REWIND = 24;
 const past = new Float32Array(HIST_F);
 const DEG = Math.PI / 180;
 /** team deathmatch: an enemy closer than this (metres) to your spawn moves you elsewhere */
@@ -108,6 +108,8 @@ export class Actor {
   readonly safe = new Vector3();
   /** a person on another phone (multiplayer): plays `cmd`, which the host fills from their input each tick */
   remote = false;
+  /** this place in the match is a person's, also while a bot plays it for them (multiplayer host) */
+  seat = false;
   /** buy phase: said they're done buying */
   ready = false;
   /**
@@ -348,7 +350,7 @@ export class Sim {
       const sq = ffa ? idx : h.squad ? 1 : 0;
       const a = new Actor(idx, sq === 0 || ffa ? Team.Attack : Team.Defend, h.name, sq);
       if (ffa) a.team = Team.Defend;
-      a.remote = true; a.look = h.look ?? -1;
+      a.remote = a.seat = true; a.look = h.look ?? -1;
       this.actors.push(a);
     }
     const skill = SKILLS[difficulty] ?? SKILLS.normal;
@@ -390,6 +392,40 @@ export class Sim {
     }
   }
 
+  /**
+   * Multiplayer host: a person's phone went quiet. A bot of the match's own difficulty carries on from
+   * where they stand, with their gun and their money, until handBack().
+   */
+  standIn(a: Actor): void {
+    const mt = this.match;
+    if (a.brain || !mt) return;
+    const nav = this.nav, p = a.s.pos, kind = mt.kind, c = a.cmd;
+    const b = new BotBrain(SKILLS[this.botDifficulty] ?? SKILLS.normal, nav.nearest(p.x, p.y, p.z));
+    b.roam = isFfaKind(kind) || kind === 'tdm' || kind === 'duel';
+    b.attacking = !b.roam && a.team === Team.Attack;
+    if (kind === 'duel' && this.arenaNodes.length) b.post = this.arenaNodes[this.rng.int(this.arenaNodes.length)];
+    else if (!b.roam && !b.attacking && nav.posts.length) {
+      let d = Infinity;
+      for (const n of nav.posts) { const e = Math.hypot(nav.x[n] - p.x, nav.z[n] - p.z); if (e < d) { d = e; b.post = n; } }
+    }
+    a.remote = false; a.skip = false; a.pre = null; a.seenAt = a.selfAt = NaN;
+    c.moveX = c.moveY = 0; c.buttons = 0; c.buy = 0; c.yaw = a.s.yaw; c.pitch = a.s.pitch;
+    a.brain = b;
+    if (!a.alive) return; // it starts afresh when they respawn
+    b.reset(this, a);
+    if (kind === 'strike' && mt.phase === Phase.Buy) botBuy(this, a);
+  }
+
+  /** Multiplayer host: they're back. Their character is theirs again, wherever the bot has taken it. */
+  handBack(a: Actor): void {
+    if (!a.brain) return;
+    const c = a.cmd;
+    a.brain = null; a.remote = true; a.ready = false; a.prevBtn = 0;
+    // the gun up and ready, as their own phone takes it to be
+    a.w.reloadT = 0; a.w.equipT = 0;
+    c.moveX = c.moveY = 0; c.buttons = 0; c.buy = 0;
+  }
+
   /** How many actors before `a` play the same side: spreads a team along its spawn. */
   private rank(a: Actor): number {
     let k = 0;
@@ -429,7 +465,7 @@ export class Sim {
     a.holdX = p.pos.x; a.holdZ = p.pos.z;
     if (kind === 'tdm' || kind === 'ffa') {
       // bots change guns now and then; you come back with what you picked
-      if (a.brain && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length - (this.botsScope ? 0 : 1))];
+      if (a.brain && !a.seat && this.rng.int(3) === 0) a.nextGun = DM_BOT_GUNS[this.rng.int(DM_BOT_GUNS.length - (this.botsScope ? 0 : 1))];
       if (a.nextGun >= 0) a.w.gun[0] = a.nextGun;
     }
     p.prevPos.copy(p.pos);

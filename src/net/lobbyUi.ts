@@ -26,6 +26,8 @@ export interface FriendsDeps {
   /** the match on this phone ended because the room ended or the host left */
   matchGone(why: string): void;
   stall(on: boolean): void;
+  /** host: a bot took over for a friend who dropped out, or they're back */
+  standIn(name: string, bot: boolean): void;
   /** main keeps the controller for its frame hooks */
   setNet(n: NetController | null): void;
   /** show the lobby; the room stays open unless a match is on */
@@ -82,11 +84,21 @@ const css = `
 .fr-big b { font: 700 17px/1.1 var(--display, system-ui); letter-spacing: 0.047em; }
 .fr-big small { text-transform: none; letter-spacing: 0; font: 500 12px/1.3 var(--display); color: var(--mute, #8f9bad); }
 .fr-big.go small { color: rgba(26, 19, 5, 0.82); }
+.fr-ask { z-index: 70; background: rgba(6, 9, 14, 0.72); align-items: center; justify-content: center; }
+.fr-ask .fr-card { width: min(420px, 100%); background: rgba(16, 22, 32, 0.98); padding: 18px 20px; }
+.fr-ask h3 { margin: 0 0 6px; font: 700 17px/1.15 var(--display, system-ui); }
+.fr-ask p { margin: 0 0 16px; color: var(--mute, #8f9bad); }
+.fr-ask .fr-row { justify-content: flex-end; }
 .fr-note { color: var(--mute, #8f9bad); font-size: 11.5px; margin: 6px 0 0; }
 @media (max-height: 380px) { .fr-code { font-size: 32px; } .fr-qr { width: 92px; height: 92px; } }
 `;
 
+/** how long a guest waits for a host who has gone quiet before being asked, and how long before the next time */
+const HOST_GONE_MS = 20000, ASK_AGAIN_MS = 30000;
+
 export class FriendsScreen {
+  private asking: HTMLDivElement | null = null;
+  private goneTimer: ReturnType<typeof setTimeout> | null = null;
   private el: HTMLDivElement;
   private net: NetController | null = null;
   private status = '';
@@ -121,9 +133,10 @@ export class FriendsScreen {
     return {
       mapId: this.d.mapId,
       hostStart: (cfg: HostStartConfig) => { this.hide(); this.d.hostStart(cfg); },
-      onStart: (kind: MatchKind) => { this.hide(); this.d.guestStart(kind); },
-      onLeave: (why: string) => { if (this.net) this.d.party(this.net); this.d.matchGone(why); this.status = why; this.show(); },
-      onStall: (on: boolean) => this.d.stall(on),
+      onStart: (kind: MatchKind) => { this.hostGone(false); this.hide(); this.d.guestStart(kind); },
+      onLeave: (why: string) => { this.hostGone(false); if (this.net) this.d.party(this.net); this.d.matchGone(why); this.status = why; this.show(); },
+      onStall: (on: boolean) => { this.hostGone(on); this.d.stall(on); },
+      onStandIn: (name: string, bot: boolean) => this.d.standIn(name, bot),
       onLobby: (s: LobbyState) => { this.stateNow = s; if (this.net) this.d.party(this.net); if (this.showing) this.render(); },
       switchMap: (map: string, code: string) => {
         this.status = 'The host is on another map: switching…'; this.render();
@@ -153,7 +166,39 @@ export class FriendsScreen {
     this.render();
   }
 
+  /** A short question over whatever is up: a line, a word on what it means, and two answers. */
+  private ask(title: string, text: string, no: string, yes: string, then: (yes: boolean) => void): void {
+    this.unask();
+    const el = this.asking = document.createElement('div');
+    el.className = 'fr fr-ask';
+    el.innerHTML = `<div class="fr-card" role="alertdialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><p>${esc(text)}</p>
+      <div class="fr-row"><button data-q="no">${no}</button><button class="go" data-q="yes">${yes}</button></div></div>`;
+    el.addEventListener('click', (e) => {
+      const q = (e.target as HTMLElement).closest<HTMLElement>('[data-q]')?.dataset.q;
+      if (!q) return;
+      e.preventDefault(); e.stopPropagation();
+      this.d.sfx('tap'); this.unask(); then(q === 'yes');
+    });
+    document.body.appendChild(el);
+  }
+  private unask(): void { this.asking?.remove(); this.asking = null; }
+
+  /** guest: the host went quiet, or is back. Quiet for long: wait on, or leave? */
+  private hostGone(gone: boolean): void {
+    if (!gone) { if (this.goneTimer) { clearTimeout(this.goneTimer); this.goneTimer = null; this.unask(); } return; }
+    if (this.goneTimer) return;
+    const later = (ms: number) => {
+      this.goneTimer = setTimeout(() => this.ask('The host is gone', 'Their phone hasn\'t answered for a while. The match goes on if they come back.', 'Keep waiting', 'Leave match', (leave) => {
+        if (!leave) { later(ASK_AGAIN_MS); return; }
+        this.goneTimer = null;
+        this.hide(); this.d.toMenu();
+      }), ms);
+    };
+    later(HOST_GONE_MS);
+  }
+
   leave(): void {
+    this.hostGone(false); this.unask();
     this.net?.leave();
     this.net = null; this.stateNow = null; this.status = '';
     this.d.setNet(null); this.d.party(null);
@@ -263,8 +308,13 @@ export class FriendsScreen {
     const a = b.dataset.a, v = b.dataset.v ?? '';
     this.d.sfx(a === 'start' || a === 'host' || a === 'join' ? 'confirm' : 'tap');
     const n = this.net;
-    if (a === 'menu') { this.hide(); this.d.toMenu(); return; }
-    if (a === 'leave') { this.leave(); this.render(); return; }
+    if (a === 'menu' || a === 'leave') {
+      const go = () => { if (a === 'menu') { this.hide(); this.d.toMenu(); } else { this.leave(); this.render(); } };
+      // the match runs on this phone: leaving ends it for the friends in it too
+      if (n?.wouldEnd) this.ask('End the match for everyone?', 'Your phone runs this match, so it ends for your friends too.', 'Keep playing', 'End match', (end) => { if (end) go(); else this.hide(); });
+      else go();
+      return;
+    }
     if ((a === 'host' || a === 'join') && navigator.onLine === false) {
       this.status = 'No internet. A match with friends needs it; against bots you can play without.'; this.statusOk = false;
       this.render(); this.el.querySelector('.fr-status')!.scrollIntoView({ block: 'nearest' }); return;
