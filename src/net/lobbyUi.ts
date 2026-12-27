@@ -172,7 +172,7 @@ export class FriendsScreen {
     const el = this.asking = document.createElement('div');
     el.className = 'fr fr-ask';
     el.innerHTML = `<div class="fr-card" role="alertdialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><p>${esc(text)}</p>
-      <div class="fr-row"><button data-q="no">${no}</button><button class="go" data-q="yes">${yes}</button></div></div>`;
+      <div class="fr-row"><button data-q="yes">${yes}</button><button class="go" data-q="no">${no}</button></div></div>`;
     el.addEventListener('click', (e) => {
       const q = (e.target as HTMLElement).closest<HTMLElement>('[data-q]')?.dataset.q;
       if (!q) return;
