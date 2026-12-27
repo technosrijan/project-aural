@@ -1,0 +1,19 @@
+name: Offline tests alone
+on: { push: { branches: ['gpu/**'] } }
+permissions: { contents: write }
+jobs:
+  gpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npx playwright install --with-deps webkit && npx vite build
+      - run: |
+          npx playwright test -g "offline: a first"
+      - if: always()
+        run: |
+          mkdir -p test-results/screens; cd test-results/screens; touch none
+          git init -q -b "ci-shots-${GITHUB_REF_NAME//\//-}"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm shots; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD
