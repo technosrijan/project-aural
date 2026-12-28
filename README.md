@@ -93,6 +93,6 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
 
-A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so a very strict mobile network can refuse the connection.
+A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so two strict mobile networks can refuse the connection. The game says so on both phones, and a relay gets round it: `src/net/relay.txt` holds one address that answers with a relay's servers (empty: none).
 
 See CREDITS.md for libraries and assets.
