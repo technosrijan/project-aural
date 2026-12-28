@@ -7,13 +7,16 @@ permissions:
 jobs:
   droid:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx vite build
+      - run: |
+          git fetch -q --depth 50 origin main
+          git worktree add -q /tmp/old 31933973356a7a8b38b7ae9e16c8a7179dd45d20 && cp -r node_modules /tmp/old/ && cd /tmp/old && npx vite build
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -23,10 +26,11 @@ jobs:
           yes | sdkmanager --install emulator "$I" > /dev/null
           echo no | avdmanager create avd -n a -k "$I" -d pixel_6 --force
           npx vite preview --port 4173 &
+          (cd /tmp/old && npx vite preview --port 4174) &
           emulator -avd a -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > /tmp/emu.log 2>&1 &
           df -h / | tail -1; sleep 20; head -40 /tmp/emu.log
           for i in $(seq 50); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; adb devices; tail -15 /tmp/emu.log; sleep 10
-          timeout 420 bash droid.sh || true
+          timeout 600 bash droid.sh || true
       - if: always()
         run: |
           mkdir -p /tmp/shots; cd /tmp/shots
