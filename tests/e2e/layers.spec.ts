@@ -56,7 +56,46 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
     return n;
   });
   expect(asks).toBe(2);
+  // the phone's margins changing without the page changing size: the game lays itself out again
+  const again = await page.evaluate(async () => {
+    const root = document.documentElement.style, pt = () => root.getPropertyValue('--pt'), was = pt();
+    root.setProperty('--sa-t', '30px'); await new Promise((r) => setTimeout(r, 1500)); const now = pt();
+    root.removeProperty('--sa-t'); await new Promise((r) => setTimeout(r, 1500));
+    return [was, now, pt()];
+  });
+  expect(again).toEqual(['0px', '30px', '0px']);
   await browser!.close();
   expect(big).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('android bar: an installed game that is told it has the whole screen still asks for it on a tap, and only then', async ({ baseURL }) => {
+  test.setTimeout(180_000);
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
+  test.skip(!browser, 'no Chrome here');
+  const page = await browser!.newPage({ viewport: { width: 791, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' });
+  await page.addInitScript(() => {
+    localStorage.setItem('aural.setup', '1');
+    // as Chrome answers an app whose manifest asked for full screen, bar or no bar
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (q: string) => (/display-mode: fullscreen/.test(q) ? Object.assign(real('all'), {}) : real(q));
+    (window as any).asked = 0; let on = false;
+    Object.defineProperty(document, 'fullscreenElement', { get: () => (on ? document.documentElement : null) });
+    Element.prototype.requestFullscreen = function () { (window as any).asked++; on = true; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
+    (window as any).drop = () => { on = false; document.dispatchEvent(new Event('fullscreenchange')); };
+  });
+  await page.goto(`${baseURL}`);
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 120_000 });
+  const asked = () => page.evaluate(() => (window as any).asked);
+  expect(await page.evaluate(() => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)).toBe(true);
+  expect(await asked()).toBe(0);
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
+  await page.evaluate(() => (window as any).drop());
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(2);
+  // whoever is typing keeps the keyboard
+  await page.evaluate(() => { (window as any).drop(); const i = document.createElement('input'); document.body.append(i); i.focus(); window.dispatchEvent(new PointerEvent('pointerup')); });
+  expect(await asked()).toBe(2);
+  await browser!.close();
 });
