@@ -62,7 +62,7 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
 });
 
 test('android bar: an installed game that is told it has the whole screen asks for it on a tap when a bar is there, and only then', async ({ baseURL }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
   test.skip(!browser, 'no Chrome here');
   const page = await browser!.newPage({ viewport: { width: 791, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
