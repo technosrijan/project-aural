@@ -87,7 +87,7 @@ export class Room {
     this.asleep();
     this.broadcast(Chan.U, HERE);
     if (this.role === 'host') this.sig.send({ t: 'host', d: { v: NET_VERSION, n: this.name } });
-    else if (!this.hostLink()) this.sig.send({ t: 'hello', d: { v: NET_VERSION, n: this.name } });
+    else if (!this.hostLink()) this.sig.send({ t: 'hello', d: { v: NET_VERSION, n: this.name, k: this.fails } });
     void readyRelay();
     this.onBeat();
   }
@@ -111,9 +111,10 @@ export class Room {
     return [...this.door.values()];
   }
 
-  private knock(id: string, name: unknown, state: AtDoor['state']): void {
+  /** (they say how many tries failed: they know first, and call again before our side of the link gives up) */
+  private knock(id: string, name: unknown, state: AtDoor['state'], failed = 0): void {
     if (this.links.get(id)?.state === 'open') return;
-    const was = this.door.get(id), tries = was?.tries ?? 0;
+    const was = this.door.get(id), tries = Math.max(was?.tries ?? 0, Number(failed) || 0);
     this.door.set(id, { id, name: String(name ?? was?.name ?? 'Player').slice(0, 16), state: state === 'linking' && tries ? 'blocked' : state, tries, at: performance.now() });
   }
 
@@ -128,10 +129,10 @@ export class Room {
 
   private onSignal(m: SignalMsg): void {
     if (this.closed) return;
-    const d = (m.d ?? {}) as { v?: number; n?: string; a?: string; x?: { n?: string } };
+    const d = (m.d ?? {}) as { v?: number; n?: string; a?: string; k?: number; x?: { n?: string; k?: number } };
     if (this.role === 'host') {
       if (m.t === 'hello') {
-        this.knock(m.f, d.n, d.v === NET_VERSION ? 'linking' : 'version');
+        this.knock(m.f, d.n, d.v === NET_VERSION ? 'linking' : 'version', d.k);
         this.sig.send({ t: 'host', to: m.f, d: { v: NET_VERSION, n: this.name } });
       } else if (m.t === 'offer') {
         const n = Number(d.a) || 0, had = this.tries.get(m.f) ?? 0;
@@ -141,7 +142,7 @@ export class Room {
         // a new offer from a phone we think we're linked to: its old link died, and it knew before we did
         this.links.get(m.f)?.close('replaced');
         this.names.set(m.f, String(d.x?.n ?? 'Player').slice(0, 16));
-        this.knock(m.f, d.x?.n, 'linking');
+        this.knock(m.f, d.x?.n, 'linking', d.x?.k);
         void this.makeLink(m.f, false, String(n)).handle(m);
       } else if (m.t === 'ice') {
         // (ahead of its offer: the list comes again)
@@ -170,7 +171,7 @@ export class Room {
   }
 
   private makeLink(id: string, initiator: boolean, attempt: string): PeerLink {
-    const l = new PeerLink(this.sig, id, initiator, attempt, iceServers(), 20000, initiator ? { n: this.name } : undefined);
+    const l = new PeerLink(this.sig, id, initiator, attempt, iceServers(), 20000, initiator ? { n: this.name, k: this.fails } : undefined);
     this.links.set(id, l);
     l.onOpen = () => { this.fails = 0; this.door.delete(id); this.onLink(l, this.names.get(id) ?? 'Player'); };
     l.onData = (chan, data) => this.onData(id, chan, data);
