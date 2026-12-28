@@ -65,6 +65,15 @@ export function safeRect(out: SafeRect): SafeRect {
   return out;
 }
 
+/** Says when the phone's own margins change by themselves: Android's bars can come and go without the page changing size. */
+export function watchInsets(onChange: () => void): void {
+  safeRect({ left: 0, top: 0, width: 0, height: 0 });
+  // (the probe is all padding, so its outer box is the margins; the first report is often just the size it already had)
+  const size = (): string => `${probe!.offsetWidth} ${probe!.offsetHeight}`;
+  let was = size();
+  new ResizeObserver(() => { const now = size(); if (now !== was) { was = now; onChange(); } }).observe(probe!, { box: 'border-box' });
+}
+
 /**
  * The part of the screen a game should use. iOS reports the same big inset on both long
  * sides, but only one has the Dynamic Island; the other side and the home bar at the

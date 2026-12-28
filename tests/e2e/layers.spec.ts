@@ -6,7 +6,7 @@ import { chromium, expect, test } from '@playwright/test';
  * Chrome only (Safari has no such report), and skipped where it isn't installed.
  */
 test('layers in chrome: nothing the size of the screen lies over the match on an Android phone', async ({ baseURL }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000); // (Chrome draws the match without a graphics chip here: over 2 minutes on a quiet machine)
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
   test.skip(!browser, 'no Chrome here');
   const page = await browser!.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
@@ -59,4 +59,43 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   await browser!.close();
   expect(big).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('android bar: an installed game that is told it has the whole screen still asks for it on a tap, and only then', async ({ baseURL }) => {
+  test.setTimeout(180_000);
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
+  test.skip(!browser, 'no Chrome here');
+  const page = await browser!.newPage({ viewport: { width: 791, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' });
+  await page.addInitScript(() => {
+    localStorage.setItem('aural.setup', '1');
+    // as Chrome answers an app whose manifest asked for full screen, bar or no bar
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (q: string) => (/display-mode: fullscreen/.test(q) ? Object.assign(real('all'), {}) : real(q));
+    (window as any).asked = 0; let on = false;
+    Object.defineProperty(document, 'fullscreenElement', { get: () => (on ? document.documentElement : null) });
+    Element.prototype.requestFullscreen = function () { (window as any).asked++; on = true; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); };
+    (window as any).drop = () => { on = false; document.dispatchEvent(new Event('fullscreenchange')); };
+  });
+  await page.goto(`${baseURL}`);
+  await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 120_000 });
+  const asked = () => page.evaluate(() => (window as any).asked);
+  expect(await page.evaluate(() => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)).toBe(true);
+  expect(await asked()).toBe(0);
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
+  await page.evaluate(() => (window as any).drop());
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(2);
+  // whoever is typing keeps the keyboard
+  await page.evaluate(() => { (window as any).drop(); const i = document.createElement('input'); document.body.append(i); i.focus(); window.dispatchEvent(new PointerEvent('pointerup')); });
+  expect(await asked()).toBe(2);
+  // the phone's margins changing without the page changing size: the game lays itself out again
+  await page.waitForTimeout(1500); // (the tap's own second look at the size is over)
+  const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
+  expect(await top()).toBe('0px');
+  await page.evaluate(() => document.documentElement.style.setProperty('--sa-t', '30px'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('30px');
+  await page.evaluate(() => document.documentElement.style.removeProperty('--sa-t'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('0px');
+  await browser!.close();
 });
