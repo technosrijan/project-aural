@@ -60,33 +60,25 @@ test('joining says the truth: a blocked link on both phones, a wrong code, and i
   await ctx.close();
 });
 
-// Through a real relay on the test machine (coturn): RELAY_TEST=<its address>. In Chrome, as its WebRTC is the one iPhones
-// and Androids run too; the test machine's Safari has another.
-test('relay: a phone that no direct link reaches plays a match through the relay', async ({ baseURL }) => {
+// Through a real relay on the test machine (coturn): RELAY_TEST=<its address>. On the connection test page, which links the
+// way a match does, and in Chrome, as its WebRTC is the one iPhones and Androids run too (the test machine's Safari has another).
+test('relay: a phone that no direct link reaches gets through the relay', async ({ baseURL }) => {
   test.skip(!process.env.RELAY_TEST, 'needs a TURN server (user aural, password aural): RELAY_TEST=<address:port>');
-  test.setTimeout(480_000);
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ baseURL, viewport: { width: 852, height: 393 }, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'aural.setup', value: '1' }] }] } });
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const ctx = await browser.newContext({ baseURL });
+  ctx.setDefaultTimeout(20_000);
   const host = await ctx.newPage(), guest = await ctx.newPage();
   await block(guest);
   await ctx.route('https://relay.example/ice', (r) => r.fulfill({ json: [{ urls: `stun:${process.env.RELAY_TEST}` }, { urls: `turn:${process.env.RELAY_TEST}?transport=udp`, username: 'aural', credential: 'aural' }], headers: { 'access-control-allow-origin': '*' } }));
   await guest.addInitScript(() => { (window as any).__relay = 'https://relay.example/ice'; });
-  await host.goto('./?sig=local');
-  await host.locator('.ss-act[data-a="friends"]').click();
-  await host.locator('.fr button[data-a="host"]').click();
-  const code = (await host.locator('.fr-code').textContent({ timeout: 20000 }))!.trim();
-  await host.locator('.fr button[data-a="mode"][data-v="tdm"]').click();
-  await host.locator('.fr button[data-a="size"][data-v="5"]').click();
-  await guest.goto(`./?sig=local&join=${code}`);
-  await expect(guest.locator('.fr-p:not(.bot)')).toHaveCount(2, { timeout: 150_000 });
-  await host.locator('.fr button[data-a="start"]').click();
-  await guest.waitForFunction(() => (window as any).__aural?.sim?.net === 'client', null, { timeout: 60_000 });
-  const tick = () => guest.evaluate(() => (window as any).__aural.sim.tick);
-  await guest.bringToFront();
-  const a = await tick();
-  await guest.waitForTimeout(60_000);
-  console.log('RELAY guest ticks in a minute:', await tick() - a);
-  expect(await tick()).toBeGreaterThan(a);
-  await shot(guest, 'relayed');
+  await host.goto('./net-test.html?sig=local');
+  await host.getByRole('button', { name: 'Host a test' }).click();
+  const code = (await host.locator('.code').textContent())!.trim();
+  await guest.goto(`./net-test.html?sig=local&join=${code}`);
+  try { await expect(guest.locator('.state').first()).toHaveText(/Connected/, { timeout: 45_000 }); }
+  finally { console.log('RELAY guest log\n' + await guest.locator('#log').innerText()); }
+  await guest.waitForTimeout(40_000);
+  console.log('RELAY route:', (await guest.locator('#links').innerText()).replace(/\s+/g, ' '));
+  await expect(guest.locator('.route').first()).toContainText(/relay/i);
   await browser.close();
 });
