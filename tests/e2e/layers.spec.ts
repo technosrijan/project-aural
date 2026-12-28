@@ -61,7 +61,7 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   expect(errors).toEqual([]);
 });
 
-test('android bar: an installed game that is told it has the whole screen still asks for it on a tap, and only then', async ({ baseURL }) => {
+test('android bar: an installed game that is told it has the whole screen asks for it on a tap when a bar is there, and only then', async ({ baseURL }) => {
   test.setTimeout(180_000);
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
   test.skip(!browser, 'no Chrome here');
@@ -82,13 +82,23 @@ test('android bar: an installed game that is told it has the whole screen still 
   const asked = () => page.evaluate(() => (window as any).asked);
   expect(await page.evaluate(() => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)).toBe(true);
   expect(await asked()).toBe(0);
+  // nothing in the way: the installed game already has it all, and is left alone
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(0);
+  // a bar that pushes the page down
+  await page.evaluate(() => Object.defineProperty(screen, 'height', { get: () => innerHeight + 24, configurable: true }));
   await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
   await page.touchscreen.tap(400, 60); expect(await asked()).toBe(1);
   await page.evaluate(() => (window as any).drop());
   await page.touchscreen.tap(400, 60); expect(await asked()).toBe(2);
+  // a bar that lies over the page
+  await page.evaluate(() => { (window as any).drop(); Object.defineProperty(screen, 'height', { get: () => innerHeight, configurable: true }); });
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(2);
+  await page.evaluate(() => { (window as any).__safe = [30, 24, 0, 0]; });
+  await page.touchscreen.tap(400, 60); expect(await asked()).toBe(3);
   // whoever is typing keeps the keyboard
   await page.evaluate(() => { (window as any).drop(); const i = document.createElement('input'); document.body.append(i); i.focus(); window.dispatchEvent(new PointerEvent('pointerup')); });
-  expect(await asked()).toBe(2);
+  expect(await asked()).toBe(3);
+  await page.evaluate(() => { delete (window as any).__safe; });
   // the phone's margins changing without the page changing size: the game lays itself out again
   await page.waitForTimeout(1500); // (the tap's own second look at the size is over)
   const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
