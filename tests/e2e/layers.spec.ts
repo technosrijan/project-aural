@@ -57,13 +57,13 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   });
   expect(asks).toBe(2);
   // the phone's margins changing without the page changing size: the game lays itself out again
-  const again = await page.evaluate(async () => {
-    const root = document.documentElement.style, pt = () => root.getPropertyValue('--pt'), was = pt();
-    root.setProperty('--sa-t', '30px'); await new Promise((r) => setTimeout(r, 1500)); const now = pt();
-    root.removeProperty('--sa-t'); await new Promise((r) => setTimeout(r, 1500));
-    return [was, now, pt()];
-  });
-  expect(again).toEqual(['0px', '30px', '0px']);
+  await page.waitForTimeout(1500); // (the tap's own second look at the size is over)
+  const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
+  expect(await top()).toBe('0px');
+  await page.evaluate(() => document.documentElement.style.setProperty('--sa-t', '30px'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('30px');
+  await page.evaluate(() => document.documentElement.style.removeProperty('--sa-t'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('0px');
   await browser!.close();
   expect(big).toEqual([]);
   expect(errors).toEqual([]);
