@@ -50,7 +50,7 @@ class Pc {
     const o = this.other = all.get(Number(d.sdp.slice(1)))!;
     if (d.sdp[0] !== 'a') return;
     this.ch.forEach((c, i) => { c.peer = o.ch[i]; o.ch[i].peer = c; });
-    if (world.blocked) setTimeout(() => { for (const p of [this, o] as Pc[]) p.fail(); }, 300);
+    if (world.blocked) setTimeout(() => this.fail(), 300); // (the one who called gives up first)
     else this.through();
   }
   /** a way through opens once each side knows an address of the other */

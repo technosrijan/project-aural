@@ -9,6 +9,7 @@ describe('the way into a friend\'s room', () => {
     const host = await player('Host'), a = await player('Aman', host.net.code);
     expect(await until(() => a.net.step === 'blocked', 8000)).toBe(true);
     expect(a.net.admitted).toBe(false);
+    expect(await until(() => host.net.atDoor[0]?.state === 'blocked', 5000)).toBe(true);
     expect(names(host)).toBe('Host');
     expect(host.net.atDoor.map((d) => `${d.name} ${d.state}`)).toEqual(['Aman blocked']);
     expect(host.net.admitted).toBe(true);
