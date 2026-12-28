@@ -5,6 +5,7 @@ import type { Sim } from '../sim/sim';
 import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
 import { NetController, type Held, type HostStartConfig, type LobbyState } from './controller';
 import { cleanCode } from './signal';
+import type { JoinStep } from './room';
 import type { MatchKind } from '../sim/match';
 import { MAP_LIST } from '../sim/mapList';
 
@@ -89,12 +90,34 @@ const css = `
 .fr-ask h3 { margin: 0 0 6px; font: 700 17px/1.15 var(--display, system-ui); }
 .fr-ask p { margin: 0 0 16px; color: var(--mute, #8f9bad); }
 .fr-ask .fr-row { justify-content: flex-end; }
+.fr-way h3 { margin: 0 0 6px; font: 700 20px/1.15 var(--display, system-ui); }
+.fr-way h3::before { content: ''; display: inline-block; width: 9px; height: 9px; margin: 0 10px 2px 0; border-radius: 50%; background: var(--gold, #ffc94a); animation: fr-way 1.1s ease-in-out infinite; }
+.fr-way.bad h3::before { background: var(--enemy, #ff4d5a); animation: none; }
+.fr-way p { margin: 0 0 14px; max-width: 56ch; color: var(--mute, #8f9bad); }
+@keyframes fr-way { 50% { opacity: 0.25; } }
+.fr-door { margin: 0 0 6px; padding: 8px 10px; background: rgba(255, 201, 74, 0.1); }
+.fr-door.bad { background: rgba(255, 77, 90, 0.13); }
+.fr-door small { display: block; margin-top: 3px; color: var(--mute, #8f9bad); font-size: 11.5px; }
+.fr-door button { margin-top: 8px; padding: 6px 9px; font-size: 10px; }
 .fr-note { color: var(--mute, #8f9bad); font-size: 11.5px; margin: 6px 0 0; }
 @media (max-height: 380px) { .fr-code { font-size: 32px; } .fr-qr { width: 92px; height: 92px; } }
 `;
 
 /** how long a guest waits for a host who has gone quiet before being asked, and how long before the next time */
 const HOST_GONE_MS = 20000, ASK_AGAIN_MS = 30000;
+
+const TRY_WIFI = 'Put both phones on the same Wi-Fi, or turn on one phone\'s hotspot and join it with the other.';
+/** each stage of the way in, said plainly: what is happening, and what helps when it isn't working */
+const WAY: Record<Exclude<JoinStep, 'linked'>, { title: (code: string) => string; text: string; bad?: boolean }> = {
+  servers: { title: () => 'Getting online…', text: 'Reaching the servers that help phones find each other.' },
+  noservers: { title: () => 'Can\'t get online', text: 'Aural can\'t reach the servers that help phones find each other. Check this phone\'s internet, or switch between Wi-Fi and mobile data. Still trying.', bad: true },
+  searching: { title: (c) => `Looking for room ${c}…`, text: 'Calling the host\'s phone.' },
+  nobody: { title: (c) => `Nobody answers in room ${c}`, text: 'Check the code with the host. Their phone needs Aural open and in front, with the room still up. Still trying.', bad: true },
+  linking: { title: () => 'Found the room. Connecting…', text: 'Making a direct link to the host\'s phone. This can take up to 20 seconds.' },
+  noanswer: { title: () => 'The host\'s phone isn\'t answering', text: 'The room is there, but nothing came back from it. Ask the host to keep Aural open and in front. Still trying.', bad: true },
+  blocked: { title: () => 'Couldn\'t connect your phones', text: `They found each other, but one of the networks won't let them link up directly. That's common on mobile data. ${TRY_WIFI} Still trying.`, bad: true },
+  version: { title: () => 'The host has another version', text: 'On both phones, close Aural and open it again while online, so both get the newest one.', bad: true },
+};
 
 export class FriendsScreen {
   private asking: HTMLDivElement | null = null;
@@ -136,6 +159,7 @@ export class FriendsScreen {
       onStart: (kind: MatchKind) => { this.hostGone(false); this.hide(); this.d.guestStart(kind); },
       onLeave: (why: string) => { this.hostGone(false); if (this.net) this.d.party(this.net); this.d.matchGone(why); this.status = why; this.show(); },
       onStall: (on: boolean) => { this.hostGone(on); this.d.stall(on); },
+      onWay: () => { if (this.net) this.d.party(this.net); if (this.showing) this.render(); },
       onStandIn: (name: string, bot: boolean) => this.d.standIn(name, bot),
       onLobby: (s: LobbyState) => { this.stateNow = s; if (this.net) this.d.party(this.net); if (this.showing) this.render(); },
       switchMap: (map: string, code: string) => {
@@ -206,6 +230,7 @@ export class FriendsScreen {
 
   private render(): void {
     if (!this.net) { this.renderStart(); return; }
+    if (!this.net.admitted && !this.net.inMatch) { this.renderWay(); return; }
     this.renderLobby();
   }
 
@@ -239,6 +264,24 @@ export class FriendsScreen {
     const codeIn = this.el.querySelector('input.code') as HTMLInputElement;
     codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
     codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') void this.join(codeIn.value); });
+  }
+
+  /** A guest who isn't in yet: how far it has got, and what helps. Nothing of the lobby, as nothing about it is known. */
+  private renderWay(): void {
+    const n = this.net!, step = n.step, w = WAY[step === 'linked' ? 'linking' : step];
+    this.el.innerHTML = this.top(`Room ${esc(n.code)}`) + `
+      <div class="fr-card fr-way${w.bad ? ' bad' : ''}" data-step="${step}" role="status"><h3>${esc(w.title(n.code))}</h3><p>${esc(w.text)}</p>
+        <div class="fr-row"><button data-a="code">${step === 'nobody' ? 'Change the code' : 'Another code'}</button>${w.bad ? '<button data-a="details">Copy details</button>' : ''}</div></div>`;
+  }
+
+  /** host: whoever has the code and isn't in yet */
+  private door(): string {
+    return this.net!.atDoor.map((d) => {
+      const name = esc(d.name);
+      if (d.state === 'linking') return `<div class="fr-door"><b>${name}</b> is connecting…</div>`;
+      if (d.state === 'version') return `<div class="fr-door bad"><b>${name}</b> has another version of Aural<small>On both phones, close Aural and open it again while online.</small></div>`;
+      return `<div class="fr-door bad"><b>${name}</b> can't connect<small>One of your networks won't let the phones link up directly. ${TRY_WIFI}</small><button data-a="details">Copy details</button></div>`;
+    }).join('');
   }
 
   private renderLobby(): void {
@@ -286,7 +329,7 @@ export class FriendsScreen {
               <p class="fr-note">${host ? 'Friends tap Play with friends, then Join, and type this.' : 'You are in. The host starts the match.'}</p></div>
             ${host ? `<div class="fr-qr">${svg}</div>` : ''}
           </div>
-          <div style="height:8px"></div>${sides}
+          <div style="height:8px"></div>${host ? this.door() : ''}${sides}
           ${s.playing ? `<p class="fr-note">${host ? 'A match is on.' : 'A match is on: you join the next one.'}</p>` : ''}
         </div>
         <div class="fr-card">${settings}
@@ -308,6 +351,12 @@ export class FriendsScreen {
     const a = b.dataset.a, v = b.dataset.v ?? '';
     this.d.sfx(a === 'start' || a === 'host' || a === 'join' ? 'confirm' : 'tap');
     const n = this.net;
+    if (a === 'code') { const c = n?.code ?? ''; this.leave(); this.render(); const i = this.el.querySelector('input.code') as HTMLInputElement; i.value = c; i.focus(); return; }
+    if (a === 'details') {
+      const text = JSON.stringify({ ...n?.report(), build: __BUILD_ID__, on: (navigator as { connection?: { type?: string } }).connection?.type, userAgent: navigator.userAgent });
+      void navigator.clipboard?.writeText(text).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Couldn\'t copy'; });
+      return;
+    }
     if (a === 'menu' || a === 'leave') {
       const go = () => { if (a === 'menu') { this.hide(); this.d.toMenu(); } else { this.leave(); this.render(); } };
       // the match runs on this phone: leaving ends it for the friends in it too
