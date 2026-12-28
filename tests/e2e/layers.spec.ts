@@ -6,7 +6,7 @@ import { chromium, expect, test } from '@playwright/test';
  * Chrome only (Safari has no such report), and skipped where it isn't installed.
  */
 test('layers in chrome: nothing the size of the screen lies over the match on an Android phone', async ({ baseURL }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000); // (Chrome draws the match without a graphics chip here: over 2 minutes on a quiet machine)
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
   test.skip(!browser, 'no Chrome here');
   const page = await browser!.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
@@ -56,14 +56,6 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
     return n;
   });
   expect(asks).toBe(2);
-  // the phone's margins changing without the page changing size: the game lays itself out again
-  await page.waitForTimeout(1500); // (the tap's own second look at the size is over)
-  const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
-  expect(await top()).toBe('0px');
-  await page.evaluate(() => document.documentElement.style.setProperty('--sa-t', '30px'));
-  await expect.poll(top, { timeout: 30_000 }).toBe('30px');
-  await page.evaluate(() => document.documentElement.style.removeProperty('--sa-t'));
-  await expect.poll(top, { timeout: 30_000 }).toBe('0px');
   await browser!.close();
   expect(big).toEqual([]);
   expect(errors).toEqual([]);
@@ -97,5 +89,13 @@ test('android bar: an installed game that is told it has the whole screen still 
   // whoever is typing keeps the keyboard
   await page.evaluate(() => { (window as any).drop(); const i = document.createElement('input'); document.body.append(i); i.focus(); window.dispatchEvent(new PointerEvent('pointerup')); });
   expect(await asked()).toBe(2);
+  // the phone's margins changing without the page changing size: the game lays itself out again
+  await page.waitForTimeout(1500); // (the tap's own second look at the size is over)
+  const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
+  expect(await top()).toBe('0px');
+  await page.evaluate(() => document.documentElement.style.setProperty('--sa-t', '30px'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('30px');
+  await page.evaluate(() => document.documentElement.style.removeProperty('--sa-t'));
+  await expect.poll(top, { timeout: 30_000 }).toBe('0px');
   await browser!.close();
 });
