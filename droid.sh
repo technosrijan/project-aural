@@ -24,7 +24,4 @@ one() { P=$1; N=$2
   adb shell cmd statusbar expand-notifications; sleep 3; adb shell cmd statusbar collapse; sleep 12; bar $N-o-after-shade; mid; sleep 6; bar $N-p-shade-tap
   adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $C
 }
-one 4173 new
-adb shell pm clear com.google.android.apps.nexuslauncher > /dev/null; adb shell input keyevent KEYCODE_HOME; sleep 5
-adb shell pm clear $C > /dev/null; adb shell pm grant $C android.permission.POST_NOTIFICATIONS; adb shell am set-debug-app --persistent $C
-one 4174 old
+case $1 in new*) one 4173 $1;; *) one 4174 $1;; esac
