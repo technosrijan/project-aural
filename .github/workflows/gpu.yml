@@ -7,7 +7,7 @@ permissions:
 jobs:
   droid:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,14 +18,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           I="system-images;android-34;google_apis;x86_64"
           yes | sdkmanager --install emulator "$I" > /dev/null
           echo no | avdmanager create avd -n a -k "$I" -d pixel_6 --force
           npx vite preview --port 4173 &
           emulator -avd a -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > /tmp/emu.log 2>&1 &
           df -h / | tail -1; sleep 20; head -40 /tmp/emu.log
-          for i in $(seq 100); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; adb devices; tail -15 /tmp/emu.log; sleep 10
-          bash droid.sh || true
+          for i in $(seq 50); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; adb devices; tail -15 /tmp/emu.log; sleep 10
+          timeout 420 bash droid.sh || true
       - if: always()
         run: |
           mkdir -p /tmp/shots; cd /tmp/shots
