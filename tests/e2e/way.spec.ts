@@ -64,7 +64,7 @@ test('joining says the truth: a blocked link on both phones, a wrong code, and i
 // way a match does, and in Chrome, as its WebRTC is the one iPhones and Androids run too (the test machine's Safari has another).
 test('relay: a phone that no direct link reaches gets through the relay', async ({ baseURL }) => {
   test.skip(!process.env.RELAY_TEST, 'needs a TURN server (user aural, password aural): RELAY_TEST=<address:port>');
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }); // (a relay can't be asked to let a hidden address through)
   const ctx = await browser.newContext({ baseURL });
   ctx.setDefaultTimeout(20_000);
   const host = await ctx.newPage(), guest = await ctx.newPage();
