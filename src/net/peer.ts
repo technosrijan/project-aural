@@ -12,6 +12,12 @@ export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
+/** what sort of address a candidate is: "host", "srflx v4" (as seen from outside), "relay v6" */
+export function kindOf(candidate: string): string {
+  const p = candidate.split(' '), type = p[7] ?? '?', ip = p[4] ?? '';
+  return ip.endsWith('.local') ? `${type} hidden` : `${type} ${ip.includes(':') ? 'v6' : 'v4'}${p[2]?.toLowerCase() === 'tcp' ? ' tcp' : ''}`;
+}
+
 export const enum Chan { U = 0, R = 1 }
 
 export type LinkState = 'connecting' | 'open' | 'closed';
@@ -36,18 +42,31 @@ export class PeerLink {
   openedAt = 0;
   /** when anything last came through: the browser itself can take half a minute to call a dead link dead */
   heardAt = performance.now();
-  /** the offer this link was made from (host) */
-  offerSdp = '';
+  /** the other side's description has come: both phones have heard each other through the lookup servers */
+  get answered(): boolean { return this.haveRemote; }
+  /** the kinds of address each side offered, for the report: like "srflx v6", never the address itself */
+  readonly kinds = { ours: new Set<string>(), theirs: new Set<string>() };
+  /** how far the search for a way through got */
+  ice = 'new';
   onOpen: () => void = () => {};
   onClose: (why: string) => void = () => {};
   onData: (chan: Chan, data: ArrayBuffer | string) => void = () => {};
   /** setup steps, for the connection test's log */
   static onLog: (s: string) => void = () => {};
   private pending: RTCIceCandidateInit[] = [];
+  /** our candidates so far: the whole list goes each time, so a message lost on the way costs nothing */
+  private mine: RTCIceCandidateInit[] = [];
+  private known = new Set<string>();
+  private soon: ReturnType<typeof setTimeout> | null = null;
+  private again: ReturnType<typeof setInterval>;
   private haveRemote = false;
+  /** their offer or answer is being taken in (it can come twice) */
+  private took = false;
   private timer: ReturnType<typeof setTimeout>;
 
   constructor(private sig: Signal, readonly remoteId: string, readonly initiator: boolean,
+    /** which try this is (made up by the one who calls): what belongs to an older one is not for this link */
+    readonly attempt: string,
     iceServers: RTCIceServer[] = ICE_SERVERS, timeoutMs = 20000, private extra: unknown = undefined) {
     this.pc = new RTCPeerConnection({ iceServers, bundlePolicy: 'max-bundle' });
     this.u = this.pc.createDataChannel('u', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
@@ -61,24 +80,40 @@ export class PeerLink {
     this.pc.onicecandidate = (e) => {
       if (e.candidate) {
         PeerLink.onLog(`candidate ${e.candidate.type ?? '?'} ${e.candidate.protocol ?? ''} ${e.candidate.address ?? ''}`);
-        this.sig.send({ t: 'ice', to: remoteId, d: e.candidate.toJSON() });
+        this.kinds.ours.add(kindOf(e.candidate.candidate));
+        this.mine.push(e.candidate.toJSON());
+        this.soon ??= setTimeout(() => { this.soon = null; this.sendMine(); }, 80);
       } else PeerLink.onLog('candidates done');
     };
-    this.pc.oniceconnectionstatechange = () => PeerLink.onLog(`ice ${this.pc.iceConnectionState}`);
+    this.pc.oniceconnectionstatechange = () => { this.ice = this.pc.iceConnectionState; PeerLink.onLog(`ice ${this.ice}`); };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       PeerLink.onLog(`connection ${s}`);
       if (s === 'failed' || s === 'closed') this.close('connection ' + s);
     };
     this.timer = setTimeout(() => { if (this.state === 'connecting') this.close('timed out'); }, timeoutMs);
+    // until it's open, everything again every few seconds: the lookup servers keep nothing and promise nothing
+    this.again = setInterval(() => this.repeat(), 2500);
     if (initiator) void this.offer();
+  }
+
+  private sendMine(): void {
+    if (this.state === 'connecting' && this.mine.length) this.sig.send({ t: 'ice', to: this.remoteId, d: { a: this.attempt, c: this.mine } });
+  }
+  /** says our part of the setup once more (the offer until it's answered, or our answer) */
+  repeat(): void {
+    if (this.state !== 'connecting') { clearInterval(this.again); return; }
+    const sdp = this.pc.localDescription;
+    if (sdp && this.initiator && !this.haveRemote) this.sig.send({ t: 'offer', to: this.remoteId, d: { a: this.attempt, sdp, x: this.extra } });
+    else if (sdp && !this.initiator) this.sig.send({ t: 'answer', to: this.remoteId, d: { a: this.attempt, sdp } });
+    this.sendMine();
   }
 
   private async offer(): Promise<void> {
     try {
       const o = await this.pc.createOffer();
       await this.pc.setLocalDescription(o);
-      this.sig.send({ t: 'offer', to: this.remoteId, d: { sdp: this.pc.localDescription, x: this.extra } });
+      this.sig.send({ t: 'offer', to: this.remoteId, d: { a: this.attempt, sdp: this.pc.localDescription, x: this.extra } });
     } catch (e) { this.close('offer failed: ' + String(e)); }
   }
 
@@ -87,25 +122,32 @@ export class PeerLink {
 
   /** Feed a signalling message from the remote side. */
   async handle(m: SignalMsg): Promise<void> {
-    if (this.state === 'closed') return;
+    if (this.state === 'closed' || (m.d as { a?: string } | undefined)?.a !== this.attempt) return;
     if (m.t !== 'ice') PeerLink.onLog(`got ${m.t}`);
     try {
-      if (m.t === 'offer' && !this.initiator) {
+      if (m.t === 'offer' && !this.initiator && !this.took) {
+        this.took = true;
         const d = m.d as { sdp: RTCSessionDescriptionInit };
         await this.pc.setRemoteDescription(d.sdp);
         await this.flushIce();
         const a = await this.pc.createAnswer();
         await this.pc.setLocalDescription(a);
-        this.sig.send({ t: 'answer', to: this.remoteId, d: { sdp: this.pc.localDescription } });
-      } else if (m.t === 'answer' && this.initiator && !this.haveRemote) {
+        this.sig.send({ t: 'answer', to: this.remoteId, d: { a: this.attempt, sdp: this.pc.localDescription } });
+      } else if (m.t === 'answer' && this.initiator && !this.took) {
+        this.took = true;
         const d = m.d as { sdp: RTCSessionDescriptionInit };
         await this.pc.setRemoteDescription(d.sdp);
         await this.flushIce();
       } else if (m.t === 'ice') {
-        const c = m.d as RTCIceCandidateInit;
-        PeerLink.onLog(`remote candidate ${String(c.candidate ?? '').split(' ').slice(4, 8).join(' ')}`);
-        if (this.haveRemote) await this.pc.addIceCandidate(c).catch(() => {});
-        else this.pending.push(c);
+        for (const c of ((m.d as { c?: RTCIceCandidateInit[] }).c ?? []).slice(0, 60)) {
+          const s = String(c?.candidate ?? '');
+          if (!s || this.known.has(s)) continue;
+          this.known.add(s);
+          this.kinds.theirs.add(kindOf(s));
+          PeerLink.onLog(`remote candidate ${s.split(' ').slice(4, 8).join(' ')}`);
+          if (this.haveRemote) void this.pc.addIceCandidate(c).catch(() => {});
+          else this.pending.push(c);
+        }
       }
     } catch (e) { this.close('setup failed: ' + String(e)); }
   }
@@ -120,7 +162,7 @@ export class PeerLink {
     if (this.state !== 'connecting' || this.u.readyState !== 'open' || this.r.readyState !== 'open') return;
     this.state = 'open';
     this.openedAt = this.heardAt = performance.now();
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearInterval(this.again);
     this.onOpen();
   }
 
@@ -161,7 +203,7 @@ export class PeerLink {
     if (this.state === 'closed') return;
     const was: LinkState = this.state;
     this.state = 'closed';
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearInterval(this.again);
     try { this.u.close(); this.r.close(); this.pc.close(); } catch { /* gone */ }
     if (was === 'open' || was === 'connecting') this.onClose(why);
   }

@@ -4,7 +4,7 @@ import { Phase } from '../sim/match';
 import type { ModeId, StrikeLength } from '../sim/modes';
 import type { HumanSlot, InputCommand, Sim } from '../sim/sim';
 import { Chan, type PeerLink } from './peer';
-import { Room } from './room';
+import { Room, type AtDoor, type JoinStep } from './room';
 import { settleSides, sideCap, sideFor, sideSize, switchSide } from './sides';
 import { ClientSession, HostSession, makeStart, type NetHooks, type StartMsg } from './session';
 import { makeCode, makeId } from './signal';
@@ -57,6 +57,8 @@ export interface NetMainHooks extends NetHooks {
   switchMap(map: string, code: string): void;
   /** a line for the lobby's status (connecting, linked, ping) */
   onStatus(text: string, ok: boolean): void;
+  /** how the way in stands has changed: a guest's own, or who is at the host's door */
+  onWay(): void;
   /** host: a bot took over for someone who dropped out, or they're back */
   onStandIn(name: string, bot: boolean): void;
   mapId: string;
@@ -73,6 +75,7 @@ export class NetController {
   private held: Held;
   /** host: which phone each person here is on (never sent on) */
   private phones = new Map<string, string>();
+  private told = '';
 
   private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0, held: Held = NO_GUN) {
     this.held = held;
@@ -98,10 +101,10 @@ export class NetController {
     this.room = await Room.open(this.state.code, this.role, this.name);
     const r = this.room;
     r.onSignalUp = (n) => this.status(n);
-    r.onVersionMismatch = () => this.hooks.onStatus('The host has a different version of Aural. Both of you: reopen the app to update.', false);
+    r.onVersionMismatch = () => this.way();
     r.onLink = (l, name) => this.onLink(l, name);
     r.onLinkClosed = (id, why) => this.onLinkClosed(id, why);
-    r.onBeat = () => { if (this.role === 'host' && !this.closed) this.reseat(); };
+    r.onBeat = () => { if (this.closed) return; if (this.role === 'host') this.reseat(); this.way(); };
     r.onData = (from, _chan, data) => {
       if (typeof data === 'string') { let m: Json; try { m = JSON.parse(data); } catch { return; } this.onJson(from, m); return; }
       if (this.host) this.host.onData(from, data);
@@ -111,11 +114,28 @@ export class NetController {
     this.hooks.onLobby(this.state);
   }
 
+  /** guest: how far the way into the room has got */
+  get step(): JoinStep { return this.room.step; }
+  /** guest: the host has you on the list. Before that you are at the door, whatever the lobby here says */
+  get admitted(): boolean { return this.role === 'host' || this.state.players.some((p) => p.id === this.room.id); }
+  /** host: who is trying to get in and hasn't managed yet */
+  get atDoor(): AtDoor[] { return this.role === 'host' ? this.room.atDoor : []; }
+  /** what to send on when a link won't come up; no addresses, names or code in it */
+  report(): object { return this.room.report(); }
+  private way(): void {
+    const now = this.role === 'guest' ? `${this.step} ${this.admitted}` : this.atDoor.map((d) => `${d.id} ${d.state}`).join();
+    if (now === this.told) return;
+    this.told = now;
+    this.hooks.onWay();
+  }
+
   private status(relays: number): void {
     if (this.closed) return;
+    this.way();
     if (relays === 0) { this.hooks.onStatus('Reaching the lookup servers… (needs internet for a moment)', false); return; }
     if (this.role === 'host') {
-      const n = this.room.links.size;
+      let n = 0;
+      for (const l of this.room.links.values()) if (l.state === 'open') n++;
       this.hooks.onStatus(n ? `${n} friend${n === 1 ? '' : 's'} linked` : 'Waiting for friends to join', true);
     } else {
       this.hooks.onStatus(this.room.hostLink()?.state === 'open' ? 'Linked to the host' : 'Looking for the host…', !!this.room.hostLink());
@@ -153,9 +173,12 @@ export class NetController {
       }
       this.status(this.room.sig.up);
     } else if (id === this.room.hostId || !this.room.hostId) {
+      void why;
+      // off the list until the host has us again
+      this.state.players = this.state.players.filter((p) => p.id !== this.room.id);
       this.status(this.room.sig.up);
       if (this.client?.started) this.client.cutOff();
-      this.hooks.onStatus(`Lost the host (${why}). Trying again…`, false);
+      this.hooks.onStatus('Lost the host. Trying again…', false);
     }
   }
 
@@ -191,6 +214,7 @@ export class NetController {
         const me = this.state.players.find((p) => p.id === this.room.id);
         if (this.client?.started && (!this.state.playing || (me && !me.in))) this.endClient('The match ended while you were away');
         this.hooks.onLobby(this.state);
+        this.way();
       } else if (m.t === 'start') {
         const s = m as unknown as StartMsg;
         if (s.map !== this.hooks.mapId) { this.hooks.switchMap(s.map, this.state.code); return; }

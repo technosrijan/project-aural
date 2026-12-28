@@ -10,16 +10,16 @@ import { schnorr } from '@noble/secp256k1';
  * and duplicates are dropped by event id, so one slow or dead relay doesn't matter.
  */
 
-/** Public relays known to pass ephemeral events (shared by several WebRTC apps). */
+/** Public relays that pass ephemeral events: each of these was tried on 28 Dec 2026, a minute and a half of a host calling out. */
 export const RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
   'wss://relay.primal.net',
   'wss://relay.nostr.net',
   'wss://relay.snort.social',
   'wss://nostr.mom',
   'wss://relay.nostrhub.fr',
-  'wss://nostr-pub.wellorder.net',
+  'wss://offchain.pub',
+  'wss://nostr.bitcoiner.social',
 ];
 
 const enc = new TextEncoder();
@@ -62,12 +62,31 @@ export async function makeEvent(signer: Signer, topic: string, content: string, 
   return { id: toHex(idBytes), pubkey: signer.pubkey, created_at: now, kind, tags, content, sig: toHex(sig) };
 }
 
+/**
+ * How far this phone's clock is off, in seconds: relays throw away events that look a minute old, so on a phone with
+ * a wrong clock nobody would ever hear it. Read off the date our own server stamps on its answers.
+ */
+let skew: Promise<number> | null = null;
+export function clockSkew(): Promise<number> {
+  return skew ??= (async () => {
+    try {
+      const t0 = Date.now(), r = await fetch(new URL('./?clock', location.href), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(4000) }), t1 = Date.now();
+      // (GitHub stamps the moment it answers, also on a copy it kept)
+      const d = Date.parse(r.headers.get('date') ?? '');
+      const s = (d + 500 - (t0 + t1) / 2) / 1000;
+      return Number.isFinite(s) && Math.abs(s) > 5 && t1 - t0 < 4000 ? Math.round(s) : 0;
+    } catch { return 0; }
+  })();
+}
+
 type Listener = (content: string, ev: NostrEvent) => void;
 
 interface RelaySock {
   url: string;
   ws: WebSocket | null;
   open: boolean;
+  /** messages sent since it last said anything: a socket that outlived its network takes them and says nothing */
+  unheard: number;
   /** messages waiting for the socket to open */
   queue: string[];
   retryMs: number;
@@ -89,10 +108,29 @@ export class NostrTopic {
 
   constructor(readonly topic: string, relays: string[] = RELAYS) {
     for (const url of relays) {
-      const s: RelaySock = { url, ws: null, open: false, queue: [], retryMs: 1500, timer: null };
+      const s: RelaySock = { url, ws: null, open: false, unheard: 0, queue: [], retryMs: 1500, timer: null };
       this.socks.push(s);
       this.connect(s);
     }
+    void clockSkew().then((s) => { this.skew = s; });
+    if (typeof addEventListener === 'function') { addEventListener('online', this.afresh); document.addEventListener('visibilitychange', this.shown); }
+  }
+
+  private skew = 0;
+  private hiddenAt = 0;
+  /** another network, or back from the background: the sockets we had may be dead without knowing it */
+  private afresh = (): void => { for (const s of this.socks) { s.retryMs = 1500; this.again(s); } };
+  private shown = (): void => {
+    if (document.hidden) this.hiddenAt = Date.now();
+    else if (this.hiddenAt && Date.now() - this.hiddenAt > 5000) this.afresh();
+  };
+  private again(s: RelaySock): void {
+    const old = s.ws;
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch { /* gone */ } }
+    s.ws = null; s.open = false; s.unheard = 0;
+    this.connect(s);
+    this.onRelays(this.relaysUp);
   }
 
   get relaysUp(): number { let n = 0; for (const s of this.socks) if (s.open) n++; return n; }
@@ -103,14 +141,16 @@ export class NostrTopic {
     try { ws = new WebSocket(s.url); } catch { this.retry(s); return; }
     s.ws = ws;
     ws.onopen = () => {
-      s.open = true; s.retryMs = 1500;
-      // only events from the last minute: ephemeral events aren't stored, this just covers clock skew
-      ws.send(JSON.stringify(['REQ', this.subId, { kinds: [topicKind(this.topic)], '#x': [this.topic], since: Math.floor(Date.now() / 1000) - 60 }]));
+      s.open = true; s.retryMs = 1500; s.unheard = 0;
+      // new ones only (nothing is stored, so nothing is asked for from before). Not "since a minute ago": a phone
+      // whose clock is ahead would never hear one whose clock is right
+      ws.send(JSON.stringify(['REQ', this.subId, { kinds: [topicKind(this.topic)], '#x': [this.topic], limit: 0 }]));
       for (const m of s.queue) ws.send(m);
       s.queue.length = 0;
       this.onRelays(this.relaysUp);
     };
     ws.onmessage = (e) => {
+      s.unheard = 0;
       let msg: unknown;
       try { msg = JSON.parse(String(e.data)); } catch { return; }
       if (!Array.isArray(msg) || msg[0] !== 'EVENT') return;
@@ -138,17 +178,20 @@ export class NostrTopic {
 
   async publish(content: string): Promise<void> {
     if (this.closed) return;
-    const ev = await makeEvent(this.signer, this.topic, content);
+    const ev = await makeEvent(this.signer, this.topic, content, Math.floor(Date.now() / 1000) + this.skew);
     this.seen.add(ev.id);
     const msg = JSON.stringify(['EVENT', ev]);
     for (const s of this.socks) {
-      if (s.open && s.ws) s.ws.send(msg);
+      // (it answers every event, if only to say no)
+      if (s.open && ++s.unheard > 8) { s.queue.push(msg); this.again(s); }
+      else if (s.open && s.ws) s.ws.send(msg);
       else if (s.queue.length < 20) s.queue.push(msg);
     }
   }
 
   close(): void {
     this.closed = true;
+    if (typeof removeEventListener === 'function') { removeEventListener('online', this.afresh); document.removeEventListener('visibilitychange', this.shown); }
     for (const s of this.socks) {
       if (s.timer) clearTimeout(s.timer);
       if (s.ws) { try { if (s.open) s.ws.send(JSON.stringify(['CLOSE', this.subId])); s.ws.close(); } catch { /* gone */ } }

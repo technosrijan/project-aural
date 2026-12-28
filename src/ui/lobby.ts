@@ -68,7 +68,7 @@ const MODE_HUE: Record<string, number> = { strike: 40, retake: 6, duel: 176, tdm
 
 /** who stands with you: nobody while you play alone, your friends once they are in your room */
 export interface PartyMember { name: string; agent: number; me: boolean; host: boolean }
-export interface Party { /** you, and whoever stands beside you */ members: PartyMember[]; code: string; /** in the room but not on your side */ rest: number; /** everyone for themselves: no sides */ ffa: boolean; /** this phone runs the room */ hosting: boolean; /** what the room plays */ mode: string; line: string }
+export interface Party { /** you, and whoever stands beside you */ members: PartyMember[]; code: string; /** in the room but not on your side */ rest: number; /** everyone for themselves: no sides */ ffa: boolean; /** this phone runs the room */ hosting: boolean; /** what the room plays */ mode: string; line: string; /** said in place of who is here: someone can't get in */ note?: string; /** you aren't in it yet yourself */ out?: boolean }
 let party: Party | null = null;
 export function setParty(p: Party | null): void { party = p; live?.sync(); }
 /** Takes the lobby away (a friend's match began under it). */
@@ -300,11 +300,11 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     const here = party ? party.members.length + party.rest : 0;
     $('.lb-party').innerHTML = `<button class="lb-together" data-a="friends"><i>${ICON.friends}</i><span>` + (!party
       ? '<b>Play with friends</b><small>They join you here with a code</small>'
-      : `<b>Room ${esc(party.code)}</b><small>${here === 1 ? (party.hosting ? 'Share the code to invite friends' : 'You are in') : party.rest ? `${here} here, ${party.rest} ${party.ffa ? 'more' : 'on the other team'}` : party.ffa ? `${here} here` : `${here} here, all on your team`}</small>`) + '</span></button>';
+      : `<b>Room ${esc(party.code)}</b><small>${party.note ? esc(party.note) : here === 1 ? (party.hosting ? 'Share the code to invite friends' : 'You are in') : party.rest ? `${here} here, ${party.rest} ${party.ffa ? 'more' : 'on the other team'}` : party.ffa ? `${here} here` : `${here} here, all on your team`}</small>`) + '</span></button>';
     el.classList.toggle('in-party', !!party);
     const play = $<HTMLButtonElement>('.play');
     play.disabled = !!party && !party.hosting;
-    (play.querySelector('b') as HTMLElement).textContent = !party ? 'Play' : party.hosting ? 'Start' : 'Waiting for the host';
+    (play.querySelector('b') as HTMLElement).textContent = !party ? 'Play' : party.hosting ? 'Start' : party.out ? 'Not connected yet' : 'Waiting for the host';
     if (party) {
       const cm = $('.lb-change-mode'); cm.textContent = party.mode; cm.style.fontSize = party.mode.length > 13 ? '12px' : party.mode.length > 9 ? '15px' : ''; $('.lb-change-tag').textContent = 'Your room'; $('.lb-change-map').textContent = party.line;
       sub.textContent = `${party.mode} · ${party.line}`;

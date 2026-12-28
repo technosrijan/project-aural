@@ -1639,7 +1639,8 @@ async function openFriends(join?: string): Promise<void> {
           hosting: n.role === 'host', mode: mode?.name ?? 'Match', line: `${MAP.name} · Room ${n.state.code}`,
           members: [{ name: n.name, agent: profile().agent, me: true, host: n.role === 'host' },
             ...mates.map((q) => ({ name: q.name, agent: (q.agent ?? 0) % AGENTS.length, me: false, host: q.id === 'host' }))],
-          code: n.state.code, rest: rest.length, ffa,
+          code: n.state.code, rest: rest.length, ffa, note: !n.admitted ? (['blocked', 'noanswer', 'nobody', 'noservers', 'version'].includes(n.step) ? 'Not connected: tap to see why' : 'Connecting…')
+            : n.atDoor.length ? `${n.atDoor[0].name} ${n.atDoor[0].state === 'linking' ? 'is connecting…' : 'can\'t connect: tap to see why'}` : '', out: !n.admitted,
         } : null);
       },
       toMenu: () => {
