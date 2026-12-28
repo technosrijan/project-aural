@@ -92,8 +92,8 @@ export class PeerLink {
       if (s === 'failed' || s === 'closed') this.close('connection ' + s);
     };
     this.timer = setTimeout(() => { if (this.state === 'connecting') this.close('timed out'); }, timeoutMs);
-    // until it's open, everything again every few seconds: the lookup servers keep nothing and promise nothing
-    this.again = setInterval(() => this.repeat(), 2500);
+    // until it's open, everything again every second or two: the lookup servers keep nothing and promise nothing
+    this.again = setInterval(() => this.repeat(), 1500);
     if (initiator) void this.offer();
   }
 

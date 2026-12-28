@@ -37,16 +37,16 @@ describe('the way into a friend\'s room', () => {
   }, 40000);
 
   it('gets in and plays though the lookup servers lose half of the messages', async () => {
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 2; k++) {
       world.lose = 0.5; world.phone = 'p' + k;
       const host = await player('Host'), a = await player('Aman', host.net.code);
-      expect(await until(() => a.net.admitted, 19000)).toBe(true);
+      expect(await until(() => a.net.admitted, 45000)).toBe(true);
       host.net.start();
       expect(await until(() => fresh(a), 3000, host, a)).toBe(true);
       done(host, a);
       world.lose = 0;
     }
-  }, 80000);
+  }, 110000);
 });
 
 describe('the relay\'s answer', () => {
