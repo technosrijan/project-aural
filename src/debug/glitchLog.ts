@@ -34,6 +34,8 @@ export function watch(canvas: HTMLCanvasElement): void {
   canvas.addEventListener('webglcontextrestored', () => mark('graphics context restored'));
   document.addEventListener('visibilitychange', () => mark(document.hidden ? 'app in the background' : 'app in front'));
   document.addEventListener('fullscreenchange', () => mark(document.fullscreenElement ? 'full screen on' : 'full screen off'));
+  // (smaller than the screen: one of the phone's own bars is taking room)
+  window.addEventListener('resize', () => mark(`window ${innerWidth}x${innerHeight} of ${screen.width}x${screen.height}`));
   window.addEventListener('error', (e) => mark(`error: ${String(e.message).slice(0, 160)}`));
   // three.js reports shader trouble here; nothing else in the game writes names or codes to it, and only its own lines are taken
   for (const k of ['warn', 'error'] as const) {

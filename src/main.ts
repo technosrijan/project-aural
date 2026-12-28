@@ -58,7 +58,7 @@ import { PlayLog } from './game/playLog';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
 import { Audio } from './audio/audio';
-import { applyPlayInsets, isAndroid, isIOS, isStandalone, pxPerCm, pxPerCmSource } from './platform/device';
+import { applyPlayInsets, isAndroid, isIOS, isStandalone, pxPerCm, pxPerCmSource, watchInsets } from './platform/device';
 import { keepAwake, tapTick } from './platform/feel';
 import { Radar } from './ui/radar';
 import { GUN_NAMES } from './sim/weapons';
@@ -428,6 +428,7 @@ setInterval(() => { if (!hud.editing) { radar.place(); combat.placeFeed(); } kee
 window.addEventListener('resize', onResize);
 // Android: the status bar goes. Coming out of it (the back gesture) lets go of every finger, so nobody runs on by themselves
 fullScreen(() => { controls.releaseAll(); lastFrame = 0; setTimeout(onResize, 250); });
+if (isAndroid) watchInsets(onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 onResize(); // the phone may have been turned while all of the above was being built
 
