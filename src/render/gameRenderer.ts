@@ -28,6 +28,9 @@ const SMOOTH = (edge: string, also: string): string => `
     sampledDiffuseColor.rgb = l < lo || l > hi ? a : b;
   }`;
 
+/** the share of the depth kept for the gun in hand (see render) */
+const GUN_DEPTH = 1 / 32;
+
 /**
  * Owns the WebGL2 renderer, the scene and dynamic resolution.
  *
@@ -127,10 +130,14 @@ export class GameRenderer {
     // throws the samples away. The world and the gun are two render() calls into the
     // same target, so the world's resolve is wasted work (and its discard can lose the
     // picture the gun is drawn over). While holdResolve is set those two calls do nothing;
-    // the gun's pass then resolves the whole frame once.
+    // the gun's pass then resolves the whole frame once. Nor does the switch to the resolved
+    // picture and back: Apple's chips draw in small tiles, and any switch in between has them
+    // store all four samples of every pixel, with their depth, and load them again for the gun.
     const blit = gl.blitFramebuffer.bind(gl), inval = gl.invalidateFramebuffer?.bind(gl);
     (gl as any).blitFramebuffer = (...a: Parameters<typeof gl.blitFramebuffer>) => { if (!this.holdResolve) { this.resolves++; blit(...a); } };
     if (inval) (gl as any).invalidateFramebuffer = (t: GLenum, att: GLenum[]) => { if (!this.holdResolve) inval(t, att); };
+    const bind = gl.bindFramebuffer.bind(gl);
+    (gl as any).bindFramebuffer = (t: GLenum, f: WebGLFramebuffer | null) => { if (!this.holdResolve || t === gl.FRAMEBUFFER) bind(t, f); };
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
     this.rendererName = 'WebGL2';
@@ -376,13 +383,18 @@ export class GameRenderer {
     // at full resolution the gun goes into the same picture (one antialiased pass, sharpened with the rest);
     // when the resolution drops it is drawn after the copy, still at full resolution
     const gunInside = overlay && s >= 0.999;
+    // The gun must hide the world however near a wall is. Emptying the depth for it halfway would cost that same trip to
+    // memory, so the gun has the nearest slice of the depth to itself and the world the rest
+    const gl = r.getContext();
     this.holdResolve = !!gunInside;
+    if (gunInside) gl.depthRange(GUN_DEPTH, 1);
     r.render(this.scene, this.camera);
     this.holdResolve = false;
     if (gunInside) {
       r.autoClear = false;
-      r.clearDepth();
+      gl.depthRange(0, GUN_DEPTH);
       r.render(overlay.scene, overlay.camera);
+      gl.depthRange(0, 1);
       r.autoClear = true;
     }
     rt.texture.repeat.set(w / this.width, h / this.height);
