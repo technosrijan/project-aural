@@ -3,14 +3,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { AGENTS } from './agentDefs';
 import type { GunMaterial } from './gunMaterial';
+import type { Pose } from './handPose';
+import type { ReloadKit } from './reloadKit';
 
 /**
  * The player's own hands. Each is a glove sculpted already closed on what it holds
  * (public/guns/hands.glb, drawn in scripts/guns/hands.py): the right hand on a pistol grip
  * with its finger on the trigger; the left cupping a handguard, or closed round a pistol,
- * a foregrip or a magazine. A gun's file says where its grips are, so a hand simply rides
- * the gun through recoil, sway, reloads and swaps, and a forearm runs from each wrist back
- * toward an elbow that stays put below the edge of the screen.
+ * or a foregrip. A gun's file says where its grips are, so a hand simply rides the gun through
+ * recoil, sway and swaps, and a forearm runs from each wrist back toward an elbow that stays put
+ * below the edge of the screen. In a reload a hand that leaves the gun is one that bends (reloadKit.ts).
  *
  * Space: camera space (the eye at the origin looking down -z), metres.
  */
@@ -89,22 +91,29 @@ export class FpHands {
   /**
    * Hands on a gun whose matrix (in camera space) is gun. R, L: the grips' frames (x, y, z,
    * quaternion). wrap: the left hand closes round its grip instead of cupping a handguard.
-   * hx, hy, hz move it off its grip (reloads, a pump), in the gun's space; take is how far it
-   * has gone to the magazine. pistol: both hands together, arms from the corners.
+   * hy, hz move it off its grip (a swap, a pump), in the gun's space. pistol: both hands together,
+   * arms from the corners.
    */
-  hold(gun: Matrix4, R: number[], L: number[], wrap: boolean, pistol: boolean, hx: number, hy: number, hz: number, take: number): void {
-    this.root.visible = true;
-    for (const m of Object.values(this.parts)) m!.visible = false;
+  hold(gun: Matrix4, R: number[], L: number[], wrap: boolean, pistol: boolean, hy: number, hz: number): void {
+    this.begin();
+    this.right(gun, R, pistol); this.left(gun, L, wrap, pistol, hy, hz);
+  }
+  begin(): void { this.root.visible = true; for (const m of Object.values(this.parts)) m!.visible = false; }
+  /** the trigger hand, shut on its grip */
+  right(gun: Matrix4, R: number[], pistol: boolean): void {
     M.compose(P.set(R[0], R[1], R[2]), Q.set(R[3], R[4], R[5], R[6]), ONE).premultiply(gun);
     this.put('gripR', M);
     this.arm('armR', W.copy(WRIST.gripR).applyMatrix4(M), pistol ? ELBOW.pr : ELBOW.r);
-    const closed = wrap || take > 0.35;
-    Q.set(L[3], L[4], L[5], L[6]);
-    // on its way to the magazine the hand straightens up and stands off to its own side
-    if (!wrap && take > 0) Q.slerp(X4, take);
-    M.compose(P.set(L[0] + hx, L[1] + hy, L[2] + hz), Q, ONE).premultiply(gun);
-    this.put(closed ? 'wrapL' : 'underL', M);
-    this.arm('armL', W.copy(closed ? WRIST.wrapL : WRIST.underL).applyMatrix4(M), pistol ? ELBOW.pl : ELBOW.l);
+  }
+  /** the support hand, shut on its own */
+  left(gun: Matrix4, L: number[], wrap: boolean, pistol: boolean, hy = 0, hz = 0): void {
+    M.compose(P.set(L[0], L[1] + hy, L[2] + hz), Q.set(L[3], L[4], L[5], L[6]), ONE).premultiply(gun);
+    this.put(wrap ? 'wrapL' : 'underL', M);
+    this.arm('armL', W.copy(wrap ? WRIST.wrapL : WRIST.underL).applyMatrix4(M), pistol ? ELBOW.pl : ELBOW.l);
+  }
+  /** a hand off the gun, bent by the kit (or, until that has arrived, the shut left one in its place); at: its place in camera space */
+  loose(kit: ReloadKit, right: boolean, at: Matrix4, pose: Pose, pistol: boolean): void {
+    if (kit.ready) kit.glove(right, at, pose); else if (!right) this.put('wrapL', at);
+    this.arm(right ? 'armR' : 'armL', W.set(right ? -pose[60] : pose[60], pose[61], pose[62]).applyMatrix4(at), right ? (pistol ? ELBOW.pr : ELBOW.r) : pistol ? ELBOW.pl : ELBOW.l);
   }
 }
-const X4 = new Quaternion();

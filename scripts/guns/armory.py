@@ -347,10 +347,13 @@ def warden():
         c.transform(Matrix.Translation((math.cos(a) * 0.0232, 0, math.sin(a) * 0.0232)))
         fl.append(c)
     g.lathe([(0, 0.0195), (0.0015, 0.0205), (0.047, 0.0205), (0.050, 0.0185)], 'steel', 0.75, at=(0, 0.0065, X), segs=36, cuts=fl, bevel=0.0009, angle=32)
-    for i in range(7):
-        a = 2 * math.pi * i / 7
-        x, z = math.cos(a) * 0.0128, math.sin(a) * 0.0128
-        g.rod((x, 0.0045, X + z), (x, 0.0068, X + z), 0.0056, 'brass', segs=14, bevel=0.0005)
+    for r, m, u0, u1 in ((0.0050, 'void', 0.0062, 0.0070), (0.0056, 'brass', 0.0045, 0.0068)):
+        # the empty chambers, and the seven rounds in front of them (their own part: a reload throws them out)
+        if m == 'brass': g.to('rounds')
+        for i in range(7):
+            a = 2 * math.pi * i / 7
+            x, z = math.cos(a) * 0.0128, math.sin(a) * 0.0128
+            g.rod((x, u0, X + z), (x, u1, X + z), r, m, segs=14, bevel=0.0005 if m == 'brass' else 0)
     g.to('body')
     g.mark('gripR', (0, -0.052, 0.040), -0.25); g.mark('gripL', (-0.004, -0.062, 0.026), -0.25)
     g.meta = dict(sightY=SY, muzzle=[0, C, -0.224], port=[0, 0, 0], action=4, pivot=[0, round(X, 4), 0], grab=[0, -0.04, 0])
@@ -368,7 +371,7 @@ def hornet():
     g.slab(shell, 2 * HW, 'paintA', bevel=0.0024, seg=3, facets=edges(HW, 0.040, -0.024, 0.011, 0.007) + [((HW, 0.196, 0), (1, 0.20, 0))],
            cuts=[bm_slab(rect(0.012, 0.070, 0.006, 0.024, .003), 0.010, HW), *[bm_slab(side, 0.008, s * HW) for s in (1, -1)], bm_slab(rect(-0.040, 0.110, 0.0235, 0.0285, .002), 0.008, -HW), *[bm_slab(slot(a, a + 0.0075, -0.012, 0.012, 0.008, .002), 0.012, s * 0.0235) for a in (0.224, 0.236) for s in (1, -1)]])
     for s in (1, -1): g.flat([(0.136, -0.003), (0.203, -0.003), (0.210, 0.005), (0.143, 0.005)], s * (HW - 0.0036), 'glow', face=s)
-    g.slab(rect(0.026, 0.040, 0.0215, 0.0305, .003), 0.013, 'accent', x=-0.028, bevel=0.0018)          # cocking tab
+    g.to('handle'); g.slab(rect(0.026, 0.040, 0.0215, 0.0305, .003), 0.013, 'accent', x=-0.028, bevel=0.0018); g.to('body')          # cocking tab, its own part
     # lower: dark, with a deep magazine well
     g.slab([(-0.104, -0.018), (-0.104, -0.044, .006), (0.036, -0.047, .004), (0.044, -0.070, .003), (0.120, -0.068, .004), (0.126, -0.046, .006), (0.186, -0.034, .008), (0.186, -0.018)], 0.0430, 'paintB', 1.05, bevel=0.0018, facets=edges(0.0215, 0, -0.068, 0, 0.005))
     for s in (1, -1):
@@ -770,15 +773,26 @@ def anvil():
         g.slab(q, 0.0032, 'paintB', x=s * (HW - 0.0010), bevel=0.0010)
         for u, v in ((-0.072, -0.024), (-0.060, -0.002), (0.146, -0.004), (0.130, -0.026)): g.bolt(s * (HW + 0.0004), u, v, 0.0036)
         g.flat(rect(-0.110, 0.170, 0.0140, 0.0168, .001), s * (HW + 0.0002), 'glow', face=s)
-    # feed cover: hinged, stepped, with a latch and a belt of brass going in on the left
+    # the tray the belt lies on, seen with the cover up
+    g.slab([(-0.060, 0.0215), (0.128, 0.0215), (0.128, 0.0232), (-0.060, 0.0232)], 0.046, 'steel', 0.55, bevel=0.0006)
+    for u in (0.020, 0.104): g.slab([(u, 0.0225), (u + 0.006, 0.0225), (u + 0.006, 0.0262), (u, 0.0262)], 0.040, 'steel', 0.8, bevel=0.0008)
+    # feed cover: hinged at its front end, stepped, with a latch (its own part: a reload lifts it, and the sight on it)
+    g.to('cover')
     g.slab([(-0.110, 0.0225), (0.150, 0.0225), (0.150, 0.038, .004), (0.128, 0.054, .006), (-0.084, 0.054, .010), (-0.110, 0.038, .006)], 2 * HW - 0.006, 'paintA', 0.88, bevel=0.0024, seg=3, facets=edges(HW - 0.003, 0.054, 0, 0.012, 0), cuts=[bm_slab(rect(-0.050 + i * 0.030, -0.036 + i * 0.030, 0.051, 0.07, .003), 0.026) for i in range(4)] )
+    # under it, only seen when it's up: the feed's two runners and its rollers
+    for x in (-0.014, 0.014): g.slab([(-0.080, 0.0190), (0.132, 0.0190), (0.132, 0.0232), (-0.080, 0.0232)], 0.006, 'steel', 0.8, x=x, bevel=0.0008)
+    for u in (0.030, 0.076): g.rod((-0.011, u, 0.0205), (0.011, u, 0.0205), 0.0042, 'accent', 1.0, segs=14, bevel=0.0006)
+    g.to('body')
     g.rod((-0.022, 0.148, 0.030), (0.022, 0.148, 0.030), 0.0070, 'metal', segs=18, bevel=0.0008)
+    g.to('cover')
     g.slab([(-0.106, 0.050, .002), (-0.086, 0.050, .002), (-0.086, 0.0595, .003), (-0.102, 0.0595, .003)], 0.024, 'accent', bevel=0.0014)
-    for i in range(6):
-        a = -0.35 + i * 0.26
-        c = (-(HW + 0.002) - 0.0075 * i * 0.8, 0.020 - 0.0095 * i * 0.9)
+    # the belt of brass going in on the left (its own part: it comes and goes with the box); the last three lie on the tray
+    g.to('belt')
+    for i in range(-3, 6):
+        c = (-(HW + 0.002) - 0.0075 * i * 0.8, 0.020 - 0.0095 * i * 0.9) if i >= 0 else (-0.0205 + 0.0125 * (-1 - i), 0.0292)
         g.rod((c[0], 0.034, c[1]), (c[0], 0.082, c[1]), 0.0056, 'brass', segs=12, bevel=0.0008); g.rod((c[0], 0.082, c[1]), (c[0], 0.096, c[1]), 0.0042, 'accent', 0.8, segs=12, r1=0.0014, bevel=0)
         g.box((0.0120, 0.012, 0.0125), (c[0], 0.052, c[1]), 'polymer', 0.8, bevel=0.0012, seg=1)
+    g.to('body')
     # jacket: round perforations, barrel, hider
     hol = []
     for r_, v in enumerate((-0.012, 0.010)):
@@ -794,11 +808,13 @@ def anvil():
     for a in (0.230, 0.350): g.slab([(a, 0.034), (a + 0.016, 0.034), (a + (0.020 if a < 0.3 else 0.004), 0.052, .003), (a + (0.008 if a < 0.3 else -0.008), 0.052, .003)], 0.012, 'paintA', bevel=0.0016)
     g.loft(spline([dict(at=(0.228, 0.055), w=0.018, h=0.016, e=2.6), dict(at=(0.262, 0.056), w=0.021, h=0.018, e=2.5), dict(at=(0.318, 0.056), w=0.021, h=0.018, e=2.5), dict(at=(0.362, 0.055), w=0.018, h=0.016, e=2.6)], 3), 'grip', n=20, bevel=0.0024)
     bipod(g, 0.470, -0.030, L=0.200)
-    # sight: a wide open window behind steel ears
+    # sight: a wide open window behind steel ears, on the cover
+    g.to('cover')
     g.rail(-0.020, 0.080, 0.0590, 0.0225, 'polymer', 1.2)
     foot(g, 0.006, 0.050, 0.0590, SY - 0.0205, 0.030, 'polymer', 1.1)
     window(g, SY, 0.010, 0.030, 0.042, 0.029, t=0.0030, e=4.6, flare=1.16, m='polymer', shade=1.15, hood=0.006)
     for s in (1, -1): g.slab([(0.004, SY - 0.020, .002), (0.048, SY - 0.020, .002), (0.040, SY + 0.008, .006), (0.018, SY + 0.008, .006)], 0.0034, 'paintB', x=s * 0.0290, bevel=0.0012)
+    g.to('body')
     grip(g, -0.032, -0.042, h=0.096, rake=0.34, w=0.033)
     trigger(g, -0.026, -0.044, guard=0.060, drop=0.031)
     # stock
@@ -822,7 +838,7 @@ def anvil():
     port(g, HW + 0.0052, 0.016, 0.092, -0.024, -0.002)
     g.to('body')
     g.mark('gripR', (0, -0.092, 0.056), -0.34); g.mark('gripL', (0, -0.036, -0.300))
-    g.meta = dict(sightY=SY, muzzle=[0, 0.003, -(u + 0.072)], port=[0.035, -0.012, -0.054], action=0, pivot=[0, 0, 0], grab=[-0.012, -0.068, 0.24])
+    g.meta = dict(sightY=SY, muzzle=[0, 0.003, -(u + 0.072)], port=[0.035, -0.012, -0.054], action=0, pivot=[0, 0, 0], grab=[-0.012, -0.068, 0.24], hinge=[0, 0.030, -0.148])
     return g
 
 

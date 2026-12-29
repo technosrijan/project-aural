@@ -17,6 +17,7 @@ import type { HeldGun } from './heldGun';
 import { finishOf } from '../arsenal/finishPick';
 import { airLight } from './light';
 import { CATALOG } from '../arsenal/catalog';
+import { RELOADS } from '../arsenal/reloads';
 import FACTS from '../arsenal/guns.gen.json';
 
 /**
@@ -130,6 +131,15 @@ function levelHead(body: Object3D, clips: Map<string, AnimationClip>): Quaternio
 }
 
 /** Where a gun is held, from its own model's points (scripts/guns), in the third-person gun's space: grip at the origin, muzzle toward +z. */
+/** When a gun's reload has the left hand at the magazine (or the tube), as fractions of it, from the sounds it makes there. */
+const VISITS: number[][] = [];
+const visits = (gun: number): number[] => VISITS[gun] ??= (() => {
+  const g = CATALOG[gun], t = (g ? RELOADS[g.key](true, g.stats.mag).beats : []).filter((b) => b.sfx === 'magOut' || b.sfx === 'magIn' || b.sfx === 'shellIn').map((b) => b.t);
+  // two shells pushed in from one hand are one trip
+  const trips = t.filter((v, i) => !i || v - t[i - 1] > 0.12);
+  return trips.length > 1 ? trips : [0.18, 0.6];
+})();
+
 export interface Hold { left: Vector3; mag: Vector3; butt: Vector3; pistol: boolean }
 /** the third-person models are drawn a little smaller than the first-person ones (bake.py's TP_SCALE) */
 const TP_SCALE = 0.72;
@@ -524,7 +534,11 @@ export class Agent {
     // left hand on the handguard (or around the pistol's grip); in a reload down to the belt and back with a magazine
     const L = V1.copy(g.left).multiplyScalar(SIZE);
     if (rel >= 0) {
-      const toMag = smooth(rel, 0.05, 0.2) * (1 - smooth(rel, 0.72, 0.86)), toBelt = smooth(rel, 0.24, 0.38) * (1 - smooth(rel, 0.46, 0.62));
+      // in step with your own hands' reload of the same gun: at the magazine when it comes out and goes in, at the belt in between
+      const when = visits(this.gunKind), n = when.length - 1;
+      const toMag = smooth(rel, when[0] - 0.13, when[0] - 0.01) * (1 - smooth(rel, when[n] + 0.03, when[n] + 0.17));
+      let toBelt = 0;
+      for (let i = 0; i < n; i++) { const d = when[i + 1] - when[i]; toBelt = Math.max(toBelt, smooth(rel, when[i] + d * 0.08, when[i] + d * 0.4) * (1 - smooth(rel, when[i] + d * 0.6, when[i] + d * 0.94))); }
       L.lerp(V2.copy(g.mag).multiplyScalar(SIZE), toMag);
       V2.set(0.16, -0.62, 0.12).multiplyScalar(sc).applyQuaternion(F).add(N).sub(at).applyQuaternion(q1.copy(qGun).invert()).divideScalar(sc);
       L.lerp(V2, toBelt);
