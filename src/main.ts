@@ -227,6 +227,8 @@ const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning, gfx.renderer);
 // the sidearm and your chosen primary come down with the game; the rest once a match is under way
 vm.want(1);
+// a reload's sounds come with the picture: a reload that is cut short falls silent
+vm.onBeat = (b) => { if (b.sfx && !bench.running) audio.handle(b.sfx, b.vol); };
 vm.setArms(profile().agent);
 const vmPass = { scene: vm.scene, camera: vm.camera };
 vm.warm(() => gfx.compile(vm.scene, vm.camera, true));
@@ -880,8 +882,7 @@ function handleEvents(now: number): void {
         streak = 0; specIdx = -1;
       }
     } else if (who === 0 && !bench.running) {
-      if (type === Ev.Reload) audio.reload(ev.slot[e], sim.gunDef(ev.slot[e]).reloadMs / 1000);
-      else if (type === Ev.Swap) audio.swap();
+      if (type === Ev.Swap) audio.swap();
       else if (type === Ev.Dry) audio.dry();
       else if (type === Ev.OutOfAmmo) combat.notice(now, `Out of ammo · ${GUN_NAMES[ev.slot[e]] ?? ''} out`, true);
       else if (type === Ev.Pickup) {
@@ -1235,7 +1236,8 @@ function frame(now: number): void {
   vm.setShade(sim.world.raycast(sunO.set(eye.x, eye.y - 0.2, eye.z), LOOK.sunDir, sunFar) >= sunFar, dtSec, eye.x, eye.y - 0.3, eye.z);
   vm.drawn = you.alive && !scopedNow && !controls.ads && tuning.feel.viewmodel;
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
-    feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed);
+    feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed,
+    { seconds: w.reloadTotal, empty: w.mag[w.slot] <= 0, need: Math.min(gdef.mag - w.mag[w.slot], w.reserve[w.slot]) }, w.mag[w.slot] <= 0);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
   // 4. what this frame draws: dummies and bots at their interpolated positions

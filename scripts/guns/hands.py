@@ -208,8 +208,9 @@ def arm(g, s):
     sq = Matrix.Diagonal((1.0, 1, 0.86, 1))
     def put(prof, m, sh=1.0, **k):
         g.solid(bm_lathe(prof, 20), m, sh, mat=sq, bevel=k.get('bevel', 0.0012), angle=35)
-    put([(-0.012, 0.0225), (0.004, 0.0262), (0.030, 0.0285), (0.034, 0.0270)], 'cuff', 1.25, bevel=0.0016)
-    put([(0.010, 0.0290), (0.026, 0.0300)], 'glovePad', 1.0)
+    # a lip stands clear of the glove all the way round, so the glove goes in under a clean edge
+    put([(-0.0075, 0.0215), (-0.0085, 0.0276), (-0.0050, 0.0290), (0.030, 0.0290), (0.034, 0.0272)], 'cuff', 1.25, bevel=0.0010)
+    put([(0.010, 0.0302), (0.026, 0.0306)], 'glovePad', 1.0)
     put([(0.0340, 0.0282), (0.0385, 0.0284)], 'sleeveGlow', bevel=0.0004)
     # the sleeve: soft folds, wider toward the elbow
     p = []

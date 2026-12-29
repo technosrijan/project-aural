@@ -1,6 +1,6 @@
 import { Group, Matrix4, Vector3, type WebGLRenderer } from 'three';
 import { decalSheet } from './decalSheet';
-import { gunLibrary, partMesh } from './gunLibrary';
+import { GUN_PARTS, gunLibrary, partMesh } from './gunLibrary';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
 import { sightGlass } from './sightGlass';
@@ -37,7 +37,7 @@ export class HeldGun {
       if (this.want !== id || this.finish !== finish) return;
       if (this.gun !== id) {
         this.root.clear();
-        for (const name of ['body', 'mag', 'action', 'decal', 'lens']) {
+        for (const name of GUN_PARTS) {
           const p = a.parts.get(name);
           if (!p) continue;
           const { holder, mesh } = partMesh(p, name === 'lens' ? this.glass : name === 'decal' ? this.decal : this.mat);

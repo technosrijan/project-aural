@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { CATALOG } from '../arsenal/catalog';
 import { Action } from '../arsenal/gunFacts';
-import { gunLibrary, partMesh, type GunAsset } from './gunLibrary';
+import { GUN_PARTS, gunLibrary, partMesh, type GunAsset } from './gunLibrary';
 import { finishOf } from '../arsenal/finishPick';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
@@ -15,24 +15,25 @@ import { decalSheet } from './decalSheet';
 import { sightGlass, type SightGlass, RETICLE } from './sightGlass';
 import { MuzzleFlash } from './muzzleFlash';
 import { FpHands } from './fpHands';
+import { ReloadKit, matrixOf } from './reloadKit';
+import { HOME, Player, gunAt, holdsOf, type Holds, type ReloadNow } from './reloadPlay';
+import { blend, euler, mul, slerp, POSE, type Rigid } from './handPose';
+import { RELOADS, type Beat } from '../arsenal/reloads';
 import type { Tuning } from '../config/tuning';
 
 /**
  * The gun on screen. It lives in its own scene with its own fixed-FOV camera and
  * is drawn after the world with the depth buffer cleared, so it never pokes into
- * walls and looks the same whatever the world FOV is. Each gun (guns.ts) is a body
- * plus a magazine and an action that move on their own, a few draw calls for the
- * gun in hand, plus a muzzle flash that only draws for a few frames after a shot.
+ * walls and looks the same whatever the world FOV is. Each gun is a body plus the parts
+ * that move on their own (a magazine, an action), a few draw calls for the gun in hand,
+ * plus a muzzle flash that only draws for a few frames after a shot. Reloads are told in
+ * arsenal/reloads.ts and played by reloadPlay.ts; this puts them on screen.
  */
 
 // poses: camera space position (m) and rotation (rad, x pitch, y yaw, z roll)
 interface Pose {
   hipP: Vector3; hipR: Vector3; adsZ: number; /** drops the gun under the line of sight when aiming */ adsDy?: number; sprP: Vector3; sprR: Vector3;
   kick: number; kickRot: number; flashSize: number;
-  /** reload motion: 0 rifle-like tilt, 1 pistol, 2 shell by shell */
-  reload: number;
-  /** how far the magazine drops on reload */
-  magDrop: number;
   /** casing size and colour */
   shell: number; shellColor: number;
   /** seconds after the shot the casing comes out (pump or bolt guns) */
@@ -47,7 +48,10 @@ const POSES: Pose[] = CATALOG.map((g) => ({
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-interface GunView { group: Group; model: GunAsset; mag: Object3D | null; action: Object3D | null; }
+/** parts: everything that can move on its own, by name; each turns about its pivot. top, well: the magazine's end and the mouth it goes into, drawn while it is out */
+interface GunView { group: Group; model: GunAsset; action: Object3D | null; parts: Map<string, { o: Object3D; at: Vector3 }>; spare: Object3D | null; holds: Holds | null }
+/** what a reload that is starting has to know: how long it takes (s), whether the gun is empty, how many rounds are missing */
+export interface Loading { seconds: number; empty: boolean; need: number }
 
 export class ViewModel {
   readonly scene = new Scene();
@@ -84,6 +88,13 @@ export class ViewModel {
   private ejectPending = false;
   /** shots fired with a revolver in hand, so its cylinder keeps turning */
   private cylTurns = 1;
+  /** nothing in the magazine, and how far back this gun's action waits then (m) */
+  private dry = false;
+  private openZ = 0;
+  private openOf = -1;
+  /** 1 while the hands are busy with a reload */
+  private workW = 0;
+  private readonly load: Loading = { seconds: 2, empty: true, need: 1 };
   /** how far back a pump and the hand on it are (m) */
   private pumpZ = 0;
   private seed = 7;
@@ -106,6 +117,7 @@ export class ViewModel {
 
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   private t = 0;
+  private static readonly PLAIN: Loading = { seconds: 2, empty: true, need: 99 };
   private readonly p = new Vector3();
   private readonly r = new Vector3();
   private readonly hemi: HemisphereLight;
@@ -116,8 +128,19 @@ export class ViewModel {
   private readonly airB = new Color();
   /** the player's own hands and forearms (fpHands.ts); until their file arrives the gun shows alone */
   private readonly hands: FpHands;
-  /** how far the support hand has gone to the magazine (0 on the handguard, 1 on the mag) */
-  private takeW = 0;
+  /** what only a reload shows: hands that bend, loose rounds (reloadKit.ts) */
+  private readonly kit: ReloadKit;
+  private readonly players = new Map<string, Player>();
+  /** the reload on screen: how far it was last frame (-1: none), and what it showed */
+  private relU = -1;
+  private relNow: ReloadNow | null = null;
+  /** 1 down to 0 while a reload that was cut short lets go: the gun, hands and parts ease back instead of jumping */
+  private letGo = 0;
+  /** a reload's sound is due now, with the picture it belongs to */
+  onBeat: (b: Beat) => void = () => undefined;
+  private readonly mG = new Matrix4();
+  private readonly mP = new Matrix4();
+  private readonly poseNow = new Float64Array(POSE);
 
   /** Gloves and sleeves in the colours of the agent you play. */
   setArms(agent: number): void { this.hands.dress(agent); }
@@ -170,7 +193,11 @@ export class ViewModel {
     this.handMat = gunMaterial(env);
     this.hands = new FpHands(this.handMat);
     this.scene.add(this.hands.root);
-    void this.hands.load().then(() => { try { renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ } }).catch((e) => console.warn('hands', e));
+    this.kit = new ReloadKit(this.handMat, this.mat);
+    this.scene.add(this.kit.root);
+    // the hands first, then what a reload needs, so neither holds up the first picture
+    void this.hands.load().then(() => { try { renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ } return this.kit.load(); })
+      .then(() => { this.kitDue = true; for (const v of this.guns) if (v) this.dress(v); }).catch((e) => console.warn('hands', e));
     // the guns you start with arrive first; the rest come when needed (gunLibrary)
     this.want(0);
     this.gun.rotation.order = 'YXZ';
@@ -230,6 +257,8 @@ export class ViewModel {
    */
   private readonly primeIds: number[] = [];
   private primed = -1;
+  /** the reload kit has arrived and has not been on the GPU yet */
+  private kitDue = false;
   /** the hands are on screen this frame (not dead, not down a scope), so what is drawn here reaches the GPU */
   drawn = true;
   private prime(): void {
@@ -238,6 +267,7 @@ export class ViewModel {
       if (v) { v.group.position.y = 0; v.group.visible = v.model.id === this.slot; }
     }
     if (!this.drawn) return;
+    if (this.kitDue) { this.kitDue = false; this.kit.prime(); return; }
     const id = this.primeIds.pop();
     if (id === undefined || id === this.slot) return;
     const v = this.guns[id]; if (!v) return;
@@ -247,23 +277,28 @@ export class ViewModel {
   private attach(model: GunAsset): void {
     if (this.guns[model.id]) return;
     const group = new Group();
-    const mk = (name: string, pivot?: Vector3): Object3D | null => {
+    const parts = new Map<string, { o: Object3D; at: Vector3 }>();
+    const cover = model.parts.has('cover');
+    for (const name of GUN_PARTS) {
       const part = model.parts.get(name);
-      if (!part) return null;
+      if (!part) continue;
       const { holder, mesh } = partMesh(part, name === 'lens' ? this.glass : name === 'decal' ? this.decalMat : this.mat);
       // marks go over the skin they lie on, the glass over everything seen through it
       mesh.renderOrder = name === 'lens' ? 2 : name === 'decal' ? 1 : 0;
-      // a part that turns (a bolt, a cylinder) turns about its pivot
-      if (pivot) { mesh.position.sub(pivot); holder.position.copy(pivot); }
+      if (name !== 'body' && name !== 'decal' && (name !== 'lens' || cover)) {
+        // a part that turns (a bolt, a cylinder) turns about its pivot
+        const at = name === 'action' || name === 'rounds' ? new Vector3(...model.pivot) : new Vector3();
+        mesh.position.sub(at); holder.position.copy(at);
+        parts.set(name, { o: holder, at });
+      }
       group.add(holder);
-      return holder;
-    };
-    mk('body'); mk('decal'); mk('lens');
-    const mag = mk('mag');
-    const action = mk('action', new Vector3(...model.pivot));
+    }
     group.visible = model.id === this.slot;
     this.gun.add(group);
-    this.guns[model.id] = { group, model, mag, action };
+    const pts = model.points, spec = CATALOG[model.id];
+    const holds = pts?.gripR && pts?.gripL ? holdsOf(pts.gripR, pts.gripL, spec.cls === 'sidearm' || model.hold === 'wrap') : null;
+    const v: GunView = this.guns[model.id] = { group, model, action: parts.get('action')?.o ?? null, parts, spare: null, holds };
+    if (this.kit.ready) this.dress(v);
     if (model.id !== this.slot) this.primeIds.push(model.id);
     if (model.id === this.slot) { this.paint(model.id); this.flash.position.set(...model.muzzle); }
     if (!this.compiled) {
@@ -272,6 +307,28 @@ export class ViewModel {
       try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw instead */ }
     }
   }
+
+  /** Works out a gun's reloads (which fingers shut on what) while nothing is happening, a few milliseconds each. */
+  private dress(v: GunView): void {
+    const { key, stats } = CATALOG[v.model.id], shells = RELOADS[key].length > 1;
+    let wait = 0;
+    for (const empty of [true, false]) for (let need = stats.mag; need > 0; need = shells ? need - 1 : 0) setTimeout(() => this.player(v, { seconds: 1, empty, need }), wait += 40);
+    // a second magazine, for the guns that drop one while the hand already has the next
+    const m = v.parts.get('mag');
+    if (!v.spare && m && (RELOADS[key](true).parts.mag2 || RELOADS[key](false).parts.mag2)) {
+      v.spare = m.o.clone(); v.spare.visible = false; v.group.add(v.spare); v.parts.set('mag2', { o: v.spare, at: new Vector3() });
+    }
+  }
+  private player(v: GunView, l: Loading): Player | null {
+    const spec = CATALOG[v.model.id], make = RELOADS[spec.key];
+    if (!make || !v.holds) return null;
+    // only a gun loaded shell by shell cares how many are missing
+    const k = `${spec.key}|${l.empty}|${make.length > 1 ? l.need : ''}`;
+    let p = this.players.get(k);
+    if (!p) this.players.set(k, p = new Player(make(l.empty, l.need), v.holds));
+    return p;
+  }
+  private wraps(v: GunView): boolean { return CATALOG[v.model.id].cls === 'sidearm' || v.model.hold === 'wrap'; }
 
   setAspect(aspect: number): void {
     if (this.camera.aspect !== aspect || this.camera.fov !== this.tuning.feel.viewmodelFov) {
@@ -366,8 +423,13 @@ export class ViewModel {
         roll = -(2 * Math.PI / CATALOG[this.slot].stats.mag) * (this.cylTurns - 1 + smooth(0.0, 0.1, t));
         break;
     }
+    // with nothing left in it the action stays open, where the reload will find it
+    const open = this.dry && this.relU < 0 ? this.openZ * (1 - this.letGo) : 0;
+    if (z < open) z = open;
     a.position.set(pv[0], pv[1], pv[2] + z);
-    a.rotation.z = roll;
+    a.rotation.set(0, 0, roll);
+    const rounds = g.parts.get('rounds');
+    if (rounds) { rounds.o.position.copy(a.position); rounds.o.rotation.set(0, 0, roll); }
     // the support hand rides a pump
     this.pumpZ = g.model.action === Action.Pump ? z : 0;
   }
@@ -376,11 +438,12 @@ export class ViewModel {
    * dt in s. lookYaw/lookPitch: view change this frame (rad), for sway.
    * bob comes from CameraFeel so the gun and the head move on the same footsteps.
    * gun: Gun id (0 rifle, 1 pistol, 2 SMG, 3 shotgun, 4 sniper).
-   * reload: progress 0..1 (or -1 when not reloading).
+   * reload: progress 0..1 (or -1 when not reloading); loading says what kind of reload it is.
+   * dry: the magazine is empty.
    * equip: 1 when a swap just started, down to 0 when the gun is up.
    */
   update(now: number, dt: number, ads: boolean, sprintW: number, lookYaw: number, lookPitch: number,
-    stepPhase: number, bobWeight: number, landDip: number, gun = 0, reload = -1, equip = 0, strafe = 0): void {
+    stepPhase: number, bobWeight: number, landDip: number, gun = 0, reload = -1, equip = 0, strafe = 0, loading: Loading = ViewModel.PLAIN, dry = false): void {
     this.t += dt;
     const slot = Math.max(0, Math.min(gun, CATALOG.length - 1));
     if (slot !== this.slot) {
@@ -392,64 +455,55 @@ export class ViewModel {
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
+      this.relU = -1; this.letGo = 0;
     }
     this.prime();
     const g = this.guns[slot];
-    if (!g) { this.flash.visible = false; return; }
+    if (!g) { this.flash.visible = false; this.kit.begin(); this.kit.end(); return; }
+    // what kind of reload it is was settled when it began: ammo picked up on the way doesn't change it
+    if (reload >= 0 && (this.relU < 0 || this.relU > reload)) { this.load.seconds = loading.seconds; this.load.empty = loading.empty; this.load.need = Math.max(1, loading.need); }
+    const play = reload >= 0 ? this.player(g, this.load) : null;
+    this.dry = dry;
+    if (slot !== this.openOf) { this.openOf = slot; this.openZ = RELOADS[CATALOG[slot].key]?.(true, 1).parts.action?.[0].p?.[2] ?? 0; }
     const busy = reload >= 0 || equip > 0;
     // aim in over a fixed time on an S-curve: starts and lands softly, like a hand bringing it up
     const want = ads && !busy ? 1 : 0;
     const rate = dt / (want ? 0.17 : 0.13);
     this.adsT = want ? Math.min(1, this.adsT + rate) : Math.max(0, this.adsT - rate);
     this.adsW = this.adsT * this.adsT * (3 - 2 * this.adsT);
-    const a = this.adsW, sp = sprintW * (1 - a);
+    // the gun comes up for a reload even on the run
+    this.workW += ((reload >= 0 ? 1 : 0) - this.workW) * (1 - Math.exp(-12 * dt));
+    const a = this.adsW, sp = sprintW * (1 - a) * (1 - 0.85 * this.workW);
     const ps = POSES[slot];
 
     // blend hip -> ads -> sprint; ADS puts the sight line on the eye
     const p = this.p.copy(ps.hipP).lerp(this.v4.set(0, -g.model.sightY + (ps.adsDy ?? 0), ps.adsZ), a).lerp(ps.sprP, sp);
     const r = this.r.copy(ps.hipR).multiplyScalar(1 - a).lerp(ps.sprR, sp);
 
-    // reload: tip the gun over and bring it back; swap: raise it from below
-    let magY = 0, magX = 0;
-    if (reload >= 0) {
-      const u = Math.min(1, reload / 0.18, (1 - reload) / 0.22);
-      const w = u * u * (3 - 2 * u);
-      if (ps.reload === 0) { r.z += 0.42 * w; r.x += 0.12 * w; p.y -= 0.06 * w; p.x += 0.01 * w; }
-      else if (ps.reload === 1) { r.x += 0.5 * w; r.z += 0.15 * w; p.y -= 0.03 * w; }
-      else {
-        // shell by shell: rolled over, a push for each shell going in
-        r.z += 0.55 * w; r.x += 0.08 * w; p.y -= 0.03 * w;
-        p.z += 0.006 * w * Math.max(0, Math.sin(reload * Math.PI * 10));
+    // reload: the gun's own move goes under everything else that moves it
+    let hy = 0, hz = 0;
+    let move: number[] | null = null;
+    if (play) {
+      move = gunAt(play.def.gun, reload); this.letGo = 0;
+      // whatever happened since the last frame: a sound, a knock
+      if (this.relU > reload) this.relU = -1;
+      for (const b of play.def.beats) if (b.t > this.relU && b.t <= reload) {
+        // (not what a long gap, like a call, has made old)
+        if ((reload - b.t) * this.load.seconds < 0.3) this.onBeat(b);
+        if (b.knock) { const k = b.knock; this.kickV += k[0]; this.kickRotV += k[1]; this.kickYawV += k[2] * 12; this.kickRollV += k[3] * 12; this.kickRiseV += k[4] * 10; }
       }
-      // the old magazine drops away, the new one comes up from below and seats
-      const out = smooth(0.12, 0.3, reload), back = smooth(0.42, 0.64, reload);
-      magY = -ps.magDrop * (out - back);
-      magX = 0.25 * (out - back);
-      // a small shake where the new magazine goes in
-      const m = reload - 0.64;
-      if (m > 0 && m < 0.08) { p.y += 0.012 * Math.sin((m / 0.08) * Math.PI); }
+      this.relU = reload;
+    } else if (this.relU >= 0) {
+      // over, or cut short: what is not back yet eases back
+      if (this.relU < 0.97 && this.relNow) this.letGo = 1;
+      this.relU = -1;
     }
-    if (g.mag) {
-      g.mag.position.y = magY;
-      g.mag.rotation.x = magX;
-      g.mag.visible = magY > -ps.magDrop * 0.85 || ps.magDrop === 0;
+    if (this.letGo > 0) {
+      this.letGo = Math.max(0, this.letGo - dt / 0.16);
+      const w = this.letGo * this.letGo * (3 - 2 * this.letGo);
+      move = this.relNow!.gun.map((x) => x * w);
     }
-    // the support hand: reaches for the magazine, takes the old one away, brings the
-    // new one up, slaps it home and goes back to the gun. On a swap it grabs on late.
-    let hx = 0, hy = 0, hz = 0;
-    let rack = 0;
-    this.takeW = 0;
-    if (reload >= 0 && g.model.grab) {
-      const gr = g.model.grab;
-      const reach = smooth(0.03, 0.13, reload) - smooth(0.78, 0.93, reload);
-      this.takeW = reach;
-      hx = gr[0] * reach; hy = gr[1] * reach + magY; hz = gr[2] * reach;
-      const slap = reload - 0.63;
-      if (slap > 0 && slap < 0.07) hy += 0.018 * Math.sin((slap / 0.07) * Math.PI);
-      // then work the action: pull the charging handle or rack the slide
-      rack = Math.sin(Math.PI * smooth(0.7, 0.84, reload));
-      if (rack > 0) { r.z -= 0.08 * rack; r.x += 0.03 * rack; }
-    }
+    if (move) { p.x += move[0]; p.y += move[1]; p.z += move[2]; r.x += move[3]; r.y += move[4]; r.z += move[5]; }
     if (equip > 0) {
       // swap: the gun swings up from low right, rolls level and settles with a small bounce
       const e = equip * equip;
@@ -503,23 +557,62 @@ export class ViewModel {
     r.z += this.kickRoll * 0.05;
     this.flashGlow *= Math.exp(-30 * dt);
     this.cycle(g, dt);
-    if (rack > 0 && g.action && (g.model.action === Action.Carrier || g.model.action === Action.Slide)) {
-      g.action.position.z += (g.model.action === Action.Slide ? 0.035 : 0.05) * rack;
-    }
     this.updateShells(dt);
 
     this.gun.position.copy(p);
     this.gun.rotation.set(r.x, r.y, r.z);
     this.muzzle.update(now);
-    this.poseArms(g, hx, hy, hz + this.pumpZ);
+    this.gun.updateMatrix();
+    this.kit.begin();
+    for (const n of ['mag', 'belt', 'handle', 'cover', 'lens']) { const q = g.parts.get(n); if (q) { q.o.visible = true; q.o.position.set(0, 0, 0); q.o.rotation.set(0, 0, 0); } }
+    if (g.spare) g.spare.visible = false;
+    const rounds = g.parts.get('rounds'); if (rounds) rounds.o.visible = true;
+    if (play && move) {
+      const m = move, base = (k: number[]): Rigid => ({ p: [p.x - m[0] + k[0], p.y - m[1] + k[1], p.z - m[2] + k[2]], q: euler([r.x - m[3] + k[3], r.y - m[4] + k[4], r.z - m[5] + k[5]]) });
+      this.showReload(g, this.relNow = play.at(reload, this.load.seconds, base), 1);
+    } else if (this.letGo > 0) this.showReload(g, this.relNow!, this.letGo * this.letGo * (3 - 2 * this.letGo));
+    else this.poseArms(g, hy, hz + this.pumpZ);
+    this.kit.end();
   }
 
-  /** Hands on the gun by its grip points, following it through every move; the support hand's reload offsets take it to the magazine and back. */
-  private poseArms(g: GunView, hx: number, hy: number, hz: number): void {
+  /** Puts a moment of a reload on screen. w: 1 in the middle of it, less while a reload that was cut short lets go. */
+  private showReload(g: GunView, now: ReloadNow, w: number): void {
+    const G = this.gun.matrix, key = CATALOG[g.model.id].key, home = HOME;
+    const back = (m: Rigid, to: Rigid): Rigid => (w >= 1 ? m : { p: [to.p[0] + (m.p[0] - to.p[0]) * w, to.p[1] + (m.p[1] - to.p[1]) * w, to.p[2] + (m.p[2] - to.p[2]) * w], q: slerp(to.q, m.q, w) });
+    for (const [name, m] of now.parts) {
+      const part = g.parts.get(name);
+      if (!part) { if (m && w >= 1 && this.kit.has(name)) this.kit.put(name, matrixOf(m, this.mP).premultiply(G)); continue; }
+      // a magazine that was far away when the reload stopped is simply back; one near its place slides home
+      const far = w < 1 && (!m || Math.hypot(m.p[0], m.p[1], m.p[2]) > 0.12 && (name === 'mag' || name === 'mag2'));
+      if (name === 'mag2' && w < 1) { part.o.visible = false; continue; }
+      part.o.visible = far || !!m;
+      if (!m || far) continue;
+      const t = back(m, home), o = part.o;
+      // on top of the turn or slide it already has (a cylinder's last step, a slide coming to rest)
+      const own = mul(t, { p: [o.position.x, o.position.y, o.position.z], q: [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w] });
+      o.position.set(...own.p); o.quaternion.set(...own.q);
+      if (w >= 1 && (name === 'mag' || name === 'mag2')) this.kit.put('top_' + key, matrixOf(m, this.mP).premultiply(G));
+    }
+    const cover = now.parts.get('cover'), lens = g.parts.get('lens');
+    if (cover && lens) { const t = back(cover, home); lens.o.position.set(...t.p); lens.o.quaternion.set(...t.q); }
+    if (w >= 1) {
+      if (this.kit.has('well_' + key)) this.kit.put('well_' + key, G);
+      for (const l of now.loose) this.kit.put(l.what, matrixOf(l.m, this.mP).premultiply(G));
+    }
+    if (!this.hands.ready) { this.hands.root.visible = false; return; }
+    const pts = g.model.points, pistol = CATALOG[g.model.id].cls === 'sidearm', wrap = this.wraps(g), holds = g.holds!;
+    const easing = (from: Float64Array, to: Float64Array): Float64Array => (w >= 1 ? to : blend(from, to, w, this.poseNow));
+    this.hands.begin();
+    if (now.r.rest || !this.kit.ready) this.hands.right(G, pts.gripR, pistol);
+    else this.hands.loose(this.kit, true, matrixOf(back(now.r.m, holds.r), this.mG).premultiply(G), easing(holds.rPose, now.r.pose), pistol);
+    if (now.l.rest) this.hands.left(G, pts.gripL, wrap, pistol, 0, this.pumpZ);
+    else this.hands.loose(this.kit, false, matrixOf(back(now.l.m, holds.l), this.mG).premultiply(G), easing(holds.lPose, now.l.pose), pistol);
+  }
+
+  /** Hands on the gun by its grip points, following it through every move. */
+  private poseArms(g: GunView, hy: number, hz: number): void {
     const pts = g.model.points;
     if (!this.hands.ready || !pts?.gripR || !pts?.gripL) { this.hands.root.visible = false; return; }
-    this.gun.updateMatrix();
-    const pistol = CATALOG[this.slot].cls === 'sidearm';
-    this.hands.hold(this.gun.matrix, pts.gripR, pts.gripL, pistol || g.model.hold === 'wrap', pistol, hx, hy, hz, this.takeW);
+    this.hands.hold(this.gun.matrix, pts.gripR, pts.gripL, this.wraps(g), CATALOG[this.slot].cls === 'sidearm', hy, hz);
   }
 }

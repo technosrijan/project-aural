@@ -330,11 +330,8 @@ export class Audio {
   }
   private over = false;
   dry(): void { this.play(this.handling.get('dry') ?? this.clickBuf, 0.6, 0, 1); }
-  /** The gun's own reload sounds (magazine out and in, bolt, pump), timed to the reload. */
-  reload(gun: number, seconds: number): void {
-    const list: [number, ReloadSfx][] = CATALOG[gun]?.sound.reload ?? [];
-    for (const [at, kind] of list) this.play(this.handling.get(kind) ?? this.clackBuf, 0.6, 0.15, 0.97 + Math.random() * 0.06, Math.max(0, at * seconds));
-  }
+  /** One movement of a reload (a magazine out or in, a bolt, a shell), as it happens on screen. */
+  handle(kind: ReloadSfx, vol = 1): void { this.play(this.handling.get(kind) ?? this.clackBuf, 0.6 * vol, 0.15, 0.97 + Math.random() * 0.06); }
   /** A bolt gun worked after a shot: back, then home, timed to the gun's bolt animation. */
   bolt(gun: number): void {
     if (!CATALOG[gun]) return;
