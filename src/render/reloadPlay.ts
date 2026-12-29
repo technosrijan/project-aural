@@ -147,6 +147,20 @@ export class Player {
     return o;
   }
 }
+/** a moment kept, to ease out of (a reload that skips ahead to its end, or is followed at once by the next) */
+export function keep(n: ReloadNow): ReloadNow {
+  const h = (x: HandNow): HandNow => ({ m: { p: [...x.m.p], q: [...x.m.q] }, pose: Float64Array.from(x.pose), rest: x.rest, off: x.off });
+  return { gun: [...n.gun], parts: new Map([...n.parts].map(([k, m]) => [k, m && { p: [...m.p], q: [...m.q] }] as const)), l: h(n.l), r: h(n.r), loose: [] };
+}
+/** Brings a moment part of the way (w: 1 all of it) back to one kept. */
+export function easeFrom(n: ReloadNow, was: ReloadNow, w: number): void {
+  const mix = (a: Rigid, b: Rigid): Rigid => ({ p: [a.p[0] + (b.p[0] - a.p[0]) * w, a.p[1] + (b.p[1] - a.p[1]) * w, a.p[2] + (b.p[2] - a.p[2]) * w], q: slerp(a.q, b.q, w) });
+  for (const [k, m] of n.parts) { const o = was.parts.get(k); if (m && o) n.parts.set(k, mix(m, o)); }
+  for (const [h, o] of [[n.l, was.l], [n.r, was.r]] as const) {
+    if (h.rest && o.rest) continue;
+    h.m = mix(h.m, o.m); h.rest = false; h.off += (o.off - h.off) * w; blend(h.pose, o.pose, w, h.pose);
+  }
+}
 /** Something let go s seconds ago, tumbling about c, in front of the eye; null once it is far below the picture. */
 function dropped(was: Rigid, c: V3, f: number[], s: number): Rigid | null {
   const a = at(was, c), y = a[1] + f[1] * s - 4.6 * s * s;

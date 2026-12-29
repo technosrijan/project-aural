@@ -8,6 +8,7 @@
  * saved loadouts and bots carry it.
  */
 import type { WeaponDef } from '../sim/weapons';
+import { BULWARK_SHELLS, shellsMs, type ShellTimes } from './shells';
 
 export type GunClass = 'sidearm' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'heavy';
 
@@ -73,6 +74,8 @@ export interface GunSpec {
   cls: GunClass;
   /** one line for the shop */
   blurb: string;
+  /** loaded a shell at a time: each counts as it goes in, and the trigger stops the reload with what is loaded */
+  shells?: ShellTimes;
   /** 0 primary slot, 1 sidearm slot */
   slot: 0 | 1;
   /** Strike credits; 0 for the free sidearm. Prices and magazines are Aural's own (tests/unit/guns.test.ts); bots buy by them (sim/match.ts botBuy) */
@@ -187,8 +190,9 @@ export const CATALOG: GunSpec[] = [
   {
     key: 'shotgun', name: 'Bulwark', cls: 'shotgun', slot: 0, price: 1650,
     blurb: 'Pump action. Ten pellets, deadly in rooms.',
+    shells: BULWARK_SHELLS,
     stats: {
-      ...base, name: 'Bulwark', auto: false, rpm: 68, mag: 6, reserve: 24, reloadMs: 2600, equipMs: 700,
+      ...base, name: 'Bulwark', auto: false, rpm: 68, mag: 6, reserve: 24, reloadMs: shellsMs(BULWARK_SHELLS, 6, true), equipMs: 700,
       damage: 17, headMult: 2, baseSpread: 3.0, moveSpread: 0.6, airSpread: 1.5, bloomPerShot: 0.4, bloomMax: 0.8,
       bloomRecovery: 2, adsSpreadMult: 0.85, adsRecoilMult: 0.9, recoilScale: 1, recoilRecovery: 5, patternResetMs: 900,
       falloffStart: 6, falloffEnd: 16, falloffMin: 0.35, pellets: 10, zoom: 1.1,

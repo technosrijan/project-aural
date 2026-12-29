@@ -1760,7 +1760,7 @@ export class Sim {
         const e2 = ev.push(Ev.OutOfAmmo, a.index); ev.slot[e2] = w.gun[o];
       }
     }
-    if (pressed & BTN_RELOAD) {
+    if (pressed & BTN_RELOAD || w.reloadDue) {
       if (w.startReload(this.defs[w.current])) { const e = ev.push(Ev.Reload, a.index); ev.slot[e] = w.current; }
     }
     const def = this.defs[w.current];

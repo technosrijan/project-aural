@@ -3,6 +3,7 @@ import { Sim, BTN_FIRE, BTN_RELOAD, BTN_SWAP, EVF_HEAD, EVF_KILL, Ev, TICK_RATE,
 import { defaultTuning } from '../../src/config/tuning';
 import { SCOPE_SETTLE_TICKS, Slot, adsWeight, spreadFor, type WeaponDef } from '../../src/sim/weapons';
 import { Zone } from '../../src/sim/body';
+import { RULES_DEFAULTS } from '../../src/sim/match';
 
 function setup(bots = 1, seed = 1) {
   const t = defaultTuning();
@@ -239,5 +240,30 @@ describe('trigger taps', () => {
     let shots = 0;
     for (let i = 0; i < 60; i++) if (w.tick(RIFLE_DEFAULTS, 1 / 60, i < 2) === 1) shots++;
     expect(shots).toBe(0);
+  });
+});
+
+describe('a gun loaded shell by shell, in a match', () => {
+  it('counts each shell, and the trigger stops it', () => {
+    const { sim } = setup(0); settle(sim);
+    const w = sim.you.w; w.gun[0] = 3; w.slot = Slot.Rifle; sim.refillGuns(sim.you); w.equipT = 0; w.mag[0] = 1;
+    shoot(sim, 0, 1.6, -100, 1, BTN_RELOAD);
+    expect([w.reloading, w.shellsOf]).toEqual([true, 5]);
+    shoot(sim, 0, 1.6, -100, Math.round(1.2 * TICK_RATE), 0);
+    expect(w.mag[0]).toBe(3);
+    expect(shoot(sim, 0, 1.6, -100, 15).length).toBe(sim.gunDef(3).pellets);
+    expect([w.mag[0], w.reloading]).toEqual([2, false]);
+  });
+  it('bots fight with it, and its count never leaves the magazine', () => {
+    const sim = new Sim(defaultTuning(), undefined, 1); let shots = 0;
+    sim.startMatch(4, 'hard', { ...RULES_DEFAULTS, killTarget: 400, timeS: 200, respawnS: 2 }, { kind: 'tdm' });
+    for (let i = 0; i < 90 * TICK_RATE; i++) {
+      for (const a of sim.actors) if (a.brain && a.w.gun[0] !== 3) { a.w.owned |= 1; a.w.gun[0] = 3; a.w.slot = Slot.Rifle; sim.refillGuns(a); }
+      const from = sim.events.written;
+      sim.step(sim.commands.write(sim.tick + 1, 0, 0, 0, 0, 0)); sim.you.hp = 100;
+      for (let e = from; e < sim.events.written; e++) { const x = e % sim.events.cap; if (sim.events.type[x] === Ev.Shot && sim.events.slot[x] === 3) shots++; }
+      for (const a of sim.actors) { expect(a.w.mag[0]).toBeGreaterThanOrEqual(0); expect(a.w.mag[0]).toBeLessThanOrEqual(sim.gunDef(a.w.gun[0]).mag); }
+    }
+    expect(shots).toBeGreaterThan(20);
   });
 });

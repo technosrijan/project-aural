@@ -105,6 +105,8 @@ export const POSES = {
   fist: pose([[58, 142, 205], [62, 148, 210], [66, 152, 214], [68, 154, 214], [8, 48, 78]], [[2], [0], [-2], [-4], [30, 20, 6]]),
   /** a shell across the fingertips, held there by the thumb */
   shell: pose([[14, 34, 50], [15, 36, 52], [17, 40, 56], [22, 50, 72], [14, 22, 26]], [[-3], [-1], [2], [6], [18, 10, 2]]),
+  /** a shell's back end between the thumb and the first two fingers, the other two shut out of its way */
+  pinch: pose([[14, 34, 50], [15, 36, 52], [60, 130, 185], [64, 138, 192], [14, 22, 26]], [[-3], [0], [0], [0], [18, 10, 2]]),
 } as const;
 export type PoseName = keyof typeof POSES;
 

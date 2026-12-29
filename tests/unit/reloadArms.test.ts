@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../src/arsenal/catalog';
 import FACTS from '../../src/arsenal/guns.gen.json';
 import { RELOADS } from '../../src/arsenal/reloads';
+import { shellsMs } from '../../src/arsenal/shells';
 import { elbowOf, forearm, type Forearm } from '../../src/render/forearm';
 import { at, euler, joints, mul, type Rigid, type V3 } from '../../src/render/handPose';
 import { Player, holdsOf, type HandNow } from '../../src/render/reloadPlay';
@@ -20,10 +21,11 @@ const between = (a: V3, b: V3): number => Math.acos(Math.min(1, a[0] * b[0] + a[
 
 describe('the arms in a reload', () => {
   for (const g of CATALOG) for (const empty of [true, false]) it(`${g.name}, ${empty ? 'empty' : 'with rounds left'}`, () => {
-    const f = (FACTS as Record<string, any>)[g.key], pistol = g.cls === 'sidearm', seconds = g.stats.reloadMs / 1000, hp = g.pose.hipP, hr = g.pose.hipR;
+    const f = (FACTS as Record<string, any>)[g.key], pistol = g.cls === 'sidearm', hp = g.pose.hipP, hr = g.pose.hipR;
     const holds = holdsOf(f.points.gripR, f.points.gripL, pistol || f.hold === 'wrap', pistol);
     const place = (m: number[]): Rigid => ({ p: [hp[0] + m[0], hp[1] + m[1], hp[2] + m[2]], q: euler([hr[0] + m[3], hr[1] + m[4], hr[2] + m[5]]) });
     for (let need = g.stats.mag; need > 0; need = RELOADS[g.key].length > 1 ? need - 1 : 0) {
+      const seconds = (g.shells ? shellsMs(g.shells, need, empty) : g.stats.reloadMs) / 1000;
       const p = new Player(RELOADS[g.key](empty, need), holds), n = Math.round(seconds * 120);
       const was: ({ m: Rigid; a: Forearm } | null)[] = [null, null];
       const worst = { bend: 0, twist: 0, speed: 0, spin: 0, swing: 0, spread: 0 };
@@ -36,7 +38,11 @@ describe('the arms in a reload', () => {
           if (h.off > .5) {
             worst.bend = Math.max(worst.bend, a.bend * D); worst.twist = Math.max(worst.twist, Math.abs(a.twist * D));
             // fingers side by side: their middles never further apart than two fingers are wide
-            for (let k = 0; k < 3; k++) for (let j = 1; j < 4; j++) worst.spread = Math.max(worst.spread, len(joints(h.pose, k)[j], joints(h.pose, k + 1)[j]));
+            // (two that pinch while the others are shut are only measured side to side)
+            for (let k = 0; k < 3; k++) for (let j = 1; j < 4; j++) {
+              const p = joints(h.pose, k)[j], q = joints(h.pose, k + 1)[j], apart = Math.abs(h.pose[k * 12 + 4] - h.pose[k * 12 + 16]) * D > 20;
+              worst.spread = Math.max(worst.spread, apart ? Math.abs(p[1] - q[1]) : len(p, q));
+            }
           }
           // the forearm is a stiff rod: its up stays square to it, whatever the hand does
           expect(Math.abs(a.dir[0] * a.up[0] + a.dir[1] * a.up[1] + a.dir[2] * a.up[2])).toBeLessThan(1e-9);

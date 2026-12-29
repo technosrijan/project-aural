@@ -16,7 +16,7 @@ import { sightGlass, type SightGlass, RETICLE } from './sightGlass';
 import { MuzzleFlash } from './muzzleFlash';
 import { FpHands } from './fpHands';
 import { ReloadKit, matrixOf } from './reloadKit';
-import { HOME, Player, gunAt, holdsOf, type Holds, type ReloadNow } from './reloadPlay';
+import { HOME, Player, easeFrom, gunAt, holdsOf, keep, type Holds, type ReloadNow } from './reloadPlay';
 import { blend, euler, mul, slerp, POSE, type Rigid } from './handPose';
 import { RELOADS, type Beat } from '../arsenal/reloads';
 import type { Tuning } from '../config/tuning';
@@ -51,7 +51,7 @@ const smooth = (a: number, b: number, x: number): number => { const t = Math.min
 /** parts: everything that can move on its own, by name; each turns about its pivot. top, well: the magazine's end and the mouth it goes into, drawn while it is out */
 interface GunView { group: Group; model: GunAsset; action: Object3D | null; parts: Map<string, { o: Object3D; at: Vector3 }>; spare: Object3D | null; holds: Holds | null }
 /** what a reload that is starting has to know: how long it takes (s), whether the gun is empty, how many rounds are missing */
-export interface Loading { seconds: number; empty: boolean; need: number }
+export interface Loading { seconds: number; empty: boolean; need: number; /** the trigger was pulled in it: it has skipped ahead to closing the action */ cut?: boolean }
 
 export class ViewModel {
   readonly scene = new Scene();
@@ -136,6 +136,10 @@ export class ViewModel {
   private relNow: ReloadNow | null = null;
   /** 1 down to 0 while a reload that was cut short lets go: the gun, hands and parts ease back instead of jumping */
   private letGo = 0;
+  /** the same for a reload that skips ahead, or is followed at once by the next: 1 down to 0 while it eases out of where it was */
+  private joinT = 0;
+  private joinFrom: ReloadNow | null = null;
+  private wasCut = false;
   /** a reload's sound is due now, with the picture it belongs to */
   onBeat: (b: Beat) => void = () => undefined;
   private readonly mG = new Matrix4();
@@ -413,7 +417,7 @@ export class ViewModel {
     switch (g.model.action) {
       case Action.Carrier: z = 0.024 * pulse(0.05); break;
       case Action.Slide: z = 0.03 * pulse(0.07); break;
-      case Action.Pump: z = 0.075 * Math.sin(Math.PI * smooth(0.16, 0.62, t)); break;
+      case Action.Pump: z = this.relU >= 0 && this.load.empty ? 0 : 0.075 * Math.sin(Math.PI * smooth(0.16, 0.62, t)); break; // (a reload from empty draws the pump back itself)
       case Action.Bolt:
         roll = 1.1 * (smooth(0.22, 0.36, t) - smooth(0.74, 0.88, t));
         z = 0.075 * (smooth(0.38, 0.52, t) - smooth(0.58, 0.72, t));
@@ -455,13 +459,19 @@ export class ViewModel {
       this.kick = this.kickRot = this.kickYaw = this.kickRoll = 0;
       this.kickV = this.kickRotV = this.kickYawV = this.kickRollV = 0; this.kickRise = this.kickRiseV = 0;
       this.actT = 9; this.ejectPending = false;
-      this.relU = -1; this.letGo = 0;
+      this.relU = -1; this.letGo = 0; this.joinT = 0;
     }
     this.prime();
     const g = this.guns[slot];
     if (!g) { this.flash.visible = false; this.kit.begin(); this.kit.end(); return; }
     // what kind of reload it is was settled when it began: ammo picked up on the way doesn't change it
     if (reload >= 0 && (this.relU < 0 || this.relU > reload)) { this.load.seconds = loading.seconds; this.load.empty = loading.empty; this.load.need = Math.max(1, loading.need); }
+    const cut = reload >= 0 && !!loading.cut;
+    if (this.relU >= 0 && this.relNow && (cut && !this.wasCut || reload >= 0 && this.relU > reload)) {
+      this.joinFrom = keep(this.relNow); this.joinT = 1;
+      if (cut) this.relU = reload; // nothing it skipped is heard
+    }
+    this.wasCut = cut;
     const play = reload >= 0 ? this.player(g, this.load) : null;
     this.dry = dry;
     if (slot !== this.openOf) { this.openOf = slot; this.openZ = RELOADS[CATALOG[slot].key]?.(true, 1).parts.action?.[0].p?.[2] ?? 0; }
@@ -493,6 +503,11 @@ export class ViewModel {
         if (b.knock) { const k = b.knock; this.kickV += k[0]; this.kickRotV += k[1]; this.kickYawV += k[2] * 12; this.kickRollV += k[3] * 12; this.kickRiseV += k[4] * 10; }
       }
       this.relU = reload;
+      if (this.joinT > 0) {
+        this.joinT = Math.max(0, this.joinT - dt / 0.12);
+        const w = this.joinT * this.joinT * (3 - 2 * this.joinT);
+        move = move.map((x, i) => x + (this.joinFrom!.gun[i] - x) * w);
+      }
     } else if (this.relU >= 0) {
       // over, or cut short: what is not back yet eases back
       if (this.relU < 0.97 && this.relNow) this.letGo = 1;
@@ -569,7 +584,9 @@ export class ViewModel {
     const rounds = g.parts.get('rounds'); if (rounds) rounds.o.visible = true;
     if (play && move) {
       const m = move, base = (k: number[]): Rigid => ({ p: [p.x - m[0] + k[0], p.y - m[1] + k[1], p.z - m[2] + k[2]], q: euler([r.x - m[3] + k[3], r.y - m[4] + k[4], r.z - m[5] + k[5]]) });
-      this.showReload(g, this.relNow = play.at(reload, this.load.seconds, base), 1);
+      this.relNow = play.at(reload, this.load.seconds, base);
+      if (this.joinT > 0) { this.relNow.gun = m; easeFrom(this.relNow, this.joinFrom!, this.joinT * this.joinT * (3 - 2 * this.joinT)); }
+      this.showReload(g, this.relNow, 1);
     } else if (this.letGo > 0) this.showReload(g, this.relNow!, this.letGo * this.letGo * (3 - 2 * this.letGo));
     else this.poseArms(g, hy, hz + this.pumpZ);
     this.kit.end();

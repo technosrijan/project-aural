@@ -1,4 +1,5 @@
 import { CATALOG, type GunClass } from '../arsenal/catalog';
+import { shellInMs, shellsMs } from '../arsenal/shells';
 
 const CLASS_NAMES: Record<GunClass, string> = { sidearm: 'Pistol', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Rifle', sniper: 'Sniper', heavy: 'Machine gun' };
 
@@ -85,6 +86,10 @@ export function falloff(def: WeaponDef, d: number): number {
 export const RIFLE_DEFAULTS: WeaponDef = CATALOG[Gun.Rifle].stats;
 export const PISTOL_DEFAULTS: WeaponDef = CATALOG[Gun.Pistol].stats;
 
+/** guns loaded a shell at a time, by gun id */
+const SHELLS = CATALOG.map((g) => g.shells);
+/** how long a pump is worked after a shot (as render/viewmodel.ts draws it) */
+const PUMP_S = 0.5;
 /** Recoil kicks per gun id (pitch up, yaw left) applied after shot i. Past the end the last eight repeat. */
 const PATTERNS = CATALOG.map((g) => new Float32Array(g.pattern));
 /** recoil never climbs past this (degrees) */
@@ -133,6 +138,17 @@ export class WeaponState {
   /** seconds left on a reload (0 = not reloading) */
   reloadT = 0;
   reloadTotal = 1;
+  /** a reload shell by shell: how many it puts in (0: a magazine, all at once at the end), and how many are in */
+  shellsOf = 0;
+  shellsIn = 0;
+  /** the gun was empty when this reload began */
+  reloadEmpty = false;
+  /** the trigger was pulled in it: it only closes the action now, and then the gun fires */
+  reloadCut = false;
+  /** asked for while the pump was still working after a shot: it begins once that is home */
+  reloadDue = false;
+  /** seconds since rounds last went in */
+  sinceLoad = 99;
   /** seconds left on an equip/swap (0 = ready) */
   equipT = 0;
   equipTotal = 1;
@@ -173,7 +189,7 @@ export class WeaponState {
     this.owned = owned;
     for (let i = 0; i < 2; i++) { const d = defs[this.gun[i]]; this.mag[i] = d.mag; this.reserve[i] = d.reserve; }
     this.slot = (owned & 1) ? Slot.Rifle : Slot.Pistol;
-    this.cooldown = 0; this.reloadT = 0; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
+    this.cooldown = 0; this.reloadT = 0; this.reloadDue = false; this.equipT = 0; this.shotIdx = 0; this.sinceShot = 99;
     this.bloom = 0; this.recoilP = 0; this.recoilY = 0; this.triggerPrev = false; this.sprintBlock = 0; this.tapBuf = 0;
     this.pendP = 0; this.pendY = 0; this.prevRecoilP = 0; this.prevRecoilY = 0; this.burstLeft = 0;
   }
@@ -184,7 +200,12 @@ export class WeaponState {
   startReload(def: WeaponDef): boolean {
     const s = this.slot;
     if (this.reloadT > 0 || this.equipT > 0 || this.mag[s] >= def.mag || this.reserve[s] <= 0) return false;
-    this.reloadTotal = this.reloadT = def.reloadMs / 1000;
+    const sh = SHELLS[this.current];
+    if (sh && this.mag[s] > 0 && this.sinceShot < PUMP_S) { this.reloadDue = true; return false; }
+    this.reloadDue = false;
+    this.reloadEmpty = this.mag[s] <= 0; this.reloadCut = false; this.shellsIn = 0;
+    this.shellsOf = sh ? Math.min(def.mag - this.mag[s], this.reserve[s]) : 0;
+    this.reloadTotal = this.reloadT = (sh ? shellsMs(sh, this.shellsOf, this.reloadEmpty) : def.reloadMs) / 1000;
     this.burstLeft = 0;
     return true;
   }
@@ -195,7 +216,7 @@ export class WeaponState {
     if (!this.has(to)) return false;
     if (to === this.slot && this.equipT <= 0) return false;
     this.slot = to;
-    this.reloadT = 0; // switching cancels a reload
+    this.reloadT = 0; this.reloadDue = false; // switching cancels a reload
     this.equipTotal = this.equipT = def.equipMs / 1000;
     this.shotIdx = 0; this.bloom = 0; this.pendP = 0; this.pendY = 0; this.burstLeft = 0;
     return true;
@@ -221,14 +242,29 @@ export class WeaponState {
     }
     const pressed = trigger && !this.triggerPrev;
     this.triggerPrev = trigger;
-    this.sinceShot += dt;
+    this.sinceShot += dt; this.sinceLoad += dt;
+    let closed = false;
     if (this.cooldown > 0) this.cooldown -= dt;
     if (this.sprintBlock > 0) this.sprintBlock -= dt;
     if (this.equipT > 0) { this.equipT -= dt; if (this.equipT < 0) this.equipT = 0; }
     if (this.reloadT > 0) {
       this.reloadT -= dt;
-      if (this.reloadT <= 0) {
-        this.reloadT = 0;
+      const sh = this.shellsOf > 0 ? SHELLS[this.current] : undefined;
+      if (sh) {
+        // each shell counts as it goes in
+        while (!this.reloadCut && this.shellsIn < this.shellsOf && (this.reloadTotal - this.reloadT) * 1000 >= shellInMs(sh, this.shellsIn, this.reloadEmpty)) {
+          this.shellsIn++;
+          if (this.mag[s] < def.mag && this.reserve[s] > 0) { this.mag[s]++; this.reserve[s]--; this.sinceLoad = 0; }
+        }
+        // the trigger ends it with what is in; a gun that was empty is closed first
+        if (pressed && this.mag[s] > 0) {
+          if (this.reloadEmpty) { this.reloadCut = true; this.reloadT = Math.min(this.reloadT, (sh.close + sh.end) / 1000); }
+          else { this.reloadT = 0; this.cooldown = Math.max(this.cooldown, sh.stop / 1000); }
+        }
+        if (this.reloadCut && this.reloadT <= sh.end / 1000) { this.reloadT = 0; closed = true; }
+        if (this.reloadT <= 0) this.reloadT = 0;
+      } else if (this.reloadT <= 0) {
+        this.reloadT = 0; this.sinceLoad = 0;
         const need = def.mag - this.mag[s];
         const take = Math.min(need, this.reserve[s]);
         this.mag[s] += take; this.reserve[s] -= take;
@@ -243,7 +279,7 @@ export class WeaponState {
     }
     if (this.sinceShot * 1000 > def.patternResetMs) this.shotIdx = 0;
 
-    if (pressed) this.tapBuf = 0.25; else if (this.tapBuf > 0) this.tapBuf -= dt;
+    if (pressed || closed) this.tapBuf = 0.25; else if (this.tapBuf > 0) this.tapBuf -= dt;
     if (this.reloadT > 0) this.tapBuf = 0;
     let wants = (def.auto ? trigger : pressed) || this.tapBuf > 0;
     const burst = def.burst ?? 1;
@@ -254,7 +290,7 @@ export class WeaponState {
     }
     if (!wants || this.cooldown > 0 || this.equipT > 0 || this.reloadT > 0 || this.sprintBlock > 0) return 0;
     if (this.mag[s] <= 0) { this.tapBuf = 0; this.burstLeft = 0; return pressed ? 2 : 0; }
-    this.tapBuf = 0;
+    this.tapBuf = 0; this.reloadDue = false;
     this.mag[s]--;
     // spin-up guns fire faster through the first dozen rounds of a string
     const rpm = def.rpmMax ? def.rpm + (def.rpmMax - def.rpm) * Math.min(1, this.shotIdx / 12) : def.rpm;

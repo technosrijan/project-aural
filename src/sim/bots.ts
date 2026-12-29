@@ -491,6 +491,8 @@ export class BotBrain {
         if (dry) c.buttons |= BTN_RELOAD;
         firing = firing && !dry;
       }
+      // a gun loaded shell by shell fires as soon as the trigger is pulled: not before half of it is in, unless they are on top of you
+      if (w0.reloadT > 0 && w0.shellsOf > 0 && w0.mag[w0.slot] * 2 < def.mag && dist > 6) firing = false;
       if (firing) c.buttons |= BTN_FIRE;
       // movement, like a person on a phone: a short side step between bursts, then plant and
       // shoot. A step keeps its direction for a moment and usually swaps next time.
