@@ -7,9 +7,10 @@ import { defaultTuning } from '../config/tuning';
 import { Match, Phase, isFfaKind, type MatchKind, type MatchRules } from '../sim/match';
 import { ladderGuns } from '../sim/modes';
 import { Chan } from './peer';
-import { INPUT_REDUNDANCY, Msg, Reader, Writer, decodeInputs, encodeInputs, type NetInput } from './protocol';
+import { INPUT_REDUNDANCY, MAX_AGAIN, Msg, Reader, Writer, decodeInputs, encodeInputs, type NetInput } from './protocol';
 import type { Room } from './room';
 import { PingStats } from './pingStats';
+import { LinkLog, netLog } from './netLog';
 
 /**
  * A multiplayer match in progress.
@@ -35,6 +36,8 @@ const PRESSES = BTN_RELOAD | BTN_SWAP | BTN_ABILITY | BTN_JUMP;
 const S_BOT = 2;
 /** a world update every this many ticks (60 / 2 = 30 per second) */
 const SNAP_EVERY = 2;
+/** ticks after which what only makes a noise or a flash is no longer shown: after a gap in the signal all of it comes at once */
+const STALE_EVENT = 30;
 
 export interface RosterEntry { name: string; team: Team; squad: number; remote: boolean; /** the agent a person picked */ look?: number }
 
@@ -90,6 +93,7 @@ interface Guest {
   ping: PingStats;
   /** the last events index forwarded */
   sent: number;
+  log: LinkLog;
 }
 
 export class HostSession {
@@ -99,15 +103,19 @@ export class HostSession {
   private w = new Writer();
   private ew = new Writer();
   private lastEvent: number;
+  private ranAt = 0;
   /** a bot took over for someone, or they are back */
   onStandIn: (name: string, bot: boolean) => void = () => {};
 
   constructor(readonly room: Room, readonly sim: Sim, players: { id: string; name: string; actor: number; phone?: string }[]) {
+    netLog.begin('host');
     for (const p of players) {
+      const log = new LinkLog(TMS, performance.now());
+      netLog.links.set(p.actor, log);
       const g: Guest = {
         id: p.id, phone: p.phone ?? '', name: p.name, actor: p.actor, queue: [], lastTick: -1,
         last: { tick: 0, moveX: 0, moveY: 0, yaw: 0, pitch: 0, buttons: 0, buy: 0 }, ack: 0, low: MAX_QUEUE, spare: false, pre: makeCommand(),
-        heardAt: 0, quiet: 0, heard: false, bot: false, ping: new PingStats(), sent: 0,
+        heardAt: 0, quiet: 0, heard: false, bot: false, ping: new PingStats(), sent: 0, log,
       };
       g.last.yaw = sim.actors[p.actor]?.s.yaw ?? 0;
       this.guests.set(p.id, g);
@@ -155,6 +163,8 @@ export class HostSession {
       if (!d) return;
       g.heardAt = this.clock();
       const newest = d.list.length ? d.list[d.list.length - 1].tick : 0;
+      g.log.packet(g.heardAt, newest, 1);
+      if (g.lastTick < 0) g.lastTick = newest - 2; // new here: what they did before is done with
       for (const c of d.list) {
         if (c.tick <= g.lastTick) continue;
         g.lastTick = c.tick;
@@ -168,7 +178,8 @@ export class HostSession {
       r[0] = Msg.Pong;
       this.room.send(from, Chan.U, r.buffer);
     } else if (kind === Msg.Pong) {
-      g.ping.echo(new DataView(data).getUint32(4), this.clock());
+      const ms = g.ping.echo(new DataView(data).getUint32(4), this.clock());
+      if (ms >= 0) g.log.rtt(ms);
     }
   }
 
@@ -179,7 +190,9 @@ export class HostSession {
    * the buffer grows to fit the link by itself); if inputs keep piling up, two are played in one tick.
    */
   preTick(): void {
-    const sim = this.sim;
+    const sim = this.sim, at = this.clock();
+    if (this.ranAt) for (const g of this.guests.values()) g.log.own(at, at - this.ranAt);
+    this.ranAt = at;
     for (const g of this.guests.values()) {
       const a = sim.actors[g.actor];
       if (!a) continue;
@@ -354,11 +367,18 @@ export class ClientSession {
   private wasAlive = true;
   private renderTick = 0;
   readonly ping = new PingStats();
+  readonly log: LinkLog;
+  /** the newest of our inputs the host has played */
+  private acked = 0;
+  private ranAt = 0;
   /** smoke slots: host slot -> ours */
   private smokeMap = new Int8Array(16).fill(-1);
   private vtmp = new Vector3();
 
   constructor(readonly room: Room, readonly sim: Sim, readonly hooks: NetHooks) {
+    netLog.begin('guest');
+    this.log = new LinkLog(TMS, performance.now());
+    netLog.links.set(0, this.log);
     sim.net = 'client';
     sim.setStandard(true, defaultTuning().movement);
   }
@@ -402,7 +422,9 @@ export class ClientSession {
     const p = this.sim.actors[0].s.pos, o = (this.sim.tick % 128) * 3;
     this.predicted[o] = p.x; this.predicted[o + 1] = p.y; this.predicted[o + 2] = p.z;
     this.sentInputs.push({ tick: cmd.tick, moveX: cmd.moveX, moveY: cmd.moveY, yaw: cmd.yaw, pitch: cmd.pitch, buttons: cmd.buttons, buy: cmd.buy });
-    if (this.sentInputs.length > INPUT_REDUNDANCY) this.sentInputs.shift();
+    // whatever the host hasn't played yet goes again with every packet, so a burst of lost ones costs no steps
+    const keep = Math.max(INPUT_REDUNDANCY, Math.min(MAX_AGAIN, cmd.tick - this.acked));
+    while (this.sentInputs.length > keep) this.sentInputs.shift();
     const hl = this.room.hostLink();
     if (hl) hl.send(Chan.U, encodeInputs(this.sentInputs, this.renderTick, this.sim.tick - this.sim.you.selfAt));
     if (cmd.tick % 30 === 0 && hl) {
@@ -421,7 +443,7 @@ export class ClientSession {
     else if (kind === Msg.Ping) {
       const r = new Uint8Array(data.slice(0)); r[0] = Msg.Pong;
       this.room.hostLink()?.send(Chan.U, r.buffer);
-    } else if (kind === Msg.Pong) this.ping.echo(new DataView(data).getUint32(4), this.clock());
+    } else if (kind === Msg.Pong) { const ms = this.ping.echo(new DataView(data).getUint32(4), this.clock()); if (ms >= 0) this.log.rtt(ms); }
   }
 
   private onSnap(r: Reader): void {
@@ -429,7 +451,9 @@ export class ClientSession {
     const sim = this.sim, now = this.clock();
     const tick = r.u32(), ack = r.u32(), me = r.u8(), n = r.u8();
     if (me !== this.hostIndex) return;
+    this.acked = Math.max(this.acked, ack);
     if (this.frames.length && tick <= this.frames[this.frames.length - 1].tick) return; // late, out of order
+    this.log.packet(now, tick, SNAP_EVERY);
     // clock: the fastest-arriving updates set the host's clock; a slow drift lets it creep back
     const cand = tick * TMS - now;
     if (cand > this.offsetMs) { this.offsetMs = cand; this.late = 0; this.lateBest = -Infinity; }
@@ -571,13 +595,15 @@ export class ClientSession {
   private onEvents(r: Reader): void {
     if (!this.started) return;
     const sim = this.sim, ev = sim.events;
-    r.u32(); // host tick
+    // how long ago that was on the host
+    const at = r.u32(), old = Number.isFinite(this.offsetMs) ? (this.clock() + this.offsetMs) / TMS - at : 0;
     const n = r.u8();
     for (let k = 0; k < n; k++) {
       const type = r.u8(), who = r.i8(), target = r.i16(), zone = r.u8(), dmg = r.i16(), flags = r.u8(), slot = r.u8();
       const v: number[] = [];
       if (type === Ev.Shot) for (let j = 0; j < 9; j++) v.push(r.f32());
       else if (type === Ev.Cast) for (let j = 0; j < 6; j++) v.push(r.f32());
+      if (old > STALE_EVENT && (type === Ev.Shot || type === Ev.Reload || type === Ev.Swap || type === Ev.Dry)) continue;
       const actor = who < 0 ? who : this.idx(who);
       let tgt = target;
       if (type === Ev.Shot || type === Ev.Kill) tgt = target < 0 ? target : this.idx(target);
@@ -600,6 +626,8 @@ export class ClientSession {
    */
   beforeRender(now: number): void {
     if (!this.started) return;
+    if (this.ranAt) this.log.own(now, now - this.ranAt);
+    this.ranAt = now;
     if (this.lastSnapAt && now - this.lastSnapAt > 1500 && !this.stalled) { this.stalled = true; this.hooks.onStall(true); }
     const fr = this.frames;
     if (!fr.length) return;
@@ -638,6 +666,9 @@ export class ClientSession {
 
   /** the link itself is gone: the next world update ends the wait */
   cutOff(): void { this.stalled = true; this.hooks.onStall(true); }
+
+  /** how long nothing has come from the host (ms) */
+  get quietMs(): number { return this.lastSnapAt ? this.clock() - this.lastSnapAt : 0; }
 
   /** ping to the host (ms) */
   pingMs(): number { return this.ping.summary(this.clock()).p50; }

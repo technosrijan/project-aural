@@ -87,6 +87,8 @@ interface RelaySock {
   open: boolean;
   /** messages sent since it last said anything: a socket that outlived its network takes them and says nothing */
   unheard: number;
+  /** when it last said anything, or was opened */
+  heardAt: number;
   /** messages waiting for the socket to open */
   queue: string[];
   retryMs: number;
@@ -108,7 +110,7 @@ export class NostrTopic {
 
   constructor(readonly topic: string, relays: string[] = RELAYS) {
     for (const url of relays) {
-      const s: RelaySock = { url, ws: null, open: false, unheard: 0, queue: [], retryMs: 1500, timer: null };
+      const s: RelaySock = { url, ws: null, open: false, unheard: 0, heardAt: Date.now(), queue: [], retryMs: 1500, timer: null };
       this.socks.push(s);
       this.connect(s);
     }
@@ -124,11 +126,13 @@ export class NostrTopic {
     if (document.hidden) this.hiddenAt = Date.now();
     else if (this.hiddenAt && Date.now() - this.hiddenAt > 5000) this.afresh();
   };
+  /** while a room is up its host calls every two seconds, so a socket silent for longer than this has likely lost its network */
+  wake(): void { for (const s of this.socks) if (Date.now() - s.heardAt > 5000) this.again(s); }
   private again(s: RelaySock): void {
     const old = s.ws;
     if (s.timer) { clearTimeout(s.timer); s.timer = null; }
     if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch { /* gone */ } }
-    s.ws = null; s.open = false; s.unheard = 0;
+    s.ws = null; s.open = false; s.unheard = 0; s.heardAt = Date.now();
     this.connect(s);
     this.onRelays(this.relaysUp);
   }
@@ -141,7 +145,7 @@ export class NostrTopic {
     try { ws = new WebSocket(s.url); } catch { this.retry(s); return; }
     s.ws = ws;
     ws.onopen = () => {
-      s.open = true; s.retryMs = 1500; s.unheard = 0;
+      s.open = true; s.retryMs = 1500; s.unheard = 0; s.heardAt = Date.now();
       // new ones only (nothing is stored, so nothing is asked for from before). Not "since a minute ago": a phone
       // whose clock is ahead would never hear one whose clock is right
       ws.send(JSON.stringify(['REQ', this.subId, { kinds: [topicKind(this.topic)], '#x': [this.topic], limit: 0 }]));
@@ -150,7 +154,7 @@ export class NostrTopic {
       this.onRelays(this.relaysUp);
     };
     ws.onmessage = (e) => {
-      s.unheard = 0;
+      s.unheard = 0; s.heardAt = Date.now();
       let msg: unknown;
       try { msg = JSON.parse(String(e.data)); } catch { return; }
       if (!Array.isArray(msg) || msg[0] !== 'EVENT') return;
