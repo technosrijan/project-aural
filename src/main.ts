@@ -1285,6 +1285,7 @@ function frame(now: number): void {
     hud.setRing('reload', w.reloadT > 0 ? 1 - w.reloadT / w.reloadTotal : -1);
     const other = w.slot === 0 ? 1 : 0;
     hud.setGun('swap', you.w.has(other) ? w.gun[other] : -1, GUN_NAMES[w.gun[other]] ?? '');
+    hud.setDisabled('swap', !you.w.has(other)); // one gun: nothing to change to
   }
   enemySteps(dtSec);
   matchTick(now);
