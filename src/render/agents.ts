@@ -135,8 +135,9 @@ function levelHead(body: Object3D, clips: Map<string, AnimationClip>): Quaternio
 const VISITS: number[][] = [];
 const visits = (gun: number): number[] => VISITS[gun] ??= (() => {
   const g = CATALOG[gun], t = (g ? RELOADS[g.key](true, g.stats.mag).beats : []).filter((b) => b.sfx === 'magOut' || b.sfx === 'magIn' || b.sfx === 'shellIn').map((b) => b.t);
-  // two shells pushed in from one hand are one trip
-  const trips = t.filter((v, i) => !i || v - t[i - 1] > 0.12);
+  // shells pushed in quickly one after another are fetched a few at a time
+  const trips: number[] = [];
+  for (const v of t) if (!trips.length || v - trips[trips.length - 1] > 0.17) trips.push(v);
   return trips.length > 1 ? trips : [0.18, 0.6];
 })();
 

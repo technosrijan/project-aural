@@ -26,7 +26,7 @@ describe('reloads', () => {
       r.beats.forEach((b, i) => { expect(b.t).toBeGreaterThan(i ? r.beats[i - 1].t : 0); expect(b.t).toBeLessThan(0.95); });
       expect(r.beats.some((b) => b.sfx === 'magIn' || b.sfx === 'shellIn')).toBe(true);
 
-      const holds = holdsOf(f.points.gripR, f.points.gripL, g.cls === 'sidearm');
+      const holds = holdsOf(f.points.gripR, f.points.gripL, g.cls === 'sidearm' || f.hold === 'wrap', g.cls === 'sidearm');
       const p = new Player(r, holds);
       const at = (u: number) => p.at(u, g.stats.reloadMs / 1000, place);
       const home: Rigid = { p: [0, 0, 0], q: [0, 0, 0, 1] };

@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { AGENTS } from './agentDefs';
 import type { GunMaterial } from './gunMaterial';
-import type { Pose } from './handPose';
+import { ELBOW, elbowOf, forearm } from './forearm';
+import { POSE, type Pose } from './handPose';
 import type { ReloadKit } from './reloadKit';
 
 /**
@@ -22,13 +23,8 @@ type Part = 'gripR' | 'underL' | 'wrapL' | 'armR' | 'armL';
 const WRIST: Record<'gripR' | 'underL' | 'wrapL', Vector3> = {
   gripR: new Vector3(0.032, -0.04, 0.064), underL: new Vector3(-0.066, -0.04, 0.066), wrapL: new Vector3(-0.054, -0.046, 0.058),
 };
-/** elbows in camera space: a rifle's support arm reaches forward; a pistol's two arms come in from the bottom corners */
-const ELBOW = {
-  r: new Vector3(0.24, -0.42, 0.06), l: new Vector3(-0.24, -0.46, -0.04),
-  pr: new Vector3(0.3, -0.42, 0.02), pl: new Vector3(-0.28, -0.42, 0.02),
-};
-
-const M = new Matrix4(), A = new Matrix4(), W = new Vector3(), D = new Vector3(), X = new Vector3(), Y = new Vector3(), P = new Vector3(), ONE = new Vector3(1, 1, 1);
+const M = new Matrix4(), A = new Matrix4(), W = new Vector3(), E = new Vector3(), D = new Vector3(), X = new Vector3(), Y = new Vector3(), P = new Vector3(), ONE = new Vector3(1, 1, 1);
+const BENT = new Float64Array(POSE);
 const Q = new Quaternion(), UP = new Vector3(0, 1, 0);
 
 export class FpHands {
@@ -103,17 +99,22 @@ export class FpHands {
   right(gun: Matrix4, R: number[], pistol: boolean): void {
     M.compose(P.set(R[0], R[1], R[2]), Q.set(R[3], R[4], R[5], R[6]), ONE).premultiply(gun);
     this.put('gripR', M);
-    this.arm('armR', W.copy(WRIST.gripR).applyMatrix4(M), pistol ? ELBOW.pr : ELBOW.r);
+    this.arm('armR', W.copy(WRIST.gripR).applyMatrix4(M), E.fromArray(pistol ? ELBOW.pr : ELBOW.r));
   }
   /** the support hand, shut on its own */
   left(gun: Matrix4, L: number[], wrap: boolean, pistol: boolean, hy = 0, hz = 0): void {
     M.compose(P.set(L[0], L[1] + hy, L[2] + hz), Q.set(L[3], L[4], L[5], L[6]), ONE).premultiply(gun);
     this.put(wrap ? 'wrapL' : 'underL', M);
-    this.arm('armL', W.copy(wrap ? WRIST.wrapL : WRIST.underL).applyMatrix4(M), pistol ? ELBOW.pl : ELBOW.l);
+    this.arm('armL', W.copy(wrap ? WRIST.wrapL : WRIST.underL).applyMatrix4(M), E.fromArray(pistol ? ELBOW.pl : ELBOW.l));
   }
-  /** a hand off the gun, bent by the kit (or, until that has arrived, the shut left one in its place); at: its place in camera space */
-  loose(kit: ReloadKit, right: boolean, at: Matrix4, pose: Pose, pistol: boolean): void {
-    if (kit.ready) kit.glove(right, at, pose); else if (!right) this.put('wrapL', at);
-    this.arm(right ? 'armR' : 'armL', W.set(right ? -pose[60] : pose[60], pose[61], pose[62]).applyMatrix4(at), right ? (pistol ? ELBOW.pr : ELBOW.r) : pistol ? ELBOW.pl : ELBOW.l);
+  /** a hand off the gun, bent by the kit (or, until that has arrived, the shut left one in its place); at: its place in camera space; off: how far it is from its grip */
+  loose(kit: ReloadKit, right: boolean, at: Matrix4, pose: Pose, pistol: boolean, off: number): void {
+    at.decompose(P, Q, X);
+    const f = forearm({ p: [P.x, P.y, P.z], q: [Q.x, Q.y, Q.z, Q.w] }, [pose[60], pose[61], pose[62]], elbowOf(right, pistol), right, off);
+    BENT.set(pose); BENT.set(f.local, 60);
+    if (kit.ready) kit.glove(right, at, BENT); else if (!right) this.put('wrapL', at);
+    // the part runs from the wrist along its own -z
+    D.fromArray(f.dir); Y.fromArray(f.up); X.crossVectors(Y, D);
+    this.put(right ? 'armR' : 'armL', A.makeBasis(X, Y, D).setPosition(W.fromArray(f.wrist)));
   }
 }
