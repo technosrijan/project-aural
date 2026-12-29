@@ -56,9 +56,12 @@ export class LinkLog {
   }
   private turn(now: number): void {
     const c = this.cell, r = c.rtt.sort((a, b) => a - b);
-    this.cells.push(`${r.length ? Math.round(r[r.length >> 1]) : '-'}/${r.length ? Math.round(r[r.length - 1]) : '-'} ${c.due ? Math.round(100 * Math.max(0, 1 - c.got / c.due)) : 0}%${c.silent ? ` ${(c.silent / 1000).toFixed(1)}s` : ''}`);
+    this.cells.push(this.say(c, r));
     if (this.cells.length > 180) this.cells.shift();
     this.cell = { rtt: [], got: 0, due: 0, silent: 0 }; this.cellAt = now;
+  }
+  private say(c: { got: number; due: number; silent: number }, r: number[]): string {
+    return `${r.length ? Math.round(r[r.length >> 1]) : '-'}/${r.length ? Math.round(r[r.length - 1]) : '-'} ${c.due ? Math.round(100 * Math.max(0, 1 - c.got / c.due)) : 0}%${c.silent ? ` ${(c.silent / 1000).toFixed(1)}s` : ''}`;
   }
 
   way(now: number, route: string): void { if (route && route !== this.route) { this.route = route; this.mark(now, `route: ${route}`); } }
@@ -72,7 +75,7 @@ export class LinkLog {
       minutes: +((this.last - this.t0) / 60000).toFixed(1), pingMs: { best: q(0), usual: q(0.5), slowest5: q(0.95), worst: q(1) }, jitterMs: this.rtts.length > 1 ? Math.round(jit / (this.rtts.length - 1)) : 0,
       lostPct: this.due ? +(100 * Math.max(0, 1 - this.got / this.due)).toFixed(1) : 0,
       silences: { network: by('network'), otherPhone: by('other phone paused'), thisPhone: by('this phone paused') },
-      route: this.route || 'unknown', what: this.lines, 'every 10 s (ping usual/worst, lost, silent)': this.cells,
+      route: this.route || 'unknown', what: this.lines, 'every 10 s (ping usual/worst, lost, silent)': this.cell.due ? [...this.cells, this.say(this.cell, [...this.cell.rtt].sort((a, b) => a - b))] : this.cells,
     };
   }
 }
