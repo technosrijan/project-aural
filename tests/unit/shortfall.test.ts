@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RunRecorder } from '../../src/debug/frameStats';
-import { shortfall, verdict } from '../../src/debug/shortfall';
+import { moments, shortfall, verdict } from '../../src/debug/shortfall';
 import { PlayLog } from '../../src/game/playLog';
 import { ResolutionController } from '../../src/render/resolution';
 
@@ -46,6 +46,7 @@ describe('frames that never came', () => {
   it('tells when the game\'s own code was what ran long', () => {
     const ms = flat(600, T), cpu = flat(600, 3); ms[100] = ms[300] = 2 * T; cpu[99] = 20;
     expect(shortfall(ms, flat(600, T), cpu)).toMatchObject({ missed: 2, fromCode: 1, atS: [1.7, 5.1] });
+    expect(moments([1.7, 5.1, 5.1, 5.1, 9])).toBe('1.7 5.1x3 9');
   });
 });
 

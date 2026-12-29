@@ -38,6 +38,13 @@ export function shortfall(ms: ArrayLike<number>, target: ArrayLike<number>, cpu?
   return { missed, pct: n ? +((100 * missed) / (n + missed)).toFixed(2) : 0, atS: at.map((a) => a.s), fromCode: at.filter((a) => a.code).length };
 }
 
+/** The moments in one line, at most 80 of them; several at once are counted: '3.2 14.5x4'. */
+export function moments(atS: number[]): string {
+  const out: string[] = [];
+  for (let i = 0; i < atS.length && out.length < 80;) { let j = i; while (atS[j] === atS[i]) j++; out.push(j - i > 1 ? `${atS[i]}x${j - i}` : `${atS[i]}`); i = j; }
+  return out.join(' ');
+}
+
 /** A run in one sentence. aim: the rate the game was after; best: what this phone's screen can do when it isn't saving power. */
 export function verdict(r: { avgFps: number; aimFps: number; frames: number; missedFrames: number; missedPct: number; maxMs: number }, saving = false): string {
   const aim = Math.round(r.aimFps), of = `${r.missedFrames} of ${r.frames + r.missedFrames} frames never came`;

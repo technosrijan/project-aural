@@ -1,4 +1,4 @@
-import { shortfall } from './shortfall';
+import { moments, shortfall } from './shortfall';
 
 /**
  * Frame timing kept in preallocated typed arrays. Percentiles are computed a few
@@ -121,7 +121,7 @@ export class RunRecorder {
       avgFps: +(1000 / (sum / n)).toFixed(1),
       frames: n,
       seconds: +(sum / 1000).toFixed(2),
-      missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: lost.atS.slice(0, 80).join(' '),
+      missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: moments(lost.atS),
       p50Ms: pct(0.5), p95Ms: pct(0.95), p99Ms: pct(0.99), maxMs: +s[n - 1].toFixed(2),
       // (older reports called these two droppedFrames and droppedPct)
       lateFrames: late,
