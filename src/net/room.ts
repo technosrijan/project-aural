@@ -9,7 +9,7 @@ import { openSignal, type Signal, type SignalMsg } from './signal';
  * direct link to the host (a star: guests only ever talk to the host).
  */
 
-export const NET_VERSION = 4;
+export const NET_VERSION = 5;
 /** how long a guest listens for the host before saying that nobody answers to this code, and either phone for the lookup servers */
 const NOBODY_MS = 12000, NO_SERVERS_MS = 10000;
 /** someone at the door is forgotten when nothing more comes from them */
@@ -24,8 +24,10 @@ const DOOR_MS = 25000;
 export type JoinStep = 'servers' | 'noservers' | 'searching' | 'nobody' | 'linking' | 'noanswer' | 'blocked' | 'version' | 'linked';
 /** host: someone who has the code and isn't linked yet */
 export interface AtDoor { id: string; name: string; state: 'linking' | 'blocked' | 'version'; tries: number; at: number }
-/** a guest whose link has been silent this long, while the host still calls out, makes a new one */
-const DEAD_MS = 4000;
+/** both phones say something this often; silent for QUIET_MS, a guest looks for another way to the host on the same link */
+const PULSE_MS = 700, QUIET_MS = 1800;
+/** still silent after this long, while the host calls out: the guest starts over with a new link. The host drops a link after GONE_MS */
+const DEAD_MS = 10000, GONE_MS = 20000;
 const HERE = new Uint8Array([Msg.Here, 0, 0, 0, 0, 0, 0, 0]).buffer;
 
 export class Room {
@@ -56,6 +58,10 @@ export class Room {
   onBeat: () => void = () => {};
   private timer: ReturnType<typeof setInterval> | null = null;
   private beatAt = performance.now();
+  private pulser: ReturnType<typeof setInterval> | null = null;
+  private pulseAt = performance.now();
+  /** what happened to a link, for the connection report */
+  onNews: (id: string, what: 'asked' | 'answered' | 'linked' | 'closed') => void = () => {};
   /** guest: calls from the host in a row that found the link silent */
   private silent = 0;
 
@@ -64,6 +70,7 @@ export class Room {
     sig.onUp = (n) => this.onSignalUp(n);
     // host: say we're here every 2 s (cheap; relays drop old ephemeral events). guest: ask until linked
     this.timer = setInterval(() => this.beacon(), role === 'host' ? 2000 : 1500);
+    this.pulser = setInterval(() => this.pulse(), PULSE_MS);
     this.beacon();
   }
 
@@ -82,10 +89,25 @@ export class Room {
     return slept;
   }
 
-  private beacon(): void {
+  /** Says "still here", and does something about a link that has gone quiet. */
+  private pulse(): void {
     if (this.closed) return;
     this.asleep();
     this.broadcast(Chan.U, HERE);
+    // (this phone itself stood still for a moment: what came meanwhile is only being read now)
+    const now = performance.now(), late = now - this.pulseAt > PULSE_MS * 2;
+    this.pulseAt = now;
+    if (late) return;
+    for (const l of [...this.links.values()]) {
+      if (l.state !== 'open' || l.heard(QUIET_MS)) continue;
+      this.sig.wake();
+      if (this.role === 'guest') void l.recover();
+      else if (!l.heard(GONE_MS)) l.close('gone');
+    }
+  }
+
+  private beacon(): void {
+    if (this.closed) return;
     if (this.role === 'host') this.sig.send({ t: 'host', d: { v: NET_VERSION, n: this.name } });
     else if (!this.hostLink()) this.sig.send({ t: 'hello', d: { v: NET_VERSION, n: this.name, k: this.fails } });
     void readyRelay();
@@ -144,7 +166,9 @@ export class Room {
         this.names.set(m.f, String(d.x?.n ?? 'Player').slice(0, 16));
         this.knock(m.f, d.x?.n, 'linking', d.x?.k);
         void this.makeLink(m.f, false, String(n)).handle(m);
-      } else if (m.t === 'ice') {
+      } else if (m.t === 'redo' && !this.links.has(m.f)) {
+        this.sig.send({ t: 'nolink', to: m.f, d: { a: d.a } }); // we gave that link up
+      } else if (m.t === 'ice' || m.t === 'redo') {
         // (ahead of its offer: the list comes again)
         void this.links.get(m.f)?.handle(m);
       }
@@ -164,7 +188,10 @@ export class Room {
         // (counting up, by the clock, so a reopened page is ahead of itself too)
         this.lastTry = Math.max(this.lastTry + 1, Date.now());
         this.makeLink(m.f, true, String(this.lastTry));
-      } else if (m.t === 'answer' || m.t === 'ice') {
+      } else if (m.t === 'nolink') {
+        const l = this.hostLink();
+        if (l && m.f === this.hostId && l.attempt === d.a && !l.heard(QUIET_MS)) l.close('no answer');
+      } else if (m.t === 'answer' || m.t === 'ice' || m.t === 'redone') {
         if (m.f === this.hostId) void this.links.get(m.f)?.handle(m);
       }
     }
@@ -173,9 +200,11 @@ export class Room {
   private makeLink(id: string, initiator: boolean, attempt: string): PeerLink {
     const l = new PeerLink(this.sig, id, initiator, attempt, iceServers(), 20000, initiator ? { n: this.name, k: this.fails } : undefined);
     this.links.set(id, l);
-    l.onOpen = () => { this.fails = 0; this.door.delete(id); this.onLink(l, this.names.get(id) ?? 'Player'); };
+    l.onOpen = () => { this.fails = 0; this.door.delete(id); this.onNews(id, 'linked'); this.onLink(l, this.names.get(id) ?? 'Player'); };
     l.onData = (chan, data) => this.onData(id, chan, data);
+    l.onRedo = (what) => this.onNews(id, what);
     l.onClose = (why) => {
+      if (l.openedAt) this.onNews(id, 'closed');
       if (this.links.get(id) === l) this.links.delete(id);
       if (!this.closed) this.past = [...this.past, { ...told(l), why }].slice(-3);
       if (!l.openedAt && why !== 'replaced' && why !== 'left') {
@@ -203,6 +232,7 @@ export class Room {
     if (this.closed) return;
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
+    if (this.pulser) clearInterval(this.pulser);
     for (const l of this.links.values()) l.close('left');
     this.links.clear();
     this.sig.close();

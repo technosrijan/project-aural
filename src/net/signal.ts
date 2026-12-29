@@ -23,6 +23,8 @@ export interface Signal {
   /** relays (or local channels) open; 0 means we can't reach anyone yet */
   readonly up: number;
   onUp: (n: number) => void;
+  /** a phone has gone quiet, so this one's network may have changed: open again whatever has gone quiet here too */
+  wake(): void;
   close(): void;
 }
 
@@ -111,6 +113,7 @@ export class NostrSignal implements Signal {
     const text = JSON.stringify({ ...m, f: this.id });
     void this.box.seal(text).then((c) => this.topic.publish(c));
   }
+  wake(): void { this.topic.wake(); }
   close(): void { this.topic.close(); }
 }
 
@@ -127,6 +130,7 @@ export class LocalSignal implements Signal {
     setTimeout(() => this.onUp(1), 0);
   }
   send(m: Omit<SignalMsg, 'f'>): void { this.ch.postMessage(JSON.stringify({ ...m, f: this.id })); }
+  wake(): void {}
   close(): void { this.ch.close(); }
 }
 

@@ -100,11 +100,12 @@ export class NetController {
   private async open(): Promise<void> {
     this.room = await Room.open(this.state.code, this.role, this.name);
     const r = this.room;
+    r.onNews = (id, what) => this.news(id, what);
     r.onSignalUp = (n) => this.status(n);
     r.onVersionMismatch = () => this.way();
     r.onLink = (l, name) => this.onLink(l, name);
     r.onLinkClosed = (id, why) => this.onLinkClosed(id, why);
-    r.onBeat = () => { if (this.closed) return; if (this.role === 'host') this.reseat(); this.way(); };
+    r.onBeat = () => { if (this.closed) return; if (this.role === 'host') this.reseat(); this.look(); this.way(); };
     r.onData = (from, _chan, data) => {
       if (typeof data === 'string') { let m: Json; try { m = JSON.parse(data); } catch { return; } this.onJson(from, m); return; }
       if (this.host) this.host.onData(from, data);
@@ -112,6 +113,24 @@ export class NetController {
     };
     this.status(r.sig.up);
     this.hooks.onLobby(this.state);
+  }
+
+  /** for the connection report: what became of a link, and which way it runs */
+  private news(id: string, what: 'asked' | 'answered' | 'linked' | 'closed'): void {
+    const log = this.host ? this.host.guests.get(id)?.log : this.client?.log;
+    if (!log) return;
+    log.mark(performance.now(), { asked: 'silent: looking for another way', answered: 'the phones agreed on a new search', linked: 'a new link', closed: 'the link was given up' }[what]);
+    if (what === 'linked') this.lookAt = 0;
+  }
+  private lookAt = 0;
+  private look(): void {
+    const now = performance.now();
+    if (now - this.lookAt < 5000 || !this.inMatch) return;
+    this.lookAt = now;
+    for (const [id, l] of this.room.links) {
+      const log = this.host ? this.host.guests.get(id)?.log : this.client?.log;
+      if (log && l.state === 'open') void l.route().then((r) => { if (r.kind !== 'unknown') log.way(now, r.says); });
+    }
   }
 
   /** guest: how far the way into the room has got */
@@ -356,6 +375,9 @@ export class NetController {
     if (this.client?.started) m.set(this.client.hostIndex, this.client.pingMs());
     return m;
   }
+
+  /** guest: how long the host has been silent (ms) */
+  get quietMs(): number { return this.client?.started ? this.client.quietMs : 0; }
 
   /** host: closing the room now would end a match under friends who are playing it */
   get wouldEnd(): boolean { return this.role === 'host' && !!this.host && !this.matchOver() && this.state.players.length > 1; }

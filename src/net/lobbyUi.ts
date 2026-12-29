@@ -5,6 +5,7 @@ import type { Sim } from '../sim/sim';
 import { MODE_INFO, modeInfo, type ModeId } from '../sim/modes';
 import { NetController, type Held, type HostStartConfig, type LobbyState } from './controller';
 import { cleanCode } from './signal';
+import { netLog } from './netLog';
 import type { JoinStep } from './room';
 import type { MatchKind } from '../sim/match';
 import { MAP_LIST } from '../sim/mapList';
@@ -40,6 +41,9 @@ export interface FriendsDeps {
   /** the gun your agent holds in the lobby, and its finish */
   held(): Held;
 }
+
+/** the last match's connection report, or null */
+export const connectionReport = (): object | null => netLog.report();
 
 const NAME_KEY = 'aural.name';
 export function savedName(): string {

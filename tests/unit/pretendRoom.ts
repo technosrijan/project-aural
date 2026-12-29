@@ -13,7 +13,7 @@ import type { NetController } from '../../src/net/controller';
 const G = globalThis as any;
 G.location = { search: '?sig=local', href: 'http://aural.test/?sig=local' };
 /** which phone's storage is being read, and what the pretend networks do */
-export const world = { phone: '', blocked: false, lose: 0 };
+export const world = { phone: '', blocked: false, lose: 0, /** a search for another way finds none */ stuck: false };
 G.localStorage = { getItem: (k: string) => (k === 'phone.aural' ? world.phone : null), setItem: () => {} };
 // the lookup servers: a share of the messages never arrives
 const say = BroadcastChannel.prototype.postMessage;
@@ -24,17 +24,29 @@ let ids = 0;
 class Channel {
   readyState = 'connecting'; bufferedAmount = 0; peer: Channel | null = null;
   onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null;
+  private held: unknown[] = [];
   constructor(readonly pc: Pc) {}
   send(d: ArrayBuffer | string): void {
     const o = this.peer;
-    if (this.readyState !== 'open' || !o || this.pc.cut || o.pc.cut) return;
+    if (this.readyState !== 'open' || !o) return;
     const data = typeof d === 'string' ? d : d.slice(0);
+    if (this.pc.cut || o.pc.cut || this.held.length) {
+      // the reliable channel keeps at it until there is a way through
+      if (this.pc.ch.indexOf(this) === 1 && this.held.push(data) === 1) {
+        const t = setInterval(() => {
+          if (this.readyState === 'open' && (this.pc.cut || o.pc.cut)) return;
+          clearInterval(t);
+          for (const h of this.held.splice(0)) this.send(h as string);
+        }, 50);
+      }
+      return;
+    }
     setTimeout(() => { if (o.readyState === 'open') o.onmessage?.({ data }); }, 2);
   }
   close(): void { this.readyState = 'closed'; }
 }
 class Pc {
-  id = ++ids; ch: Channel[] = []; other: Pc | null = null; cut = false; connectionState = 'new'; localDescription: unknown = null;
+  id = ++ids; ch: Channel[] = []; other: Pc | null = null; cut = false; connectionState = 'new'; signalingState = 'stable'; localDescription: unknown = null;
   onconnectionstatechange: (() => void) | null = null; onicecandidate: ((e: { candidate: unknown }) => void) | null = null;
   readonly heard = new Set<string>();
   constructor() { all.set(this.id, this); }
@@ -42,13 +54,16 @@ class Pc {
   async createOffer() { return { type: 'offer', sdp: 'o' + this.id }; }
   async createAnswer() { return { type: 'answer', sdp: 'a' + this.id }; }
   async setLocalDescription(d: unknown) {
-    this.localDescription = d;
+    this.localDescription = d; this.signalingState = (d as { type: string }).type === 'offer' ? 'have-local-offer' : 'stable';
     const c = `candidate:1 1 udp 1 2401:db8::${this.id} 5000 typ srflx`;
     setTimeout(() => this.onicecandidate?.({ candidate: { candidate: c, toJSON: () => ({ candidate: c }) } }), 1);
   }
   async setRemoteDescription(d: { sdp: string }) {
     const o = this.other = all.get(Number(d.sdp.slice(1)))!;
     if (d.sdp[0] !== 'a') return;
+    this.signalingState = 'stable';
+    // a second search on a link that was up: the same channels, by another way
+    if (this.ch[0].peer) { if (!world.stuck) this.cut = o.cut = false; return; }
     this.ch.forEach((c, i) => { c.peer = o.ch[i]; o.ch[i].peer = c; });
     if (world.blocked) setTimeout(() => this.fail(), 300); // (the one who called gives up first)
     else this.through();

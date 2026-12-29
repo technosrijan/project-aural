@@ -28,6 +28,8 @@ export interface NetInput {
 const INPUT_BYTES = 4 + 1 + 1 + 2 + 2 + 2 + 1; // 13
 const HEAD = 7;
 export const INPUT_REDUNDANCY = 5;
+/** most inputs sent again in one packet */
+export const MAX_AGAIN = 18;
 
 /** [Msg.Input][n][viewTick f32][selfLag u8, 1/64 ticks] then n inputs, newest last. */
 export function encodeInputs(list: readonly NetInput[], viewTick: number, selfLag = 0): ArrayBuffer {

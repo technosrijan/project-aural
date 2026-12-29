@@ -28,8 +28,15 @@ export interface RouteInfo {
   local: string;
   remote: string;
   protocol: string;
+  /** the same without any address: 'nat srflx v6 to host v6 udp cellular' */
+  says: string;
   rttMs: number;
 }
+
+/** how long a fast packet may wait to leave, and how much may be waiting before new ones are left out */
+const FRESH_MS = 150, WAITING = 1000;
+/** between two searches for another way to the same phone */
+const REDO_MS = 4000;
 
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|fd|fe80|127\.)/i;
 
@@ -43,7 +50,8 @@ export class PeerLink {
   /** when anything last came through: the browser itself can take half a minute to call a dead link dead */
   heardAt = performance.now();
   /** the other side's description has come: both phones have heard each other through the lookup servers */
-  get answered(): boolean { return this.haveRemote; }
+  get answered(): boolean { return this.met; }
+  private met = false;
   /** the kinds of address each side offered, for the report: like "srflx v6", never the address itself */
   readonly kinds = { ours: new Set<string>(), theirs: new Set<string>() };
   /** how far the search for a way through got */
@@ -62,6 +70,11 @@ export class PeerLink {
   private haveRemote = false;
   /** their offer or answer is being taken in (it can come twice) */
   private took = false;
+  /** searches for another way so far (both phones count the same), when the last began, and whether it is still on */
+  redos = 0;
+  private redoAt = -Infinity;
+  private redoing = false;
+  onRedo: (what: 'asked' | 'answered') => void = () => {};
   private timer: ReturnType<typeof setTimeout>;
 
   constructor(private sig: Signal, readonly remoteId: string, readonly initiator: boolean,
@@ -69,13 +82,15 @@ export class PeerLink {
     readonly attempt: string,
     iceServers: RTCIceServer[] = ICE_SERVERS, timeoutMs = 20000, private extra: unknown = undefined) {
     this.pc = new RTCPeerConnection({ iceServers, bundlePolicy: 'max-bundle' });
-    this.u = this.pc.createDataChannel('u', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+    // (thrown away once it has waited FRESH_MS to leave: after a gap in the signal a second or two of old world updates
+    // would otherwise go out first, one after the other, and everything new would wait behind them)
+    this.u = this.pc.createDataChannel('u', { negotiated: true, id: 0, ordered: false, maxPacketLifeTime: FRESH_MS });
     this.r = this.pc.createDataChannel('r', { negotiated: true, id: 1, ordered: true });
     for (const [ch, k] of [[this.u, Chan.U], [this.r, Chan.R]] as const) {
       ch.binaryType = 'arraybuffer';
       ch.onopen = () => this.checkOpen();
       ch.onclose = () => this.close('channel closed');
-      ch.onmessage = (e) => { this.heardAt = performance.now(); this.onData(k, e.data as ArrayBuffer | string); };
+      ch.onmessage = (e) => { this.heardAt = performance.now(); if (this.redoing && this.haveRemote) this.settled(); this.onData(k, e.data as ArrayBuffer | string); };
     }
     this.pc.onicecandidate = (e) => {
       if (e.candidate) {
@@ -89,7 +104,8 @@ export class PeerLink {
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       PeerLink.onLog(`connection ${s}`);
-      if (s === 'failed' || s === 'closed') this.close('connection ' + s);
+      // (a link that was up isn't given up here: another way may still be found, and Room ends it if none is)
+      if (s === 'closed' || (s === 'failed' && !this.openedAt)) this.close('connection ' + s);
     };
     this.timer = setTimeout(() => { if (this.state === 'connecting') this.close('timed out'); }, timeoutMs);
     // until it's open, everything again every second or two: the lookup servers keep nothing and promise nothing
@@ -98,12 +114,19 @@ export class PeerLink {
   }
 
   private sendMine(): void {
-    if (this.state === 'connecting' && this.mine.length) this.sig.send({ t: 'ice', to: this.remoteId, d: { a: this.attempt, c: this.mine } });
+    if ((this.state === 'connecting' || this.redoing) && this.mine.length) this.sig.send({ t: 'ice', to: this.remoteId, d: { a: this.attempt, r: this.redos, c: this.mine } });
   }
   /** says our part of the setup once more (the offer until it's answered, or our answer) */
   repeat(): void {
-    if (this.state !== 'connecting') { clearInterval(this.again); return; }
+    if (this.state !== 'connecting' && !this.redoing) { clearInterval(this.again); return; }
     const sdp = this.pc.localDescription;
+    if (this.redoing) {
+      if (performance.now() - this.redoAt > 20000) { this.settled(); return; }
+      if (sdp && this.initiator && !this.haveRemote) this.sig.send({ t: 'redo', to: this.remoteId, d: { a: this.attempt, r: this.redos, sdp } });
+      else if (sdp && !this.initiator) this.sig.send({ t: 'redone', to: this.remoteId, d: { a: this.attempt, r: this.redos, sdp } });
+      this.sendMine();
+      return;
+    }
     if (sdp && this.initiator && !this.haveRemote) this.sig.send({ t: 'offer', to: this.remoteId, d: { a: this.attempt, sdp, x: this.extra } });
     else if (sdp && !this.initiator) this.sig.send({ t: 'answer', to: this.remoteId, d: { a: this.attempt, sdp } });
     this.sendMine();
@@ -117,13 +140,61 @@ export class PeerLink {
     } catch (e) { this.close('offer failed: ' + String(e)); }
   }
 
-  /** open, and something came through lately (both phones say something every two seconds, see Room.beacon) */
+  private settled(): void { this.redoing = false; clearInterval(this.again); }
+  private begin(n: number): void {
+    this.redos = n; this.redoAt = performance.now(); this.redoing = true;
+    this.haveRemote = false; this.pending.length = 0; this.mine = []; this.known.clear();
+    clearInterval(this.again);
+    this.again = setInterval(() => this.repeat(), 1500);
+  }
+
+  /**
+   * The link has gone quiet: look for another way to the same phone (it may have a new address), while the old way
+   * is kept in case it comes back. Everything on the link stays as it is, so the match just carries on.
+   */
+  async recover(): Promise<void> {
+    if (!this.initiator || this.state !== 'open' || performance.now() - this.redoAt < REDO_MS) return;
+    this.begin(this.redos + 1);
+    const n = this.redos;
+    this.onRedo('asked');
+    try {
+      const o = await this.pc.createOffer({ iceRestart: true });
+      if (n !== this.redos || (this.state as LinkState) !== 'open') return;
+      await this.pc.setLocalDescription(o);
+      this.sig.send({ t: 'redo', to: this.remoteId, d: { a: this.attempt, r: n, sdp: this.pc.localDescription } });
+    } catch (e) { PeerLink.onLog('no other way: ' + String(e)); this.settled(); }
+  }
+
+  private async redo(m: SignalMsg): Promise<void> {
+    const d = m.d as { r?: number; sdp: RTCSessionDescriptionInit }, n = Number(d.r) || 0;
+    if (this.state !== 'open') return;
+    try {
+      if (m.t === 'redo' && !this.initiator) {
+        if (n === this.redos) { this.repeat(); return; }
+        if (n < this.redos) return;
+        this.begin(n);
+        await this.pc.setRemoteDescription(d.sdp);
+        if (n !== this.redos) return;
+        await this.flushIce();
+        await this.pc.setLocalDescription(await this.pc.createAnswer());
+        this.sig.send({ t: 'redone', to: this.remoteId, d: { a: this.attempt, r: n, sdp: this.pc.localDescription } });
+        this.onRedo('answered');
+      } else if (m.t === 'redone' && this.initiator && n === this.redos && !this.haveRemote && this.pc.signalingState === 'have-local-offer') {
+        await this.pc.setRemoteDescription(d.sdp);
+        await this.flushIce();
+        this.onRedo('answered');
+      }
+    } catch (e) { PeerLink.onLog('no other way: ' + String(e)); }
+  }
+
+  /** open, and something came through lately (both phones say something more than once a second, see Room.pulse) */
   heard(withinMs: number): boolean { return this.state === 'open' && performance.now() - this.heardAt < withinMs; }
 
   /** Feed a signalling message from the remote side. */
   async handle(m: SignalMsg): Promise<void> {
     if (this.state === 'closed' || (m.d as { a?: string } | undefined)?.a !== this.attempt) return;
     if (m.t !== 'ice') PeerLink.onLog(`got ${m.t}`);
+    if (m.t === 'redo' || m.t === 'redone') { await this.redo(m); return; }
     try {
       if (m.t === 'offer' && !this.initiator && !this.took) {
         this.took = true;
@@ -139,6 +210,7 @@ export class PeerLink {
         await this.pc.setRemoteDescription(d.sdp);
         await this.flushIce();
       } else if (m.t === 'ice') {
+        if ((Number((m.d as { r?: number }).r) || 0) !== this.redos) return; // of another search: the list comes again
         for (const c of ((m.d as { c?: RTCIceCandidateInit[] }).c ?? []).slice(0, 60)) {
           const s = String(c?.candidate ?? '');
           if (!s || this.known.has(s)) continue;
@@ -153,7 +225,7 @@ export class PeerLink {
   }
 
   private async flushIce(): Promise<void> {
-    this.haveRemote = true;
+    this.haveRemote = this.met = true;
     for (const c of this.pending) await this.pc.addIceCandidate(c).catch(() => {});
     this.pending.length = 0;
   }
@@ -169,14 +241,14 @@ export class PeerLink {
   send(chan: Chan, data: ArrayBuffer | ArrayBufferView | string): boolean {
     const ch = chan === Chan.U ? this.u : this.r;
     if (ch.readyState !== 'open') return false;
-    // a slow link: drop unreliable packets instead of queueing them (they'd only arrive late)
-    if (chan === Chan.U && ch.bufferedAmount > 64 * 1024) return false;
+    // a slow link: leave unreliable packets out instead of queueing them (they'd only arrive late)
+    if (chan === Chan.U && ch.bufferedAmount > WAITING) return false;
     try { ch.send(data as never); return true; } catch { return false; }
   }
 
   /** How the link runs: from the selected candidate pair. */
   async route(): Promise<RouteInfo> {
-    const info: RouteInfo = { kind: 'unknown', local: '', remote: '', protocol: '', rttMs: -1 };
+    const info: RouteInfo = { kind: 'unknown', local: '', remote: '', protocol: '', says: '', rttMs: -1 };
     try {
       const stats = await this.pc.getStats();
       let pair: any = null;
@@ -195,6 +267,8 @@ export class PeerLink {
       if (types.includes('relay')) info.kind = 'relay';
       else if (types.every((t) => t === 'host') || (PRIVATE.test(addr(rc)) || addr(rc).endsWith('.local'))) info.kind = 'lan';
       else info.kind = 'nat';
+      const sort = (c: any) => `${c?.candidateType ?? '?'}${addr(c) ? (addr(c).includes(':') ? ' v6' : addr(c).endsWith('.local') ? ' hidden' : ' v4') : ''}`;
+      info.says = `${info.kind}, ${sort(lc)} to ${sort(rc)} ${info.protocol}${lc?.networkType ? ` ${lc.networkType}` : ''}`.trim();
     } catch { /* stats not available */ }
     return info;
   }

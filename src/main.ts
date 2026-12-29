@@ -362,6 +362,7 @@ const panel = new SettingsScreen(tuning, {
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
+  connection: () => showConnection(),
   glitchReport: () => showGlitches(),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
@@ -683,6 +684,13 @@ function benchSummary(r: Record<string, number>): string {
 
 function showPlayLog(): void {
   showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, map: MAP.id, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
+}
+/** How the link ran in the last match with friends: from a file that is only there once Play with friends has been open. */
+function showConnection(): void {
+  const r = netReport?.();
+  if (!r) { showFigures('Connection report', '<p>Nothing yet. Play a match with friends first, then open this.</p>', { connection: 'no match with friends since the game was opened' }); return; }
+  showFigures('Connection report', '<p>How your last match with friends ran. Copy it and send it on, from both phones if you can. It holds no names, codes or addresses.</p>',
+    { ...r, build: __BUILD_ID__, on: (navigator as { connection?: { type?: string; effectiveType?: string } }).connection?.type, userAgent: navigator.userAgent });
 }
 /** For a glitch: what happened in the last minutes, and on what phone. The GPU's error flag is only read here, because asking stalls it. */
 function showGlitches(): void {
@@ -1597,6 +1605,7 @@ const platePts: ({ x: number; y: number } | null)[] = LINEUP.map(() => null);
 // the room and match (null when not in a room), and its screen; both load on first use
 let net: NetController | null = null;
 let friends: FriendsScreen | null = null;
+let netReport: (() => object | null) | null = null;
 
 async function openFriends(join?: string): Promise<void> {
   audio.unlock();
@@ -1605,6 +1614,7 @@ async function openFriends(join?: string): Promise<void> {
   if (!friends) {
     const mod = await import('./net/lobbyUi').catch(() => null);
     if (!mod) { showing('friends', false); showMenu(); return; } // no network, and never opened before
+    netReport = mod.connectionReport;
     friends = new mod.FriendsScreen({
       sim, mapId: MAP.id, mapName: MAP.name,
       sfx: (k) => uiSound(k),
@@ -1619,7 +1629,7 @@ async function openFriends(join?: string): Promise<void> {
         startPractice();
         matchHud.showBanner(performance.now(), 'MATCH OVER', why, 'info');
       },
-      stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'WAITING FOR THE HOST', 'Their phone went quiet (app closed or out of range)', 'info'); },
+      stall: (on) => { if (on) matchHud.showBanner(performance.now(), 'CONNECTION LOST', 'Getting you back. Your place is kept.', 'info', 600_000); else matchHud.endBanner(performance.now()); },
       standIn: (name, bot) => matchHud.showBanner(performance.now(), bot ? `${name} DROPPED OUT` : `${name} IS BACK`, bot ? 'A bot plays for them until they are back' : '', 'info'),
       setNet: (n) => { net = n; },
       agent: () => profile().agent,
@@ -1667,7 +1677,7 @@ setInterval(() => {
   if (!net || !net.inMatch) { pingEl.style.display = 'none'; return; }
   const ms = [...net.pings().values()].filter((v) => v >= 0);
   pingEl.style.display = '';
-  pingEl.textContent = ms.length ? `${net.role === 'host' ? 'friends' : 'host'} ${Math.round(Math.max(...ms))} ms` : 'linking…';
+  pingEl.textContent = net.quietMs > 700 ? 'no signal' : ms.length ? `${net.role === 'host' ? 'friends' : 'host'} ${Math.round(Math.max(...ms))} ms` : 'linking…';
 }, 1000);
 
 /** Leave the menu and play (the friends screen hides itself). */

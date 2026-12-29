@@ -37,6 +37,8 @@ export interface SettingsHooks {
   runBenchmark(): void;
   runCheck(): void;
   lastMinute(): void;
+  /** how the link ran in the last match with friends */
+  connection(): void;
   glitchReport(): void;
   setOverlay(v: boolean): void;
   pxPerCmInfo(): string;
@@ -522,6 +524,7 @@ export class SettingsScreen {
         rows: [
           { kind: 'toggle', id: 'overlay', label: 'Performance overlay', desc: 'Frame rate, frame time and draw calls in the corner while you play.', paths: ['debug.overlay'], after: () => h.setOverlay(t.debug.overlay) },
           { kind: 'action', id: 'minute', label: 'Your last minute of play', desc: 'How evenly the last minute of a match ran on this phone, gyro included. Play first, then open this.', button: 'Show figures', paths: [], run: () => { this.hide(); h.lastMinute(); } },
+          { kind: 'action', id: 'connection', label: 'Connection report', desc: 'Ping, lost data and every drop in your last match with friends, and what caused each. Open it after the match.', button: 'Show report', paths: [], run: () => { this.hide(); h.connection(); } },
           { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },

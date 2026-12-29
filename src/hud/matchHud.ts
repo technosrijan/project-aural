@@ -204,6 +204,9 @@ export class MatchHud {
     this.bannerUntil = now + ms;
   }
 
+  /** what the banner says is over */
+  endBanner(now: number): void { this.bannerUntil = Math.min(this.bannerUntil, now); }
+
   /** Leaving a match, whatever state it is in: every panel, line and held button it put up goes, and the next one starts blank. */
   clear(): void {
     this.setShop(false); this.hideOver(); this.hideBoard();
