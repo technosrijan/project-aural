@@ -45,3 +45,37 @@ test('rough network: silences of a second to seven, and a new address, never cos
   expect(out['silent 7000']).toBeLessThan(11000);
   expect(out['new address']).toBeLessThan(7000);
 });
+
+// The search itself, on a link that is fine underneath: both phones go silent for four seconds (nothing they send leaves),
+// the guest looks for another way, and the same link carries on. In the engine this runs in: Safari's on a Mac is the
+// iPhone's; the Linux build of WebKit has another WebRTC, so there it is Chrome.
+test('a search for another way leaves the link as it was', async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const mac = process.platform === 'darwin';
+  const b = mac ? browser : await chromium.launch({ channel: 'chrome' }).catch(() => null);
+  test.skip(!b, 'no Chrome here');
+  const ctx = await b!.newContext({ baseURL });
+  const host = await ctx.newPage(), guest = await ctx.newPage();
+  for (const p of [host, guest]) await p.addInitScript(() => {
+    const send = RTCDataChannel.prototype.send, w = window as any;
+    RTCDataChannel.prototype.send = function (d: any) { if (!w.__mute) send.call(this, d); };
+  });
+  await host.goto('./net-test.html?sig=local');
+  await host.getByRole('button', { name: 'Host a test' }).click();
+  const code = (await host.locator('.code').textContent())!.trim();
+  await guest.goto(`./net-test.html?sig=local&join=${code}`);
+  await expect(guest.locator('.state').first()).toHaveText(/Connected/, { timeout: 45_000 });
+  await guest.waitForTimeout(3000);
+  const mute = (on: boolean) => Promise.all([host, guest].map((p) => p.evaluate((v) => { (window as any).__mute = v; }, on)));
+  for (let k = 0; k < 2; k++) {
+    await mute(true); await guest.waitForTimeout(4000);
+    await mute(false); await guest.waitForTimeout(5000);
+  }
+  const log = await guest.locator('#log').innerText();
+  console.log(`SEARCH ${mac ? 'safari' : 'chrome'}\n${log}\n${await guest.locator('#links').innerText()}`);
+  expect(log.split('got redone').length - 1).toBeGreaterThanOrEqual(2);
+  expect(log.split('linked with').length - 1).toBe(1);
+  expect(log).not.toContain('no other way');
+  await expect(guest.locator('.ping .big').first()).toContainText('ms');
+  await ctx.close(); if (!mac) await b!.close();
+});
