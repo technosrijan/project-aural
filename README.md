@@ -62,6 +62,8 @@ Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` go
 
 Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-ci-quick-<words>`; any other `ci/` branch runs them all. Neither goes live.
 
+A failing test on a `ci/` branch doesn't fail its run, because every failed run mails the owner. So **read the jobs, not the run**, which says success either way: `gh api repos/technosrijan/project-aural/actions/runs/<id>/jobs -q '.jobs[]|[.name,.conclusion]|@tsv'`. On `main` a failure still fails the run, blocks going live and mails. Type check, unit tests and build are quicker on your own machine: run them before pushing a test branch.
+
 ## How it is put together
 
 - `src/sim` the game itself: a fixed 60 Hz simulation driven by input commands (maps, collision, guns, bots, modes, economy). It never touches the screen, so tests and friends' matches run the same code

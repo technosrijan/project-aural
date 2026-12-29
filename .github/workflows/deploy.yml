@@ -15,9 +15,14 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: true
 
+# A failed run mails the owner. On a ci/ branch a failing job therefore doesn't fail its run (continue-on-error below):
+# read a test branch's result off its jobs, never off the run, which says success either way. On main nothing changes.
 jobs:
   build:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
+    outputs:
+      built: ${{ steps.built.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +35,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      - id: built
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: build
@@ -45,6 +52,9 @@ jobs:
   webkit:
     # Smoke tests and a scripted perf run in WebKit. Not an iPhone: software GPU.
     needs: build
+    # (a build that failed on a ci/ branch counts as passed for `needs`, so it says itself that it got to its end)
+    if: needs.build.outputs.built == 'true'
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
     # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
     runs-on: ubuntu-24.04
     permissions:
