@@ -54,6 +54,7 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import { fullScreen } from './platform/fullscreen';
+import { verdict } from './debug/shortfall';
 import { PlayLog } from './game/playLog';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
 import { aimSlowdown, targetUnderCrosshair } from './game/targeting';
@@ -610,7 +611,7 @@ function startBench(seconds: number): void {
   bench.start(sim, seconds);
   lastEvent = sim.events.written;
   prevNote = 'bench start: settings closed, 5 bots placed';
-  stats.dropped = 0; stats.totalFrames = 0;
+  stats.late = 0; stats.totalFrames = 0;
   drs.reset(gfx.look.dynamicResolution ? 1 : gfx.look.renderScale);
   warmPlay();
 }
@@ -625,6 +626,8 @@ const lab = new PerfLab({
   look: (level) => { void lookAs(level); },
 });
 let labAgents = true, labGun = true;
+/** the performance check draws every how many-th refresh */
+const labEvery = () => Math.max(1, Math.round(auto.refresh / 60));
 async function startLab(): Promise<void> {
   if (sim.match) startPractice();
   bench.lab = true;
@@ -636,28 +639,29 @@ async function startLab(): Promise<void> {
     bench.lab = false;
     bench.running = false;
     bench.restore(sim);
-    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(), standalone: isStandalone,
+    const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(Math.round(auto.refresh / labEvery())), standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
     (window as any).__aural.lab = r;
-    showBenchResult(r);
+    const n = parts[0] as { avgFps: number; missed: number; frames: number };
+    showFigures('Full performance check', `<p>With everything drawn: ${n.avgFps.toFixed(1)} frames a second on average, aiming for ${r.aimFps}, and ${n.missed} of ${n.frames + n.missed} never came. Copy the figures and send them on.</p>`, r);
   });
 }
 
-/** what the game is locked to, for every set of figures */
-function picked(): object {
-  return { screenHz: auto.refresh, lockedFps: auto.fps, graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+/** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
+function picked(aimFps = auto.fps) {
+  return { aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
   bench.running = false;
   bench.restore(sim);
   const result = {
-    ...bench.rec.summary(auto.targetMs),
+    ...bench.rec.summary(auto.lateMs),
     shots: bench.shots,
     botKills: bench.kills,
     maxBotsInView: bench.maxBotsInView,
     slowFrames: bench.rec.spikes,
-    rafHz: +(1000 / stats.intervalMs).toFixed(1), ...picked(),
+    ...picked(),
     // the most drawn in any one frame of the run, and the average
     drawCalls: bench.rec.mostDraws,
     triangles: bench.rec.mostTris,
@@ -672,20 +676,19 @@ function finishBench(): void {
     warmMs: Math.round(lastWarmMs),
   };
   (window as any).__aural.bench = result;
-  showBenchResult(result);
+  showFigures('Benchmark result', runSummary({ ...result, sharpness: result.avgRenderScale }), result);
 }
 
-/** The run in a sentence and four numbers, above the full figures. */
-function benchSummary(r: Record<string, number>): string {
-  if (typeof r.avgFps !== 'number') return '<p>Every part of the picture was timed. Copy the figures and send them on.</p>';
-  const target = Math.round(r.lockedFps || r.rafHz || 60), good = r.avgFps >= target - 0.7 && r.droppedPct < 0.35, fair = r.avgFps >= target - 3;
-  const say = good ? `Steady ${target} from start to finish.` : fair ? `Close to a steady ${target}, with a few late frames.` : `Below ${target}: this phone is short of time on some frames.`;
+/** The run in a sentence and four numbers, above the full figures: the same for the benchmark and for real play. */
+function runSummary(r: { avgFps: number; aimFps: number; frames: number; missedFrames: number; missedPct: number; p99Ms: number; maxMs: number; sharpness: number; savingPower?: boolean }): string {
   const cell = (v: string, n: string) => `<span><b>${v}</b>${n}</span>`;
-  return `<p>${say}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), 'frames a second')}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(String(r.droppedFrames), `late of ${r.frames}`)}${cell(`${Math.round(r.avgRenderScale * 100)}%`, 'sharpness')}</div>`;
+  return `<p>${verdict(r, !!r.savingPower)}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), `average, aim ${Math.round(r.aimFps)}`)}${cell(String(r.missedFrames), `missed of ${r.frames + r.missedFrames}`)}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(`${Math.round(r.sharpness * 100)}%`, 'sharpness')}</div>`;
 }
 
 function showPlayLog(): void {
-  showFigures('Your last minute of play', '<p>Copy the figures and send them on.</p>', { play: true, build: __BUILD_ID__, map: MAP.id, ...picked(), ...playLog.summary(auto.lateMs), standalone: isStandalone });
+  const s = playLog.summary(auto.lateMs), r = { play: true, build: __BUILD_ID__, map: MAP.id, ...s, ...picked(), standalone: isStandalone };
+  const [, , p99Ms, maxMs] = s.frameMs['p50 p95 p99 max'];
+  showFigures('Your last minute of play', runSummary({ ...r, p99Ms, maxMs, sharpness: s.sharpness }), r);
 }
 /** How the link ran in the last match with friends: from a file that is only there once Play with friends has been open. */
 function showConnection(): void {
@@ -702,7 +705,7 @@ function showGlitches(): void {
     ...picked(), glError: gl.getError(), contextLost: gl.isContextLost(), textures: mem.textures, geometries: mem.geometries, userAgent: navigator.userAgent, now: `${base()}${net ? `, with friends as ${net.role}` : ''}`, log: lines(),
   });
 }
-function showBenchResult(r: object): void { showFigures('Benchmark result', benchSummary(r as Record<string, number>), r); }
+
 
 function showFigures(title: string, say: string, r: object): void {
   const m = document.createElement('div');
@@ -1085,9 +1088,9 @@ function frame(now: number): void {
     if (gfx.stale) probing = 0; // nothing on the canvas: this one is needed
     if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.probeDone(); }
   }
-  // the frame rate it is locked to: the refreshes in between are left out, evenly
-  // (the performance check always aims for 60, so its figures compare from phone to phone)
-  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? Math.max(1, Math.round(auto.refresh / 60)) : auto.every, auto.refresh)) { drewLast = false; return; }
+  // the frame rate it aims for: the refreshes in between are left out, evenly
+  // (the performance check aims for 60 or as near as the screen has it, so its figures compare from phone to phone)
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
   drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
@@ -1402,17 +1405,17 @@ function frame(now: number): void {
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
   const cpuMs = performance.now() - cpu0;
-  stats.lateMs = auto.lateMs;
+  stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
-  if (lab.running) lab.frame(dtMs, cpuMs);
-  if (!bench.running) playLog.frame(dtMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount);
+  if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
+  if (!bench.running) playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount);
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
   fShots = fHits = fKills = fRespawns = fMarks = 0;
   if (bench.running) {
     if (dtMs > auto.lateMs) bench.rec.spike(bench.elapsed, dtMs, prevCpu, prevNote);
-    bench.rec.push(dtMs, gfx.scale);
+    bench.rec.push(dtMs, gfx.scale, auto.targetMs, cpuMs);
     bench.rec.drew(gfx.drawCalls, gfx.triangles);
     if (bench.done) finishBench();
   }
@@ -1425,7 +1428,7 @@ function frame(now: number): void {
     o.pointers = controls.activePointers; o.speed = speed; o.grounded = p.grounded; o.accurate = accurate;
     o.pos = `${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(2)} ${p.pos.z.toFixed(1)}  yaw ${(yaw / DEG).toFixed(0)}  shots ${shots} hits ${hits} head ${heads}  bots ${sim.actors.length - 1} in view ${botsInView}  spread ${w.spread.toFixed(2)}°`;
     o.gyro = `${tuning.gyro.mode}${controls.gyroActive ? '' : ' (no access yet)'}  a ${controls.gyroRawA.toFixed(0)} b ${controls.gyroRawB.toFixed(0)} g ${controls.gyroRawG.toFixed(0)} deg/s`;
-    o.lock = `locked to ${auto.fps} of ${auto.refresh} Hz  ${qualityOf(gfx.look) ?? 'own graphics'}`;
+    o.lock = `aims for ${auto.fps} on a ${auto.refresh} Hz screen  ${qualityOf(gfx.look) ?? 'own graphics'}`;
     o.pxPerCm = `${pxPerCm(tuning).toFixed(1)} (${pxPerCmSource(tuning)})`;
     overlay.update(now, o);
   }

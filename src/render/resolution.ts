@@ -18,10 +18,12 @@ export class ResolutionController {
   private readonly dropAt = new Float64Array(8);
   private dropHead = 0;
   private clock = 0;
+  /** how far the frames have slid behind the beat without any one of them being very late (ms) */
+  private slid = 0;
 
   reset(scale: number): void {
     this.scale = scale; this.cleanMs = 0; this.waitMs = 2000; this.justRaised = false;
-    this.dropAt.fill(-1e9); this.clock = 0; this.sinceStepMs = 1e9;
+    this.dropAt.fill(-1e9); this.clock = 0; this.slid = 0; this.sinceStepMs = 1e9;
   }
 
   constructor() { this.dropAt.fill(-1e9); }
@@ -34,7 +36,10 @@ export class ResolutionController {
     this.clock += frameMs;
     this.sinceStepMs += frameMs;
     if (!warm) return this.scale;
-    const dropped = frameMs > lateMs && frameMs < 250; // ignore stalls from tab switches
+    let dropped = frameMs > lateMs && frameMs < 250; // ignore stalls from tab switches
+    // a phone can also lose a refresh a few milliseconds at a time
+    if (frameMs > lateMs) this.slid = 0;
+    else if ((this.slid = Math.max(0, this.slid + frameMs - intervalMs)) >= intervalMs) { this.slid -= intervalMs; dropped = true; }
     if (this.justRaised) {
       this.sinceRaiseMs += frameMs;
       if (dropped && this.sinceRaiseMs < 1000) {

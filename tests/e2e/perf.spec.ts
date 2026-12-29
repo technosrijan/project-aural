@@ -16,6 +16,14 @@ test('scripted benchmark run', async ({ page }) => {
   // two), so this only checks that the loop kept running; real numbers come from the iPhone
   expect(result.frames).toBeGreaterThan(6);
   expect(Number.isFinite(result.p95Ms)).toBe(true);
+  // the aim is named as one, and lost frames are counted from time: this machine loses nearly all of them, and the card says so
+  expect(result.aimFps).toBeGreaterThanOrEqual(30); expect(result.lockedFps).toBeUndefined();
+  expect(Math.abs(result.missedFrames + result.frames - result.seconds * result.aimFps)).toBeLessThan(result.seconds * result.aimFps * 0.02 + 2);
+  const card = page.locator('.bench-modal');
+  await expect(card.locator('p')).toContainText('frames never came');
+  await expect(card).toContainText(`average, aim ${result.aimFps}`);
+  mkdirSync('test-results/screens', { recursive: true });
+  await page.screenshot({ path: 'test-results/screens/perf-run.png' });
   expect(result.drawCalls).toBeLessThanOrEqual(100);
   // the number used to be whatever the last frame drew; now it's the whole run: its average, and its heaviest frame (the same limit as any view)
   expect(result.trianglesMean).toBeGreaterThan(10_000);
@@ -35,6 +43,7 @@ test('full performance check: every part runs and the result comes up', async ({
   await page.screenshot({ path: 'test-results/screens/perf-check.png' });
   expect(r.parts.map((p: any) => p.id)).toEqual(['normal', 'noHud', 'noRadar', 'noAgents', 'noGun', 'flatPaint', 'scale70', 'asHigh', 'asLighter', 'cost']);
   expect(r.map).toBeTruthy();
+  for (const p of r.parts.slice(0, -1)) { expect(p.missed).toBeGreaterThanOrEqual(0); expect(p.avgFps).toBeGreaterThan(0); }
   for (const p of r.parts.slice(-1)) { expect(p.times).toBeGreaterThan(0); expect(p.msPerPicture[0]).toBeGreaterThan(0); }
   expect(errors).toEqual([]);
 });

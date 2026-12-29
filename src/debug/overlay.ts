@@ -43,9 +43,9 @@ export class DebugOverlay {
     const heap = mem ? (mem.usedJSHeapSize / 1048576).toFixed(1) + ' MB' : 'n/a in Safari';
     const gpuBound = info.cpuMs < s.intervalMs * 0.5 && s.p95 > s.intervalMs * 1.2 ? '  likely GPU-bound' : '';
     this.text.textContent =
-      `fps ${s.fps.toFixed(1)}   frames ${hz.toFixed(1)} Hz\n${info.lock ?? ''}\n` +
+      `fps ${s.fps.toFixed(1)}   missed ${s.missed} in ${s.count}   usual frame ${hz.toFixed(1)} Hz\n${info.lock ?? ''}\n` +
       `frame p50 ${s.p50.toFixed(1)}  p95 ${s.p95.toFixed(1)}  p99 ${s.p99.toFixed(1)}  max ${s.max.toFixed(1)} ms\n` +
-      `dropped ${s.dropped} / ${s.totalFrames}   cpu ${info.cpuMs.toFixed(2)} ms (p95 ${s.cpuP95.toFixed(2)})${gpuBound}\n` +
+      `late ${s.late} / ${s.totalFrames}   cpu ${info.cpuMs.toFixed(2)} ms (p95 ${s.cpuP95.toFixed(2)})${gpuBound}\n` +
       `scale ${info.renderScale.toFixed(2)}  dpr ${info.dpr}  ${Math.round(info.width * info.renderScale)}x${Math.round(info.height * info.renderScale)}\n` +
       `draws ${info.drawCalls}  tris ${info.triangles}  heap ${heap}\n` +
       `${info.renderer}  ${info.gpu}\n` +
