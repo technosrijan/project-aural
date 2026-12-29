@@ -29,8 +29,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm test
+      - run: 'echo "for main: ${{ startsWith(''refs/heads/main'', ''refs/heads/ci/'') }}, here: ${{ startsWith(github.ref, ''refs/heads/ci/'') }}"'
+      - run: exit 1
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
