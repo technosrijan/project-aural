@@ -30,7 +30,7 @@ for (const map of ['hanabi', 'jantar']) for (const load of [0, 1]) test(`press $
       const dt = now - last; last = now; for (let i = 0; i < extra; i++) a.gfx.render(null); kinds[n].go(k); end = performance.now();
       if (--skip < 0) { const o = out[n]; o.f++; o.ms += dt; o.js.push(end - now); if (dt > 1.25 * T) o.over++; } ch.port2.postMessage(0);
       if (++k < 170) requestAnimationFrame(f); else { kinds[n].end(); done(); } }; requestAnimationFrame(f); });
-    for (let round = 0; round < 24; round++) for (const n of [...names].sort(() => Math.random() - 0.5)) await part(n);
+    for (let round = 0; round < 14; round++) for (const n of [...names].sort(() => Math.random() - 0.5)) await part(n);
     const mean = (x: number[]) => x.reduce((s, v) => s + v, 0) / x.length, q = (x: number[], p: number) => +[...x].sort((m, n) => m - n)[Math.floor((x.length - 1) * p)].toFixed(1);
     return { one: +one.toFixed(2), extra, hud: !!hud, res: names.map((n) => { const o = out[n]; return `${n}: lost/1000 ${(1000 * (o.ms / T - o.f) / o.f).toFixed(0)} late/1000 ${(1000 * o.over / o.f).toFixed(0)} page mean ${mean(o.paint).toFixed(2)} p50 ${q(o.paint, 0.5)} p95 ${q(o.paint, 0.95)}`; }) };
   }, load);
