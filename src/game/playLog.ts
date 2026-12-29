@@ -41,7 +41,7 @@ export class PlayLog {
   went(after: number): void { if (this.n) this.after[(this.n - 1) % N] = after; }
   drew(chip: number): void { if (this.n) this.chip[(this.n - 1) % N] = chip; }
   /** the graphics chip is only asked now and then: asking costs a little */
-  get askChip(): boolean { return this.n % 45 === 0; }
+  get askChip(): boolean { return false; }
   get ready(): boolean { return this.n > 300; }
 
   /** lateMs: a frame longer than this came late */
