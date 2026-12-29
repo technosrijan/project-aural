@@ -1715,16 +1715,17 @@ test('one go: nothing comes between the world and the gun in hand, and the pictu
   await page.evaluate(() => { const a = (window as any).__aural; a.gfx.look = { ...a.gfx.look, maxDpr: 1 }; a.gfx.resize(); a.stepFrames(3); });
   const log = await page.evaluate(() => {
     const g = (window as any).__aural.gfx, gl = g.renderer.getContext(), log: string[] = [], undo: (() => void)[] = [];
-    const watch = (k: string, name: string) => { const own = Object.getOwnPropertyDescriptor(gl, k), was = gl[k]; gl[k] = function (...a: unknown[]) { if (log[log.length - 1] !== name) log.push(name); return was.apply(gl, a); }; undo.push(() => { if (own) Object.defineProperty(gl, k, own); else delete gl[k]; }); };
+    const watch = (k: string, name: string) => { const own = Object.getOwnPropertyDescriptor(gl, k), was = gl[k]; gl[k] = function (...a: unknown[]) { log.push(name); return was.apply(gl, a); }; undo.push(() => { if (own) Object.defineProperty(gl, k, own); else delete gl[k]; }); };
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) watch(k, 'draw');
-    watch('blitFramebuffer', 'resolve');
     // (the switches that get through to the browser)
     const bind = g.reallyBind; g.reallyBind = (t: number, f: unknown) => { if (log[log.length - 1] !== 'switch') log.push('switch'); bind(t, f); };
     g.render(g.lastOverlay); g.reallyBind = bind; for (const u of undo) u();
-    return { gun: !!g.lastOverlay, samples: g.rt.samples, log };
+    const first = log.indexOf('draw'), next = log.indexOf('switch', first);
+    return { gun: !!g.lastOverlay, samples: g.rt.samples, inOneGo: next - first, all: log.filter((x) => x === 'draw').length };
   });
   expect(log.gun).toBe(true); expect(log.samples).toBe(4);
-  expect(log.log.slice(0, 4)).toEqual(['switch', 'draw', 'switch', 'resolve']);
+  // everything but the copy to the screen, without a switch among it
+  expect(log.all).toBeGreaterThan(10); expect(log.inOneGo).toBe(log.all - 1);
   const same = await page.evaluate(() => {
     const g = (window as any).__aural.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext;
     const shot = () => { g.render(g.lastOverlay); const p = new Uint8Array(g.width * g.height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, g.width, g.height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
