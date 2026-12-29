@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import kit
-from kit import Gun
+from kit import Gun, bm_loft, Matrix, Vector
 import hands
 from hands import F, cone, field, glove, plate, finger
 
@@ -40,18 +40,27 @@ def chains():
     return rows
 
 
+def pad(g, at, along, out, L, W, T, shade=1.95):
+    """A lighter-drawn plate in the glove's own colour on the inside of the hand, so it reads as a machine's from the palm too (game axes)."""
+    c = lambda p: Vector((p[0], -p[2], p[1]))
+    a = c(along).normalized(); o = c(out); o = (o - a * o.dot(a)).normalized(); s = a.cross(o)
+    M = Matrix(((s.x, a.x, o.x, 0), (s.y, a.y, o.y, 0), (s.z, a.z, o.z, 0), (0, 0, 0, 1))); M.translation = c(at)
+    g.solid(bm_loft([dict(at=(-L / 2, 0), dir=(1, 0), w=W * .8, h=T * .6, e=3.2), dict(at=(-L * .2, T * .1), dir=(1, 0), w=W, h=T, e=3.2), dict(at=(L / 2, 0), dir=(1, 0), w=W * .8, h=T * .6, e=3.2)], 8), 'glove', shade, mat=M, bevel=0, angle=40)
+
+
 def hand(g):
     """The glove, then every hard plate, each in a bucket that says which bone carries it: p<finger>_<bone>_<n>; finger 5 is the palm (bone 0) and its heel."""
     rows = chains()
     palm = [('palm', (-.037, .016, -.014), (-.036, -.042, -.012), .0128, .0120), ('palm', (-.038, .010, .008), (-.037, -.040, .010), .0145, .0140),
             ('palm', (-.034, .012, .022), (-.040, -.034, .032), .0135, .0160), ('palm', HEEL[0], HEEL[1], .0180, .0235)]
     g.to('glove')
-    glove(g, palm + [b for n, pts in rows for b in finger(n, pts)], hands.painter([]), tris=2600)
+    glove(g, palm + [b for n, pts in rows for b in finger(n, pts)], hands.painter([]), tris=2100)
     k = [0]
     def pl(f, b, *a, **kw):
         k[0] += 1; g.to(f'p{f}_{b}_{k[0]}'); plate(g, *a, **kw)
     pl(5, 0, (-.0520, -.013, -.004), (0, 1, 0.05), (-1, 0, -.1), .064, .030, .0060, 'glovePad', 1.0)
     pl(5, 1, (-.0640, -.026, .036), (-.3, -.6, .6), (-1, .1, -.35), .030, .022, .0050, 'cuff', 1.2)
+    k[0] += 1; g.to(f'p5_0_{k[0]}'); pad(g, np.array((-.0252, -.0135, -.002)), (0, 1, 0.05), (1, 0, 0), .054, .024, .0030)
     for i, (n, pts) in enumerate(rows):
         for b in range(3):
             a, c = pts[b], pts[b + 1]; d = (c - a) / np.linalg.norm(c - a)
@@ -64,6 +73,8 @@ def hand(g):
                 L, W, T = ((0, 0, 0), (.020, .0135, .0036), (.0155, .0125, .0032))[b]
             mid = (a + c) / 2 + d * (.002 if b == 0 else 0) + back * (.0090 if b < 2 else .0082)
             pl(i, b, mid, d, back, L, W, T, 'glovePad', 1.1)
+            # a darker pad on the inside of each bone, so the hand reads as a machine's from the palm too
+            k[0] += 1; g.to(f'p{i}_{b}_{k[0]}'); pad(g, (a + c) / 2 - back * (.0088 if b < 2 else .0080), d, -back, L * .82, W * .82, .0026)
     return rows
 
 

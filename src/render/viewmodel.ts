@@ -296,7 +296,7 @@ export class ViewModel {
     group.visible = model.id === this.slot;
     this.gun.add(group);
     const pts = model.points, spec = CATALOG[model.id];
-    const holds = pts?.gripR && pts?.gripL ? holdsOf(pts.gripR, pts.gripL, spec.cls === 'sidearm' || model.hold === 'wrap') : null;
+    const holds = pts?.gripR && pts?.gripL ? holdsOf(pts.gripR, pts.gripL, spec.cls === 'sidearm' || model.hold === 'wrap', spec.cls === 'sidearm') : null;
     const v: GunView = this.guns[model.id] = { group, model, action: parts.get('action')?.o ?? null, parts, spare: null, holds };
     if (this.kit.ready) this.dress(v);
     if (model.id !== this.slot) this.primeIds.push(model.id);
@@ -604,9 +604,9 @@ export class ViewModel {
     const easing = (from: Float64Array, to: Float64Array): Float64Array => (w >= 1 ? to : blend(from, to, w, this.poseNow));
     this.hands.begin();
     if (now.r.rest || !this.kit.ready) this.hands.right(G, pts.gripR, pistol);
-    else this.hands.loose(this.kit, true, matrixOf(back(now.r.m, holds.r), this.mG).premultiply(G), easing(holds.rPose, now.r.pose), pistol);
+    else this.hands.loose(this.kit, true, matrixOf(back(now.r.m, holds.r), this.mG).premultiply(G), easing(holds.rPose, now.r.pose), pistol, now.r.off * w);
     if (now.l.rest) this.hands.left(G, pts.gripL, wrap, pistol, 0, this.pumpZ);
-    else this.hands.loose(this.kit, false, matrixOf(back(now.l.m, holds.l), this.mG).premultiply(G), easing(holds.lPose, now.l.pose), pistol);
+    else this.hands.loose(this.kit, false, matrixOf(back(now.l.m, holds.l), this.mG).premultiply(G), easing(holds.lPose, now.l.pose), pistol, now.l.off * w);
   }
 
   /** Hands on the gun by its grip points, following it through every move. */

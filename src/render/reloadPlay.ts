@@ -4,7 +4,8 @@
  * moment can be drawn or tested on its own.
  */
 import type { Key, HandKey, Reload, Space, GunKey } from '../arsenal/reloads';
-import { at, blend, closeOn, euler, inv, mul, POSE, POSES, slerp, type Pose, type PoseName, type Q4, type Rigid, type V3 } from './handPose';
+import { elbowOf, straight } from './forearm';
+import { at, blend, closeOn, euler, inv, mul, mulQ, POSE, POSES, slerp, type Pose, type PoseName, type Q4, type Rigid, type V3 } from './handPose';
 
 const D = Math.PI / 180;
 export const HOME: Rigid = { p: [0, 0, 0], q: [0, 0, 0, 1] };
@@ -40,9 +41,9 @@ function rigid(k: { t: number; f?: 1 | 2 }[], u: number, v: (i: number) => Rigid
 }
 
 /** what a gun brings to its reload: where its hands rest, in the hand's own space (handPose.ts), and how they are shut there */
-export interface Holds { l: Rigid; r: Rigid; lPose: Pose; rPose: Pose; /** which way each comes off the gun, and back onto it (m) */ lOff: V3; rOff: V3 }
+export interface Holds { l: Rigid; r: Rigid; lPose: Pose; rPose: Pose; /** which way each comes off the gun, and back onto it (m) */ lOff: V3; rOff: V3; /** both hands on a pistol: the arms come from the corners */ pistol: boolean }
 
-export interface HandNow { m: Rigid; pose: Pose; /** still exactly where it holds the gun */ rest: boolean }
+export interface HandNow { m: Rigid; pose: Pose; /** still exactly where it holds the gun */ rest: boolean; /** 0 on its grip to 1 well away from it (forearm.ts) */ off: number }
 export interface ReloadNow {
   /** added to the gun's own place and turn (radians) */
   gun: number[];
@@ -63,7 +64,7 @@ export class Player {
   private readonly poses: { l: Pose[]; r: Pose[] };
   /** where parts that are out of sight will turn up */
   private readonly soon = new Map<string, Rigid>();
-  private readonly out: ReloadNow = { gun: [], parts: new Map(), l: { m: HOME, pose: new Float64Array(POSE), rest: true }, r: { m: HOME, pose: new Float64Array(POSE), rest: true }, loose: [] };
+  private readonly out: ReloadNow = { gun: [], parts: new Map(), l: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0 }, r: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0 }, loose: [] };
   /** fingers already shut on something: the same magazine is taken the same way in every reload of its gun */
   private static readonly shut = new Map<string, Pose>();
 
@@ -110,23 +111,31 @@ export class Player {
       const up = d.under?.[name]; if (up) { const a = o.parts.get(up), b = o.parts.get(name); o.parts.set(name, a && b ? mul(a, b) : null); }
     }
     const space = (on: Space | undefined, hand?: Rigid): Rigid => (on === 'cam' ? eye : on === 'left' ? hand! : !on || on === 'gun' || on === 'rest' ? HOME : o.parts.get(on) ?? this.soon.get(on) ?? HOME);
-    const hand = (k: HandKey[] | undefined, poses: Pose[], h: HandNow, home: Rigid, shut: Pose, off: V3): void => {
-      if (!k?.length) { h.m = home; h.rest = true; h.pose.set(shut); return; }
+    const hand = (k: HandKey[] | undefined, poses: Pose[], h: HandNow, home: Rigid, shut: Pose, off: V3, right: boolean): void => {
+      if (!k?.length) { h.m = home; h.rest = true; h.off = 0; h.pose.set(shut); return; }
       const [i, s] = find(k, u), j = Math.min(i + 1, k.length - 1);
       h.rest = k[i].on === 'rest' && k[j].on === 'rest';
-      h.m = rigid(k, u, (n) => (k[n].on === 'rest' ? home : mul(space(k[n].on), k[n].home ? home : this.own(k[n]))));
-      const leaves = k[i].on === 'rest', comes = k[j].on === 'rest';
-      if (leaves !== comes) {
+      h.m = rigid(k, u, (n) => {
+        if (k[n].on === 'rest') return home;
+        const m = mul(space(k[n].on), k[n].home ? home : this.own(k[n])), roll = k[n].roll;
+        // on its way, a hand simply lies straight on its forearm
+        return roll === undefined ? m : { p: m.p, q: mulQ(eye.q, straight(at(gun, m.p), elbowOf(right, this.holds.pistol), roll)) };
+      });
+      const leaves = k[i].on === 'rest', comes = k[j].on === 'rest', a0 = leaves || k[i].home ? 0 : 1, a1 = comes || k[j].home ? 0 : 1, sm = s * s * (3 - 2 * s);
+      h.off = a0 + (a1 - a0) * sm;
+      if (a0 !== a1) {
         // off its grip first and then away, and the same way back: a hand that went straight there would go through the gun
-        const a = leaves ? s : 1 - s, b = 6.75 * a * (1 - a) * (1 - a);
+        const a = a1 ? s : 1 - s, b = 6.75 * a * (1 - a) * (1 - a);
         h.m = { p: [h.m.p[0] + off[0] * b, h.m.p[1] + off[1] * b, h.m.p[2] + off[2] * b], q: h.m.q };
       }
       // fingers open early on the way out and shut late on the way in
       const lead = k[j].hold ? 1.6 : k[i].hold ? 0.62 : comes && !leaves ? 2 : leaves && !comes ? 0.5 : 1, w = Math.pow(s, lead);
       blend(poses[i], poses[j], w * w * (3 - 2 * w), h.pose);
+      // between its grip and anything else a hand goes half shut, never spread
+      if (a0 !== a1) blend(h.pose, POSES.loose, Math.min(1, 7 * s * (1 - s)), h.pose);
     };
-    hand(d.left, this.poses.l, o.l, this.holds.l, this.holds.lPose, this.holds.lOff);
-    hand(d.right, this.poses.r, o.r, this.holds.r, this.holds.rPose, this.holds.rOff);
+    hand(d.left, this.poses.l, o.l, this.holds.l, this.holds.lPose, this.holds.lOff, false);
+    hand(d.right, this.poses.r, o.r, this.holds.r, this.holds.rPose, this.holds.rOff, true);
     o.loose.length = 0;
     for (const l of d.loose ?? []) {
       const k = l.keys, [i] = find(k, u);
@@ -147,12 +156,12 @@ function dropped(was: Rigid, c: V3, f: number[], s: number): Rigid | null {
 function mulTurn(q: Q4, x: number, y: number, z: number): Q4 { const e = euler([x, y, z]); return [q[3] * e[0] + q[0] * e[3] + q[1] * e[2] - q[2] * e[1], q[3] * e[1] - q[0] * e[2] + q[1] * e[3] + q[2] * e[0], q[3] * e[2] + q[0] * e[1] - q[1] * e[0] + q[2] * e[3], q[3] * e[3] - q[0] * e[0] - q[1] * e[1] - q[2] * e[2]]; }
 
 /** Where a gun's own grips put the bending hands (scripts/guns/armory.py's points: x, y, z, quaternion). */
-export function holdsOf(gripR: number[], gripL: number[], wrap: boolean): Holds {
+export function holdsOf(gripR: number[], gripL: number[], wrap: boolean, pistol: boolean): Holds {
   const g = (n: number[]): Rigid => ({ p: [n[0], n[1], n[2]], q: [n[3], n[4], n[5], n[6]] });
   // the sculpted hands' spaces in this hand's (handPose.ts: under, mirror)
   const fromUnder: Rigid = { p: [-.036, .0205, -.0195], q: [-0.5, -0.5, 0.5, 0.5] };
   const l = g(gripL), r = g(gripR);
   // a right hand is drawn mirrored, so its place is told in the gun's space and flipped when drawn
   return { l: wrap ? l : mul(l, fromUnder), r: mul(r, { p: [-.008, .020, .006], q: [0, 0, 0, 1] }), lPose: wrap ? POSES.wrap : POSES.under, rPose: POSES.trigger,
-    lOff: wrap ? [-.03, -.005, -.01] : [-.02, -.035, 0], rOff: [.055, -.01, .025] };
+    lOff: wrap ? [-.045, -.01, -.01] : [-.03, -.05, 0], rOff: [.055, -.01, .025], pistol };
 }

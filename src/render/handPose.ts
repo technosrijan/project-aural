@@ -95,16 +95,16 @@ export const POSES = {
     [mirror([.027, .034, -.014]), mirror([.0245, .040, -.040]), mirror([.012, .040, -.0555]), mirror([-.001, .038, -.0575])],
     ...[[.0125, .004, -.014, -.0345, -.0355, -.0268, -.017], [-.0075, .003, -.012, -.0335, -.0345, -.0265, -.015], [-.027, .004, -.008, -.0305, -.0315, -.0245, -.014]].map(([y, a, z0, z1, z2, x3, z3]): Chain => [mirror([.029, y + a, z0]), mirror([.017, y, z1]), mirror([-.013, y - .001, z2]), mirror([x3, y - .002, z3])]),
     [mirror([.004, .024, .034]), mirror([-.0215, .034, .022]), mirror([-.0285, .040, .000]), mirror([-.028, .040, -.021])]], mirror([.032, -.040, .064])),
-  /** on its way to something */
-  open: pose([[8, 26, 42], [12, 32, 50], [16, 38, 56], [20, 42, 60], [-14, -6, 4]], [[8], [2], [-3], [-9], [34, 40, 34]]),
-  /** flat, to slap or push with the palm */
-  flat: pose([[2, 8, 14], [2, 10, 16], [4, 12, 18], [6, 14, 20], [-10, 0, 6]], [[6], [1], [-3], [-7], [40, 44, 40]]),
-  /** a loose fist */
+  /** on its way to something: half shut and held together, never spread */
+  open: pose([[20, 44, 62], [22, 48, 68], [25, 52, 72], [28, 56, 76], [-4, 8, 20]], [[-4], [-1], [2], [6], [32, 26, 12]]),
+  /** carried half shut */
+  loose: pose([[48, 108, 150], [50, 112, 154], [52, 116, 158], [54, 120, 162], [6, 36, 58]], [[-2], [-1], [1], [3], [30, 22, 8]]),
+  /** clamped over the back of a slide or a cover, the fingertips down its far side */
+  clamp: pose([[58, 128, 176], [60, 130, 178], [62, 132, 180], [64, 134, 182], [34, 84, 128]], [[-1], [-1], [0], [1], [26, 20, 8]]),
+  /** a shut fist */
   fist: pose([[58, 142, 205], [62, 148, 210], [66, 152, 214], [68, 154, 214], [8, 48, 78]], [[2], [0], [-2], [-4], [30, 20, 6]]),
-  /** a thing held between the thumb and the first two fingers */
-  pinch: pose([[34, 72, 104], [40, 82, 116], [54, 112, 158], [60, 124, 172], [18, 34, 40]], [[2, -2, -6], [2, 4, 6], [0], [-4], [20, 16, 10]]),
-  /** a finger out, the rest shut: to press something */
-  point: pose([[4, 14, 22], [58, 138, 200], [64, 146, 208], [66, 150, 210], [16, 44, 66]], [[4], [0], [-2], [-4], [26, 14, 2]]),
+  /** a shell across the fingertips, held there by the thumb */
+  shell: pose([[14, 34, 50], [15, 36, 52], [17, 40, 56], [22, 50, 72], [14, 22, 26]], [[-3], [-1], [2], [6], [18, 10, 2]]),
 } as const;
 export type PoseName = keyof typeof POSES;
 
@@ -152,6 +152,8 @@ export function closeOn(boxes: Box[], hand: Rigid, from: Pose = POSES.open, to: 
       if (hits(p, f, k, boxes, hand)) { p.set(was, i); held[k] = true; }
     }
   }
+  // four fingers that shut as one: none left sticking out where it found nothing to touch
+  for (let k = 3; k < 6; k++) { let m = 0; for (let f = 0; f < 4; f++) m += p[f * PER + k] / 4; for (let f = 0; f < 4; f++) p[f * PER + k] += (m - p[f * PER + k]) * .7; }
   return p;
 }
 
