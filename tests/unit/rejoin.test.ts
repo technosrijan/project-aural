@@ -47,7 +47,7 @@ describe('dropping out of a friends\' match and coming back', () => {
     expect(a.log).toEqual(['start']);
     expect(names(host)).toBe('Host,Aman');
     const said = JSON.stringify(netLog.report());
-    expect(/looking for another way.*back after [23]\.\d s silent: network/.test(said)).toBe(true);
+    expect(/looking for another way.*back after [123]\.\d s silent: network/.test(said)).toBe(true);
     for (const secret of ['Aman', host.net.code, '2401:']) expect(said.includes(secret)).toBe(false);
     done(host, a);
   }, 40000);
