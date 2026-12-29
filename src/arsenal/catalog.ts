@@ -277,10 +277,11 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Volt', colors: { paintA: 0x2a2e35, paintB: 0xd7c04a, glow: 0xb6ff5a, accent: 0x8f9aa5 } }],
   },
   {
-    key: 'warden', name: 'Warden', cls: 'sidearm', slot: 1, price: 750,
+    // (called Warden until 29 Dec: its key, files and saved finishes keep that)
+    key: 'warden', name: 'Harrow', cls: 'sidearm', slot: 1, price: 750,
     blurb: 'Seven-shot revolver. One headshot kills up close.',
     stats: {
-      ...base, name: 'Warden', auto: false, rpm: 140, mag: 7, reserve: 21, reloadMs: 2500, equipMs: 550,
+      ...base, name: 'Harrow', auto: false, rpm: 140, mag: 7, reserve: 21, reloadMs: 2500, equipMs: 550,
       damage: 52, headMult: 3.2, baseSpread: 0.15, moveSpread: 2.0, airSpread: 5, bloomPerShot: 0.9, bloomMax: 3,
       bloomRecovery: 5, adsSpreadMult: 0.5, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 5, patternResetMs: 700,
       falloffStart: 14, falloffEnd: 35, falloffMin: 0.75, zoom: 1.2,

@@ -926,20 +926,20 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await expect(page.locator('.m-shop.on')).toHaveCount(1);
   let m = await page.evaluate(() => (window as any).__aural.match());
   expect(m.phase).toBe(0);
-  expect(m.credits).toBe(800);
+  expect(m.credits).toBe(900);
   expect(m.rifle).toBe(false);
   await page.screenshot({ path: 'test-results/screens/match-shop.png' });
   // one tap buys, a second gives it back
   await page.locator('.s-card[data-item="2"]').click();
-  await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 450);
   await page.locator('.s-card[data-item="2"]').click();
-  await page.waitForFunction(() => (window as any).__aural.match().credits === 800);
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 900);
   await page.locator('.s-card[data-item="2"]').click();
-  await page.waitForFunction(() => (window as any).__aural.match().credits === 400);
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 450);
   await page.locator('.s-card[data-item="4"]').click();
-  await page.waitForFunction(() => (window as any).__aural.match().credits === 200);
+  await page.waitForFunction(() => (window as any).__aural.match().credits === 250);
   m = await page.evaluate(() => (window as any).__aural.match());
-  expect(m.shield).toBe(25);
+  expect(m.shield).toBe(24);
   expect(m.smokes).toBe(2);
   // everything to buy is on the one screen, inside it and big enough to hit
   const tiles = await page.evaluate(() => [...document.querySelectorAll('.s-card')].map((e) => e.getBoundingClientRect()).filter((r) => r.width < 90 || r.height < 40 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth).length);
@@ -996,8 +996,8 @@ test('match: buy phase and shop, smoke, win a round, money carries over, match e
   await page.evaluate(() => { const a = (window as any).__aural; a.sim.match.phaseEnd = a.sim.tick + 1; });
   await page.waitForFunction(() => { const m = (window as any).__aural.match(); return m.phase === 0 && m.round === 2; });
   m = await page.evaluate(() => (window as any).__aural.match());
-  expect(m.credits).toBeGreaterThanOrEqual(200 + 3000);
-  expect(m.shield).toBe(25);
+  expect(m.credits).toBeGreaterThanOrEqual(250 + 3100);
+  expect(m.shield).toBe(24);
   await page.evaluate(() => (window as any).__aural.buy(32));
   await page.waitForFunction(() => (window as any).__aural.match().rifle === true);
 

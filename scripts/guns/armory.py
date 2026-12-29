@@ -302,7 +302,7 @@ def flicker():
 
 
 def warden():
-    """Warden: a heavy revolver. A ribbed barrel over a full lug, a deep-fluted cylinder, a walnut grip that fills the hand."""
+    """Harrow: a heavy revolver. A ribbed barrel over a full lug, a deep-fluted cylinder, a walnut grip that fills the hand."""
     g = Gun('warden')
     SY, C = 0.0660, 0.036          # bore line
     # frame with a window for the cylinder
@@ -335,7 +335,7 @@ def warden():
     for s in (1, -1): g.lathe([(0, 0.0013), (0.0004, 0.0013)], 'glow', at=(s * 0.0062, -0.0148, SY - 0.0022), to=(s * 0.0062, -0.02, SY - 0.0022), segs=12, bevel=0)
     g.slab([(0.176, 0.0590), (0.206, 0.0590), (0.203, SY + 0.0002, .002), (0.196, SY + 0.0002, .001)], 0.0040, 'polymer', 0.9, bevel=0.0005)
     g.lathe([(0, 0.0014), (0.0004, 0.0014)], 'amber', at=(0, 0.1935, SY - 0.0018), to=(0, 0.18, SY - 0.0018), segs=12, bevel=0)
-    for s in (1, -1): g.decal('WARDEN', s * 0.01175, 0.104 if s > 0 else 0.152, 0.0345, 0.0078, 'accent', 1.1)
+    for s in (1, -1): g.decal('HARROW', s * 0.01175, 0.104 if s > 0 else 0.152, 0.0345, 0.0078, 'accent', 1.1)
     # cylinder: seven deep flutes, chambers with brass showing behind
     g.to('action')
     X = C - 0.0065 - 0.0

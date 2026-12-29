@@ -1,5 +1,5 @@
 import { CATALOG, type GunClass } from '../arsenal/catalog';
-import { ITEMS, Item, MAX_SMOKES, SHIELD_OF, gunOf, isGunItem, type ItemDef } from '../sim/match';
+import { ITEMS, Item, HEAVY, LIGHT, MAX_SMOKES, SHIELD_OF, gunOf, isGunItem, type ItemDef } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
 
 export interface ShopView {
@@ -120,7 +120,7 @@ export class ShopPanel {
       this.info.innerHTML = `<div class="s-what"><b>${spec.name}</b><small>${CLASS_LABEL[spec.cls]} · ${d.mag} rounds</small></div><div class="s-stats">` +
         gunStats(d, spec.mobility).map(([label, v, num]) => `<div class="s-stat"><span>${label}<em>${num.replace(' rpm', '')}</em></span><i><s style="transform:scaleX(${v.toFixed(2)})"></s></i></div>`).join('') + '</div>';
     } else {
-      const text = id === Item.LightShield ? 'Soaks up part of every hit, 25 points.' : id === Item.HeavyShield ? 'Soaks up part of every hit, 50 points.' : 'Throw it to block sight for 15 seconds.';
+      const text = id === Item.LightShield ? `Soaks up part of every hit, ${LIGHT} points.` : id === Item.HeavyShield ? `Soaks up part of every hit, ${HEAVY} points.` : 'Throw it to block sight for 15 seconds.';
       this.info.innerHTML = `<div class="s-what"><b>${it.name}</b><small>${text}</small></div>`;
     }
   }

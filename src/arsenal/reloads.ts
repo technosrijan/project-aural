@@ -343,12 +343,12 @@ function kestrel(): Reload {
 
 // ------------------------------------------------------------------ the revolver and the machine gun
 
-/** the Warden's crane, and where its cylinder hangs once it is out */
+/** the Harrow's crane, and where its cylinder hangs once it is out */
 const CRANE: V3 = [-.0085, .0090, 0], OUT = 98;
 /** its chambers: how many, and how far from the middle (scripts/guns/armory.py) */
 export const CHAMBERS = 7, RING = .0128;
 const HUNG = ((): [number, number] => { const a = OUT * rad, x = -CRANE[0], y = .0295 - CRANE[1]; return [CRANE[0] + x * Math.cos(a) - y * Math.sin(a), CRANE[1] + x * Math.sin(a) + y * Math.cos(a)]; })();
-/** Warden: the cylinder swings out, a palm on the rod throws the spent cases, seven rounds go in at once off a loader, and it is shut by hand. */
+/** Harrow: the cylinder swings out, a palm on the rod throws the spent cases, seven rounds go in at once off a loader, and it is shut by hand. */
 function warden(): Reload {
   const [hx, hy] = HUNG, held = { on: 'loader', p: [-.019, -.026, .0625] as V3, hand: 'fist', hold: ['knob'] };
   const casing = (i: number): Loose => {

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Sim, BTN_ABILITY, BTN_FIRE, Ev, TICK_RATE, Team, type Actor } from '../../src/sim/sim';
 import { Gun } from '../../src/sim/weapons';
 import { defaultTuning } from '../../src/config/tuning';
-import { Item, Phase, READY, RULES_DEFAULTS, SELL, botBuy, itemDef } from '../../src/sim/match';
+import { Item, LIGHT, Phase, READY, RULES_DEFAULTS, SELL, botBuy, itemDef } from '../../src/sim/match';
 import { CATALOG } from '../../src/arsenal/catalog';
+
+const START = RULES_DEFAULTS.startCredits;
 
 function setup(bots = 3) {
   const t = defaultTuning();
@@ -29,10 +31,10 @@ describe('match', () => {
     expect(m.round).toBe(1);
     expect(sim.actors.length).toBe(4);
     for (const a of sim.actors) { expect(a.alive).toBe(true); expect(a.w.has(0)).toBe(false); expect(a.w.slot).toBe(1); }
-    expect(sim.you.load.credits).toBe(800);
+    expect(sim.you.load.credits).toBe(START);
     expect(sim.you.load.smokes).toBe(1);
     // bots bought light shields with their pistol-round money
-    for (const b of sim.actors.slice(1)) expect(b.load.shield).toBe(25);
+    for (const b of sim.actors.slice(1)) expect(b.load.shield).toBe(LIGHT);
   });
 
   it('buys and sells back in the buy phase, refuses what you cannot afford', () => {
@@ -43,15 +45,15 @@ describe('match', () => {
     step(sim, 1, 0, Item.HeavyShield);
     expect(you.load.shield).toBe(0);
     step(sim, 1, 0, Item.LightShield);
-    expect(you.load.shield).toBe(25);
-    expect(you.load.credits).toBe(400);
+    expect(you.load.shield).toBe(LIGHT);
+    expect(you.load.credits).toBe(START - itemDef(Item.LightShield).price);
     step(sim, 1, 0, Item.LightShield | SELL);
     expect(you.load.shield).toBe(0);
-    expect(you.load.credits).toBe(800);
+    expect(you.load.credits).toBe(START);
     step(sim, 1, 0, Item.Smoke);
     step(sim, 1, 0, Item.Smoke);
     expect(you.load.smokes).toBe(2); // max two
-    expect(you.load.credits).toBe(600);
+    expect(you.load.credits).toBe(START - itemDef(Item.Smoke).price);
   });
 
   it('buys one primary at a time, swaps for a refund, and sells back to what you had', () => {
@@ -75,7 +77,7 @@ describe('match', () => {
   it('after a lost round a bot always leaves the shop with a main gun and a shield, and never owes money', () => {
     const sim = setup();
     sim.match!.round = 2;
-    for (const bot of sim.actors.slice(1)) for (let round = 2; round < 22; round++) for (const c of [1950, 2400, 3000, 3400, 3750, 5450, 9000]) {
+    for (const bot of sim.actors.slice(1)) for (let round = 2; round < 22; round++) for (const c of [2000, 2500, 3100, 3450, 3850, 5550, 9000]) {
       sim.match!.round = round;
       bot.w.owned = 2; bot.load.shield = 0; bot.load.credits = c; bot.load.bought.fill(0);
       botBuy(sim, bot);
@@ -131,13 +133,12 @@ describe('match', () => {
     step(sim, 1);
     expect(sim.match!.score).toEqual([1, 0]);
     expect(sim.match!.phase).toBe(Phase.End);
-    expect(sim.you.load.credits).toBe(before + 3000);
-    // bots lost: 1900
-    expect(sim.actors[1].load.credits).toBeGreaterThanOrEqual(1900);
+    expect(sim.you.load.credits).toBe(before + RULES_DEFAULTS.winCredits);
+    expect(sim.actors[1].load.credits).toBeGreaterThanOrEqual(RULES_DEFAULTS.lossCredits);
     step(sim, TICK_RATE + 2);
     expect(sim.match!.phase).toBe(Phase.Buy);
     expect(sim.match!.round).toBe(2);
-    expect(sim.you.load.shield).toBe(25);
+    expect(sim.you.load.shield).toBe(LIGHT);
     // the bots died, so no shield carried over for them (they may have bought a new one)
     for (const b of sim.actors.slice(1)) expect(b.alive).toBe(true);
   });

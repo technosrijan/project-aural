@@ -1,4 +1,4 @@
-import { RULES_DEFAULTS, type MatchKind, type MatchRules } from './match';
+import { HEAVY, LIGHT, RULES_DEFAULTS, type MatchKind, type MatchRules } from './match';
 import { Gun } from './weapons';
 import { CATALOG } from '../arsenal/catalog';
 
@@ -73,8 +73,8 @@ export interface ModeSetup {
 
 /** Strike lengths. Quick pays more after a loss so nobody has to save in a 7-round game. */
 export const STRIKE: Record<StrikeLength, Partial<MatchRules>> = {
-  quick: { winRounds: 4, swapAfter: 3, lossCredits: 2400, deciderCredits: 4500 },
-  full: { winRounds: 7, swapAfter: 6, lossCredits: 1900, deciderCredits: 5000 },
+  quick: { winRounds: 4, swapAfter: 3, lossCredits: 2500, deciderCredits: 4700 },
+  full: { winRounds: 7, swapAfter: 6, lossCredits: 2000, deciderCredits: 5200 },
 };
 /**
  * Retake: rounds start with the charge planted on a random site and the guards on
@@ -89,11 +89,11 @@ export const RETAKE_RULES: Partial<MatchRules> = {
 export interface LoadoutCard { name: string; gun: Gun; shield: number; smokes: number }
 /** Retake loadouts. Two different ones are drawn each round. */
 export const LOADOUT_CARDS: readonly LoadoutCard[] = [
-  { name: 'Rifle', gun: Gun.Rifle, shield: 50, smokes: 1 },
-  { name: 'Marksman', gun: Gun.Sniper, shield: 25, smokes: 1 },
-  { name: 'Breacher', gun: Gun.Shotgun, shield: 50, smokes: 2 },
-  { name: 'Runner', gun: Gun.Smg, shield: 50, smokes: 2 },
-  { name: 'Light rifle', gun: Gun.Rifle, shield: 25, smokes: 2 },
+  { name: 'Rifle', gun: Gun.Rifle, shield: HEAVY, smokes: 1 },
+  { name: 'Marksman', gun: Gun.Sniper, shield: LIGHT, smokes: 1 },
+  { name: 'Breacher', gun: Gun.Shotgun, shield: HEAVY, smokes: 2 },
+  { name: 'Runner', gun: Gun.Smg, shield: HEAVY, smokes: 2 },
+  { name: 'Light rifle', gun: Gun.Rifle, shield: LIGHT, smokes: 2 },
 ];
 
 /**
@@ -107,7 +107,7 @@ export const DUEL_RULES: Partial<MatchRules> = {
 };
 export const DUEL_CARDS: readonly LoadoutCard[] = [
   ...LOADOUT_CARDS,
-  { name: 'Sidearm', gun: Gun.Pistol, shield: 25, smokes: 0 },
+  { name: 'Sidearm', gun: Gun.Pistol, shield: LIGHT, smokes: 0 },
   { name: 'Sidearm', gun: Gun.Pistol, shield: 0, smokes: 1 },
 ];
 /** metres the Duel fence sits outside the site it's built around */

@@ -9,7 +9,7 @@ import { openSignal, type Signal, type SignalMsg } from './signal';
  * direct link to the host (a star: guests only ever talk to the host).
  */
 
-export const NET_VERSION = 6;
+export const NET_VERSION = 7;
 /** how long a guest listens for the host before saying that nobody answers to this code, and either phone for the lookup servers */
 const NOBODY_MS = 12000, NO_SERVERS_MS = 10000;
 /** someone at the door is forgotten when nothing more comes from them */

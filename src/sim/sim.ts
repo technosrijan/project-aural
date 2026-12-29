@@ -15,7 +15,7 @@ import { Rng } from './rng';
 import { SMOKE_DEFAULTS, Smokes, smokeTarget } from './smoke';
 import { Drops } from './drops';
 import {
-  CARD_PICK, ChargeState, EndReason, gunOf, Loadout, Match, Phase, READY, RULES_DEFAULTS, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isFfaKind, isGunItem, isRoundMode,
+  CARD_PICK, ChargeState, EndReason, gunOf, Loadout, Match, Phase, READY, RULES_DEFAULTS, CREDIT_CAP, SHIELD_ABSORB, applyBuy, botBuy, hasCharge, isFfaKind, isGunItem, isRoundMode,
   type Item, type MatchKind, type MatchRules,
 } from './match';
 
@@ -1237,7 +1237,7 @@ export class Sim {
     mt.lossStreak[loser]++;
     for (const a of this.actors) {
       const L = a.load;
-      L.credits = Math.min(9000, L.credits + (a.team === winner ? r.winCredits : r.lossCredits + bonus));
+      L.credits = Math.min(CREDIT_CAP, L.credits + (a.team === winner ? r.winCredits : r.lossCredits + bonus));
       a.acting = false;
     }
     if (mt.score[sq] >= r.winRounds) { mt.phase = Phase.Over; mt.winner = sq; }
@@ -1882,7 +1882,7 @@ export class Sim {
     killer.kills++;
     if (head && killer !== victim) killer.heads++;
     if (mt && mt.phase === Phase.Live && this.foes(killer, victim)) {
-      if (mt.kind === 'strike') killer.load.credits = Math.min(9000, killer.load.credits + mt.rules.killCredits);
+      if (mt.kind === 'strike') killer.load.credits = Math.min(CREDIT_CAP, killer.load.credits + mt.rules.killCredits);
       else if (mt.kind === 'tdm') mt.score[killer.squad]++;
       else if (mt.kind === 'ladder') this.ladderKill(mt, killer);
       // deathmatch modes: a kill puts you back to full health for the next fight

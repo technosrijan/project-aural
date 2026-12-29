@@ -3,7 +3,7 @@ import { gunMark } from '../ui/gunMark';
 import { freeNear, taken } from '../ui/spots';
 import { vh, vw } from '../platform/viewport';
 import { CATALOG } from '../arsenal/catalog';
-import { Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
+import { HEAVY, Item, MAX_SMOKES, Phase, type Match } from '../sim/match';
 import type { WeaponDef } from '../sim/weapons';
 import { ShopPanel } from './shop';
 import { mvp, scoreTables, type ScoreRow } from '../ui/scoreboard';
@@ -295,7 +295,7 @@ export class MatchHud {
     if (this.boardUntil && now > this.boardUntil) this.hideBoard();
     if (shop.shield !== this.shieldV) {
       this.shieldV = shop.shield;
-      this.shieldEl.style.transform = `scaleX(${Math.min(1, shop.shield / 50)})`;
+      this.shieldEl.style.transform = `scaleX(${Math.min(1, shop.shield / HEAVY)})`;
       this.shieldEl.classList.toggle('on', shop.shield > 0);
     }
     if (shop.smokes !== this.smokeV) {

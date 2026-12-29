@@ -73,8 +73,8 @@ export const ITEMS: readonly ItemDef[] = [
   ...CATALOG.map((g, id) => ({ g, id })).filter(({ g }) => g.price > 0)
     .sort((a, b) => CLASS_ORDER.indexOf(a.g.cls) - CLASS_ORDER.indexOf(b.g.cls) || a.g.price - b.g.price)
     .map(({ g, id }) => ({ id: (GUN_ITEM + id) as Item, name: g.name, price: g.price })),
-  { id: Item.LightShield, name: 'Light shield', price: 400 },
-  { id: Item.HeavyShield, name: 'Heavy shield', price: 1000 },
+  { id: Item.LightShield, name: 'Light shield', price: 450 },
+  { id: Item.HeavyShield, name: 'Heavy shield', price: 1100 },
   { id: Item.Smoke, name: 'Smoke', price: 200 },
 ];
 const BY_ID: ItemDef[] = [];
@@ -87,9 +87,13 @@ export const gunOf = (id: Item): number => (id >= GUN_ITEM && id < ITEM_COUNT ? 
 export const ITEM_OF_GUN: readonly Item[] = CATALOG.map((g, id) => (g.price > 0 ? (GUN_ITEM + id) as Item : Item.None));
 export const isGunItem = (id: Item): boolean => gunOf(id) >= 0 && !!BY_ID[id];
 
-export const SHIELD_OF = [0, 0, 25, 50, 0, 0, 0, 0];
+/** points of a light and a heavy shield: every gun needs as many hits as it did against 25 and 50 (tests/unit/economy.test.ts) */
+export const LIGHT = 24, HEAVY = 48;
+export const SHIELD_OF = [0, 0, LIGHT, HEAVY, 0, 0, 0, 0];
 /** share of each hit a shield soaks up while it lasts */
-export const SHIELD_ABSORB = 0.66;
+export const SHIELD_ABSORB = 0.7;
+/** the most credits anyone can hold */
+export const CREDIT_CAP = 9500;
 export const MAX_SMOKES = 2;
 
 export interface MatchRules {
@@ -121,8 +125,8 @@ export interface MatchRules {
 }
 
 export const RULES_DEFAULTS: MatchRules = {
-  winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 800, winCredits: 3000,
-  lossCredits: 1900, lossBonus: 500, killCredits: 200,
+  winRounds: 3, buyS: 20, roundS: 100, endS: 5, startCredits: 900, winCredits: 3100,
+  lossCredits: 2000, lossBonus: 400, killCredits: 150,
   swapAfter: 0, plantS: 4, defuseS: 7, fuseS: 40, blastR: 12,
   killTarget: 40, timeS: 300, respawnS: 3, deciderCredits: 0, swapEvery: 0, ladderKills: 2,
 };
