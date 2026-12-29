@@ -1,97 +1,23 @@
-name: Build, test and deploy
-
+name: Round test, old and new side by side
 on:
   push:
-    # main deploys; ci/* branches only build and run the phone tests (their screenshots go to ci-shots-<branch>)
-    branches: [main, 'ci/**']
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
-
-# A failed run mails the owner. On a ci/ branch a failing job therefore doesn't fail its run (continue-on-error below):
-# read a test branch's result off its jobs, never off the run, which says success either way. On main nothing changes.
+    branches: ['ci/**']
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
-    outputs:
-      built: ${{ steps.built.outputs.ok }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: built
-        run: echo "ok=true" >> "$GITHUB_OUTPUT"
-
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
   webkit:
-    # Smoke tests and a scripted perf run in WebKit. Not an iPhone: software GPU.
-    needs: build
-    # (a build that failed on a ci/ branch counts as passed for `needs`, so it says itself that it got to its end)
-    if: needs.build.outputs.built == 'true'
-    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
-    # Playwright's WebKit build supports Ubuntu 24.04, not 26.04 (ubuntu-latest)
+    continue-on-error: true
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write   # only to publish the review screenshots to the ci-shots branch
+    strategy:
+      fail-fast: false
+      matrix:
+        ver: [old, new]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          ref: ${{ matrix.ver == 'old' && 'd5aac97a5dc7f49b8f59836a34278e55c47b35c6' || 'bf34e4b39052747fb2dc5e4be5f8492d4534c7da' }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npm run build
-      # a ci/quick-* branch runs only the tests whose names match the part after "quick-" (dashes read as spaces)
-      - run: |
-          if [[ "$GITHUB_REF_NAME" == ci/quick-* ]]; then G="${GITHUB_REF_NAME#ci/quick-}"; npx playwright test -g "${G//-/ }"; else npx playwright test; fi
-        env:
-          BENCH_SECONDS: '20'
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: webkit-report
-          path: |
-            playwright-report
-            test-results
-          retention-days: 14
-      # Screenshots go to a separate ci-shots branch (replaced each run) so they can be
-      # looked at without downloading artifacts.
-      - if: always()
-        run: |
-          [ -d test-results/screens ] || exit 0
-          mkdir /tmp/shots && cp test-results/screens/*.png /tmp/shots/ 2>/dev/null || true
-          [ -f test-results/perf.json ] && cp test-results/perf.json /tmp/shots/
-          cd /tmp/shots
-          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
-          git init -q -b "$SHOTS"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "CI screenshots for ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
+      - run: DEBUG=pw:browser npx playwright test -g "win.a.round" --repeat-each=5 --workers=1 > /tmp/log 2>&1; R=$?; grep -nE "✓|✘|passed|failed" /tmp/log | cut -c1-200; echo ---; grep -niE "crash|segv|signal|abort|out of memory|killed|assert" /tmp/log | sort | uniq -c | sort -rn | cut -c1-300 | head -40; sudo dmesg | grep -iE "segfault|oom|killed|trap" | tail -8; exit $R
