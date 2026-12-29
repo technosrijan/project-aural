@@ -1,0 +1,87 @@
+{
+  "avgFps": 0.4,
+  "frames": 8,
+  "seconds": 20.87,
+  "missedFrames": 1244,
+  "missedPct": 99.36,
+  "missedInSlowCode": 821,
+  "missedAtS": "7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1 7.1",
+  "p50Ms": 2004,
+  "p95Ms": 7072,
+  "p99Ms": 7072,
+  "maxMs": 7072,
+  "lateFrames": 8,
+  "latePct": 100,
+  "framesOver33ms": 8,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 7.09,
+      "ms": 7072,
+      "cpuMs": 1401,
+      "before": "-"
+    },
+    {
+      "atS": 10.2,
+      "ms": 3112,
+      "cpuMs": 3125,
+      "before": "-"
+    },
+    {
+      "atS": 13.66,
+      "ms": 3456,
+      "cpuMs": 1094,
+      "before": "-"
+    },
+    {
+      "atS": 15.15,
+      "ms": 1491,
+      "cpuMs": 1542,
+      "before": "-"
+    },
+    {
+      "atS": 17.15,
+      "ms": 2004,
+      "cpuMs": 1083,
+      "before": "-"
+    },
+    {
+      "atS": 18.62,
+      "ms": 1464,
+      "cpuMs": 901,
+      "before": "-"
+    },
+    {
+      "atS": 19.7,
+      "ms": 1088,
+      "cpuMs": 944,
+      "before": "-"
+    },
+    {
+      "atS": 20.88,
+      "ms": 1179,
+      "cpuMs": 1130,
+      "before": "-"
+    }
+  ],
+  "aimFps": 60,
+  "screenHz": 60,
+  "graphics": "high",
+  "antiAliasing": true,
+  "autoAdjust": "off",
+  "fpsPicked": 60,
+  "drawCalls": 59,
+  "triangles": 297517,
+  "trianglesMean": 197753,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "55ea60c 2026-12-29 15:12Z",
+  "dynamicResolution": false,
+  "warmMs": 4943
+}
