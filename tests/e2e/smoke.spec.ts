@@ -1708,32 +1708,32 @@ test('sharp paint: the detailed walls go up to the GPU a bit a frame and look li
 
 test('one go: nothing comes between the world and the gun in hand, and the picture is the same to the pixel', async ({ page }) => {
   test.setTimeout(240_000);
-  await page.addInitScript(() => {
-    const G = WebGL2RenderingContext.prototype as any, w = window as any; w.log = null;
-    const bind = G.bindFramebuffer; G.bindFramebuffer = function (t: number, f: unknown) { w.log?.push('switch'); return bind.call(this, t, f); };
-    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'blitFramebuffer']) { const was = G[k]; G[k] = function (...a: unknown[]) { if (w.log && w.log[w.log.length - 1] !== k.slice(0, 4)) w.log.push(k.slice(0, 4)); return was.apply(this, a); }; }
-  });
-  await page.setViewportSize({ width: 852, height: 393 });
+  await page.setViewportSize({ width: 640, height: 300 });
   await page.goto('./?autostart');
-  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10 && (window as any).__aural.texturesReady(), null, { timeout: 90000 });
-  const r = await page.evaluate(() => {
-    const w = window as any, a = w.__aural, g = a.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext;
-    a.stepFrames(3);
-    const shot = () => { g.render(g.lastOverlay); const p = new Uint8Array(g.width * g.height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, g.width, g.height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
-    w.log = []; const now = shot(), log = w.log as string[]; w.log = null;
-    // the way it was: each of the two resolved by itself
-    const hold = Object.getOwnPropertyDescriptor(g, 'holdResolve')!; Object.defineProperty(g, 'holdResolve', { get: () => false, set() {}, configurable: true });
-    const mid = gl.invalidateFramebuffer; (gl as any).invalidateFramebuffer = () => {}; const was = shot(); (gl as any).invalidateFramebuffer = mid;
-    Object.defineProperty(g, 'holdResolve', hold);
-    let differ = 0; for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) differ++;
-    a.stepFrames(0);
-    return { gun: !!g.lastOverlay, samples: g.rt.samples, log: log.slice(0, log.indexOf('blit')), differ, size: now.length };
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 90000 });
+  // drawn by hand, one moment three times over: watched, as it is, and the way it was, with the world's picture resolved by itself
+  await page.evaluate(() => { const a = (window as any).__aural; a.gfx.look = { ...a.gfx.look, maxDpr: 1 }; a.gfx.resize(); a.stepFrames(3); });
+  const log = await page.evaluate(() => {
+    const g = (window as any).__aural.gfx, gl = g.renderer.getContext(), log: string[] = [], undo: (() => void)[] = [];
+    const watch = (k: string, name: string) => { const own = Object.getOwnPropertyDescriptor(gl, k), was = gl[k]; gl[k] = function (...a: unknown[]) { if (log[log.length - 1] !== name) log.push(name); return was.apply(gl, a); }; undo.push(() => { if (own) Object.defineProperty(gl, k, own); else delete gl[k]; }); };
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) watch(k, 'draw');
+    watch('blitFramebuffer', 'resolve');
+    // (the switches that get through to the browser)
+    const bind = g.reallyBind; g.reallyBind = (t: number, f: unknown) => { if (log[log.length - 1] !== 'switch') log.push('switch'); bind(t, f); };
+    g.render(g.lastOverlay); g.reallyBind = bind; for (const u of undo) u();
+    return { gun: !!g.lastOverlay, samples: g.rt.samples, log };
   });
-  expect(r.gun).toBe(true); expect(r.samples).toBe(4);
-  // up to the resolve: the switch to the picture, then drawing and nothing else until the switch that resolves it
-  const first = r.log.indexOf('draw'); expect(first).toBeGreaterThanOrEqual(0);
-  expect(r.log.slice(first).filter((x: string) => x === 'draw').length).toBe(1);
-  expect(r.differ).toBe(0);
+  expect(log.gun).toBe(true); expect(log.samples).toBe(4);
+  expect(log.log.slice(0, 4)).toEqual(['switch', 'draw', 'switch', 'resolve']);
+  const same = await page.evaluate(() => {
+    const g = (window as any).__aural.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext;
+    const shot = () => { g.render(g.lastOverlay); const p = new Uint8Array(g.width * g.height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, g.width, g.height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    const now = shot(); g.apart = true; const was = shot(); g.apart = false;
+    let differ = 0, lit = 0; for (let i = 0; i < now.length; i++) { if (now[i] !== was[i]) differ++; if (now[i] > 40) lit++; }
+    return { differ, lit: lit / now.length };
+  });
+  expect(same.lit).toBeGreaterThan(0.3); expect(same.differ).toBe(0);
+  await page.evaluate(() => (window as any).__aural.stepFrames(0));
   expect(errors).toEqual([]);
 });
 

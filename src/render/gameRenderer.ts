@@ -82,6 +82,9 @@ export class GameRenderer {
   hurt = 0;
   lowHealth = 0;
   private holdResolve = false;
+  private reallyBind: (t: GLenum, f: WebGLFramebuffer | null) => void = () => {};
+  /** draws the world and the gun with that switch in between, as it was (a test compares the two pictures) */
+  apart = false;
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
@@ -134,8 +137,8 @@ export class GameRenderer {
     const blit = gl.blitFramebuffer.bind(gl), inval = gl.invalidateFramebuffer?.bind(gl);
     (gl as any).blitFramebuffer = (...a: Parameters<typeof gl.blitFramebuffer>) => { if (!this.holdResolve) { this.resolves++; blit(...a); } };
     if (inval) (gl as any).invalidateFramebuffer = (t: GLenum, att: GLenum[]) => { if (!this.holdResolve) inval(t, att); };
-    const bind = gl.bindFramebuffer.bind(gl);
-    (gl as any).bindFramebuffer = (t: GLenum, f: WebGLFramebuffer | null) => { if (!this.holdResolve || t === gl.FRAMEBUFFER) bind(t, f); };
+    this.reallyBind = gl.bindFramebuffer.bind(gl);
+    (gl as any).bindFramebuffer = (t: GLenum, f: WebGLFramebuffer | null) => { if (!this.holdResolve || this.apart || t === gl.FRAMEBUFFER) this.reallyBind(t, f); };
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
     this.rendererName = 'WebGL2';
