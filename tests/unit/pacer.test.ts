@@ -79,4 +79,44 @@ describe('frame pacing', () => {
       expect(back, `back ${share} ${off}`).toBeLessThan(10);
     }
   });
+
+  it('a callback that comes late on its own, the next one early: the world and the view go on evenly', () => {
+    for (const late of [25, 26, 28, 30]) {
+      const p = new Pacer(), frames = [...Array(120).fill(T), late, 2 * T - late, ...Array(60).fill(T)];
+      let acc = 0, now = 0, was = 0;
+      for (const [i, dt] of frames.entries()) {
+        const step = p.step(dt, T, true, acc), shown = (now += dt) - p.behind; acc = (acc + step) % T;
+        // (it used to be 33 ms on the late one and 14.6 on the next ones, and the view was read 14 ms ahead of time)
+        if (i > 60) for (const [what, ms] of [['world', step], ['view', shown - was]] as const) {
+          expect(ms, `${what}, ${late} ms, frame ${i - 120}`).toBeGreaterThan(T * 0.89);
+          expect(ms, `${what}, ${late} ms, frame ${i - 120}`).toBeLessThan(T * 1.16);
+        }
+        was = shown;
+      }
+    }
+  });
+
+  it('two real matches of an iPhone 15: late callbacks move nothing, lost refreshes are made up, the clock stays right', () => {
+    // 29 Dec 2026, the same map: on High 70 refreshes were lost, a few ms at a time, on Medium 3; single callbacks came late by about 11 ms in both
+    const high = [3.5, 4.2, 4.6, 7.1, 11.3, 11.7, 12, 14, 14.6, 14.9, 15.3, 16.1, 22.5, 23.1, 23.5, 25.6, 26.1, 26.7, 27.1, 28, 29.4, 29.8, 31.3, 32.9, 35.2, 36.1, 36.6, 38.3, 40.6, 43.3, 45.6, 46.5, 46.9, 47.5, 48.1, 48.5, 50.6, 51.1, 52.9, 54.9, 55.4, 59.1, 59.5];
+    const highLate = [0.87, 7.64, 12.84, 15.69, 19.48, 25.0, 28.42, 29.02, 31.8, 38.8, 40.0, 43.95, 47.2];
+    const medium = [56.7, 58.3, 59.7], mediumLate = [1.31, 2.11, 2.99, 5.65, 6.4, 15.45, 16.72, 18.09, 19.91, 20.42, 21.13, 21.83, 23.51, 24.47, 25.29, 27.27, 29.4, 38.46, 39.11, 41.12, 41.57, 45.2, 54.97];
+    for (const [name, lost, late] of [['high', high, highLate], ['medium', medium, mediumLate]] as const) {
+      const p = new Pacer(); let acc = 0, now = 0, last = 0, slid = 0, li = 0, la = 0, left = 0, game = 0, leaps = 0, drags = 0, was = 0;
+      for (let v = 1; v * T < 60000; v++) {
+        if (li < lost.length && v * T > lost[li] * 1000 && left === 0) { left = 4; li++; }
+        if (left > 0) { slid += T / 4; left--; }
+        let at = v * T + slid + 1.5 * Math.abs(Math.sin(v * 2.3));
+        if (la < late.length && v * T > late[la] * 1000 && left === 0) { at = v * T + slid + 11; la++; }
+        now = Math.round(at); const step = p.step(now - last, T, v > 60, acc); last = now; acc = (acc + step) % T; game += step;
+        const shown = now - p.behind;
+        if (v > 60) { if (step > T * 1.3 || shown - was > T * 1.3) leaps++; if (step < T * 0.93) drags++; }
+        was = shown;
+      }
+      // it was 12 leaps on High and 23 on Medium, and 60 and 117 frames that dragged
+      expect(leaps, name).toBeLessThanOrEqual(name === 'high' ? 3 : 0);
+      expect(drags, name).toBeLessThan(5);
+      expect(Math.abs(game - now), name).toBeLessThan(1.5 * T);
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import { MeshBasicMaterial } from 'three';
+import { FrameProbe } from '../debug/frameProbe';
 import { shortfall } from '../debug/shortfall';
 import type { GameRenderer } from '../render/gameRenderer';
 
@@ -45,14 +46,11 @@ export class PerfLab {
   private results: (PartResult | CostResult)[] = [];
   private costs: number[] = [];
   private dt: number[] = []; private targets: number[] = []; private js: number[] = []; private paint: number[] = []; private gpu: number[] = [];
-  private readonly ch = new MessageChannel();
-  private jsEnd = 0;
-  private sync: WebGLSync | null = null;
-  private syncAt = 0;
+  private readonly probe: FrameProbe;
   private n = 0;
 
   constructor(private readonly l: LabHooks) {
-    this.ch.port1.onmessage = (e) => (e.data === 1 ? this.afterPaint() : this.pollGpu());
+    this.probe = new FrameProbe(() => l.gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => { if (this.running) this.paint.push(ms); }, (ms) => this.gpu.push(ms));
   }
 
   /** onPart: called at the start of every part, to put the run back at its first step */
@@ -93,30 +91,10 @@ export class PerfLab {
     }
     if (this.t > SKIP_S) {
       this.dt.push(dtMs); this.targets.push(targetMs); this.js.push(jsMs);
-      this.jsEnd = performance.now();
-      this.ch.port2.postMessage(1);
       // asking the GPU costs a little itself, so only some frames are asked
-      if (this.n++ % 5 === 0 && !this.sync) {
-        const gl = this.l.gfx.renderer.getContext() as WebGL2RenderingContext;
-        this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        this.syncAt = this.jsEnd;
-        this.ch.port2.postMessage(2);
-      }
+      this.probe.drawn(this.n++ % 5 === 0);
     }
     if (this.t > SKIP_S + PART_S) this.next();
-  }
-
-  private afterPaint(): void { if (this.running) this.paint.push(performance.now() - this.jsEnd); }
-
-  private pollGpu(): void {
-    if (!this.sync) return;
-    const gl = this.l.gfx.renderer.getContext() as WebGL2RenderingContext;
-    const t = performance.now() - this.syncAt;
-    if (gl.getSyncParameter(this.sync, gl.SYNC_STATUS) === gl.SIGNALED || t > 120) {
-      if (t <= 120) this.gpu.push(t);
-      gl.deleteSync(this.sync); this.sync = null;
-    } else setTimeout(() => this.ch.port2.postMessage(2), 0);
   }
 
   private summary(id: string): PartResult {

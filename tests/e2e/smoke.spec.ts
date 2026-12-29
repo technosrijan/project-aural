@@ -1733,6 +1733,9 @@ test('smoothness: the gyro turns the view evenly, and the last minute of play ha
   expect(figures.play).toBe(true);
   // (the first second counts too, before the game knows the screen's beat)
   expect(figures.gyro.stepChangeDeg).toBeLessThan(figures.gyro.stepChangeOldWay * 0.7);
+  // how evenly the world moved, and how long the page and the graphics chip went on after a frame
+  expect(figures.worldMovedMs.leaps).toBeGreaterThanOrEqual(0);
+  expect(figures.pageAfterMs['p50 p95 p99 max'].length).toBe(4);
   await page.screenshot({ path: 'test-results/screens/smoothness-figures.png' });
   await page.locator('.bench-modal [data-a=close]').click();
   expect(errors).toEqual([]);

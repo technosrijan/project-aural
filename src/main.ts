@@ -54,6 +54,8 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import { fullScreen } from './platform/fullscreen';
+import { FrameProbe } from './debug/frameProbe';
+import { DOING } from './debug/lossCause';
 import { verdict } from './debug/shortfall';
 import { PlayLog } from './game/playLog';
 import { lines, mark, markLate, watch } from './debug/glitchLog';
@@ -265,6 +267,19 @@ function audioSettings(): void {
 const bench = new Benchmark();
 const drs = new ResolutionController();
 const pacer = new Pacer(), playLog = new PlayLog();
+const playProbe = new FrameProbe(() => gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => playLog.went(ms), (ms) => playLog.drew(ms));
+/** what is going on in this frame, for the record of play (debug/lossCause.ts) */
+const doingBits = DOING.map((_, i) => 1 << i);
+let fingersWas = 0, draggedWas = 0;
+function doingNow(speed: number): number {
+  const f = controls.activePointers, w = sim.you.w, on = (i: number, v: boolean) => (v ? doingBits[i] : 0);
+  let smoke = false; for (let i = 0; i < sim.smokes.cap; i++) if (sim.smokes.endTick[i] >= sim.tick) smoke = true;
+  const d = on(0, f > 0) | on(1, f > 1) | on(2, f !== fingersWas) | on(3, controls.lookCount !== draggedWas) | on(4, controls.gyroActive && Math.abs(controls.gyroRate) > 60)
+    | on(5, firingPrev) | on(6, fShots > 0) | on(7, fHits + fKills > 0) | on(8, enemyAgents.visibleCount + allyAgents.visibleCount > 2)
+    | on(9, controls.ads) | on(10, w.reloadT > 0) | on(11, speed > 1) | on(12, smoke);
+  fingersWas = f; draggedWas = controls.lookCount;
+  return d;
+}
 let lastShown = 0;
 
 // ---------------------------------------------------------------- graphics and frame rate to suit the phone
@@ -1408,7 +1423,7 @@ function frame(now: number): void {
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
-  if (!bench.running) playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount);
+  if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(playLog.askChip); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;

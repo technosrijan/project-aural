@@ -42,14 +42,18 @@ export class Pacer {
     this.locked = ticks >= 1 && ticks <= 2 && Math.abs(intervalMs / T - ticks) < 0.12 * ticks;
     if (!this.locked) return this.smoothed(dtMs, intervalMs);
     const iv = ticks * T;
-    // refreshes this frame covers. Only a callback that itself came most of a refresh late counts as two:
-    // when the picture misses a refresh, the callbacks slide late over a few frames instead, and counting
-    // that as two refreshes on whichever frame it added up on made the view leap (about 40 times a minute
-    // on an iPhone 15). What a frame runs over by is paid back over the next ones, too little to see.
-    // On a 120 Hz screen a slow phone's frames come a refresh and a half of ours apart (25 ms). Counting each of
-    // those as two on its own ran the clock ahead without end, up to seconds, and threw it back when the rate
-    // changed: agents died standing up and their limbs came apart. So what is already owed counts too.
-    const n = dtMs >= iv * 1.49 ? Math.max(1, Math.round((dtMs + this.carry) / iv)) : 1;
+    // refreshes this frame covers. A callback is often late on its own, by up to 13 ms, and the next one early by as
+    // much: 25 times a minute on an iPhone 15, whatever the graphics, and no refresh was lost. Counted as two, the
+    // world and the view leapt two steps on it and then dragged for a dozen frames. When a refresh really is
+    // lost, the callbacks mostly slide late over a few frames, and counting that as two on whichever frame it added
+    // up on made the same leap. So a late one counts as one, and what it runs over by is paid back over the next ones, too
+    // little to see. Two (or more) only when it came nearly two refreshes after the last.
+    // On a 120 Hz screen a slow phone's frames come a refresh and a half of ours apart (25 ms), one after another. That
+    // isn't a late callback, so once half a refresh is owed what is owed counts too: counting each of those on its own ran
+    // the clock ahead without end, up to seconds, and threw it back when the rate changed: agents died standing up and
+    // their limbs came apart.
+    const two = dtMs >= iv * 1.85 || (dtMs >= iv * 1.49 && this.carry >= iv * 0.5);
+    const n = two ? Math.max(1, Math.round((dtMs + this.carry) / iv)) : 1;
     this.carry += dtMs - n * iv;
     let pay = Math.max(-2, Math.min(2, this.carry * 0.15));
     if (Math.abs(this.carry) > iv * 1.6) pay = this.carry - Math.sign(this.carry) * iv; // more than a refresh out is not a wobble

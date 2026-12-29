@@ -16,11 +16,13 @@ export interface Shortfall {
   missed: number; pct: number;
   /** when a whole frame had been lost (s from the first), and how many of those had the game's own code run long just before */
   atS: number[]; fromCode: number;
+  /** the frames those moments fell on */
+  at: number[];
 }
 
 /** ms: every frame's time; target: what it should have taken (it can change on the way); cpu: how long the game's own code took. */
 export function shortfall(ms: ArrayLike<number>, target: ArrayLike<number>, cpu?: ArrayLike<number>): Shortfall {
-  const n = ms.length, at: { s: number; code: boolean }[] = [];
+  const n = ms.length, at: { i: number; s: number; code: boolean }[] = [];
   let due = 0, owed = 0, slow = false, t = 0;
   for (let i = 0; i < n; i++) {
     const x = ms[i] / target[i];
@@ -29,13 +31,13 @@ export function shortfall(ms: ArrayLike<number>, target: ArrayLike<number>, cpu?
     if (cpu && i && cpu[i - 1] > target[i - 1] * 0.6) slow = true;
     owed += x - 1;
     owed -= Math.sign(owed) * Math.min(LEAK, Math.abs(owed));
-    if (owed >= 0.7) { const k = Math.round(owed); owed -= k; for (let j = 0; j < k; j++) at.push({ s: +(t / 1000).toFixed(1), code: slow }); slow = false; }
+    if (owed >= 0.7) { const k = Math.round(owed); owed -= k; for (let j = 0; j < k; j++) at.push({ i, s: +(t / 1000).toFixed(1), code: slow }); slow = false; }
     else if (owed <= -0.7) { owed += 1; at.pop(); } // that one was only a late callback: the next made up for it
     else if (owed <= 0.05) slow = false;
   }
   // on a phone that falls short all the time the leak would hide a few, and there the clock is plain enough
   const byTime = Math.max(0, Math.round(due) - n), missed = byTime > n * 0.03 || Math.abs(byTime - at.length) > n * LEAK + 1 ? byTime : at.length;
-  return { missed, pct: n ? +((100 * missed) / (n + missed)).toFixed(2) : 0, atS: at.map((a) => a.s), fromCode: at.filter((a) => a.code).length };
+  return { missed, pct: n ? +((100 * missed) / (n + missed)).toFixed(2) : 0, atS: at.map((a) => a.s), at: at.map((a) => a.i), fromCode: at.filter((a) => a.code).length };
 }
 
 /** The moments in one line, at most 80 of them; several at once are counted: '3.2 14.5x4'. */
