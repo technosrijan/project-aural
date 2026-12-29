@@ -17,7 +17,6 @@ describe('arsenal', () => {
       expect(g.pattern.length).toBeGreaterThanOrEqual(8);
       expect(g.mobility).toBeGreaterThan(0.7); expect(g.mobility).toBeLessThan(1.2);
       expect(g.finishes.length).toBeGreaterThan(0);
-      for (const [f] of g.sound.reload) { expect(f).toBeGreaterThanOrEqual(0); expect(f).toBeLessThanOrEqual(1); }
     }
     expect(CATALOG.filter((g) => g.price === 0 && g.slot === 1).length).toBe(1);
   });

@@ -20,6 +20,8 @@ OUT = ROOT / 'public/guns'
 PACK = os.environ.get('GLTFPACK', 'gltfpack')
 FACTS = ROOT / 'src/arsenal/guns.gen.json'
 TP_SCALE = 0.72
+# the solid parts a gun can have: cover and belt on the machine gun, the revolver's rounds, a cocking handle
+MOVING = ('body', 'mag', 'action', 'cover', 'belt', 'rounds', 'handle')
 
 
 def glb(nodes, path):
@@ -54,7 +56,7 @@ def first_person(key):
     g = armory.GUNS[key]()
     parts = g.finish()
     nodes = {}
-    for b in ('body', 'mag', 'action', 'decal', 'lens'):
+    for b in (*MOVING, 'decal', 'lens'):
         if b not in parts: continue
         p = parts[b]
         col = np.stack([p['slot'] / 255, np.clip(p['shade'] / 2, 0, 1), p['edge'], p['ao']], 1)
@@ -94,7 +96,7 @@ def low(key):
     finally: kit.LOW = False
     tab = palette.looks(key); lin = np.array([palette.lin(s['color']) for s in tab]); glow = np.array([s['glow'] for s in tab])
     P, N, C, I = [], [], [], []; n = 0
-    for b in ('body', 'mag', 'action'):
+    for b in MOVING:
         if b not in parts: continue
         p = parts[b]
         c = lin[p['slot']] * (p['shade'] * (0.45 + 0.55 * p['ao']))[:, None]

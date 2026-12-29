@@ -13,7 +13,7 @@ import type { Action, V3 } from '../arsenal/gunFacts';
  */
 export interface GunAsset {
   id: number;
-  /** one geometry per moving part: body, mag, action, plus the sight's glass (lens) and the marks on its skin (decal) */
+  /** one geometry per part (GUN_PARTS) */
   parts: Map<string, { geometry: BufferGeometry; position: V3; scale: V3 }>;
   sightY: number;
   muzzle: V3;
@@ -25,6 +25,12 @@ export interface GunAsset {
   hold?: 'wrap';
   points: Record<string, number[]>;
 }
+
+/**
+ * Everything a gun can be made of: its solid parts (cover and belt on the machine gun, the revolver's
+ * rounds and a cocking handle are the rare ones), the marks on its skin and the glass in its sight.
+ */
+export const GUN_PARTS = ['body', 'mag', 'action', 'cover', 'belt', 'rounds', 'handle', 'decal', 'lens'] as const;
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const base = (import.meta as any).env?.BASE_URL ?? '/';

@@ -1,7 +1,7 @@
 import {
   Box3, DirectionalLight, Euler, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3,
 } from 'three';
-import { gunLibrary, partMesh } from './gunLibrary';
+import { GUN_PARTS, gunLibrary, partMesh } from './gunLibrary';
 import { gunMaterial, type GunMaterial } from './gunMaterial';
 import { gunStudio } from './gunStudio';
 import { finished } from './finished';
@@ -71,7 +71,7 @@ export class GunPreview {
     void gunLibrary.load(gun).then((a) => {
       if (this.want !== gun) return;
       this.holder.clear();
-      for (const name of ['body', 'mag', 'action', 'decal', 'lens']) {
+      for (const name of GUN_PARTS) {
         const p = a.parts.get(name);
         if (!p) continue;
         const { holder, mesh } = partMesh(p, name === 'lens' ? this.glass : name === 'decal' ? this.decalMat : this.mat);

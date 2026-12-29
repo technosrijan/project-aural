@@ -1,5 +1,5 @@
 {
- "hash": "3c7301da",
+ "hash": "724accf7",
  "files": {
   "rifle": {
    "parts": [
@@ -27,11 +27,12 @@
     "body",
     "mag",
     "action",
+    "handle",
     "decal",
     "lens"
    ],
-   "tris": 20529,
-   "bytes": 140632
+   "tris": 20546,
+   "bytes": 141624
   },
   "shotgun": {
    "parts": [
@@ -76,10 +77,11 @@
    "parts": [
     "body",
     "action",
+    "rounds",
     "decal"
    ],
-   "tris": 10687,
-   "bytes": 74088
+   "tris": 11145,
+   "bytes": 77300
   },
   "rattler": {
    "parts": [
@@ -150,11 +152,13 @@
     "body",
     "mag",
     "action",
+    "cover",
+    "belt",
     "decal",
     "lens"
    ],
-   "tris": 25221,
-   "bytes": 168192
+   "tris": 26835,
+   "bytes": 179808
   }
  }
 }
