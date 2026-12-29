@@ -85,18 +85,22 @@ body.in-match .c-score { display: none; }
   border: 0; background: var(--fr) 50% / 100% 100% no-repeat; }
 .hud-btn > span { pointer-events: none; }
 .hud-btn > .hud-icon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
-.hud-icon svg { width: 46%; height: 46%; filter: drop-shadow(0 0 1.2px rgba(4, 7, 12, 0.9)); overflow: visible; }
+.hud-icon svg { width: 60%; height: 60%; filter: drop-shadow(0 0 1.2px rgba(4, 7, 12, 0.9)); overflow: visible; }
 .hud-btn.pressed { background-image: var(--fr-down); color: #0b1017; }
 .hud-btn.pressed .hud-icon svg { filter: none; }
 .hud-btn.on { background-image: var(--fr-on); color: var(--gold); }
-.hud-btn.off { background-image: var(--fr-off); color: rgba(236, 244, 255, 0.58); }
-.hud-btn.idle { color: rgba(236, 244, 255, 0.78); }
-.hud-btn.off::after { content: ''; position: absolute; left: 26%; right: 26%; top: calc(50% - 1px); height: 2px; background: rgba(236, 244, 255, 0.6); transform: rotate(-45deg); }
+/* faded as one drawing: a see-through colour would show where its parts overlap */
+.hud-btn.off { background-image: var(--fr-off); }
+.hud-btn.off > .hud-icon { opacity: 0.6; }
+.hud-btn.idle > .hud-icon { opacity: 0.8; }
+/* the line through an empty one runs in a clean gap cut out of the drawing */
+.hud-btn.off > .hud-icon { -webkit-mask: linear-gradient(to bottom right, #000 calc(50% - 3.2px), transparent 0 calc(50% + 3.2px), #000 0); mask: linear-gradient(to bottom right, #000 calc(50% - 3.2px), transparent 0 calc(50% + 3.2px), #000 0); }
+.hud-btn.off::after { content: ''; position: absolute; left: 13%; right: 13%; top: calc(50% - 1px); height: 2px; background: rgba(236, 244, 255, 0.72); transform: rotate(-45deg); }
 /* aim and fire: circles, the strongest marks on the screen */
 .hud-fire, .hud-fireLeft, .hud-ads, .hud-joystick { border-radius: 50%; }
 .hud-fire, .hud-fireLeft, .hud-ads { background: rgba(9, 13, 20, 0.36); box-shadow: inset 0 0 0 1.6px rgba(236, 244, 255, 0.78), inset 0 0 0 2.8px rgba(4, 7, 12, 0.3); }
 .hud-fire .hud-icon svg, .hud-fireLeft .hud-icon svg { width: 42%; height: 42%; }
-.hud-ads .hud-icon svg { width: 56%; height: 56%; }
+.hud-ads .hud-icon svg { width: 44%; height: 44%; }
 .hud-fire.pressed, .hud-fireLeft.pressed, .hud-ads.pressed { background: rgba(240, 246, 255, 0.9); color: #0b1017; }
 .hud-ads.on { background: rgba(70, 50, 8, 0.52); box-shadow: inset 0 0 0 2.4px var(--gold), inset 0 0 0 3.6px rgba(4, 7, 12, 0.3); color: var(--gold); }
 /* what is left in the magazine, as a ring outside the fire buttons */
@@ -111,15 +115,16 @@ body.in-match .c-score { display: none; }
 .hud-ability.on { --gold: var(--ally); }
 .hud-badge { position: absolute; left: 0; right: 0; top: 14%; display: flex; justify-content: center; gap: 3px; pointer-events: none; font: 700 10px/1 var(--display); color: var(--ally); }
 .hud-badge u { width: 9px; height: 4px; background: var(--ally); box-shadow: 0 0 0 1px rgba(4, 7, 12, 0.5); }
-.hud-ability .hud-icon { transform: translateY(7%); }
-/* swap shows the gun it brings up */
-.hud-swap > .gm { --h: 15px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.9); display: none; pointer-events: none; }
+.hud-ability .hud-icon svg { width: 56%; height: 56%; transform: translateY(12%); }
+.hud-swap .hud-icon svg { width: 62%; height: 62%; }
+/* swap shows the gun it brings up, over the two arrows */
+.hud-swap > .gm { --h: 1.24em; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none; pointer-events: none; }
 .hud-swap.has-gun > .gm { display: block; }
-.hud-swap.has-gun > .hud-icon { visibility: hidden; }
+.hud-swap.has-gun .own { visibility: hidden; }
 .hud-swap.pressed > .gm { filter: invert(1) brightness(0.3); }
 /* tools: no frame, so they never read as part of the fight */
 .hud-settings, .hud-debug { background: none; opacity: 0.8; }
-.hud-settings .hud-icon svg, .hud-debug .hud-icon svg { width: 56%; height: 56%; }
+.hud-settings .hud-icon svg, .hud-debug .hud-icon svg { width: 58%; height: 58%; }
 .hud-settings.pressed, .hud-debug.pressed { background: var(--fr-down) 50% / 100% 100% no-repeat; }
 .hud-soon { display: none; }
 /* the stick */
