@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 // real touches on the real buttons, with the frames turned by hand so a slow machine sees what a phone does
+// full magazines (src/arsenal/catalog.ts)
+const TEMPEST = 28, LONGSHOT = 4, BULWARK = 6;
+
 test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the buttons as they were', async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
@@ -30,7 +33,7 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   // as it always was: off by default, and fire is only fire
   expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('off');
   await gun('Tempest');
-  expect(await play('+ fire', 2)).toMatchObject({ mag: 24, ads: false });
+  expect(await play('+ fire', 2)).toMatchObject({ mag: TEMPEST - 1, ads: false });
   await play('- fire', 20);
 
   // the setting is in Controls
@@ -44,22 +47,22 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
 
   // a rifle: the sights first, then the shots; let go, and they are on their way down in the very next frame
   await gun('Tempest');
-  expect(await play('+ fire', 3)).toMatchObject({ mag: 25, ads: true });
+  expect(await play('+ fire', 3)).toMatchObject({ mag: TEMPEST, ads: true });
   const spray = await play(30);
-  expect(spray.mag).toBeLessThan(23); expect(spray.ads).toBe(true);
+  expect(spray.mag).toBeLessThan(TEMPEST - 2); expect(spray.ads).toBe(true);
   expect((await play('- fire', 1)).ads).toBe(false);
   expect(await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(9); return a.vm.adsWeight; })).toBe(0);
   // quick taps from the hip: each gives its shot, however short, and leaves no sights up
   for (const n of [1, 3, 5]) {
     await gun('Tempest');
-    expect(await play('+ fire', n, '- fire', 3)).toMatchObject({ mag: 24, ads: false });
+    expect(await play('+ fire', n, '- fire', 3)).toMatchObject({ mag: TEMPEST - 1, ads: false });
   }
   // tapped faster than the gun can fire: the second shot still comes, aimed
   await gun('Tempest');
-  expect(await play('+ fire', 1, '- fire', 1, '+ fire', 1, '- fire', 12)).toMatchObject({ mag: 23, ads: false });
+  expect(await play('+ fire', 1, '- fire', 1, '+ fire', 1, '- fire', 12)).toMatchObject({ mag: TEMPEST - 2, ads: false });
   // the left one is still only a fire button, and with both down the gun never waits
   await gun('Tempest');
-  expect(await play('+ fireLeft', 2)).toMatchObject({ mag: 24, ads: false });
+  expect(await play('+ fireLeft', 2)).toMatchObject({ mag: TEMPEST - 1, ads: false });
   expect((await play('+ fire', 3)).ads).toBe(true);
   expect((await play('- fireLeft', '- fire', 30)).ads).toBe(false);
   // whoever was aiming with the aim button still is, in every mode of it
@@ -67,7 +70,7 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
     await set('right', mode); await gun('Tempest');
     // (down and up in one go: on a slow machine a tap over two calls is a long press)
     if (mode === 'hold') await play('+ ads'); else await play('+ ads', '- ads');
-    expect(await play(20, '+ fire', 2)).toMatchObject({ mag: 24, ads: true });
+    expect(await play(20, '+ fire', 2)).toMatchObject({ mag: TEMPEST - 1, ads: true });
     expect((await play('- fire', 40)).ads).toBe(true);
     if (mode === 'hold') await play('- ads'); else await play('+ ads', '- ads');
     expect((await play(4)).ads).toBe(false);
@@ -92,20 +95,20 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
 
   // a sniper: hold to scope in, let go to shoot; the aim button calls it off, and so does a reload
   await gun('Longshot');
-  expect(await play('+ fire', 40)).toMatchObject({ mag: 5, ads: true });
+  expect(await play('+ fire', 40)).toMatchObject({ mag: LONGSHOT, ads: true });
   await page.evaluate(() => { const a = (window as any).__aural; a.gfx.forceScale = 0; a.stepFrames(2); });
   await page.screenshot({ path: 'test-results/screens/fire-aims-scope.png' });
   await page.evaluate(() => { (window as any).__aural.gfx.forceScale = 0.15; });
-  expect(await play('- fire', 2)).toMatchObject({ mag: 4 });
+  expect(await play('- fire', 2)).toMatchObject({ mag: LONGSHOT - 1 });
   expect((await play(30)).ads).toBe(false);
   for (const off of ['ads', 'reload']) {
-    await gun('Longshot', 4);
+    await gun('Longshot', LONGSHOT - 1); // (a full gun has nothing to reload)
     await play('+ fire', 30, `+ ${off}`, `- ${off}`, 5);
-    expect(await play('- fire', 30)).toMatchObject({ mag: 4, ads: false });
+    expect(await play('- fire', 30)).toMatchObject({ mag: LONGSHOT - 1, ads: false });
   }
   // a shotgun fires on the press, from the hip
   await gun('Bulwark');
-  expect(await play('+ fire', 2)).toMatchObject({ mag: 5, ads: false });
+  expect(await play('+ fire', 2)).toMatchObject({ mag: BULWARK - 1, ads: false });
   await play('- fire', 5);
   expect(errors).toEqual([]);
 });
