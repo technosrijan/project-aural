@@ -241,6 +241,9 @@ function boughtInSlot(L: Loadout, slot: number): Item {
   return Item.None;
 }
 
+/** what a bot wants left over before it goes for the cheap rifle: without it, losing squads have rifles more often and Easy gets harder */
+const BOT_KEEPS = 100;
+
 /** How a bot spends at the start of a buy phase. */
 export function botBuy(sim: Sim, a: Actor): void {
   const c = a.load.credits;
@@ -258,7 +261,7 @@ export function botBuy(sim: Sim, a: Actor): void {
     applyBuy(sim, a, [Item.Rifle, gunItem('saber'), Item.Rifle, gunItem('verdict'), gunItem('anvil')][taste % 5]);
     if (a.load.credits >= heavy) applyBuy(sim, a, Item.HeavyShield);
     else applyBuy(sim, a, Item.LightShield);
-  } else if (!a.w.has(0) && c >= cost('quill') + light && later) {
+  } else if (!a.w.has(0) && c >= cost('quill') + light + BOT_KEEPS && later) {
     applyBuy(sim, a, gunItem('quill'));
     applyBuy(sim, a, Item.LightShield);
   } else if (!a.w.has(0) && c >= cost('shotgun') && later) {
