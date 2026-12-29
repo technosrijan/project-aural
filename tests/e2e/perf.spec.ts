@@ -14,7 +14,7 @@ test('scripted benchmark run', async ({ page }) => {
   console.log('BENCH', JSON.stringify(result));
   // CI renders on a software GPU at under 1 fps (a texture decode on the other core costs it a frame or
   // two), so this only checks that the loop kept running; real numbers come from the iPhone
-  expect(result.frames).toBeGreaterThan(6);
+  expect(result.frames).toBeGreaterThan(5); // (one fewer than it draws: the first one's time began before the run)
   expect(Number.isFinite(result.p95Ms)).toBe(true);
   // the aim is named as one, and lost frames are counted from time: this machine loses nearly all of them, and the card says so
   expect(result.aimFps).toBeGreaterThanOrEqual(30); expect(result.lockedFps).toBeUndefined();
