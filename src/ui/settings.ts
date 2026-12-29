@@ -582,7 +582,7 @@ export class SettingsScreen {
               ['bloomPerShot', 'Spread per shot', 0, 2, 0.01, '°'], ['bloomMax', 'Most added spread', 0, 8, 0.1, '°'], ['recoilScale', 'Recoil size', 0, 2, 0.05, '×'],
               ['recoilRecovery', 'Recoil recovery', 1, 20, 0.5, ''], ['adsSpreadMult', 'Aimed spread', 0.2, 1, 0.05, '×'], ['adsRecoilMult', 'Aimed recoil', 0.2, 1, 0.05, '×'],
             ] as [string, string, number, number, number, string][])
-              .filter(([k]) => typeof (t.weapons as any)[spec.key]?.[k] === 'number')
+              .filter(([k]) => typeof (t.weapons as any)[spec.key]?.[k] === 'number' && !(k === 'reloadMs' && spec.shells))
               .map(([k, label, min, max, step, u]): Slider => ({ kind: 'slider', id: `w-${spec.key}-${k}`, label, paths: [`weapons.${spec.key}.${k}`], min, max: Math.max(max, Math.ceil((t.weapons as any)[spec.key][k] * 1.25)), step, fmt: (v) => `${+v.toFixed(2)}${u ? ' ' + u : ''}` })),
           ]),
         ],

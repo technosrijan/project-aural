@@ -132,14 +132,19 @@ function levelHead(body: Object3D, clips: Map<string, AnimationClip>): Quaternio
 
 /** Where a gun is held, from its own model's points (scripts/guns), in the third-person gun's space: grip at the origin, muzzle toward +z. */
 /** When a gun's reload has the left hand at the magazine (or the tube), as fractions of it, from the sounds it makes there. */
-const VISITS: number[][] = [];
-const visits = (gun: number): number[] => VISITS[gun] ??= (() => {
-  const g = CATALOG[gun], t = (g ? RELOADS[g.key](true, g.stats.mag).beats : []).filter((b) => b.sfx === 'magOut' || b.sfx === 'magIn' || b.sfx === 'shellIn').map((b) => b.t);
+const VISITS = new Map<number, number[]>();
+/** of: how many shells, for a gun that takes them one at a time */
+const visits = (gun: number, of: number, empty: boolean, seconds: number): number[] => {
+  const id = gun * 256 + of * 2 + (empty ? 1 : 0), had = VISITS.get(id);
+  if (had) return had;
+  const g = CATALOG[gun], t = (g ? RELOADS[g.key](of ? empty : true, of || g.stats.mag).beats : []).filter((b) => b.sfx === 'magOut' || b.sfx === 'magIn' || b.sfx === 'shellIn').map((b) => b.t);
   // shells pushed in quickly one after another are fetched a few at a time
   const trips: number[] = [];
-  for (const v of t) if (!trips.length || v - trips[trips.length - 1] > 0.17) trips.push(v);
-  return trips.length > 1 ? trips : [0.18, 0.6];
-})();
+  for (const v of t) if (!trips.length || v - trips[trips.length - 1] > (of ? 0.6 / seconds : 0.17)) trips.push(v);
+  const out = trips.length > 1 || of ? trips : [0.18, 0.6];
+  VISITS.set(id, out);
+  return out;
+};
 
 export interface Hold { left: Vector3; mag: Vector3; butt: Vector3; pistol: boolean }
 /** the third-person models are drawn a little smaller than the first-person ones (bake.py's TP_SCALE) */
@@ -536,7 +541,7 @@ export class Agent {
     const L = V1.copy(g.left).multiplyScalar(SIZE);
     if (rel >= 0) {
       // in step with your own hands' reload of the same gun: at the magazine when it comes out and goes in, at the belt in between
-      const when = visits(this.gunKind), n = when.length - 1;
+      const when = visits(this.gunKind, a.w.shellsOf, a.w.reloadEmpty, a.w.reloadTotal), n = when.length - 1;
       const toMag = smooth(rel, when[0] - 0.13, when[0] - 0.01) * (1 - smooth(rel, when[n] + 0.03, when[n] + 0.17));
       let toBelt = 0;
       for (let i = 0; i < n; i++) { const d = when[i + 1] - when[i]; toBelt = Math.max(toBelt, smooth(rel, when[i] + d * 0.08, when[i] + d * 0.4) * (1 - smooth(rel, when[i] + d * 0.6, when[i] + d * 0.94))); }

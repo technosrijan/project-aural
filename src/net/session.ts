@@ -515,8 +515,8 @@ export class ClientSession {
     const settle = this.settle || (mySlot & S_BOT) !== 0;
     this.settle = (mySlot & S_BOT) !== 0;
     if (settle) { w.slot = mySlot & 1; w.reloadT = 0; w.equipT = 0; this.forceSnap = true; }
-    // ammo: the host's count, unless your gun is mid-string or reloading (then yours is newer)
-    if (settle || invChanged || (w.reloadT === 0 && w.equipT === 0 && w.sinceShot > 0.35)) {
+    // ammo: the host's count, unless your gun is mid-string, reloading or just loaded (then yours is newer)
+    if (settle || invChanged || (w.reloadT === 0 && w.equipT === 0 && w.sinceShot > 0.35 && w.sinceLoad > 0.35)) {
       w.mag[0] = mag0; w.mag[1] = mag1; w.reserve[0] = res0; w.reserve[1] = res1;
     }
     if (alive && !this.wasAlive) {

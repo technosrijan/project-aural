@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BTN_FIRE, Sim, TICK_RATE, makeCommand } from '../../src/sim/sim';
+import { BTN_FIRE, BTN_RELOAD, Sim, TICK_RATE, makeCommand } from '../../src/sim/sim';
 import { defaultTuning } from '../../src/config/tuning';
 import { RULES_DEFAULTS } from '../../src/sim/match';
 import { GUN_IDS } from '../../src/arsenal/catalog';
@@ -142,5 +142,29 @@ describe('multiplayer netcode', () => {
     expect(host.actors[1].load.credits).toBeLessThan(before);
     expect(guest.you.load.credits).toBe(host.actors[1].load.credits);
     expect(host.actors[1].load.shield).toBeGreaterThan(0);
+  });
+
+  it('a gun loaded shell by shell: both phones count the same shells, and the count on yours never steps back', () => {
+    for (const [delay, loss] of [[2, 0], [6, 0.05]]) {
+      const { host, guest, tick } = pair(delay, loss);
+      for (let i = 0; i < 90; i++) tick({});
+      const mine = guest.you.w, theirs = host.actors[1].w;
+      for (const [sim, a] of [[guest, guest.you], [host, host.actors[1]]] as const) { a.w.owned |= 1; a.w.gun[0] = 3; a.w.slot = 0; sim.refillGuns(a); a.w.equipT = 0; a.w.mag[0] = 1; }
+      host.actors[0].s.pos.y += 40; // out of the way
+      for (let i = 0; i < 30; i++) tick({});
+      expect([mine.mag[0], theirs.mag[0]]).toEqual([1, 1]);
+      let most = 1, i = 0;
+      const load = (ticks: number, buttons = 0) => { for (let k = 0; k < ticks; k++, i++) { tick({ buttons: k < 3 ? buttons : 0 }); expect(mine.mag[0], `tick ${i}`).toBeGreaterThanOrEqual(most); most = mine.mag[0]; } };
+      load(Math.round(1.3 * TICK_RATE), BTN_RELOAD);
+      expect(mine.mag[0]).toBe(3);
+      // the trigger: one shot out, on both
+      for (let k = 0; k < 24; k++) tick({ buttons: k < 3 ? BTN_FIRE : 0 });
+      expect([mine.mag[0], mine.reloading]).toEqual([2, false]);
+      for (let k = 0; k < 60; k++) tick({});
+      expect([mine.mag[0], theirs.mag[0], theirs.reloading]).toEqual([2, 2, false]);
+      // and all the way
+      most = 2; load(Math.round(3.5 * TICK_RATE), BTN_RELOAD);
+      expect([mine.mag[0], theirs.mag[0]]).toEqual([6, 6]);
+    }
   });
 });

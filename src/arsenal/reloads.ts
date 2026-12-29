@@ -8,6 +8,7 @@
  * hitting home, a bolt slamming shut).
  */
 import type { ReloadSfx } from './catalog';
+import { BULWARK_SHELLS, shellsMs } from './shells';
 
 export type V3 = [number, number, number];
 /** what a place is measured from: the gun, the eye, the left hand, or a moving part by name; rest: a hand's own grip on the gun */
@@ -64,12 +65,19 @@ const onMag = (m: Mag, dy = 0, r: V3 = [0, 0, 0]): { p: V3; r: V3 } => {
 const magBox = (m: Mag): { c: V3; h: V3; r: V3 } => ({ c: m.at, h: [m.w / 2, m.len / 2, m.d / 2], r: [m.rake, 0, 0] });
 /** a hand's place that puts a point of it (in its own space) on a point of the gun, pitched up by a */
 const setTo = (hand: V3, to: V3, a: number): { p: V3; r: V3 } => { const c = Math.cos(a * rad), s = Math.sin(a * rad); return { p: [to[0] - hand[0], to[1] - (hand[1] * c - hand[2] * s), to[2] - (hand[1] * s + hand[2] * c)], r: [a, 0, 0] }; };
+/** the same, and then turned about the barrel's line by b */
+const turnedTo = (hand: V3, to: V3, a: number, b: number): { p: V3; r: V3 } => {
+  const c = Math.cos(a * rad), s = Math.sin(a * rad), C = Math.cos(b * rad), S = Math.sin(b * rad), y = hand[1] * c - hand[2] * s, z = hand[1] * s + hand[2] * c;
+  return { p: [to[0] - (hand[0] * C - y * S), to[1] - (hand[0] * S + y * C), to[2] - z], r: [Math.asin(C * s) / rad, Math.atan2(S * s, c) / rad, Math.atan2(S, C * c) / rad] };
+};
 /** the left hand on the back of a slide or a cover: palm on its left side, fingers up and over; z along it, its top, half its width */
 const overTop = (z: number, top: number, half: number, a = 66): { p: V3; r: V3 } => setTo([-.0246, -.0135, -.029], [-half, top, z], a);
 /** let go here: the same place on the gun, after the part under it was drawn back by d */
 const drawn = <T extends { p: V3 }>(k: T, d: number): T => ({ ...k, p: [k.p[0], k.p[1], k.p[2] + d] });
 /** the middle of a shell at the fingertips, in the hand's own space */
 const SHELL: V3 = [-.004, -.010, -.094];
+/** a shotgun shell's back end, pinched between the thumb and the first two fingers, its nose sticking out past them */
+const PINCH: V3 = [-.006, .014, -.092];
 /** a shut fist against the gun's left side, the back of the hand up: it hits with the side of the first knuckle */
 const knock = (x: number, y: number, z: number, a = 24, roll = -42): { p: V3; r: V3; hand: string } => {
   const c = Math.cos(roll * rad), n = Math.sin(roll * rad), h: V3 = [-.018, .0245, -.034];
@@ -262,33 +270,39 @@ function flicker(empty: boolean): Reload {
   };
 }
 
-/** Bulwark: a shell a stroke, as many as are missing, each thumbed up from the palm and pushed forward into the tube; with only a few to go in, the hand drops for the next. From empty, the pump is worked at the end. */
-function bulwark(empty: boolean, need = 6): Reload {
-  const n = Math.max(1, Math.min(6, need)), t0 = .13, t1 = empty ? .69 : .83, tp = t1 + .06, L = (t1 - t0) / n;
-  // back: how far the hand drops between two shells
-  const back = Math.max(.03, Math.min(.2, (L - .1) * 1.3)), A = 78;
-  const left: HandKey[] = [{ t: 0, on: 'rest' }], loose: Loose[] = [], beats: Beat[] = [], gun: GunKey[] = [{ t: 0 }, { t: .13, p: [-.03, .10, -.10], r: [14, 28, -44] }];
-  const hand = (y: number, z: number, x = 0): { p: V3; r: V3; hand: string } => ({ ...setTo(SHELL, [x, y, z], A), hand: 'shell' });
+/** Bulwark: laid across the view with its loading port to the eye, and fed a shell at a time: each comes up at the fingertips, nose first, and is pushed into the tube. From empty, the pump is drawn back before the first and slammed shut after the last. Its times are the simulation's (shells.ts). */
+function bulwark(empty: boolean, need?: number): Reload {
+  const S = BULWARK_SHELLS, n = Math.max(1, need ?? 6), T = shellsMs(S, n, empty) / 1000, s = (sec: number): number => sec / T;
+  const t0 = (S.first + (empty ? S.open : 0)) / 1000, each = S.each / 1000, home = S.home / 1000, t1 = t0 + n * each, A = 74;
+  const left: HandKey[] = [{ t: 0, on: 'rest' }], loose: Loose[] = [], beats: Beat[] = [];
+  // the hand that has a shell's back end at a place in the gun
+  const hand = (y: number, z: number, x = 0): { p: V3; r: V3; hand: string } => ({ ...turnedTo(PINCH, [x, y, z], A, 38), hand: 'pinch' });
+  const out = s(t0 - .01);
+  if (empty) left.push({ t: s(.06), on: 'action', home: true }, { t: s(.23), on: 'action', home: true });
+  // on its way back to the pump it passes under it
+  const under = (z: number): { p: V3; r: V3; hand: string; f: 1 } => ({ p: [-.012, -.105, -.19 + z], r: [20, -20, 62], hand: 'open', f: 1 });
+  const low = hand(-.135, .045, .085);
+  left.push({ t: out, ...low, f: 1 });
   for (let i = 0; i < n; i++) {
-    const k = (x: number): number => t0 + (i + x) * L;
-    if (i === 0 || back > .12) left.push({ t: k(i ? .02 : -.5 * .2), ...hand(-.05 - back, .02, -back * .6), f: 1 });
-    left.push({ t: k(.45), ...hand(-.052, -.012), f: 1 }, { t: k(.8), ...hand(-.036, -.052), f: 2 }, ...(i < n - 1 ? [{ t: k(.98), ...hand(-.05 - back * .8, -.01, -back * .5), f: 1 as const }] : [{ t: k(.92), ...hand(-.045, -.045) }]));
-    // up out of the palm, set to the mouth, pushed in
-    const inHand = (d: number): { p: V3; r: V3 } => ({ p: [SHELL[0], SHELL[1] - d * 0 + .026, SHELL[2] + d], r: [-A, 0, 0] });
-    loose.push({ what: 'shell', keys: [{ t: Math.max(.002, k(i ? .0 : -.3)), on: 'left', ...inHand(.03) }, { t: k(.3), on: 'left', ...inHand(0) }, { t: k(.5), on: 'left', ...inHand(0) }, { t: k(.8), p: [0, -.0215, -.070], r: [2, 0, 0], f: 2 }, { t: k(.8) + .002, hide: true }] });
-    beats.push({ t: k(.8) - .003, sfx: 'shellIn', knock: [0, .45, .1, .25, .15] });
+    const at = (sec: number): number => s(t0 + i * each + sec);
+    if (i) left.push({ t: at(0), ...low, f: 1 });
+    left.push({ t: at(.17), ...hand(-.052, .002), f: 1 }, { t: at(home), ...hand(-.036, -.072), f: 2 });
+    const inHand: Key = { t: 0, on: 'left', p: PINCH, r: [-A, 0, 0] };
+    loose.push({ what: 'shell', keys: [{ ...inHand, t: Math.max(.001, at(0)) }, { ...inHand, t: at(.17) }, { t: at(home), p: [0, -.0205, -.098], f: 2 }, { t: at(home) + .001, hide: true }] });
+    beats.push({ t: at(home) - .002, sfx: 'shellIn', knock: [0, .45, .1, .25, .15] });
   }
-  gun.push({ t: t1 - .01, p: [-.03, .105, -.10], r: [15, 28, -44] });
+  const pose = { p: [-.092, .087, .055] as V3, r: [5, 46, -66] as V3 };
+  const gun: GunKey[] = [{ t: 0 }, { t: s(t0 + .06), ...pose }, { t: s(t1 - .06), p: [pose.p[0], pose.p[1] + .004, pose.p[2]], r: [pose.r[0] + 1, pose.r[1], pose.r[2]] }];
+  const action: Key[] = [{ t: 0 }];
   if (empty) {
-    left.push({ t: tp + .035, on: 'action', home: true }, { t: .91, on: 'action', home: true });
-    gun.push({ t: tp + .03, p: [-.05, .07, -.03], r: [4, 8, -16] }, { t: tp + .085, p: [-.05, .06, .0], r: [8, 8, -20] }, { t: tp + .135, p: [-.05, .065, -.035], r: [2, 7, -14] });
-    beats.push({ t: tp + .042, sfx: 'pumpBack', knock: [.2, .5, 0, -.5, 0] }, { t: tp + .098, sfx: 'pumpFwd', knock: [-.5, -.8, 0, .6, 0] });
-  } else left.push({ t: .97, on: 'rest' });
-  left.push({ t: 1, on: 'rest' }); gun.push({ t: 1 });
-  return {
-    gun, left, loose, beats, pivots: {}, boxes: {},
-    parts: { action: empty ? [{ t: 0 }, { t: tp + .04 }, { t: tp + .08, p: [0, 0, .075] }, { t: tp + .092, p: [0, 0, .075] }, { t: tp + .125, f: 2 }, { t: 1 }] : [{ t: 0 }] },
-  };
+    const shut = t1 + S.close / 1000;
+    action.push({ t: s(.06) }, { t: s(.19), p: [0, 0, .075] }, { t: s(shut - .09), p: [0, 0, .075] }, { t: s(shut), f: 2 });
+    left.push({ t: s(t1 + .04), ...under(.075) }, { t: s(shut - .09), on: 'action', home: true }, { t: s(shut), on: 'action', home: true });
+    gun.push({ t: s(shut - .08), p: [-.05, .06, -.03], r: [4, 14, -18] }, { t: s(shut + .02), p: [-.04, .05, -.05], r: [2, 9, -12] });
+    beats.unshift({ t: s(.12), sfx: 'pumpBack', knock: [.2, .5, 0, -.5, 0] }); beats.push({ t: s(shut - .01), sfx: 'pumpFwd', knock: [-.5, -.8, 0, .6, 0] });
+  } else left.push({ t: s(t1 + .04), ...under(0) }, { t: s(t1 + .21), on: 'rest' });
+  action.push({ t: 1 }); left.push({ t: 1, on: 'rest' }); gun.push({ t: 1 });
+  return { gun, left, loose, beats, pivots: {}, boxes: {}, parts: { action } };
 }
 
 // ------------------------------------------------------------------ long range

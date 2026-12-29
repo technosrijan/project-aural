@@ -1256,7 +1256,7 @@ function frame(now: number): void {
   vm.drawn = you.alive && !scopedNow && !controls.ads && tuning.feel.viewmodel;
   vm.update(now, dtSec, controls.ads, feel.sprintWeight, -dYaw, -(pitch - pitch0),
     feel.stepPhase, feel.bobWeight, feel.landDip, w.current, reloadP, equipP, lateral / tuning.movement.runSpeed,
-    { seconds: w.reloadTotal, empty: w.mag[w.slot] <= 0, need: Math.min(gdef.mag - w.mag[w.slot], w.reserve[w.slot]) }, w.mag[w.slot] <= 0);
+    { seconds: w.reloadTotal, empty: w.shellsOf > 0 ? w.reloadEmpty : w.mag[w.slot] <= 0, need: w.shellsOf || Math.min(gdef.mag - w.mag[w.slot], w.reserve[w.slot]), cut: w.reloadCut }, w.mag[w.slot] <= 0);
   fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
   // 4. what this frame draws: dummies and bots at their interpolated positions

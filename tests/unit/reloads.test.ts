@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../src/arsenal/catalog';
 import FACTS from '../../src/arsenal/guns.gen.json';
 import { RELOADS } from '../../src/arsenal/reloads';
+import { shellsMs } from '../../src/arsenal/shells';
 import { euler, type Rigid } from '../../src/render/handPose';
 import { Player, gunAt, holdsOf } from '../../src/render/reloadPlay';
 import bake from '../../public/guns/bake.json';
@@ -28,7 +29,7 @@ describe('reloads', () => {
 
       const holds = holdsOf(f.points.gripR, f.points.gripL, g.cls === 'sidearm' || f.hold === 'wrap', g.cls === 'sidearm');
       const p = new Player(r, holds);
-      const at = (u: number) => p.at(u, g.stats.reloadMs / 1000, place);
+      const seconds = (g.shells ? shellsMs(g.shells, need, empty) : g.stats.reloadMs) / 1000, at = (u: number) => p.at(u, seconds, place);
       const home: Rigid = { p: [0, 0, 0], q: [0, 0, 0, 1] };
       for (const u of [0, 1]) {
         for (const v of gunAt(r.gun, u)) expect(Math.abs(v)).toBeLessThan(1e-6);
@@ -47,7 +48,7 @@ describe('reloads', () => {
       }
       for (const n of ['action', 'cover', 'handle', 'belt']) if (r.parts[n]) expect(far(at(1).parts.get(n)!, home), `${g.key} ${n}`).toBeLessThan(1e-6);
       // nothing jumps: no hand moves faster than a hand can from one 60 Hz frame to the next
-      const steps = Math.round(g.stats.reloadMs / 1000 * 60);
+      const steps = Math.round(seconds * 60);
       let l: Rigid | null = null, right: Rigid | null = null;
       for (let i = 0; i <= steps; i++) {
         const n = at(i / steps), L = { p: [...n.l.m.p], q: n.l.m.q } as Rigid, Rr = { p: [...n.r.m.p], q: n.r.m.q } as Rigid;
