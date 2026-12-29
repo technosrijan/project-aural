@@ -1706,6 +1706,37 @@ test('sharp paint: the detailed walls go up to the GPU a bit a frame and look li
   expect(errors).toEqual([]);
 });
 
+test('one go: nothing comes between the world and the gun in hand, and the picture is the same to the pixel', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype as any, w = window as any; w.log = null;
+    const bind = G.bindFramebuffer; G.bindFramebuffer = function (t: number, f: unknown) { w.log?.push('switch'); return bind.call(this, t, f); };
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'blitFramebuffer']) { const was = G[k]; G[k] = function (...a: unknown[]) { if (w.log && w.log[w.log.length - 1] !== k.slice(0, 4)) w.log.push(k.slice(0, 4)); return was.apply(this, a); }; }
+  });
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('./?autostart');
+  await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10 && (window as any).__aural.texturesReady(), null, { timeout: 90000 });
+  const r = await page.evaluate(() => {
+    const w = window as any, a = w.__aural, g = a.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext;
+    a.stepFrames(3);
+    const shot = () => { g.render(g.lastOverlay); const p = new Uint8Array(g.width * g.height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, g.width, g.height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    w.log = []; const now = shot(), log = w.log as string[]; w.log = null;
+    // the way it was: each of the two resolved by itself
+    const hold = Object.getOwnPropertyDescriptor(g, 'holdResolve')!; Object.defineProperty(g, 'holdResolve', { get: () => false, set() {}, configurable: true });
+    const mid = gl.invalidateFramebuffer; (gl as any).invalidateFramebuffer = () => {}; const was = shot(); (gl as any).invalidateFramebuffer = mid;
+    Object.defineProperty(g, 'holdResolve', hold);
+    let differ = 0; for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) differ++;
+    a.stepFrames(0);
+    return { gun: !!g.lastOverlay, samples: g.rt.samples, log: log.slice(0, log.indexOf('blit')), differ, size: now.length };
+  });
+  expect(r.gun).toBe(true); expect(r.samples).toBe(4);
+  // up to the resolve: the switch to the picture, then drawing and nothing else until the switch that resolves it
+  const first = r.log.indexOf('draw'); expect(first).toBeGreaterThanOrEqual(0);
+  expect(r.log.slice(first).filter((x: string) => x === 'draw').length).toBe(1);
+  expect(r.differ).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('smoothness: the gyro turns the view evenly, and the last minute of play has its figures', async ({ page }) => {
   test.setTimeout(700_000);
   await page.setViewportSize({ width: 852, height: 393 });
