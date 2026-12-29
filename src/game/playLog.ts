@@ -1,4 +1,4 @@
-import { shortfall } from '../debug/shortfall';
+import { moments, shortfall } from '../debug/shortfall';
 
 /**
  * How smoothly the last minute of real play ran, a few numbers a frame in arrays made once: frame times,
@@ -61,7 +61,7 @@ export class PlayLog {
     const gyro = all(this.age).filter((v) => v >= 0);
     return {
       avgFps: +((1000 * n) / t).toFixed(1), frames: n, seconds: +(t / 1000).toFixed(2),
-      missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: lost.atS.slice(0, 80).join(' '), lateFrames: late,
+      missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: moments(lost.atS), lateFrames: late,
       frameMs: { 'p50 p95 p99 max': pct(dt, [0.5, 0.95, 0.99, 1]) },
       callbackBehindMs: { 'p1 p50 p99': pct(all(this.behind), [0.01, 0.5, 0.99]) },
       ticksPerFrame: { '0 1 2 3+': count },
