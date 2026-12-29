@@ -23,7 +23,6 @@ export class PlayLog {
   private readonly doing = new Uint32Array(N);
   private readonly began = new Float32Array(N);
   private readonly after = new Float32Array(N);
-  private readonly chip = new Float32Array(N);
   private readonly moved = new Float32Array(N);
   private n = 0;
   private gyroSeen = 0;
@@ -35,13 +34,10 @@ export class PlayLog {
     this.dt[i] = dtMs; this.target[i] = targetMs; this.cpu[i] = cpuMs; this.behind[i] = behind; this.ticks[i] = ticks; this.age[i] = age;
     this.samples[i] = Math.min(255, Math.max(0, gyro - this.gyroSeen)); this.gyroSeen = gyro;
     this.drags[i] = Math.min(255, Math.max(0, drags - this.dragSeen)); this.dragSeen = drags;
-    this.turn[i] = turn; this.rate[i] = rate; this.scale[i] = scale; this.agents[i] = agents; this.doing[i] = doing; this.began[i] = began; this.moved[i] = moved; this.after[i] = this.chip[i] = -1;
+    this.turn[i] = turn; this.rate[i] = rate; this.scale[i] = scale; this.agents[i] = agents; this.doing[i] = doing; this.began[i] = began; this.moved[i] = moved; this.after[i] = -1;
   }
-  /** what came in later about the newest frame: how long the page, and how long the graphics chip, went on after the game's code (ms) */
+  /** what came in later about the newest frame: how long the page went on after the game's code (ms) */
   went(after: number): void { if (this.n) this.after[(this.n - 1) % N] = after; }
-  drew(chip: number): void { if (this.n) this.chip[(this.n - 1) % N] = chip; }
-  /** the graphics chip is only asked now and then: asking costs a little */
-  get askChip(): boolean { return this.n % 45 === 0; }
   get ready(): boolean { return this.n > 300; }
 
   /** lateMs: a frame longer than this came late */
@@ -72,13 +68,13 @@ export class PlayLog {
     const gyro = all(this.age).filter((v) => v >= 0), some = (a: ArrayLike<number>) => { const l = all(a).filter((v) => v >= 0); return l.length ? pct(l, [0.5, 0.95, 0.99, 1]) : 'none'; };
     // gyro readings that stopped coming: how often, and when the long ones were
     const stale: string[] = []; { let tt = 0; const age = all(this.age); for (let k = 0; k < n; k++) { tt += dt[k]; if (age[k] > 40 && !(age[k + 1] > age[k]) && stale.length < 20) stale.push(`${(tt / 1000).toFixed(1)}s ${Math.round(age[k])}ms`); } }
-    const grew = Object.fromEntries(([['began', this.began], ['code', this.cpu], ['page', this.after], ['chip', this.chip]] as const).map(([k, a]) => [k, beforeLoss(lost.at, all(a))]));
+    const grew = Object.fromEntries(([['began', this.began], ['code', this.cpu], ['page', this.after]] as const).map(([k, a]) => [k, beforeLoss(lost.at, all(a))]));
     return {
       avgFps: +((1000 * n) / t).toFixed(1), frames: n, seconds: +(t / 1000).toFixed(2),
       missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: moments(lost.atS), lateFrames: late,
       lostPer1000: lossByDoing(lost.at, all(this.doing)),
       'msBeforeLoss, otherwise': grew,
-      beganMs: { 'p50 p95 p99 max': some(this.began) }, pageAfterMs: { 'p50 p95 p99 max': some(this.after) }, chipMs: { 'p50 p95 p99 max': some(this.chip) },
+      beganMs: { 'p50 p95 p99 max': some(this.began) }, pageAfterMs: { 'p50 p95 p99 max': some(this.after) },
       frameMs: { 'p50 p95 p99 max': pct(dt, [0.5, 0.95, 0.99, 1]) },
       callbackBehindMs: { 'p1 p50 p99': pct(all(this.behind), [0.01, 0.5, 0.99]) },
       worldMovedMs: { 'p1 p50 p99 max': pct(all(this.moved), [0.01, 0.5, 0.99, 1]), leaps: all(this.moved).filter((v, k) => v > this.target[at(k)] * 1.3).length },

@@ -11,7 +11,6 @@ function minute(p: PlayLog): void {
     p.frame(T + (losing ? T : 0), T, 2, 0, 1, 1, 8, turning ? 1.5 : 0, turning ? 90 : 0, 0, 1, 2,
       bit('finger down') | (firing ? bit('you firing') : 0) | (turning ? bit('gyro turning fast') : 0), firing && i % 180 > 22 && i % 180 < 31 ? 4 : 1);
     p.went(i % 180 > 22 && i % 180 < 31 ? 9 : 2);
-    if (p.askChip) p.drew(12);
   }
 }
 

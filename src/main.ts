@@ -267,7 +267,8 @@ function audioSettings(): void {
 const bench = new Benchmark();
 const drs = new ResolutionController();
 const pacer = new Pacer(), playLog = new PlayLog();
-const playProbe = new FrameProbe(() => gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => playLog.went(ms), (ms) => playLog.drew(ms));
+// (the chip itself is not asked in play: in the test browser that crashed the page now and then)
+const playProbe = new FrameProbe(() => gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => playLog.went(ms), () => {});
 /** what is going on in this frame, for the record of play (debug/lossCause.ts) */
 const doingBits = DOING.map((_, i) => 1 << i);
 let fingersWas = 0, draggedWas = 0;
@@ -1424,7 +1425,7 @@ function frame(now: number): void {
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
-  if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(playLog.askChip); }
+  if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
