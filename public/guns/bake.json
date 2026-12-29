@@ -1,5 +1,5 @@
 {
- "hash": "cf7f97f1",
+ "hash": "3c7301da",
  "files": {
   "rifle": {
    "parts": [
@@ -78,8 +78,8 @@
     "action",
     "decal"
    ],
-   "tris": 10367,
-   "bytes": 72648
+   "tris": 10687,
+   "bytes": 74088
   },
   "rattler": {
    "parts": [

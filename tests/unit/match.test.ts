@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Sim, BTN_ABILITY, BTN_FIRE, Ev, TICK_RATE, Team, type Actor } from '../../src/sim/sim';
 import { Gun } from '../../src/sim/weapons';
 import { defaultTuning } from '../../src/config/tuning';
-import { Item, Phase, READY, RULES_DEFAULTS, SELL } from '../../src/sim/match';
+import { Item, Phase, READY, RULES_DEFAULTS, SELL, botBuy, itemDef } from '../../src/sim/match';
+import { CATALOG } from '../../src/arsenal/catalog';
 
 function setup(bots = 3) {
   const t = defaultTuning();
@@ -60,15 +61,29 @@ describe('match', () => {
     step(sim, 1, 0, Item.Smg);
     expect(you.w.has(0)).toBe(true);
     expect(you.w.gun[0]).toBe(Gun.Smg);
-    expect(you.load.credits).toBe(7400);
+    expect(you.load.credits).toBe(9000 - itemDef(Item.Smg).price);
     step(sim, 1, 0, Item.Sniper);
     expect(you.w.gun[0]).toBe(Gun.Sniper);
-    expect(you.load.credits).toBe(9000 - 4600);
+    expect(you.load.credits).toBe(9000 - itemDef(Item.Sniper).price);
     expect(you.w.mag[0]).toBe(sim.gunDef(Gun.Sniper).mag);
     expect(you.load.bought[Item.Smg]).toBe(0);
     step(sim, 1, 0, Item.Sniper | SELL);
     expect(you.w.has(0)).toBe(false);
     expect(you.load.credits).toBe(9000);
+  });
+
+  it('after a lost round a bot always leaves the shop with a main gun and a shield, and never owes money', () => {
+    const sim = setup();
+    sim.match!.round = 2;
+    for (const bot of sim.actors.slice(1)) for (let round = 2; round < 22; round++) for (const c of [1950, 2400, 3000, 3400, 3750, 5450, 9000]) {
+      sim.match!.round = round;
+      bot.w.owned = 2; bot.load.shield = 0; bot.load.credits = c; bot.load.bought.fill(0);
+      botBuy(sim, bot);
+      expect(bot.w.has(0), `${c} in round ${round}`).toBe(true);
+      // the machine gun can take the shield's money
+      if (bot.w.gun[0] !== CATALOG.findIndex((g) => g.key === 'anvil') && bot.w.gun[0] !== Gun.Shotgun) expect(bot.load.shield, `${CATALOG[bot.w.gun[0]].name} at ${c}`).toBeGreaterThan(0);
+      expect(bot.load.credits).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('fires a shotgun as a spread of pellets', () => {
@@ -95,7 +110,7 @@ describe('match', () => {
     for (let i = 0; i < 60; i++) sim.step(sim.commands.write(sim.tick + 1, 0, 1, 0, 0, BTN_FIRE));
     expect(sim.player.pos.z).toBeGreaterThanOrEqual(31.5 - 1e-6);
     expect(sim.player.pos.z).toBeLessThan(z0);
-    expect(sim.you.w.mag[1]).toBe(12);
+    expect(sim.you.w.mag[1]).toBe(CATALOG[Gun.Pistol].stats.mag);
   });
 
   it('Ready shortens the buy phase; then the round goes live', () => {
@@ -171,7 +186,7 @@ describe('smoke', () => {
     expect(you.abilityOut).toBe(false);
     expect(you.load.smokes).toBe(1);
     // the throw didn't fire the gun
-    expect(you.w.mag[0]).toBe(25);
+    expect(you.w.mag[0]).toBe(CATALOG[Gun.Rifle].stats.mag);
     step(sim, 2 * TICK_RATE);
     const sm = sim.smokes;
     let i = 0; for (; i < sm.cap; i++) if (sm.endTick[i] > sim.tick) break;

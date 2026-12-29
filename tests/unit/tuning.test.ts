@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultTuning, mergeKnown } from '../../src/config/tuning';
+import { carryAmmo, defaultTuning, mergeKnown } from '../../src/config/tuning';
 
 describe('tuning JSON', () => {
   it('round-trips through JSON', () => {
@@ -16,5 +16,18 @@ describe('tuning JSON', () => {
     expect((t.look as any).bogus).toBeUndefined();
     expect(t.hud.fire.size).toBe(2);
     expect((t.hud as any).ghost).toBeUndefined();
+  });
+  it('a phone with settings from before 29 Dec gets the new magazines, and keeps one set by hand', () => {
+    const old = { rev: 6, weapons: { rifle: { mag: 25, reserve: 75, damage: 44 }, saber: { mag: 40, reserve: 75 }, warden: { mag: 6, reserve: 24 } } };
+    const t = defaultTuning(), came = defaultTuning().weapons as any, w = t.weapons as any;
+    carryAmmo(old); mergeKnown(t, old);
+    expect([w.rifle.mag, w.rifle.reserve]).toEqual([came.rifle.mag, came.rifle.reserve]);
+    expect(w.rifle.damage).toBe(44);
+    expect(w.saber.mag).toBe(40);
+    expect(w.warden.mag).toBe(came.warden.mag);
+    // from this version on, every number saved is meant
+    const now = { rev: 7, weapons: { rifle: { mag: 25 } } };
+    carryAmmo(now); mergeKnown(t, now);
+    expect(w.rifle.mag).toBe(25);
   });
 });

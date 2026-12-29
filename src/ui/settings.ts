@@ -1,7 +1,7 @@
 import { CATALOG } from '../arsenal/catalog';
 import { backUp, hereCard, lastBackup, openRestore } from './saveUi';
 import { QUALITY, type QualityName, qualityOf } from '../game/graphics';
-import { carryRender, defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
+import { carryAmmo, carryRender, defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
 
 /**
  * The settings screen. One source of truth: every control reads and writes the shared
@@ -557,7 +557,7 @@ export class SettingsScreen {
             });
             btns.querySelector('[data-a=imp]')!.addEventListener('click', () => {
               try {
-                const o = JSON.parse(io.value); carryRender(o); mergeKnown(t, o); this.sanitize(); saveTuningSoon(t);
+                const o = JSON.parse(io.value); carryRender(o); carryAmmo(o); mergeKnown(t, o); this.sanitize(); saveTuningSoon(t);
                 h.layoutChanged(); h.renderChanged(); h.audioChanged(); h.setOverlay(t.debug.overlay);
                 io.value = 'Imported.'; this.render();
               } catch (e) { io.value = 'Could not read that: ' + (e as Error).message; }

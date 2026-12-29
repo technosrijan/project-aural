@@ -81,7 +81,7 @@ def quill():
     for s in (1, -1):
         w = s * 0.02375
         g.decal('AURAL ARMS WORKS', w, -0.050 if s > 0 else 0.052, -0.0060, 0.0042, 'steel', 1.0)
-        g.decal('CAL 5.7 / 24 RD', w, -0.050 if s > 0 else 0.052, -0.0125, 0.0042, 'steel', 0.8)
+        g.decal('CAL 5.7 / 27 RD', w, -0.050 if s > 0 else 0.052, -0.0125, 0.0042, 'steel', 0.8)
         g.decal('BURST', w, 0.044 if s > 0 else 0.062, -0.0245, 0.0032, 'glow')
         g.decal('hazard', s * HW, 0.118 if s > 0 else 0.146, -0.0335 if False else 0.0275, 0.0040, 'polymer', 1.2)
         g.decal('mark', s * HW, 0.262 if s > 0 else 0.278, 0.006, 0.0110, 'polymer', 1.1)
@@ -336,19 +336,19 @@ def warden():
     g.slab([(0.176, 0.0590), (0.206, 0.0590), (0.203, SY + 0.0002, .002), (0.196, SY + 0.0002, .001)], 0.0040, 'polymer', 0.9, bevel=0.0005)
     g.lathe([(0, 0.0014), (0.0004, 0.0014)], 'amber', at=(0, 0.1935, SY - 0.0018), to=(0, 0.18, SY - 0.0018), segs=12, bevel=0)
     for s in (1, -1): g.decal('WARDEN', s * 0.01175, 0.104 if s > 0 else 0.152, 0.0345, 0.0078, 'accent', 1.1)
-    # cylinder: six deep flutes, chambers with brass showing behind
+    # cylinder: seven deep flutes, chambers with brass showing behind
     g.to('action')
     X = C - 0.0065 - 0.0
     fl = []
-    for i in range(6):
-        a = 2 * math.pi * (i + 0.5) / 6
+    for i in range(7):
+        a = 2 * math.pi * (i + 0.5) / 7
         c = bm_lathe([(0.018, 0.0001), (0.024, 0.0052), (0.06, 0.0060)], 12)
         from mathutils import Matrix
         c.transform(Matrix.Translation((math.cos(a) * 0.0232, 0, math.sin(a) * 0.0232)))
         fl.append(c)
     g.lathe([(0, 0.0195), (0.0015, 0.0205), (0.047, 0.0205), (0.050, 0.0185)], 'steel', 0.75, at=(0, 0.0065, X), segs=36, cuts=fl, bevel=0.0009, angle=32)
-    for i in range(6):
-        a = 2 * math.pi * i / 6
+    for i in range(7):
+        a = 2 * math.pi * i / 7
         x, z = math.cos(a) * 0.0128, math.sin(a) * 0.0128
         g.rod((x, 0.0045, X + z), (x, 0.0068, X + z), 0.0056, 'brass', segs=14, bevel=0.0005)
     g.to('body')
@@ -760,7 +760,7 @@ def longshot():
 
 
 def anvil():
-    """Anvil: the machine gun. A stamped olive box with foundry-orange doors, a perforated jacket, a hundred rounds hanging off the side, brass in the feed."""
+    """Anvil: the machine gun. A stamped olive box with foundry-orange doors, a perforated jacket, a long belt hanging off the side, brass in the feed."""
     g = Gun('anvil')
     SY, HW = 0.1010, 0.0300
     door = [(-0.086, -0.036, .004), (0.140, -0.036, .004), (0.160, -0.018, .004), (0.160, 0.010, .004), (-0.070, 0.010, .004), (-0.086, -0.006, .004)]
@@ -815,7 +815,7 @@ def anvil():
     for x, s in ((0.0252, 1), (-0.0452, -1)):
         for i in range(4): g.slab(slot(0.032 + i * 0.018, 0.041 + i * 0.018, -0.126, -0.076, 0.004, .002), 0.0030, 'paintB', 0.8, x=x, bevel=0.0009)
     g.slab([(0.000, -0.047, .003), (0.124, -0.047, .003), (0.124, -0.060, .003), (0.000, -0.060, .003)], 0.079, 'polymer', 1.15, x=-0.010, bevel=0.0018)
-    g.decal('100 RD BELT', -0.0474, 0.096, -0.1455, 0.0058, 'polymer', 0.8); g.decal('100 RD BELT', 0.0274, 0.028, -0.1455, 0.0058, 'polymer', 0.8)
+    g.decal('120 RD BELT', -0.0474, 0.096, -0.1455, 0.0058, 'polymer', 0.8); g.decal('120 RD BELT', 0.0274, 0.028, -0.1455, 0.0058, 'polymer', 0.8)
     g.to('body')
     # the port stands proud of the door in its own steel frame
     g.slab(rect(0.0115, 0.0965, -0.0280, 0.0020, .004), 0.0060, 'polymer', 1.2, x=HW + 0.0010, bevel=0.0010, cuts=[bm_slab(rect(0.0160, 0.0920, -0.0240, -0.0020, .003), 0.02, HW)])

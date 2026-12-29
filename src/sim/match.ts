@@ -247,27 +247,32 @@ export function botBuy(sim: Sim, a: Actor): void {
   // each bot has its taste: which rifle, which cheap gun, whether it snipes
   const taste = a.index * 7 + sim.match!.round;
   const gunItem = (key: string): Item => (GUN_ITEM + GUN_IDS[key]) as Item;
-  if (!a.w.has(0) && c >= 4600 + 1000 && a.index % 5 === 3 && sim.match!.round > 1 && sim.botsScope) {
+  // what a gun costs with a shield on top: the round's money decides which kind of gun it is
+  const light = itemDef(Item.LightShield).price, heavy = itemDef(Item.HeavyShield).price;
+  const cost = (key: string): number => itemDef(gunItem(key)).price;
+  const later = sim.match!.round > 1;
+  if (!a.w.has(0) && c >= cost('sniper') + heavy && a.index % 5 === 3 && later && sim.botsScope) {
     applyBuy(sim, a, Item.Sniper);
     applyBuy(sim, a, Item.HeavyShield);
-  } else if (!a.w.has(0) && c >= 2900 + 400 && sim.match!.round > 1) {
+  } else if (!a.w.has(0) && c >= cost('saber') + light && later) {
     applyBuy(sim, a, [Item.Rifle, gunItem('saber'), Item.Rifle, gunItem('verdict'), gunItem('anvil')][taste % 5]);
-    if (a.load.credits >= 1000) applyBuy(sim, a, Item.HeavyShield);
+    if (a.load.credits >= heavy) applyBuy(sim, a, Item.HeavyShield);
     else applyBuy(sim, a, Item.LightShield);
-  } else if (!a.w.has(0) && c >= 2050 + 400 && sim.match!.round > 1) {
+  } else if (!a.w.has(0) && c >= cost('quill') + light && later) {
     applyBuy(sim, a, gunItem('quill'));
     applyBuy(sim, a, Item.LightShield);
-  } else if (!a.w.has(0) && c >= 1100 + 400 && sim.match!.round > 1) {
-    // can't afford a rifle: an SMG, a shotgun or a cheap scoped gun, picked by who the bot is
+  } else if (!a.w.has(0) && c >= cost('shotgun') && later) {
+    // can't afford a rifle: an SMG, a shotgun or a cheap scoped gun, picked by who the bot is (the Bulwark is the dearest of them)
     applyBuy(sim, a, [Item.Smg, Item.Shotgun, gunItem('rattler'), gunItem('brawler'), sim.botsScope ? gunItem('kestrel') : Item.Smg][taste % 5]);
     applyBuy(sim, a, Item.LightShield);
   } else if (a.w.has(0)) {
-    if (a.load.credits >= 1000) applyBuy(sim, a, Item.HeavyShield);
-    else if (a.load.credits >= 400) applyBuy(sim, a, Item.LightShield);
-  } else if (c >= 400) {
-    // pistol round or saving: a light shield, and some buy a better sidearm
+    if (a.load.credits >= heavy) applyBuy(sim, a, Item.HeavyShield);
+    else if (a.load.credits >= light) applyBuy(sim, a, Item.LightShield);
+  } else if (c >= light) {
+    // pistol round or saving: a light shield, and some buy a better sidearm (applyBuy says no to what they can't afford)
     applyBuy(sim, a, Item.LightShield);
-    if (a.load.credits >= 300) applyBuy(sim, a, [gunItem('needle'), gunItem('flicker'), Item.None, gunItem('warden')][taste % 4]);
+    const side = [gunItem('needle'), gunItem('flicker'), Item.None, gunItem('warden')][taste % 4];
+    if (side !== Item.None) applyBuy(sim, a, side);
   }
 }
 

@@ -875,7 +875,7 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   await page.waitForTimeout(700);
   const w = await page.evaluate(() => { const s = (window as any).__aural.sim.you.w; return { slot: s.slot, mag: s.mag[0] }; });
   expect(w.slot).toBe(1);
-  expect(w.mag).toBe(25);
+  expect(w.mag).toBe(28);
   await page.screenshot({ path: 'test-results/screens/fight-pistol.png' });
   expect(errors).toEqual([]);
 });

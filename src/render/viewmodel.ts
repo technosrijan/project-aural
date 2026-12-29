@@ -363,7 +363,7 @@ export class ViewModel {
         break;
       case Action.Cylinder:
         // a revolver's cylinder steps one chamber per shot
-        roll = -(Math.PI / 3) * (this.cylTurns - 1 + smooth(0.0, 0.1, t));
+        roll = -(2 * Math.PI / CATALOG[this.slot].stats.mag) * (this.cylTurns - 1 + smooth(0.0, 0.1, t));
         break;
     }
     a.position.set(pv[0], pv[1], pv[2] + z);

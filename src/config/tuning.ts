@@ -314,7 +314,22 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 6;
+const TUNING_REV = 7;
+/** magazine and spare ammo the guns came with up to rev 6: a save holds every number, also the ones nobody touched */
+const AMMO_REV6: Record<string, [number, number]> = {
+  rifle: [25, 75], pistol: [12, 36], smg: [30, 90], sniper: [5, 10], needle: [15, 45], warden: [6, 24],
+  brawler: [7, 21], quill: [24, 72], verdict: [12, 36], saber: [25, 75], kestrel: [5, 15], anvil: [100, 100],
+};
+/** Lets the new magazines through on a phone with older settings; a magazine someone set by hand stays. */
+export function carryAmmo(o: any): void {
+  if (o?.rev >= 7 || !o?.weapons) return;
+  for (const [k, [mag, reserve]] of Object.entries(AMMO_REV6)) {
+    const w = o.weapons[k];
+    if (!w || typeof w !== 'object') continue;
+    if (w.mag === mag) delete w.mag;
+    if (w.reserve === reserve) delete w.reserve;
+  }
+}
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
 export function mergeKnown(dst: any, src: any): void {
@@ -371,13 +386,14 @@ export function loadTuning(): Tuning {
         delete o.weapons;
       }
       carryRender(o);
+      carryAmmo(o);
       mergeKnown(t, o);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
     else {
       // carry v1 settings over (look, HUD layout, gyro...), but not movement
       const old = localStorage.getItem('aural.tuning.v1');
-      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; carryRender(o); mergeKnown(t, o); }
+      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; carryRender(o); carryAmmo(o); mergeKnown(t, o); }
     }
   } catch { /* corrupt storage: keep defaults */ }
   return t;

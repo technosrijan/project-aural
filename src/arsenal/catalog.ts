@@ -80,7 +80,7 @@ export interface GunSpec {
   blurb: string;
   /** 0 primary slot, 1 sidearm slot */
   slot: 0 | 1;
-  /** Strike credits; 0 for the free sidearm */
+  /** Strike credits; 0 for the free sidearm. Prices and magazines are Aural's own (tests/unit/guns.test.ts); bots buy by them (sim/match.ts botBuy) */
   price: number;
   stats: WeaponDef;
   /** recoil kicks (pitch up, yaw left) per shot, degrees; past the end the last eight repeat */
@@ -122,10 +122,10 @@ const base = {
 
 export const CATALOG: GunSpec[] = [
   {
-    key: 'rifle', name: 'Tempest', cls: 'rifle', slot: 0, price: 2900,
+    key: 'rifle', name: 'Tempest', cls: 'rifle', slot: 0, price: 2750,
     blurb: 'Fast full auto. Loses some damage at range.',
     stats: {
-      ...base, name: 'Tempest', auto: true, rpm: 600, mag: 25, reserve: 75, reloadMs: 2200, equipMs: 650,
+      ...base, name: 'Tempest', auto: true, rpm: 600, mag: 28, reserve: 84, reloadMs: 2200, equipMs: 650,
       damage: 40, baseSpread: 0.1, moveSpread: 1.7, bloomPerShot: 0.12, bloomMax: 1.3, bloomRecovery: 6,
       recoilScale: 0.8, recoilRecovery: 6, patternResetMs: 380, falloffStart: 20, falloffEnd: 45, falloffMin: 0.78,
     },
@@ -146,7 +146,7 @@ export const CATALOG: GunSpec[] = [
     key: 'pistol', name: 'Ember', cls: 'sidearm', slot: 1, price: 0,
     blurb: 'Free sidearm. Accurate first shot, quick to draw.',
     stats: {
-      ...base, name: 'Ember', auto: false, rpm: 400, mag: 12, reserve: 36, reloadMs: 1500, equipMs: 450,
+      ...base, name: 'Ember', auto: false, rpm: 400, mag: 14, reserve: 42, reloadMs: 1500, equipMs: 450,
       damage: 26, headMult: 3, baseSpread: 0.25, moveSpread: 1.2, airSpread: 3.5, bloomPerShot: 0.35, bloomMax: 2,
       bloomRecovery: 7, adsSpreadMult: 0.7, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 9, patternResetMs: 300,
       falloffStart: 12, falloffEnd: 32, falloffMin: 0.65, zoom: 1.15,
@@ -166,10 +166,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Forge', colors: { paintA: 0x2b3038, paintB: 0xa98f69, glow: 0xff8a3d, accent: 0xc8a052 } }],
   },
   {
-    key: 'smg', name: 'Hornet', cls: 'smg', slot: 0, price: 1600,
+    key: 'smg', name: 'Hornet', cls: 'smg', slot: 0, price: 1500,
     blurb: 'Steady all-round SMG. Forgiving on the move.',
     stats: {
-      ...base, name: 'Hornet', auto: true, rpm: 820, mag: 30, reserve: 90, reloadMs: 1900, equipMs: 500,
+      ...base, name: 'Hornet', auto: true, rpm: 820, mag: 32, reserve: 96, reloadMs: 1900, equipMs: 500,
       damage: 26, headMult: 2.75, baseSpread: 0.35, moveSpread: 0.6, airSpread: 3, bloomPerShot: 0.1, bloomMax: 1.6,
       bloomRecovery: 7, adsSpreadMult: 0.75, adsRecoilMult: 0.8, recoilScale: 0.6, recoilRecovery: 8, patternResetMs: 300,
       falloffStart: 12, falloffEnd: 30, falloffMin: 0.7, zoom: 1.15,
@@ -192,7 +192,7 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Moss', colors: { paintA: 0x5a654d, paintB: 0x2a2e35, accent: 0x8a7a56 } }],
   },
   {
-    key: 'shotgun', name: 'Bulwark', cls: 'shotgun', slot: 0, price: 1800,
+    key: 'shotgun', name: 'Bulwark', cls: 'shotgun', slot: 0, price: 1650,
     blurb: 'Pump action. Ten pellets, deadly in rooms.',
     stats: {
       ...base, name: 'Bulwark', auto: false, rpm: 68, mag: 6, reserve: 24, reloadMs: 2600, equipMs: 700,
@@ -215,10 +215,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Oxblood', colors: { paintA: 0x3b414b, paintB: 0xa63c31, wood: 0x7d4b2f } }],
   },
   {
-    key: 'sniper', name: 'Longshot', cls: 'sniper', slot: 0, price: 4600,
+    key: 'sniper', name: 'Longshot', cls: 'sniper', slot: 0, price: 4450,
     blurb: 'Bolt action. One body shot kills.',
     stats: {
-      ...base, name: 'Longshot', auto: false, rpm: 42, mag: 5, reserve: 10, reloadMs: 3600, equipMs: 900,
+      ...base, name: 'Longshot', auto: false, rpm: 42, mag: 4, reserve: 12, reloadMs: 3600, equipMs: 900,
       damage: 150, headMult: 1.7, baseSpread: 4, moveSpread: 6, airSpread: 10, bloomPerShot: 0, bloomMax: 0,
       bloomRecovery: 10, adsSpreadMult: 0.005, adsRecoilMult: 1, recoilScale: 1, recoilRecovery: 4, patternResetMs: 1400,
       falloffStart: 200, falloffEnd: 250, falloffMin: 1, zoom: 3.2,
@@ -240,10 +240,10 @@ export const CATALOG: GunSpec[] = [
   },
   // ------------------------------------------------------------ added with the full arsenal
   {
-    key: 'needle', name: 'Needle', cls: 'sidearm', slot: 1, price: 300,
+    key: 'needle', name: 'Needle', cls: 'sidearm', slot: 1, price: 350,
     blurb: 'Suppressed and precise. Quiet shots, no tracer.',
     stats: {
-      ...base, name: 'Needle', auto: false, rpm: 330, mag: 15, reserve: 45, reloadMs: 1600, equipMs: 450,
+      ...base, name: 'Needle', auto: false, rpm: 330, mag: 16, reserve: 48, reloadMs: 1600, equipMs: 450,
       damage: 30, headMult: 3.2, baseSpread: 0.12, moveSpread: 0.9, airSpread: 3.5, bloomPerShot: 0.28, bloomMax: 1.6,
       bloomRecovery: 8, adsSpreadMult: 0.6, adsRecoilMult: 0.8, recoilScale: 0.75, recoilRecovery: 10, patternResetMs: 320,
       falloffStart: 18, falloffEnd: 40, falloffMin: 0.75, zoom: 1.2,
@@ -263,7 +263,7 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Graphite', colors: { paintA: 0x2f3540, paintB: 0x59616b, glow: 0x8cf0ff, accent: 0x7d8792 } }],
   },
   {
-    key: 'flicker', name: 'Flicker', cls: 'sidearm', slot: 1, price: 500,
+    key: 'flicker', name: 'Flicker', cls: 'sidearm', slot: 1, price: 550,
     blurb: 'Full-auto machine pistol. Melts up close.',
     stats: {
       ...base, name: 'Flicker', auto: true, rpm: 900, mag: 18, reserve: 54, reloadMs: 1700, equipMs: 450,
@@ -286,10 +286,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Volt', colors: { paintA: 0x2a2e35, paintB: 0xd7c04a, glow: 0xb6ff5a, accent: 0x8f9aa5 } }],
   },
   {
-    key: 'warden', name: 'Warden', cls: 'sidearm', slot: 1, price: 800,
-    blurb: 'Six-shot revolver. One headshot kills up close.',
+    key: 'warden', name: 'Warden', cls: 'sidearm', slot: 1, price: 750,
+    blurb: 'Seven-shot revolver. One headshot kills up close.',
     stats: {
-      ...base, name: 'Warden', auto: false, rpm: 140, mag: 6, reserve: 24, reloadMs: 2500, equipMs: 550,
+      ...base, name: 'Warden', auto: false, rpm: 140, mag: 7, reserve: 21, reloadMs: 2500, equipMs: 550,
       damage: 52, headMult: 3.2, baseSpread: 0.15, moveSpread: 2.0, airSpread: 5, bloomPerShot: 0.9, bloomMax: 3,
       bloomRecovery: 5, adsSpreadMult: 0.5, adsRecoilMult: 0.85, recoilScale: 1, recoilRecovery: 5, patternResetMs: 700,
       falloffStart: 14, falloffEnd: 35, falloffMin: 0.75, zoom: 1.2,
@@ -310,7 +310,7 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Gunsmoke', colors: { paintA: 0x3a3f46, paintB: 0x6e4a33, accent: 0xc8a052, glow: 0xffb347, wood: 0x6e4a33 } }],
   },
   {
-    key: 'rattler', name: 'Rattler', cls: 'smg', slot: 0, price: 1100,
+    key: 'rattler', name: 'Rattler', cls: 'smg', slot: 0, price: 1000,
     blurb: 'Fastest fire in the game. Best on the run.',
     stats: {
       ...base, name: 'Rattler', auto: true, rpm: 1000, mag: 25, reserve: 75, reloadMs: 1800, equipMs: 450,
@@ -336,10 +336,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Viper', colors: { paintA: 0x2f6b5a, paintB: 0x23262b, glow: 0xff5ab0, accent: 0xb5b9bf } }],
   },
   {
-    key: 'brawler', name: 'Brawler', cls: 'shotgun', slot: 0, price: 1100,
+    key: 'brawler', name: 'Brawler', cls: 'shotgun', slot: 0, price: 1300,
     blurb: 'Semi-auto shotgun. Fast follow-ups, rooms only.',
     stats: {
-      ...base, name: 'Brawler', auto: false, rpm: 210, mag: 7, reserve: 21, reloadMs: 2300, equipMs: 600,
+      ...base, name: 'Brawler', auto: false, rpm: 210, mag: 8, reserve: 24, reloadMs: 2300, equipMs: 600,
       damage: 13, headMult: 2, baseSpread: 3.6, moveSpread: 0.5, airSpread: 1.5, bloomPerShot: 0.5, bloomMax: 1.2,
       bloomRecovery: 3, adsSpreadMult: 0.85, adsRecoilMult: 0.9, recoilScale: 1, recoilRecovery: 6, patternResetMs: 600,
       falloffStart: 4, falloffEnd: 11, falloffMin: 0.3, pellets: 8, zoom: 1.08,
@@ -358,10 +358,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Riot', colors: { paintA: 0x2b3038, paintB: 0x3c7bd9, glow: 0xffd24a, accent: 0xa9b1ba } }],
   },
   {
-    key: 'quill', name: 'Quill', cls: 'rifle', slot: 0, price: 2050,
+    key: 'quill', name: 'Quill', cls: 'rifle', slot: 0, price: 1950,
     blurb: 'Three-round burst rifle. Cheap, accurate, rewards aim.',
     stats: {
-      ...base, name: 'Quill', auto: false, rpm: 660, burst: 3, burstGapMs: 230, mag: 24, reserve: 72, reloadMs: 2100, equipMs: 600,
+      ...base, name: 'Quill', auto: false, rpm: 660, burst: 3, burstGapMs: 230, mag: 27, reserve: 81, reloadMs: 2100, equipMs: 600,
       damage: 35, baseSpread: 0.08, moveSpread: 1.8, bloomPerShot: 0.08, bloomMax: 0.9, bloomRecovery: 7,
       recoilScale: 0.7, recoilRecovery: 7, patternResetMs: 420, falloffStart: 30, falloffEnd: 50, falloffMin: 0.85, zoom: 1.75,
     },
@@ -380,10 +380,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Glacier', colors: { paintA: 0xaeb6bf, paintB: 0x2f3742, glow: 0x5ad8ff, accent: 0x8892a0 } }],
   },
   {
-    key: 'verdict', name: 'Verdict', cls: 'rifle', slot: 0, price: 2250,
+    key: 'verdict', name: 'Verdict', cls: 'rifle', slot: 0, price: 2350,
     blurb: 'Semi-auto marksman rifle. Two body shots, one headshot.',
     stats: {
-      ...base, name: 'Verdict', auto: false, rpm: 290, mag: 12, reserve: 36, reloadMs: 2400, equipMs: 700,
+      ...base, name: 'Verdict', auto: false, rpm: 290, mag: 14, reserve: 42, reloadMs: 2400, equipMs: 700,
       damage: 58, headMult: 2.8, baseSpread: 0.05, moveSpread: 2.6, airSpread: 6, bloomPerShot: 0.45, bloomMax: 1.6,
       bloomRecovery: 6, adsSpreadMult: 0.4, adsRecoilMult: 0.8, recoilScale: 1, recoilRecovery: 6, patternResetMs: 500,
       falloffStart: 60, falloffEnd: 90, falloffMin: 0.9, zoom: 1.6,
@@ -403,10 +403,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Ash', colors: { paintA: 0x4a4f55, paintB: 0x7d6a55, glow: 0xff7a3d, accent: 0xa08a5c } }],
   },
   {
-    key: 'saber', name: 'Saber', cls: 'rifle', slot: 0, price: 2900,
+    key: 'saber', name: 'Saber', cls: 'rifle', slot: 0, price: 3000,
     blurb: 'Heavy full auto. One headshot kills at any range.',
     stats: {
-      ...base, zoom: 1.6, name: 'Saber', auto: true, rpm: 560, mag: 25, reserve: 75, reloadMs: 2400, equipMs: 700,
+      ...base, zoom: 1.6, name: 'Saber', auto: true, rpm: 560, mag: 22, reserve: 66, reloadMs: 2400, equipMs: 700,
       damage: 40, baseSpread: 0.1, moveSpread: 1.9, bloomPerShot: 0.14, bloomMax: 1.5, bloomRecovery: 6,
       recoilScale: 1, recoilRecovery: 6, patternResetMs: 400, falloffStart: 100, falloffEnd: 120, falloffMin: 1,
     },
@@ -429,10 +429,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Crimson', colors: { paintA: 0x2a2d33, paintB: 0x8e2a2a, glow: 0xff4a4a, accent: 0xc8a052, wood: 0x6b3f28 } }],
   },
   {
-    key: 'kestrel', name: 'Kestrel', cls: 'sniper', slot: 0, price: 1100,
+    key: 'kestrel', name: 'Kestrel', cls: 'sniper', slot: 0, price: 1450,
     blurb: 'Light scoped bolt gun. One headshot kills, a body shot leaves a sliver.',
     stats: {
-      ...base, name: 'Kestrel', auto: false, rpm: 55, mag: 5, reserve: 15, reloadMs: 2600, equipMs: 700,
+      ...base, name: 'Kestrel', auto: false, rpm: 55, mag: 6, reserve: 18, reloadMs: 2600, equipMs: 700,
       damage: 92, headMult: 2.2, baseSpread: 3, moveSpread: 5, airSpread: 9, bloomPerShot: 0, bloomMax: 0,
       bloomRecovery: 10, adsSpreadMult: 0.01, adsRecoilMult: 1, recoilScale: 1, recoilRecovery: 5, patternResetMs: 1100,
       falloffStart: 200, falloffEnd: 250, falloffMin: 1, zoom: 2.4,
@@ -453,10 +453,10 @@ export const CATALOG: GunSpec[] = [
     finishes: [{ name: 'Sandstorm', colors: { paintA: 0xa98c62, paintB: 0x3c4148, glow: 0x7dffb2, accent: 0x7f8a96 } }],
   },
   {
-    key: 'anvil', name: 'Anvil', cls: 'heavy', slot: 0, price: 3200,
-    blurb: '100-round machine gun. Steadier the longer you fire.',
+    key: 'anvil', name: 'Anvil', cls: 'heavy', slot: 0, price: 3350,
+    blurb: '120-round machine gun. Steadier the longer you fire.',
     stats: {
-      ...base, name: 'Anvil', auto: true, rpm: 560, rpmMax: 780, mag: 100, reserve: 100, reloadMs: 4200, equipMs: 950,
+      ...base, name: 'Anvil', auto: true, rpm: 560, rpmMax: 780, mag: 120, reserve: 120, reloadMs: 4200, equipMs: 950,
       damage: 30, headMult: 3.5, baseSpread: 0.35, moveSpread: 2.6, airSpread: 6, bloomPerShot: 0.18, bloomMax: 2.2,
       bloomRecovery: 4, adsSpreadMult: 0.55, adsRecoilMult: 0.7, recoilScale: 0.9, recoilRecovery: 5, patternResetMs: 450,
       falloffStart: 25, falloffEnd: 50, falloffMin: 0.8, zoom: 1.3, steady: 12,

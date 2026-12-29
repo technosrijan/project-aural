@@ -22,6 +22,37 @@ describe('arsenal', () => {
     expect(CATALOG.filter((g) => g.price === 0 && g.slot === 1).length).toBe(1);
   });
 
+  /*
+   * Prices and magazines are Aural's own: for each gun, the numbers other shooters are known to give a gun that
+   * plays the same part (now or in an earlier season). None of ours may sit on one of them again.
+   */
+  it('no gun shares its price or its magazine with the best known gun of its kind', () => {
+    const taken: Record<string, { price: number[]; mag: number[] }> = {
+      pistol: { price: [], mag: [12] }, needle: { price: [300, 500], mag: [13, 15] }, flicker: { price: [400, 450, 500], mag: [13, 15] },
+      warden: { price: [800], mag: [6] }, rattler: { price: [1100], mag: [20] }, smg: { price: [1600], mag: [30] },
+      brawler: { price: [850, 900, 1100, 1850], mag: [5, 7] }, shotgun: { price: [850, 900, 1800, 1850], mag: [5, 7] },
+      quill: { price: [2050, 2100], mag: [24] }, verdict: { price: [2250], mag: [12] }, rifle: { price: [2900], mag: [25, 30] }, saber: { price: [2900], mag: [25, 30] },
+      kestrel: { price: [950, 1000, 1100], mag: [5] }, sniper: { price: [4500, 4600, 4700, 5000], mag: [5] }, anvil: { price: [1600, 3200], mag: [50, 100] },
+    };
+    for (const g of CATALOG) {
+      expect(taken[g.key], g.key).toBeDefined();
+      expect(taken[g.key].price, g.name + ' price').not.toContain(g.price);
+      expect(taken[g.key].mag, g.name + ' magazine').not.toContain(g.stats.mag);
+    }
+    // and no two guns cost the same: every price is a choice of its own
+    expect(new Set(CATALOG.map((g) => g.price)).size).toBe(CATALOG.length);
+  });
+
+  it('what is written and drawn on a gun agrees with its magazine', () => {
+    const drawn = Object.entries(sources).find(([p]) => p.endsWith('/armory.py'))![1], of = (key: string) => CATALOG.find((g) => g.key === key)!;
+    expect(drawn).toContain(`'CAL 5.7 / ${of('quill').stats.mag} RD'`);
+    expect(drawn).toContain(`'${of('anvil').stats.mag} RD BELT'`);
+    expect(of('anvil').blurb).toContain(`${of('anvil').stats.mag}-round`);
+    // the revolver has a chamber for every shot, and the burst rifle fires whole bursts
+    expect(drawn.slice(drawn.indexOf('def warden'))).toContain(`math.pi * i / ${of('warden').stats.mag}`);
+    expect(of('quill').stats.mag % of('quill').stats.burst!).toBe(0);
+  });
+
   it('every gun has a baked model with sane parts, points and size', () => {
     for (const g of CATALOG) {
       const f = (FACTS as Record<string, any>)[g.key];
