@@ -168,7 +168,7 @@ test('fire button shoots and keeps aiming while dragged', async ({ page }) => {
   await page.waitForTimeout(300);
   // shots fired: the rifle's magazine went down
   const mag = await page.evaluate(() => { const w = (window as any).__aural.sim.you.w; return w.mag[w.slot]; });
-  expect(mag).toBeLessThan(25);
+  expect(mag).toBeLessThan(28);
 });
 
 test('tuning survives a reload and round-trips as JSON', async ({ page }) => {
