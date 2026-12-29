@@ -1,4 +1,5 @@
 import { MeshBasicMaterial } from 'three';
+import { shortfall } from '../debug/shortfall';
 import type { GameRenderer } from '../render/gameRenderer';
 
 /**
@@ -32,7 +33,7 @@ const PARTS: LabPart[] = [
 const PART_S = Number(new URLSearchParams(location.search).get('part')) || 6, SKIP_S = 0.8;
 
 interface CostResult { id: string; msPerPicture: number[]; times: number }
-interface PartResult { id: string; frames: number; missed: number; p50: number; p90: number; p95: number; p99: number; late: number[]; js: number; js95: number; paint: number; paint95: number; gpu: number; gpu95: number; draws: number; tris: number }
+interface PartResult { id: string; avgFps: number; frames: number; seconds: number; missed: number; p50: number; p90: number; p95: number; p99: number; late: number[]; js: number; js95: number; paint: number; paint95: number; gpu: number; gpu95: number; draws: number; tris: number }
 
 const pct = (a: number[], p: number) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1); };
 
@@ -43,7 +44,7 @@ export class PerfLab {
   private t = 0;
   private results: (PartResult | CostResult)[] = [];
   private costs: number[] = [];
-  private dt: number[] = []; private js: number[] = []; private paint: number[] = []; private gpu: number[] = [];
+  private dt: number[] = []; private targets: number[] = []; private js: number[] = []; private paint: number[] = []; private gpu: number[] = [];
   private readonly ch = new MessageChannel();
   private jsEnd = 0;
   private sync: WebGLSync | null = null;
@@ -74,7 +75,7 @@ export class PerfLab {
       else if (p.id !== 'settle') this.results.push(this.summary(p.id));
     }
     this.k++;
-    this.t = 0; this.dt = []; this.js = []; this.paint = []; this.gpu = []; this.costs = [];
+    this.t = 0; this.dt = []; this.targets = []; this.js = []; this.paint = []; this.gpu = []; this.costs = [];
     if (this.k < this.parts.length) { this.onPart(); this.parts[this.k].on(this.l); return; }
     this.running = false;
     this.onDone(this.results);
@@ -82,8 +83,8 @@ export class PerfLab {
 
   get label(): string { return `${this.k + 1} / ${PARTS.length}`; }
 
-  /** once a frame, after drawing. dtMs: since the last frame; jsMs: this frame's own code */
-  frame(dtMs: number, jsMs: number): void {
+  /** once a frame, after drawing. dtMs: since the last frame; targetMs: what it should have taken; jsMs: this frame's own code */
+  frame(dtMs: number, targetMs: number, jsMs: number): void {
     this.t += dtMs / 1000;
     if (this.parts[this.k].cost) {
       if (this.t > SKIP_S) this.costs.push(this.l.gfx.timePicture(8));
@@ -91,7 +92,7 @@ export class PerfLab {
       return;
     }
     if (this.t > SKIP_S) {
-      this.dt.push(dtMs); this.js.push(jsMs);
+      this.dt.push(dtMs); this.targets.push(targetMs); this.js.push(jsMs);
       this.jsEnd = performance.now();
       this.ch.port2.postMessage(1);
       // asking the GPU costs a little itself, so only some frames are asked
@@ -120,9 +121,9 @@ export class PerfLab {
 
   private summary(id: string): PartResult {
     const d = this.dt, sum = d.reduce((a, b) => a + b, 0), g = this.l.gfx;
-    const T = 1000 / 60, inR = (a: number, b: number) => d.filter((x) => x >= a && x < b).length;
+    const inR = (a: number, b: number) => d.filter((x) => x >= a && x < b).length;
     return {
-      id, frames: d.length, missed: Math.round(sum / T) - d.length,
+      id, avgFps: +((1000 * d.length) / sum).toFixed(1), frames: d.length, seconds: +(sum / 1000).toFixed(2), missed: shortfall(d, this.targets).missed,
       p50: pct(d, 0.5), p90: pct(d, 0.9), p95: pct(d, 0.95), p99: pct(d, 0.99),
       late: [inR(0, 15.5), inR(15.5, 18.5), inR(18.5, 21.5), inR(21.5, 25.5), inR(25.5, 34.5), inR(34.5, 1e9)],
       js: pct(this.js, 0.5), js95: pct(this.js, 0.95), paint: pct(this.paint, 0.5), paint95: pct(this.paint, 0.95),
