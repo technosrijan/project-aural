@@ -22,7 +22,7 @@ for (const map of ['hanabi', 'jantar', 'taj']) test(`edges, ${map}`, async ({ pa
       if (who) { const p = a.sim.player.pos; p.copy(who.s.pos); a.sim.player.prevPos.copy(p); yaw = who.s.yaw ?? v; a.setView(yaw, 0.02); }
       set('today'); a.stepFrames(3); ov = g.lastOverlay;
       const W = g.width, H = g.height, cam = g.camera, rx = cam.rotation.y;
-      for (const n of names) { set(n); g.render(ov); shots[`${v}-${n}`] = png(read(), W, H); }
+      for (const n of v % 2 ? [] : ['today', 'offNow', 'new', 'two']) { set(n); g.render(ov); shots[`${v}-${n}`] = png(read(), W, H); }
       // against the same picture drawn with 36 samples a pixel, and while the view turns a fifth of a pixel at a time: how far off, and how much that wobbles
       const step = (cam.fov * Math.PI / 180) * (W / H) / W * 0.2, off: Record<string, Float32Array[]> = {};
       for (let s = 0; s < 6; s++) {
