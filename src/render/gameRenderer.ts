@@ -40,7 +40,7 @@ const EDGES = `
   float lM = LUM(sampledDiffuseColor);
   float lN = AT(vMapUv + vec2(0.0, uTexel.y)), lS = AT(vMapUv - vec2(0.0, uTexel.y)), lE = AT(vMapUv + vec2(uTexel.x, 0.0)), lW = AT(vMapUv - vec2(uTexel.x, 0.0));
   float top = max(lM, max(max(lN, lS), max(lE, lW))), low = min(lM, min(min(lN, lS), min(lE, lW))), range = top - low;
-  if (range > max(0.045, top * 0.125)) {
+  if (range > max(uEk.z, top * uEk.y)) {
     float lNW = AT(vMapUv + vec2(-uTexel.x, uTexel.y)), lNE = AT(vMapUv + uTexel), lSW = AT(vMapUv - uTexel), lSE = AT(vMapUv + vec2(uTexel.x, -uTexel.y));
     float level = abs(lNW + lSW - 2.0 * lW) + 2.0 * abs(lN + lS - 2.0 * lM) + abs(lNE + lSE - 2.0 * lE);
     float upright = abs(lNW + lNE - 2.0 * lN) + 2.0 * abs(lW + lE - 2.0 * lM) + abs(lSW + lSE - 2.0 * lS);
@@ -65,10 +65,10 @@ const EDGES = `
     // a single bright or dark pixel, or a line one pixel wide, lies on no edge that can be followed: a little of its surroundings
     float around = abs((2.0 * (lN + lS + lE + lW) + lNW + lNE + lSW + lSE) / 12.0 - lM) / range;
     around = smoothstep(0.0, 1.0, clamp(around, 0.0, 1.0));
-    by = max(by, around * around * 0.35);
+    by = max(by, around * around * uEk.x);
     // a pixel brighter or darker than all eight around it is a speck of something thinner than a pixel: it would come and go as the view turns
     float over = max(lM - max(max(max(lN, lS), max(lE, lW)), max(max(lNW, lNE), max(lSW, lSE))), min(min(min(lN, lS), min(lE, lW)), min(min(lNW, lNE), min(lSW, lSE))) - lM) / range;
-    float speck = clamp(over * 2.0, 0.0, 1.0) * 0.5;
+    float speck = clamp(over * 2.0, 0.0, 1.0) * uEk.w;
     if (by > 0.0) {
       sampledDiffuseColor = textureLod(map, vMapUv + (flat_ ? vec2(0.0, side * by) : vec2(side * by, 0.0)), 0.0);
       slant = by > 0.06;
@@ -136,6 +136,7 @@ export class GameRenderer {
   private reallyBind: (t: GLenum, f: WebGLFramebuffer | null) => void = () => {};
   /** draws the world and the gun with that switch in between, as it was (a test compares the two pictures) */
   apart = false;
+  ek = { value: [0.35, 0.125, 0.045, 0.5] };
   /** samples a pixel with anti-aliasing on (only the test in game/waysTest.ts tries another number) */
   msaaSamples = 4;
   /** multisample resolves done so far (a test counts them per frame) */
@@ -214,14 +215,14 @@ export class GameRenderer {
 
     // the final copy sharpens: each pixel pushed away from its four neighbours, held inside their range so no edge rings
     for (const lobby of [false, true]) (lobby ? this.lobbyMat : this.blitMat).onBeforeCompile = (sh) => {
-      sh.uniforms.uSharp = this.sharpU;
+      sh.uniforms.uSharp = this.sharpU; sh.uniforms.uEk = this.ek;
       sh.uniforms.uSmooth = this.smoothU;
       sh.uniforms.uTexel = this.texelU;
       sh.uniforms.uHurt = this.hurtU;
       sh.uniforms.uLow = this.lowU;
       sh.uniforms.uRes = this.resU;
       sh.uniforms.uVig = this.vigU;
-      sh.fragmentShader = 'uniform float uSharp;\nuniform float uSmooth;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.fragmentShader = 'uniform vec4 uEk;\nuniform float uSharp;\nuniform float uSmooth;\nuniform vec2 uTexel;\nuniform float uHurt;\nuniform float uLow;\nuniform vec2 uRes;\nuniform float uVig;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
         ${lobby ? `
         // the lobby, drawn at the screen's own sharpness: nothing to win back, so the last small steps along slanted

@@ -10,9 +10,9 @@ for (const map of ['hanabi', 'jantar', 'taj']) test(`edges, ${map}`, async ({ pa
     const a = (window as any).__aural, g = a.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext, out: string[] = [], shots: Record<string, string> = {};
     a.sim.you.godMode = true; a.sim.match.phaseEnd = a.sim.tick + 1e6; let fol: any; g.scene.traverse((o: any) => { if (o.name === 'foliage') fol = o; });
     const AA = { ...g.look, msaa: true, light: false, smooth: false, edges: false }, OFF = { ...AA, msaa: false, smooth: true }, NEW = { ...OFF, edges: true };
-    const ways: Record<string, any> = { today: [AA, 4], two: [AA, 2], offNow: [OFF, 0], new: [NEW, 0], raw: [{ ...OFF, smooth: false }, 0], twoNew: [{ ...AA, edges: true }, 2] };
+    const ways: Record<string, any> = { today: [AA, 4], offNow: [OFF, 0], raw: [{ ...OFF, smooth: false }, 0], new: [NEW, 0, [0.35, 0.125, 0.045, 0.5]], noSpeck: [NEW, 0, [0.35, 0.125, 0.045, 0]], sub0: [NEW, 0, [0, 0.125, 0.045, 0.5]], sub75: [NEW, 0, [0.75, 0.125, 0.045, 0.5]], fine: [NEW, 0, [0.35, 0.08, 0.03, 0.5]], strong: [NEW, 0, [0.75, 0.08, 0.03, 0.9]] };
     let cur = '', ov: any = null; const base = g.look.sharpen;
-    const set = (n: string, sharpen = base, dpr = 2) => { const [l, s] = ways[n]; g.look = { ...l, sharpen, maxDpr: dpr }; g.msaaSamples = s || 4; const k = `${l.msaa}${s}${dpr}`; if (k !== cur) { cur = k; g.resize(); } fol.material.uniforms.uCut.value = n === 'new' ? 0.5 : 0.02; };
+    const set = (n: string, sharpen = base, dpr = 2) => { const [l, s] = ways[n]; g.look = { ...l, sharpen, maxDpr: dpr }; g.msaaSamples = s || 4; const k = `${l.msaa}${s}${dpr}`; if (k !== cur) { cur = k; g.resize(); } fol.material.uniforms.uCut.value = l.edges ? 0.5 : 0.02; if (ways[n][2]) g.ek.value = ways[n][2]; };
     const read = () => { const W = g.width, H = g.height, p = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
     const png = (p: Uint8Array, W: number, H: number) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!, d = x.createImageData(W, H); for (let y = 0; y < H; y++) d.data.set(p.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255; x.putImageData(d, 0, 0); return c.toDataURL('image/png'); };
     const lin = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }), sr = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255;
@@ -22,7 +22,7 @@ for (const map of ['hanabi', 'jantar', 'taj']) test(`edges, ${map}`, async ({ pa
       if (who) { const p = a.sim.player.pos; p.copy(who.s.pos); a.sim.player.prevPos.copy(p); yaw = who.s.yaw ?? v; a.setView(yaw, 0.02); }
       set('today'); a.stepFrames(3); ov = g.lastOverlay;
       const W = g.width, H = g.height, cam = g.camera, rx = cam.rotation.y;
-      for (const n of v % 2 ? [] : ['today', 'offNow', 'new', 'two']) { set(n); g.render(ov); shots[`${v}-${n}`] = png(read(), W, H); }
+      for (const n of v % 2 ? [] : ['today', 'new', 'strong']) { set(n); g.render(ov); shots[`${v}-${n}`] = png(read(), W, H); }
       // against the same picture drawn with 36 samples a pixel, and while the view turns a fifth of a pixel at a time: how far off, and how much that wobbles
       const step = (cam.fov * Math.PI / 180) * (W / H) / W * 0.2, off: Record<string, Float32Array[]> = {};
       for (let s = 0; s < 6; s++) {
