@@ -61,7 +61,7 @@ test('layers in chrome: nothing the size of the screen lies over the match on an
   expect(errors).toEqual([]);
 });
 
-test('android bar: an installed game that is told it has the whole screen asks for it on a tap when a bar is there, and only then', async ({ baseURL }) => {
+for (const k of [1, 2, 3, 4]) test(k + ' android bar: an installed game that is told it has the whole screen asks for it on a tap when a bar is there, and only then', async ({ baseURL }) => {
   test.setTimeout(360_000);
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }).catch(() => null);
   test.skip(!browser, 'no Chrome here');
@@ -104,6 +104,7 @@ test('android bar: an installed game that is told it has the whole screen asks f
   const top = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--pt'));
   expect(await top()).toBe('0px');
   await page.evaluate(() => document.documentElement.style.setProperty('--sa-t', '30px'));
+  { const t0 = Date.now(), f0 = await page.evaluate(() => (window as any).__aural.stats.totalFrames); let got = ''; while (Date.now() - t0 < 60_000 && got !== '30px') { got = await top(); await page.waitForTimeout(100); } const s = await page.evaluate(() => [(window as any).__aural.stats.totalFrames, (window as any).__aural.gfx.drawCalls, document.visibilityState]); console.log('BARS', k, got, Date.now() - t0, 'ms, frames', s[0] - f0, s.join(' ')); }
   await expect.poll(top, { timeout: 30_000 }).toBe('30px');
   await page.evaluate(() => document.documentElement.style.removeProperty('--sa-t'));
   await expect.poll(top, { timeout: 30_000 }).toBe('0px');
