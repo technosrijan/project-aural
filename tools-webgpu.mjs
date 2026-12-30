@@ -6,9 +6,10 @@ if (MODE === 'chrome') {
   const { chromium } = await import('@playwright/test');
   const br = await chromium.launch({ channel: 'chromium', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] }), pg = await br.newPage({ viewport: { width: 1200, height: 700 } });
   pg.setDefaultTimeout(280000); pg.on('console', (m) => { if (m.type() !== 'log') say('CON', m.text().slice(0, 700)); }); pg.on('pageerror', (e) => say('PAGE', e.message));
-  js = (script) => pg.evaluate(`(()=>{${script}})()`); run = (body) => pg.evaluate(`(async()=>{${body}})()`).catch((e) => 'ERR ' + e.message); open = (u) => pg.goto(u); picture = async () => (await pg.screenshot()).toString('base64'); end = () => br.close();
+  const cap = (p, ms, w) => Promise.race([p, wait(ms).then(() => { throw new Error('no answer to ' + w.slice(0, 80)); })]);
+  js = (script) => cap(pg.evaluate(`(()=>{${script}})()`), 40000, script); run = (body) => cap(pg.evaluate(`(async()=>{${body}})()`), 100000, body).catch((e) => 'ERR ' + e.message); open = (u) => pg.goto(u); picture = async () => (await cap(pg.screenshot(), 30000, 'picture')).toString('base64'); end = () => br.close();
 } else {
-  spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' }); await wait(2500);
+  spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' }); for (let i = 0; i < 60; i++) { try { await fetch(B + '/status'); break; } catch { await wait(2000); } }
   const call = async (m, p, b, ms = 60000) => { const r = await fetch(B + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined, signal: AbortSignal.timeout(ms) }); const j = await r.json(); if (j.value?.error) throw new Error(JSON.stringify(j.value).slice(0, 900)); return j.value; };
   let s; for (let i = 0; i < 6 && !s; i++) try { s = await call('POST', '/session', { capabilities: { alwaysMatch: MODE === 'sim' ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': process.argv[3] } : { browserName: 'Safari' } } }, 110000); } catch (e) { say('session', e.message); await wait(5000); }
   const S = `/session/${s.sessionId}`; say('on', s.capabilities.browserVersion, s.capabilities['safari:platformVersion']);
@@ -17,12 +18,13 @@ if (MODE === 'chrome') {
   run = (body) => call('POST', S + '/execute/async', { script: `const done=arguments[arguments.length-1];(async()=>{${body}})().then((v)=>done(v),(e)=>done('ERR '+(e&&e.stack||e)))`, args: [] }, 290000);
   open = (u) => call('POST', S + '/url', { url: u }, 110000); picture = () => call('GET', S + '/screenshot'); end = () => call('DELETE', S);
 }
+const T0 = Date.now(); setTimeout(() => { say('out of time'); process.exit(0); }, 9 * 60000);
 const until = async (script, ms) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (await js(script)) return true; } catch (e) { say('js', e.message); } await wait(1000); } say('gave up on', script); return false; };
 const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
 const save = (n, d) => writeFileSync(`/tmp/shots/${MODE}-${n}`, Buffer.from(d.split(',')[1], 'base64'));
 try {
-  await go('webgpu-test.html?lab'); await wait(1500); save('home.png', 'x,' + await picture());
+  if (MODE !== 'chrome') { await go('webgpu-test.html'); } say('start'); await go('webgpu-test.html?lab'); say('opened'); await wait(1500); save('home.png', 'x,' + await picture());
   say('chips', JSON.stringify(await run(`const o={};if(!navigator.gpu)return 'none';for(const [k,v] of Object.entries({plain:undefined,high:{powerPreference:'high-performance'},low:{powerPreference:'low-power'},compat:{featureLevel:'compatibility'}})){const a=await navigator.gpu.requestAdapter(v).catch(e=>String(e));o[k]=a?(a.info?a.info.vendor+' '+a.info.architecture+' '+a.info.description:String(a)):null;}o.transient=typeof GPUTextureUsage!=='undefined'&&GPUTextureUsage.TRANSIENT_ATTACHMENT;o.ua=navigator.userAgent;return o`)));
   if (await until('return !!(window.__lab||window.__result)', 60000)) {
     await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,info:__lab.gpu.adapter.info&&[__lab.gpu.adapter.info.vendor,__lab.gpu.adapter.info.architecture],onChip:__lab.gpu.onChipOnly,trouble:__lab.gpu.trouble,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));

@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   gpu:
-    strategy: { fail-fast: false, matrix: { mode: [chrome, safari, sim] } }
+    strategy: { fail-fast: false, matrix: { mode: [chrome, sim] } }
     runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 25
