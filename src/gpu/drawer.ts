@@ -424,14 +424,18 @@ export class GpuDrawer {
       const p = this.plan(o, m, this.goal.screen, scene, camera), at = this.seat(p, o, m, scene, camera);
       for (const side of sides(m)) {
         const pipe = this.pipe(p, o, m, side); if (!pipe) continue; p.drawn = true;
-        q.setPipeline(pipe); this.at[0] = at; q.setBindGroup(0, p.group, this.at);
-        const w = p.unit.w.attributes; for (let i = 0; i < w.length; i++) { const a = this.attribute(o, g, w[i].name); q.setVertexBuffer(i, a ? this.vertices(a).b : this.nothing); }
-        if (o.isPoints) q.draw(6, to - from, 0, from); else if (g.index) { const ix = this.indices(g.index); q.setIndexBuffer(ix.b, ix.format); q.drawIndexed(to - from, inst, from); } else q.draw(to - from, inst, from);
+        // (every word to the chip crosses over to another process on an iPhone: what is set already isn't said again)
+        if (pipe !== this.on.pipe) { q.setPipeline(pipe); this.on.pipe = pipe; }
+        if (p.group !== this.on.group || at !== this.on.at) { this.at[0] = at; q.setBindGroup(0, p.group, this.at); this.on.group = p.group; this.on.at = at; }
+        const w = p.unit.w.attributes; for (let i = 0; i < w.length; i++) { const a = this.attribute(o, g, w[i].name), b = a ? this.vertices(a).b : this.nothing; if (b !== this.on.rows[i]) { q.setVertexBuffer(i, b); this.on.rows[i] = b; } }
+        if (o.isPoints) q.draw(6, to - from, 0, from); else if (g.index) { const ix = this.indices(g.index); if (ix.b !== this.on.index) { q.setIndexBuffer(ix.b, ix.format); this.on.index = ix.b; } q.drawIndexed(to - from, inst, from); } else q.draw(to - from, inst, from);
         this.draws++; this.triangles += o.isPoints ? (to - from) * 2 : ((to - from) / 3) * inst;
       }
     }
   }
   private readonly at = [0];
+  /** what this pass has set so far */
+  private readonly on = { pipe: null as Any, group: null as Any, at: -1, rows: [] as Any[], index: null as Any };
   private wipe(q: Any): void {
     const g = this.goal, key = `${g.format}|${g.count}`; let p = this.wipes.get(key);
     if (!p) {
@@ -439,14 +443,14 @@ export class GpuDrawer {
       const m = this.device.createShaderModule({ code: '@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u), 1.0, 1.0); }\n@fragment fn f() -> @location(0) vec4f { return vec4f(0.0); }' });
       p = this.device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'v' }, fragment: { module: m, entryPoint: 'f', targets: [{ format: g.format, writeMask: 0 }] }, depthStencil: { format: g.depthFormat, depthCompare: 'always', depthWriteEnabled: true }, multisample: { count: g.count } }); this.wipes.set(key, p);
     }
-    q.setPipeline(p); q.draw(3);
+    q.setPipeline(p); this.on.pipe = p; q.draw(3);
   }
 
   /** One frame, or something drawn apart from it: begin, any number of passes, end. */
   begin(now = false): void { this.enc = this.device.createCommandEncoder(); this.frame++; this.pass_ = 0; this.used = 0; this.now = now; }
   /** back: the colour it is emptied to first, or null to draw over what is there. view: where the picture goes, scissor: what may change (both from the bottom left, as WebGL counts). */
   pass(goal: Goal, back: readonly number[] | null, parts: (Part | null)[], view?: Rect, scissor = view): void {
-    this.goal = goal;
+    this.goal = goal; const on = this.on; on.pipe = on.group = on.index = null; on.at = -1; on.rows.length = 0;
     const load = back ? 'clear' : 'load', q = this.enc.beginRenderPass({
       colorAttachments: [{ view: goal.color, resolveTarget: goal.resolve, clearValue: back ?? [0, 0, 0, 1], loadOp: load, storeOp: goal.resolve ? 'discard' : 'store' }],
       ...(goal.depth ? { depthStencilAttachment: { view: goal.depth, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' } } : {}),
