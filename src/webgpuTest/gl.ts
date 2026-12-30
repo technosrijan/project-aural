@@ -57,7 +57,7 @@ void main() { if (uGun > 0.5 && texture(uTex, vec3(vUv, vLayer)).a < 0.5) discar
 const FULL = `#version 300 es
 out vec2 vUv; void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
 const COPY = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uPic; out vec4 o;
+precision highp float; in vec2 vUv; uniform sampler2D uPic; uniform float uMark; out vec4 o;
 void main() {
   vec2 e = vec2(1.0 / ${W}.0, 1.0 / ${H}.0); vec3 c = texture(uPic, vUv).rgb;
   vec3 a = texture(uPic, vUv + vec2(0.0, e.y)).rgb, b = texture(uPic, vUv - vec2(0.0, e.y)).rgb, l = texture(uPic, vUv - vec2(e.x, 0.0)).rgb, r = texture(uPic, vUv + vec2(e.x, 0.0)).rgb;
@@ -65,6 +65,8 @@ void main() {
   vec2 q = vUv * 2.0 - 1.0; c *= 1.0 - 0.12 * dot(q, q);
   c = c / (1.0 + c * 0.35);
   o = vec4(mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
+  // the upper half of a white line (the page draws the lower half itself)
+  if (uMark >= 0.0 && abs(gl_FragCoord.x - uMark) < 4.0 && gl_FragCoord.y > ${H / 2}.0) o = vec4(1.0);
 }`;
 
 export class GlDraw {
@@ -137,7 +139,9 @@ export class GlDraw {
     this.progs[name] = { p, u: (n) => { if (!seen.has(n)) seen.set(n, gl.getUniformLocation(p, n)); return seen.get(n)!; } };
   }
 
-  draw(f: Frame, samples: boolean): void {
+  draw(f: Frame, samples: boolean, mark = -1): void { this.world(f, samples); this.present(mark); }
+  /** the scene into a picture of its own */
+  world(f: Frame, samples: boolean): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, samples ? this.many : this.single); gl.viewport(0, 0, W, H);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -152,8 +156,12 @@ export class GlDraw {
     gl.disable(gl.CULL_FACE); if (samples) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); go('leaf', (q) => q.leaf, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.enable(gl.CULL_FACE); gl.clear(gl.DEPTH_BUFFER_BIT); go('solid', (q) => q.gun, true);
     if (samples) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.plain); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
-    const c = this.progs.copy; gl.useProgram(c.p); gl.bindTexture(gl.TEXTURE_2D, this.pic); gl.uniform1i(c.u('uPic'), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /** that picture onto the canvas. mark: where the white line stands (pixels; under 0: nowhere) */
+  present(mark: number): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
+    const c = this.progs.copy; gl.useProgram(c.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.pic); gl.uniform1i(c.u('uPic'), 0); gl.uniform1f(c.u('uMark'), mark); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /** what is on the canvas right after draw(), from the top down (not through a 2D canvas: Safari takes WebGL away after that) */
   shot(): Promise<Uint8Array> {

@@ -170,8 +170,9 @@ export const rounds = (load: string): string => {
 export interface Frame { view: Mat; gunView: Mat; shadow: Mat; eye: [number, number, number]; sun: [number, number, number]; load: number; places: Mat[] }
 
 /** the same walk round the court for every way of drawing it. t: seconds; load: rounds of extra sums a pixel */
-export function frameAt(t: number, load: number, movers: number, zeroToOne: boolean): Frame {
-  const a = t * 0.35, eye: [number, number, number] = [Math.cos(a) * 3.2, 1.62 + Math.sin(t * 7) * 0.02, Math.sin(a) * 3.2], yaw = a + 0.9 + Math.sin(t * 0.8) * 0.5;
+/** `look`: stand still and face that way (radians) instead */
+export function frameAt(t: number, load: number, movers: number, zeroToOne: boolean, look?: number): Frame {
+  const a = look === undefined ? t * 0.35 : 0, eye: [number, number, number] = [Math.cos(a) * 3.2, 1.62 + (look === undefined ? Math.sin(t * 7) * 0.02 : 0), Math.sin(a) * 3.2], yaw = look ?? a + 0.9 + Math.sin(t * 0.8) * 0.5;
   const P = perspective(0.98, W / H, 0.05, 200, zeroToOne), V = lookAt(...eye, eye[0] + Math.cos(yaw), eye[1] - 0.03, eye[2] + Math.sin(yaw));
   const shadow = mul(ortho(46, 1, 160, zeroToOne), lookAt(SUN[0] * 80, SUN[1] * 80, SUN[2] * 80, 0, 0, 0));
   const places = [place(0, 0, 0, 0)];

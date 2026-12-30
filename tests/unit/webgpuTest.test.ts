@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { buildScene, frameAt, MOST, mul, rounds } from '../../src/webgpuTest/scene';
-import { judge, type Lost } from '../../src/webgpuTest/verdict';
+import { judge, judgeDelay, type Lost, type Pace } from '../../src/webgpuTest/verdict';
 
 const lost = (gl4: number, gl0: number, gpu4: number, gpu4Stored: number, gpu0: number): Lost => ({ gl4, gl0, gpu4, gpu4Stored, gpu0 });
 
 describe('the WebGPU test', () => {
   it('calls it worth planning only when the frames really come back, in both scenes', () => {
     expect(judge(lost(80, 10, 12, 60, 10), lost(300, 60, 90, 280, 60))).toMatchObject({ answer: 'worth it' });
-    expect(judge(lost(80, 10, 12, 60, 10), lost(300, 60, 90, 280, 60)).why).toContain('on the chip is what helps');
+    expect(judge(lost(80, 10, 12, 60, 10), lost(300, 60, 90, 280, 60)).why).toContain('Storing the samples loses');
     expect(judge(lost(80, 10, 30, 60, 10), lost(300, 60, 90, 280, 60)).answer).toBe('drop it');
     expect(judge(lost(80, 10, 12, 60, 10), lost(300, 60, 200, 280, 60)).answer).toBe('drop it');
+  });
+  it('does not credit throwing the samples away for one hitch in one round (his iPhone, 30 Dec)', () => {
+    const v = judge(lost(95.7, 38.8, 0, 12, 0), lost(519.5, 101.6, 0, 0, 0));
+    expect(v.answer).toBe('worth it'); expect(v.why).toContain('about as well with the samples stored');
+  });
+  it('believes even turns only when the pictures are done on time too', () => {
+    const p = (turnsLost: number, picturesLost: number, age: number, ageP95: number): Pace => ({ turnsLost, picturesLost, age, ageP95 });
+    expect(judgeDelay(p(90, 90, 15, 19), p(0, 5, 14, 17), p(5, 5, 31, 34)).answer).toBe('real');
+    expect(judgeDelay(p(90, 90, 15, 19), p(0, 5, 14, 17), p(5, 5, 31, 34)).cheap).toContain('16 ms more delay');
+    expect(judgeDelay(p(90, 90, 15, 19), p(0, 80, 14, 17), p(80, 80, 31, 34)).answer).toBe('not real');
+    expect(judgeDelay(p(90, 90, 15, 19), p(0, 0, 28, 33), p(80, 80, 31, 34)).answer).toBe('not real');
+    expect(judgeDelay(p(10, 10, 15, 19), p(0, 0, 14, 17), p(5, 5, 31, 34)).answer).toBe('no answer');
   });
   it('gives no answer when WebGL did not lose what the game loses, or not because of its samples', () => {
     expect(judge(lost(20, 2, 0, 5, 0), lost(90, 5, 5, 60, 5)).answer).toBe('no answer');
