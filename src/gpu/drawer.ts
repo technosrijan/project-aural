@@ -303,7 +303,9 @@ export class GpuDrawer {
     const S = this.structs.get(f.type);
     if (S) { (v as Any[]).forEach?.((x, i) => { if (i < (f.count || 1)) for (const y of S.f) this.put(at + i * S.size + y.offset, y, x[y.name]); }); return; }
     const mat = /^mat(\d)/.exec(f.type);
-    if (mat) { const e = v.elements ?? v, m = +mat[1]; if (!e?.length) return; for (let c = 0; c < m; c++) for (let r = 0; r < m; r++) to[k + c * 4 + r] = e[c * m + r]; return; }
+    if (mat) { const e = v.elements ?? v, m = +mat[1]; if (!e?.length) return;
+      if (m === 4) { const n = Math.min(e.length, 16 * (f.count || 1)); for (let i = 0; i < n; i++) to[k + i] = e[i]; return; }
+      for (let c = 0; c < m; c++) for (let r = 0; r < m; r++) to[k + c * 4 + r] = e[c * m + r]; return; }
     if (!f.count) { one(to, k, wide, v); return; }
     if (typeof v[0] === 'number') { for (let i = 0; i < f.count; i++) for (let c = 0; c < wide; c++) to[k + i * 4 + c] = v[i * wide + c]; } else for (let i = 0; i < Math.min(f.count, v.length); i++) one(to, k + i * 4, wide, v[i]);
   }

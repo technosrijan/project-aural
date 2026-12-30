@@ -335,10 +335,10 @@ export class GameRenderer {
   }
   /** Tests: one moment drawn both ways, from the top down. `overlay`: the gun, as in render(). (Both before anything else gets a turn, so nothing moves in between.) */
   bothWays(overlay: { scene: Object3D; camera: Camera } | null = this.lastOverlay): Promise<{ w: number; h: number; gl: Uint8Array; gpu: Uint8Array }> {
-    const g = this.gpu!, w = this.width, h = this.height, clock = performance.now, at = clock.call(performance), size = this.gpuSize; performance.now = () => at;
+    const g = this.gpu!, w = this.width, h = this.height, clock = performance.now, at = clock.call(performance), size = this.gpuSize, lens = this.camera.projectionMatrix.clone(), fov = this.camera.fov; performance.now = () => at;
     try {
       const theirs = g.read((to) => g.whole(() => this.gpuFrame(g, overlay, to)));
-      this.gpu = null; this.css = ''; const gone = this.rt; this.rt = null; this.resize(); this.render(overlay);
+      this.gpu = null; this.css = ''; const gone = this.rt; this.rt = null; this.resize(); this.camera.fov = fov; this.camera.projectionMatrix.copy(lens); this.camera.projectionMatrixInverse.copy(lens).invert(); this.render(overlay);
       const G = this.renderer.getContext() as WebGL2RenderingContext, raw = new Uint8Array(w * h * 4), gl = new Uint8Array(w * h * 4);
       G.bindFramebuffer(G.FRAMEBUFFER, null); G.readPixels(0, 0, w, h, G.RGBA, G.UNSIGNED_BYTE, raw); for (let y = 0; y < h; y++) gl.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
       this.renderer.resetState(); this.rt!.dispose(); this.rt = gone; for (const m of [this.blitMat, this.lobbyMat, this.insetMat]) m.map = gone!.texture; this.gpu = g; this.gpuSize = size; this.texelU.value.set(1 / w, 1 / h);
