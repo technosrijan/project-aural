@@ -137,6 +137,8 @@ export class AskTest {
 export function decide(r: Pick<AskResult, 'id' | 'lostPerMinute'>[]): { answer: 'cheap cure' | 'costly cure' | 'no cure' | 'no answer'; take: AskId | ''; say: string } {
   const lost = (id: AskId) => r.find((x) => x.id === id)!.lostPerMinute, now = lost('now'), cured = (id: AskId) => lost(id) <= Math.max(10, now / 4);
   if (now < 40) return { answer: 'no answer', take: '', say: `The game as it is lost only ${Math.round(now)} frames a minute this time, so there was nothing to cure.` };
+  // Safari can drop to half speed, for one in Low Power Mode, and then every way "loses" half its frames
+  if (now > 600) return { answer: 'no answer', take: '', say: 'The screen ran at half speed, so this run says nothing. Turn Low Power Mode off and run it again.' };
   const take = CHEAP.find(cured);
   if (take && take !== 'always') return { answer: 'cheap cure', take, say: `Found a cheap cure: ${Math.round(lost(take))} frames lost a minute instead of ${Math.round(now)}, with the same picture.` };
   if (take || cured('awake')) return { answer: 'costly cure', take: take ?? 'awake', say: `Only keeping the phone busy all the time cures it: ${Math.round(lost(take ?? 'awake'))} frames lost a minute instead of ${Math.round(now)}. That costs battery and heat.` };

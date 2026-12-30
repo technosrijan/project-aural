@@ -36,6 +36,6 @@ describe('the lost frames check', () => {
     expect(r(90, 10, 0, 0, 0, 60)).toMatchObject({ answer: 'cheap cure', take: 'marker' });
     expect(r(90, 80, 70, 60, 5, 5)).toMatchObject({ answer: 'costly cure', take: 'always' });
     expect(r(90, 80, 70, 60, 50, 5)).toMatchObject({ answer: 'costly cure', take: 'awake' });
-    expect(r(90, 80, 70, 60, 50, 40).answer).toBe('no cure'); expect(r(20, 0, 0, 0, 0, 0).answer).toBe('no answer');
+    expect(r(90, 80, 70, 60, 50, 40).answer).toBe('no cure'); expect(r(20, 0, 0, 0, 0, 0).answer).toBe('no answer'); expect(r(1100, 700, 700, 700, 0, 0).answer).toBe('no answer');
   });
 });
