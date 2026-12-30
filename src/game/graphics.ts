@@ -8,7 +8,9 @@ export interface Graphics { dynamicResolution: boolean; renderScale: number; min
   /** the map drawn the lighter way (worldMesh.ts) */
   light?: boolean;
   /** without anti-aliasing: slanted edges smoothed in the last step, everything else still sharpened */
-  smooth?: boolean }
+  smooth?: boolean;
+  /** the same, but each slanted edge is followed to both its ends, so long shallow ones run as straight as with samples (EDGES in render/gameRenderer.ts) */
+  edges?: boolean }
 
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY: Record<QualityName, { maxDpr: number; msaa: boolean; sharpen: number }> = {

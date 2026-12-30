@@ -7,7 +7,7 @@ import type { GameRenderer } from '../render/gameRenderer';
  * same stretch in several ways, a few seconds each, in a mixed order, over and over: so a phone getting warm, a busy
  * moment or a heavier street falls on every way alike. Two matches never compare like that.
  */
-export interface Way { id: string; what: string; msaa: boolean; light?: boolean; samples?: number; apart?: boolean; flush?: boolean; twice?: boolean; noHud?: boolean }
+export interface Way { id: string; what: string; msaa: boolean; light?: boolean; samples?: number; apart?: boolean; flush?: boolean; twice?: boolean; noHud?: boolean; edges?: boolean }
 export const WAYS: Way[] = [
   { id: 'aa', what: 'anti-aliasing as it is', msaa: true },
   { id: 'aaTwoGo', what: 'the world and the gun drawn in two goes, as before 30 Dec', msaa: true, apart: true },

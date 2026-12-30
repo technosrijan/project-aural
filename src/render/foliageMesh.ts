@@ -40,6 +40,7 @@ uniform sampler2DShadow uShadow;
 uniform float uShadowOn, uShTexel, uShBias;
 uniform vec3 uSunDir, uSun, uSky, uGround, uFog;
 uniform float uFogNear, uFogFar;
+uniform float uCut;
 varying vec3 vPos;
 varying vec3 vN;
 varying vec2 vUv;
@@ -67,7 +68,7 @@ void main() {
   vec4 t = texture(uTex, vec3(vUv, vLayer));
   // the edge of a leaf covers part of a pixel: say how much, and the picture's samples smooth it
   float cut = clamp((t.a - 0.5) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0);
-  if (cut < 0.02) discard;
+  if (cut < uCut) discard;
   vec3 N = normalize(vN);
   vec3 albedo = t.rgb * TINT[vTint];
   // blossom: the leaf painting's light and shade, recoloured pink
@@ -105,6 +106,8 @@ export interface FoliageMesh {
   /** cut-out depth for the sun's shadow pass */
   depth: ShaderMaterial;
   uTime: IUniform<number>;
+  /** how much of a pixel a leaf has to cover to be drawn: with samples nearly nothing (they show how much), without them half */
+  uCut: IUniform<number>;
 }
 
 export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>): FoliageMesh {
@@ -115,13 +118,13 @@ export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>
   g.setAttribute('aInfo', new BufferAttribute(Float32Array.from(f.info), 4));
   g.setIndex(new BufferAttribute(Uint32Array.from(f.idx), 1));
   g.computeBoundingSphere();
-  const uTime = { value: 0 };
+  const uTime = { value: 0 }, uCut = { value: 0.02 };
   const pick = (...k: string[]) => Object.fromEntries(k.map((n) => [n, shared[n]]));
   const mat = new ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, side: DoubleSide, alphaToCoverage: true,
     uniforms: {
       ...pick('uTex', 'uShadow', 'uShadowM', 'uShadowOn', 'uShTexel', 'uShBias', 'uSunDir', 'uSun', 'uSky', 'uGround', 'uFog', 'uFogNear', 'uFogFar'),
-      uTime,
+      uTime, uCut,
     },
   });
   const depth = new ShaderMaterial({
@@ -131,5 +134,5 @@ export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>
   const mesh = new Mesh(g, mat);
   mesh.matrixAutoUpdate = false;
   mesh.name = 'foliage';
-  return { mesh, depth, uTime };
+  return { mesh, depth, uTime, uCut };
 }

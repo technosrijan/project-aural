@@ -298,7 +298,7 @@ function useAuto(): void {
   const g = lookNow(), was = gfx.look;
   const heavy = g.msaa !== was.msaa || g.maxDpr !== was.maxDpr;
   gfx.fineDpr = g.maxDpr < 2 ? 2 : 3;
-  gfx.look = g;
+  gfx.look = g; world.setHardLeaves(!!g.edges);
   world.setLight(!!g.light, (m) => gfx.ready(m));
   if (heavy) gfx.resize();
   // Ultra's sharper far floors
@@ -671,8 +671,8 @@ function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 /** The anti-aliasing test (game/waysTest.ts): High's picture, whatever is picked, in several ways in turns. */
 const HIGH = LEVELS[0].g;
 async function lookWay(w: Way): Promise<void> {
-  gfx.look = { ...HIGH, dynamicResolution: false, msaa: w.msaa, light: !!w.light, smooth: !w.msaa };
-  gfx.msaaSamples = w.samples ?? 4;
+  gfx.look = { ...HIGH, dynamicResolution: false, msaa: w.msaa, light: !!w.light, smooth: !w.msaa, edges: !!w.edges };
+  gfx.msaaSamples = w.samples ?? 4; world.setHardLeaves(!!w.edges);
   document.body.classList.toggle('lab-nohud', !!w.noHud);
   const ready = world.setLight(!!w.light, (m) => gfx.ready(m)); gfx.resize();
   await ready;
