@@ -13,6 +13,7 @@ describe('the WebGPU test', () => {
   });
   it('gives no answer when WebGL did not lose what the game loses, or not because of its samples', () => {
     expect(judge(lost(20, 2, 0, 5, 0), lost(90, 5, 5, 60, 5)).answer).toBe('no answer');
+    expect(judge(lost(500, 10, 5, 60, 5), lost(900, 250, 5, 280, 60)).answer).toBe('no answer');
     expect(judge(lost(80, 70, 5, 60, 5), lost(300, 250, 5, 280, 60)).answer).toBe('no answer');
   });
   it('adds as many rounds of sums as it is asked for, eight at a time', () => {
