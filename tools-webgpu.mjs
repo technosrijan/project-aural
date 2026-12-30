@@ -24,25 +24,25 @@ const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
 const save = (n, d) => writeFileSync(`/tmp/shots/${MODE}-${n}`, Buffer.from(d.split(',')[1], 'base64'));
 try {
-  if (MODE !== 'chrome') { await go('webgpu-test.html'); } say('start'); await go('webgpu-test.html?lab'); say('opened'); await wait(1500); save('home.png', 'x,' + await picture());
-  say('chips', JSON.stringify(await run(`const o={};if(!navigator.gpu)return 'none';for(const [k,v] of Object.entries({plain:undefined,high:{powerPreference:'high-performance'},low:{powerPreference:'low-power'},compat:{featureLevel:'compatibility'}})){const a=await navigator.gpu.requestAdapter(v).catch(e=>String(e));o[k]=a?(a.info?a.info.vendor+' '+a.info.architecture+' '+a.info.description:String(a)):null;}o.transient=typeof GPUTextureUsage!=='undefined'&&GPUTextureUsage.TRANSIENT_ATTACHMENT;o.ua=navigator.userAgent;return o`)));
-  if (await until('return !!(window.__ready||window.__result)', 90000)) {
-    await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('ready', JSON.stringify(await js('return window.__ready'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));
-    const PV=(on)=>`{const e=window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex');if(e)e.provokingVertexWEBGL(${on?'e.FIRST_VERTEX_CONVENTION_WEBGL':'e.LAST_VERTEX_CONVENTION_WEBGL'});}`;
-    say('extension', await js("return !!window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex')"));
-    const r = await run(`const L=window.__lab,out={},px={},c=document.createElement('canvas');c.width=1704;c.height=786;const x=c.getContext('2d');
-      for(const t of [0,9]) { for(const w of L.WAYS){ if(!L.gpu&&w.id[1]==='p')continue; L.show(w.id); await new Promise(requestAnimationFrame); L.draw(w.id,t,t?96:0); const p=px[w.id]=await (w.id[1]==='l'?L.gl:L.gpu).shot(); const d=x.createImageData(1704,786);d.data.set(p);for(let i=3;i<d.data.length;i+=4)d.data[i]=255;x.putImageData(d,0,0); out[t+'-'+w.id]=c.toDataURL('image/jpeg',.9); }
-        const d=(a,b)=>{if(!a||!b)return '-';let s=0,m=0;for(let i=0;i<a.length;i++){const e=Math.abs(a[i]-b[i]);s+=e;if(e>m)m=e;}return 'mean '+(s/a.length*4/3).toFixed(3)+' max '+m}; out['d'+t]=['gl4/gpu4 '+d(px.gl4,px.gpu4),'gl0/gpu0 '+d(px.gl0,px.gpu0),'gpu4/stored '+d(px.gpu4,px.gpu4Stored),'gl4/gl0 '+d(px.gl4,px.gl0)].join(' | '); }
-      return out`);
-    if (typeof r === 'string') say(r); else for (const [k, v] of Object.entries(r)) if (v.startsWith('data:')) save(k + '.jpg', v); else say('same picture?', k, v);
-    for (const load of [0, 48, 96, 192, 288]) for (const on of [1]) say('ms a picture, load', load, on ? 'first vertex' : 'last vertex (as is)', JSON.stringify(await run(PV(on) + `const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},7,10)`)));
-  }
-  for (let k = 0; k < (MODE === 'chrome' ? 1 : 6); k++) { await go('manifest.webmanifest'); await wait(1500); await go('webgpu-test.html?lab&' + k); await until('return !!(window.__ready||window.__result)', 90000); await wait(2500); say('load', k, JSON.stringify(await js('return [window.__result||null,window.__lab&&__lab.gl.trouble,window.__lab&&__lab.gl.gl.isContextLost(),window.__ready||null]'))); }
+  await go('webgpu-test.html'); await wait(800); save('home.png', 'x,' + await picture());
   if (MODE === 'chrome') {
-  await go('webgpu-test.html?auto&part=5');
-  const t = Date.now(); while (Date.now() - t < 280000) { const r = await js('return window.__result||null'); if (r) { say('full run', JSON.stringify(r)); break; } await wait(3000); }
+    await go('webgpu-test.html?auto=delay&part=2.5');
+    await until("return !!window.__result||!!document.querySelector('.bar.on')", 200000); say('stopped?', JSON.stringify(await js('return window.__result||null')));
+    for (const i of [0, 1, 2]) { await js(`document.querySelectorAll('.bar button')[${i}].click()`); await wait(1500); save('eyes-' + i + '.png', 'x,' + await picture()); }
+    await js("document.querySelectorAll('.bar button')[3].click()"); await wait(700); save('ask.png', 'x,' + await picture());
+    await js("document.querySelector('.pick button').click();document.getElementById('done').click()"); await wait(700);
+    say('delay', JSON.stringify(await js('return window.__result'))); save('result.png', 'x,' + await picture());
+  } else {
+    // no WebGPU here: WebGL as it is against drawn a turn early
+    await go('webgpu-test.html?lab'); await until('return !!(window.__ready||window.__result)', 90000); await wait(2000); say('ready', JSON.stringify(await js('return [window.__result||null,window.__ready||null]')));
+    say('fences', JSON.stringify(await run(`const L=window.__lab,g=L.gl.gl,F=L.frameAt,out={};const next=()=>new Promise(requestAnimationFrame);
+      for(const early of [0,1,0,1]) for(const load of [96,280]) { const age=[],aft=[],dt=[];let pend=[],prev=null,last=await next(),asking=false;const ch=new MessageChannel(),lt=new MessageChannel();let later=()=>{};lt.port1.onmessage=()=>later();
+        ch.port1.onmessage=()=>{const t=performance.now();while(pend.length&&(g.getSyncParameter(pend[0].s,g.SYNC_STATUS)===g.SIGNALED||t-pend[0].turn>400)){const p=pend.shift();age.push(t-p.read);aft.push(t-p.turn);}if(pend.length)ch.port2.postMessage(0);else asking=false;};
+        const fence=(read,turn)=>{const s=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();pend.push({s,read,turn});if(!asking){asking=true;ch.port2.postMessage(0);}};
+        L.show('gl4');for(let i=0;i<240;i++){const now=await next();dt.push(now-last);last=now;const at=performance.now();if(early){if(prev!==null){L.gl.present(-1);fence(prev,now);}later=()=>{const r=performance.now();L.gl.world(F(i/60,load,L.scene.movers,false),true);g.flush();prev=r;};lt.port2.postMessage(0);}else{L.gl.draw(F(i/60,load,L.scene.movers,false),true);fence(at,now);}}
+        await new Promise(r=>setTimeout(r,200));const q=(a,p)=>+[...a].sort((x,y)=>x-y)[Math.floor(a.length*p)].toFixed(1);(out[(early?'early ':'now ')+load]??=[]).push({n:age.length,age:[q(age,.5),q(age,.95)],after:[q(aft,.5),q(aft,.95)],dt95:q(dt,.95),late:dt.filter(x=>x>25).length}); }
+      return out`)));
   }
-  save('result.png', 'x,' + await picture());
 } catch (e) { say('ERR', e.message); }
 try { await end(); } catch {}
 process.exit(0);

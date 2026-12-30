@@ -91,7 +91,7 @@ async function prepare() {
   let shown = ''; const trouble = () => gl.trouble || gpu?.trouble || '';
   const draw = (id: WayId, t: number, load: number) => { const f = frameAt(t, load, scene.movers, id[1] === 'p'); if (id === 'gl4' || id === 'gl0') gl.draw(f, id === 'gl4'); else gpu.draw(f, id === 'gpu4' ? 'discard' : id === 'gpu0' ? 'none' : 'store'); };
   const show = (id: WayId) => { const g = id[1] === 'l'; if (shown !== (g ? 'gl' : 'gpu')) { shown = g ? 'gl' : 'gpu'; glCanvas.style.visibility = g ? 'visible' : 'hidden'; gpuCanvas.style.visibility = g ? 'hidden' : 'visible'; } };
-  const lab = { draw, show, gl, gpu, scene, WAYS, timePictures }; (window as any).__lab = lab;
+  const lab = { frameAt, draw, show, gl, gpu, scene, WAYS, timePictures }; (window as any).__lab = lab;
   stage.classList.add('on'); note.textContent = 'Finding out how heavy your phone needs it';
   // every way once, unseen by the count: a chip builds what it needs the first time
   for (const w of WAYS) if (gpu || w.id[1] === 'l') { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
