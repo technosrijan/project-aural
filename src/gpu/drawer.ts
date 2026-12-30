@@ -228,7 +228,7 @@ export class GpuDrawer {
     const mag = get(gl.TEXTURE_MAG_FILTER) === gl.LINEAR ? 'linear' : 'nearest', sharp = af ? Math.max(1, get(af.TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
     let tex: Any, sampler: Any;
     if (type === 'sampler2DShadow') {
-      tex = d.createTexture({ size: [w, h], format: 'depth32float', usage: IMG.READ | IMG.DRAW }); this.depthOver(gl, p.__webglTexture, w, h, tex);
+      tex = d.createTexture({ size: [w, h], format: 'depth16unorm', usage: IMG.READ | IMG.DRAW }); this.depthOver(gl, p.__webglTexture, w, h, tex);
       sampler = d.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' });
     } else {
       const fb = gl.createFramebuffer(), prev = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
@@ -261,7 +261,7 @@ export class GpuDrawer {
     // and here they are drawn into a picture of depths, whole numbers in between, so not one of them changes
     const d = this.device, mid = d.createTexture({ size: [w, h], format: 'r16uint', usage: IMG.READ | IMG.COPY_DST }); d.queue.writeTexture({ texture: mid }, out, { bytesPerRow: w * 2, rowsPerImage: h }, [w, h]);
     const m = d.createShaderModule({ code: '@group(0) @binding(0) var t: texture_2d<u32>;\n@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u), 0.5, 1.0); }\n@fragment fn f(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 { return f32(textureLoad(t, vec2i(at.xy), 0).r) / 65535.0; }' });
-    const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'v' }, fragment: { module: m, entryPoint: 'f', targets: [] }, depthStencil: { format: 'depth32float', depthCompare: 'always', depthWriteEnabled: true } }), enc = d.createCommandEncoder();
+    const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'v' }, fragment: { module: m, entryPoint: 'f', targets: [] }, depthStencil: { format: 'depth16unorm', depthCompare: 'always', depthWriteEnabled: true } }), enc = d.createCommandEncoder();
     const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: to.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
     p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }] })); p.draw(3); p.end(); d.queue.submit([enc.finish()]);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, cmp); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mn); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mg);
