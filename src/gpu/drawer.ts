@@ -139,7 +139,7 @@ export class GpuDrawer {
     }
     // (what the language's own reader says is worth more than "it failed")
     try { await Promise.all(wait); } catch (e) { await this.words(); throw e; }
-    for (const { p, m } of t) for (const x of p.unit.w.pictures) { if (this.closed) return; const tex = this.textureOf(x.name, p, m); if (tex && !this.own.has(tex)) { this.picture(tex, x.type); await rest(); } }
+    for (const { p, m } of t) for (const x of p.unit.w.pictures) { if (this.closed) return; const tex = this.textureOf(x.name, p, m); if (tex && !drawnHere(tex)) { this.picture(tex, x.type); await rest(); } }
   }
   private async words(): Promise<void> {
     for (const u of this.units.values()) for (const m of [u.vs, u.fs]) for (const x of (await m.getCompilationInfo?.())?.messages ?? []) if (x.type === 'error') throw new Error(`${x.message} (line ${x.lineNum} of ${m === u.vs ? 'vertex' : 'fragment'} ${u.id}: ${(m === u.vs ? u.w.vertex : u.w.fragment).split('\n')[x.lineNum - 1]?.slice(0, 160)})`);
@@ -166,7 +166,7 @@ export class GpuDrawer {
   private unit(program: Any, o: Any, uniforms: Uniforms): Unit {
     let u = this.units.get(program); if (u) return u;
     const vs = shaderText(program.vertexShader), fs = shaderText(program.fragmentShader); if (!vs || !fs) throw new Error('a shader nobody heard');
-    const flip = Object.keys(uniforms).filter((n) => { const t = uniforms[n]?.value; return t?.isTexture && this.own.has(t); }); if (o.material?.map && this.own.has(o.material.map)) flip.push('map');
+    const flip = Object.keys(uniforms).filter((n) => { const t = uniforms[n]?.value; return drawnHere(t); }); if (drawnHere(o.material?.map)) flip.push('map');
     const w = translate(vs.replace(BONES, `uniform mat4 boneNumbers[${JOINTS}];\nmat4 getBoneMatrix(const in float i) { return boneNumbers[int(i)]; }`), fs, { points: !!o.isPoints, flip: [...new Set(flip)] }), d = this.device;
     const VIS = 3, entries: Any[] = [{ binding: 0, visibility: VIS, buffer: { hasDynamicOffset: true, minBindingSize: w.size } }];
     for (const p of w.pictures) {
@@ -486,6 +486,8 @@ export class GpuDrawer {
 /** more numbers than there is room for */
 class Full extends Error {}
 const NO_SCENE = new Scene();
+/** a flat picture that something is drawn into, not one that was loaded */
+const drawnHere = (t: Any): boolean => !!t?.isRenderTargetTexture && !t.isCubeTexture && !t.isDepthTexture;
 const BOTH = [BackSide, 0], ONE: number[][] = [[0], [1], [2]];
 const sides = (m: Any): number[] => (m.transparent && m.side === DoubleSide && m.forceSinglePass === false ? BOTH : ONE[m.side]);
 const turned = (t: Any): Any => { if (!t) return IDENTITY; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix; };
