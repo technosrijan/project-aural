@@ -137,8 +137,8 @@ const busy = (ms: number) => { const t = performance.now(); while (performance.n
 async function run(): Promise<void> {
   void stayOn(); const env = await prepare(); if (!env) return; (window as Any).__lab = env;
   const { gfx, gpu, pose, draw, show } = env; if (LAB || !gpu) { (window as Any).__ready = true; return; }
-  const same: { mean: number; farPct: number }[] = []; for (const t of [1, 9, 17, 25]) { const { a, b } = await env.both(t), d = env.apart(a, b); same.push({ mean: d.mean, farPct: d.farPct }); if (d.litPct < 5) { stop('WebGL drew nothing', JSON.stringify(d)); return; } }
-  if (same.some((d) => d.mean > 2.5 || d.farPct > 2.5)) { stop('The two pictures aren’t the same', `They are ${same.map((d) => `${d.mean}/${d.farPct}%`).join(', ')} apart, so counting their frames would compare two different things.`); return; }
+  const same: { mean: number; farPct: number }[] = []; for (const t of [1, 9, 17, 25]) { const { a, b } = await env.both(t), d = env.apart(a, b); same.push({ mean: d.mean, farPct: d.farPct }); if (d.litPct < 5) { stop('WebGL drew nothing', JSON.stringify(d)); return; } if (env.apart(b, b).litPct < 5) { stop('WebGPU drew nothing', JSON.stringify(d)); return; } }
+  const alike = same.every((d) => d.mean < 1.5 && d.farPct < 2);
   main.innerHTML = ''; stage.classList.add('on'); note.textContent = 'Checking the screen';
   let t0 = await next(); const idle: number[] = []; for (let i = 0; i < 90; i++) { const t = await next(); idle.push(t - t0); t0 = t; }
   const refresh = pct(idle, 0.5); if (refresh > 25) { stop('Your phone is saving power', 'Its screen runs at half its speed now, so lost frames can’t be counted. Turn off Low Power Mode and start again.'); return; }
@@ -174,7 +174,7 @@ async function run(): Promise<void> {
     note.textContent = `Round ${r + 1} of ${ROUNDS}`; const s = await stretch(w, r * 4.5, PART_S), g = got[w]; g.lost.push(+rate(s.dt).toFixed(1)); g.dt.push(...s.dt); g.js.push(...s.js);
   }
   const glDone: number[] = [], gpuDone: number[] = []; note.textContent = 'Last part: when each picture is ready';
-  await stretch('gl', 3, PART_S * 0.6, glDone); await stretch('gpu', 3, PART_S * 0.6, gpuDone); await rest(200);
+  for (const w of ['gl', 'gpu', 'gpu', 'gl'] as Way[]) await stretch(w, 3, PART_S * 0.5, w === 'gl' ? glDone : gpuDone); await rest(200);
   // and how long the chip needs when nothing waits for the screen
   const px = new Uint8Array(4), flat = async (w: Way, n: number) => { pose(5, 5000); const wait = async () => { if (w === 'gl') { gfx.renderer.setRenderTarget(null); G.readPixels(0, 0, 1, 1, G.RGBA, G.UNSIGNED_BYTE, px); } else await gpu.done(); }; draw(w); await wait(); const t = performance.now(); for (let i = 0; i < n; i++) draw(w); await wait(); return +((performance.now() - t) / n).toFixed(2); };
   const flatOut = { gl: await flat('gl', 30), gpu: await flat('gpu', 30) };
@@ -183,7 +183,7 @@ async function run(): Promise<void> {
 
   const figure = (w: Way, done: number[]) => { const g = got[w]; return { lostPerMinute: +middle(g.lost).toFixed(1), inAll: +(sum(g.lost) / g.lost.length).toFixed(1), byRound: g.lost.map((x) => Math.round(x)).join(' '), 'frameMs p95 p99 max': [pct(g.dt, 0.95), pct(g.dt, 0.99), pct(g.dt, 1)], 'codeMs p50 p95': [pct(g.js, 0.5), pct(g.js, 0.95)], 'doneMs p50 p95': [pct(done, 0.5), pct(done, 0.95)], pictureMs: flatOut[w] }; };
   const gl = figure('gl', glDone), g2 = figure('gpu', gpuDone);
-  const v = judgeTrial({ gl: got.gl.lost, gpu: got.gpu.lost, glCode: gl['codeMs p50 p95'][0], gpuCode: g2['codeMs p50 p95'][0], glDone: gl['doneMs p50 p95'][1], gpuDone: g2['doneMs p50 p95'][1] });
+  const v = judgeTrial({ gl: got.gl.lost, gpu: got.gpu.lost, glCode: gl['codeMs p50 p95'][0], gpuCode: g2['codeMs p50 p95'][0], glDone: gl['doneMs p50 p95'][1], gpuDone: g2['doneMs p50 p95'][1], glMid: gl['doneMs p50 p95'][0], gpuMid: g2['doneMs p50 p95'][0], same: alike });
   const report = { test: 'hanabi through WebGPU', build: __BUILD_ID__, answer: v.answer, why: v.why, webgl: gl, webgpu: g2, 'pictures apart mean far%': same.map((d) => `${d.mean} ${d.farPct}`), picture: `${gfx.width}x${gfx.height}`, weight: +env.weight.toFixed(2), tries: tries.join(' '), screen: { refreshMs: refresh, every, window: `${innerWidth}x${innerHeight}` }, draws: gpu.draws, triangles: Math.round(gpu.triangles), leftOut: [...gpu.missed], restarts, rule: TRIAL_RULE, agent: navigator.userAgent };
   (window as Any).__trial = report;
   const result = () => {

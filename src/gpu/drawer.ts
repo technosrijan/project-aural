@@ -103,7 +103,9 @@ export class GpuDrawer {
   async ready(): Promise<void> {
     const wait: Promise<unknown>[] = [];
     for (const [o, p] of this.programs) if (o.isObject3D) for (const m of [o.material].flat()) { const unit = this.unit(p, o); for (const side of sides(m)) { const [key, spec] = this.spec(unit, o, m, side, o.userData.copy ? 1 : 4, o.userData.copy ? this.screen : PICTURE); if (!this.pipes.has(key)) { this.pipes.set(key, null); wait.push(this.device.createRenderPipelineAsync(spec).then((x: Any) => { this.pipes.set(key, x); })); } } }
-    await Promise.all(wait);
+    // (what the language’s own reader says is worth more than "it failed")
+    const words = async () => { for (const u of this.units.values()) for (const m of [u.vs, u.fs]) for (const x of (await m.getCompilationInfo?.())?.messages ?? []) if (x.type === 'error') throw new Error(`${x.message} (line ${x.lineNum} of ${m === u.vs ? 'vertex' : 'fragment'} ${u.id}: ${(m === u.vs ? u.w.vertex : u.w.fragment).split('\n')[x.lineNum - 1]?.slice(0, 160)})`); };
+    try { await Promise.all(wait); } catch (e) { await words(); throw e; } await words();
   }
 
   private unit(program: Any, o: Any): Unit {
@@ -226,7 +228,7 @@ export class GpuDrawer {
     const mag = get(gl.TEXTURE_MAG_FILTER) === gl.LINEAR ? 'linear' : 'nearest', sharp = af ? Math.max(1, get(af.TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
     let tex: Any, sampler: Any;
     if (type === 'sampler2DShadow') {
-      tex = d.createTexture({ size: [w, h], format: 'depth16unorm', usage: IMG.READ | IMG.COPY_DST }); this.depthOver(gl, p.__webglTexture, w, h, tex);
+      tex = d.createTexture({ size: [w, h], format: 'depth32float', usage: IMG.READ | IMG.DRAW }); this.depthOver(gl, p.__webglTexture, w, h, tex);
       sampler = d.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' });
     } else {
       const fb = gl.createFramebuffer(), prev = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
@@ -256,7 +258,12 @@ export class GpuDrawer {
     gl.useProgram(prog); gl.bindVertexArray(vao); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.viewport(0, 0, w, rows);
     const px = new Uint8Array(w * rows * 4), out = new Uint16Array(w * h);
     for (let y = 0; y < h; y += rows) { gl.uniform1i(gl.getUniformLocation(prog, 'y0'), y); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0, o = y * w; i < px.length && o < out.length; i += 4, o++) out[o] = px[i] * 256 + px[i + 1]; }
-    this.device.queue.writeTexture({ texture: to }, out, { bytesPerRow: w * 2, rowsPerImage: h }, [w, h]);
+    // and here they are drawn into a picture of depths, whole numbers in between, so not one of them changes
+    const d = this.device, mid = d.createTexture({ size: [w, h], format: 'r16uint', usage: IMG.READ | IMG.COPY_DST }); d.queue.writeTexture({ texture: mid }, out, { bytesPerRow: w * 2, rowsPerImage: h }, [w, h]);
+    const m = d.createShaderModule({ code: '@group(0) @binding(0) var t: texture_2d<u32>;\n@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u), 0.5, 1.0); }\n@fragment fn f(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 { return f32(textureLoad(t, vec2i(at.xy), 0).r) / 65535.0; }' });
+    const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'v' }, fragment: { module: m, entryPoint: 'f', targets: [] }, depthStencil: { format: 'depth32float', depthCompare: 'always', depthWriteEnabled: true } }), enc = d.createCommandEncoder();
+    const p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: to.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }] })); p.draw(3); p.end(); d.queue.submit([enc.finish()]);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, cmp); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mn); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mg);
     gl.deleteProgram(prog); gl.deleteTexture(tex); gl.deleteFramebuffer(fb); gl.deleteVertexArray(vao); this.renderer.resetState();
   }
