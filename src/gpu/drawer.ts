@@ -41,6 +41,8 @@ export class GpuDrawer {
   /** which program three.js drew a thing with */
   private readonly programs = new Map<Any, Any>();
   private readonly pipes = new Map<string, Any>();
+  /** how many ways of painting have been made so far: none should be left for a frame that counts */
+  get made(): number { return this.pipes.size; }
   private readonly bound = new Map<string, Bound>();
   private readonly buffers = new WeakMap<object, { b: Any; format: string; stride: number; version: number }>();
   private readonly pictures = new WeakMap<object, { view: Any; sampler: Any; version: number }>();
