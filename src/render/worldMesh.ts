@@ -50,7 +50,7 @@ void main() {
   vTone = am >> 5;
   // a number for the face, kept beside its colour (the picture shows no alpha): where it changes, one surface ends and another begins
   vec3 fid = fract(vec3(aFace.zw * 3.7 + normal.xy, normal.z + float(am) * 0.137) * vec3(7.31, 5.17, 3.73));
-  vFaceId = (1.0 + floor(fract(dot(fid, vec3(1.0, 1.7, 2.9))) * 230.0)) / 255.0;
+  vFaceId = (1.0 + floor(fract(dot(fid, vec3(1.0, 1.7, 2.9)) + floor(dot(position, normal) * 20.0 + 0.37) * 0.618034) * 230.0)) / 255.0;
   // pushed out along the normal a little so surfaces don't shadow themselves
   vSh = (uShadowM * vec4(position + normal * 0.07, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
