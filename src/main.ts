@@ -315,7 +315,7 @@ function renderPicked(): void {
 async function lookAs(level: number): Promise<void> {
   if (level < 0) { useAuto(); return; }
   const g = LEVELS[level].g;
-  gfx.look = g; const ready = world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
+  gfx.look = g; world.setHardLeaves(!!g.edges); const ready = world.setLight(!!g.light, (m) => gfx.ready(m)); gfx.resize();
   await ready;
 }
 
