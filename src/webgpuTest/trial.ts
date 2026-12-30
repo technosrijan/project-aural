@@ -83,7 +83,7 @@ async function prepare() {
   const real = window.devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.max(real, 4) });
   const gfx = new GameRenderer(glCanvas, tuning), sky = new Sky(), world = buildWorldMesh(gfx.renderer, 4), vm = new ViewModel(tuning, gfx.renderer), gun = { scene: vm.scene, camera: vm.camera };
   gfx.scene.add(sky.mesh, world.mesh); vm.setArms(0); vm.want(0); world.sharpen();
-  const uni = (world.mesh.children[0] as Any).material.uniforms;
+  const uni = (world.mesh.children.find((o) => o.name === 'world') as Any).material.uniforms;
   const until = async (ok: () => boolean, ms: number) => { const t = performance.now(); while (!ok() && performance.now() - t < ms) await rest(100); return ok(); };
   if (!(await world.textures)) return stop('Hanabi’s textures didn’t load', 'Check the connection and start over.');
   await world.baked; await sky.ready; if (!(await until(() => uni.uHiOn.value === 1 && vm.has(0) && vm.armsTriangles > 0, 60_000))) return stop('Hanabi didn’t finish loading', 'Check the connection and start over.');
