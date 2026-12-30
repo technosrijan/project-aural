@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
-const MODE = process.argv[2], B = 'http://localhost:4444', say = (...a) => console.log('PAINT', MODE, ...a), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const MODE = process.argv[2].replace(/\d/, ''), B = 'http://localhost:4444', say = (...a) => console.log('PAINT', MODE, ...a), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let js, run, open, picture, end = async () => {}, size = async () => {};
 if (MODE === 'chrome') {
   const { chromium } = await import('@playwright/test');
@@ -24,12 +24,25 @@ const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
 const save = (n, d) => writeFileSync(`/tmp/shots/${MODE}-${n}`, Buffer.from(d.split(',')[1], 'base64'));
 try {
-  await go('webgpu-test.html?lab'); await wait(9000); say('state', JSON.stringify(await js('return [!!window.__lab,window.__result||null,window.__ready||null]')));
-  const look = `const L=window.__lab,g=L.gl.gl,o=[];const lit=(p)=>{let n=0;for(let i=0;i<p.length;i+=4)if(p[i]+p[i+1]+p[i+2]>60)n++;return (n*400/p.length).toFixed(0)+'%'};const read=()=>{const p=new Uint8Array(1704*786*4);g.readPixels(0,0,1704,786,g.RGBA,g.UNSIGNED_BYTE,p);return lit(p)};`;
-  say('one', JSON.stringify(await run(look + `L.show('gl0');for(const w of ['gl0','gl4'])for(const l of [0,40,96]){await new Promise(requestAnimationFrame);g.getError();L.draw(w,0,l);const r=read();o.push(w+' '+l+' lit '+r+' err '+g.getError()+' lost '+g.isContextLost());}return o`)));
-  say('two', JSON.stringify(await run(look + `for(const [cw,ch,f] of [[142,66,true],[142,66,false],[1704,786,true],[1704,786,false]]){const c=document.createElement('canvas');c.width=cw;c.height=ch;const x=c.getContext('2d',f?{willReadFrequently:true}:undefined);await new Promise(requestAnimationFrame);L.draw('gl4',0,40);x.drawImage(L.gl.canvas,0,0,cw,ch);o.push(cw+' '+f+' canvas '+lit(x.getImageData(0,0,cw,ch).data)+' then '+read()+' err '+g.getError()+' lost '+g.isContextLost());}return o`)));
-  say('three', JSON.stringify(await run(look + `const b=await createImageBitmap(L.gl.canvas).catch(e=>String(e));o.push(String(b));o.push(await L.timePictures(L.draw,L.show,L.gl,null,96,5,20));L.draw('gl4',0,96);o.push(read());return o`)));
-  save('page.png', 'x,' + await picture());
+  if (MODE !== 'chrome') { await go('webgpu-test.html'); } say('start'); await go('webgpu-test.html?lab'); say('opened'); await wait(1500); save('home.png', 'x,' + await picture());
+  say('chips', JSON.stringify(await run(`const o={};if(!navigator.gpu)return 'none';for(const [k,v] of Object.entries({plain:undefined,high:{powerPreference:'high-performance'},low:{powerPreference:'low-power'},compat:{featureLevel:'compatibility'}})){const a=await navigator.gpu.requestAdapter(v).catch(e=>String(e));o[k]=a?(a.info?a.info.vendor+' '+a.info.architecture+' '+a.info.description:String(a)):null;}o.transient=typeof GPUTextureUsage!=='undefined'&&GPUTextureUsage.TRANSIENT_ATTACHMENT;o.ua=navigator.userAgent;return o`)));
+  if (await until('return !!(window.__ready||window.__result)', 90000)) {
+    await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('ready', JSON.stringify(await js('return window.__ready'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));
+    const PV=(on)=>`{const e=window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex');if(e)e.provokingVertexWEBGL(${on?'e.FIRST_VERTEX_CONVENTION_WEBGL':'e.LAST_VERTEX_CONVENTION_WEBGL'});}`;
+    say('extension', await js("return !!window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex')"));
+    const r = await run(`const L=window.__lab,c=document.createElement('canvas');c.width=1704;c.height=786;const x=c.getContext('2d',{willReadFrequently:true}),out={},px={};
+      for(const t of [0,9]) { for(const w of L.WAYS){ if(!L.gpu&&w.id[1]==='p')continue; L.show(w.id); await new Promise(requestAnimationFrame); L.draw(w.id,t,t?96:0); x.drawImage(w.id[1]==='l'?L.gl.canvas:L.gpu.canvas,0,0); px[w.id]=x.getImageData(0,0,1704,786).data; out[t+'-'+w.id]=c.toDataURL('image/jpeg',.9); }
+        const d=(a,b)=>{if(!a||!b)return '-';let s=0,m=0;for(let i=0;i<a.length;i++){const e=Math.abs(a[i]-b[i]);s+=e;if(e>m)m=e;}return 'mean '+(s/a.length*4/3).toFixed(3)+' max '+m}; out['d'+t]=['gl4/gpu4 '+d(px.gl4,px.gpu4),'gl0/gpu0 '+d(px.gl0,px.gpu0),'gpu4/stored '+d(px.gpu4,px.gpu4Stored),'gl4/gl0 '+d(px.gl4,px.gl0)].join(' | '); }
+      return out`);
+    if (typeof r === 'string') say(r); else for (const [k, v] of Object.entries(r)) if (v.startsWith('data:')) save(k + '.jpg', v); else say('same picture?', k, v);
+    for (const load of [0, 48, 96, 192, 288]) for (const on of [1]) say('ms a picture, load', load, on ? 'first vertex' : 'last vertex (as is)', JSON.stringify(await run(PV(on) + `const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},7,10)`)));
+  }
+  for (let k = 0; k < (MODE === 'chrome' ? 1 : 6); k++) { await go('manifest.webmanifest'); await wait(1500); await go('webgpu-test.html?lab&' + k); await until('return !!(window.__ready||window.__result)', 90000); await wait(2500); say('load', k, JSON.stringify(await js('return [window.__result||null,window.__lab&&__lab.gl.trouble,window.__lab&&__lab.gl.gl.isContextLost(),window.__ready||null]'))); }
+  if (MODE === 'chrome') {
+  await go('webgpu-test.html?auto&part=5');
+  const t = Date.now(); while (Date.now() - t < 280000) { const r = await js('return window.__result||null'); if (r) { say('full run', JSON.stringify(r)); break; } await wait(3000); }
+  }
+  save('result.png', 'x,' + await picture());
 } catch (e) { say('ERR', e.message); }
 try { await end(); } catch {}
 process.exit(0);
