@@ -106,8 +106,8 @@ export interface FoliageMesh {
   /** cut-out depth for the sun's shadow pass */
   depth: ShaderMaterial;
   uTime: IUniform<number>;
-  /** how much of a pixel a leaf has to cover to be drawn: with samples nearly nothing (they show how much), without them half */
-  uCut: IUniform<number>;
+  /** drawn without samples, a leaf is there or not, pixel by pixel: it has to cover half of one. With them nearly nothing will do, they show how much */
+  setHard(on: boolean): void;
 }
 
 export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>): FoliageMesh {
@@ -134,5 +134,7 @@ export function buildFoliageMesh(f: FoliageGeo, shared: Record<string, IUniform>
   const mesh = new Mesh(g, mat);
   mesh.matrixAutoUpdate = false;
   mesh.name = 'foliage';
-  return { mesh, depth, uTime, uCut };
+  let hard = false;
+  mesh.onBeforeRender = (r) => { uCut.value = hard && !r.getRenderTarget()?.samples ? 0.5 : 0.02; };
+  return { mesh, depth, uTime, setHard: (on) => { hard = on; } };
 }

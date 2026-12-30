@@ -95,7 +95,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## How fast it runs
 
-The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. "Anti-aliasing test" there plays a match by itself for four minutes and draws it in several ways in turns (`src/game/waysTest.ts`): use it, not two matches, to compare ways of drawing on a phone. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
+The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. "Anti-aliasing test" there plays a match by itself for three minutes and draws it in several ways in turns (`src/game/waysTest.ts`): use it, not two matches, to compare ways of drawing on a phone. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
 
 A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so two strict mobile networks can refuse the connection. The game says so on both phones, and a relay gets round it: `src/net/relay.txt` holds one address that answers with a relay's servers (empty: none).
 

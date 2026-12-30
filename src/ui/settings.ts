@@ -37,6 +37,9 @@ export interface SettingsHooks {
   runBenchmark(): void;
   runCheck(): void;
   runWays(): void;
+  /** the two ways of smoothing High's edges, while they are compared */
+  edges(): 'today' | 'new';
+  setEdges(v: 'today' | 'new'): void;
   lastMinute(): void;
   /** how the link ran in the last match with friends */
   connection(): void;
@@ -474,6 +477,8 @@ export class SettingsScreen {
         rows: [
           nowRow, qualityRow, fpsRow,
           { kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', desc: 'Smooth edges. Off gives the phone less to draw.', paths: ['render.msaa'], after: drawn },
+          { kind: 'seg', id: 'edges', label: 'Edges', desc: 'On trial. New smooths edges a lighter way, to win back lost frames on High. Play a little on each and keep the one you like.', paths: [],
+            when: () => t.render.msaa && t.render.maxDpr <= 2, options: [{ v: 'today', label: 'Today' }, { v: 'new', label: 'New' }], get: () => h.edges(), set: (v) => h.setEdges(v as 'today' | 'new') },
           { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
@@ -529,7 +534,7 @@ export class SettingsScreen {
           { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
-          { kind: 'action', id: 'ways', label: 'Anti-aliasing test', desc: 'About four minutes, best on the map you lost frames on. The game plays by itself, draws the same fights in eight ways in turns, and counts the lost frames of each. Your settings stay as they are.', button: 'Run test', paths: [], run: () => { this.hide(); h.runWays(); } },
+          { kind: 'action', id: 'ways', label: 'Anti-aliasing test', desc: 'About three minutes, best on the map you lost frames on. The game plays by itself, draws the same fights in five ways in turns, and counts the lost frames of each. Your settings stay as they are.', button: 'Run test', paths: [], run: () => { this.hide(); h.runWays(); } },
           { kind: 'custom', id: 'offline', label: 'Play without internet', get desc() { return h.offline().say; }, paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${h.offline().ready ? 'Ready' : 'Not yet'}</span>`; return d; } },
         ],
       },

@@ -7,16 +7,13 @@ import type { GameRenderer } from '../render/gameRenderer';
  * same stretch in several ways, a few seconds each, in a mixed order, over and over: so a phone getting warm, a busy
  * moment or a heavier street falls on every way alike. Two matches never compare like that.
  */
-export interface Way { id: string; what: string; msaa: boolean; light?: boolean; samples?: number; apart?: boolean; flush?: boolean; twice?: boolean; noHud?: boolean; edges?: boolean }
+export interface Way { id: string; what: string; msaa: boolean; light?: boolean; samples?: number; edges?: boolean }
 export const WAYS: Way[] = [
-  { id: 'aa', what: 'anti-aliasing as it is', msaa: true },
-  { id: 'aaTwoGo', what: 'the world and the gun drawn in two goes, as before 30 Dec', msaa: true, apart: true },
-  { id: 'aa2', what: 'two samples a pixel in place of four', msaa: true, samples: 2 },
-  { id: 'off', what: 'no anti-aliasing, the same painting (edges smoothed in the last step)', msaa: false },
+  { id: 'aa', what: 'anti-aliasing as it is, four samples a pixel', msaa: true },
+  { id: 'edges', what: 'the new edges: no samples, each edge followed in the last step', msaa: false, edges: true },
+  { id: 'aa2', what: 'two samples a pixel', msaa: true, samples: 2 },
+  { id: 'aa2Edges', what: 'two samples a pixel, and the edges followed', msaa: true, samples: 2, edges: true },
   { id: 'offLight', what: 'no anti-aliasing with the lighter painting, as the switch in Settings does it', msaa: false, light: true },
-  { id: 'aaSooner', what: 'the picture handed to the chip at once', msaa: true, flush: true },
-  { id: 'aaNoHud', what: 'buttons, map and numbers hidden', msaa: true, noHud: true },
-  { id: 'aaTwice', what: 'the whole picture drawn twice: does the chip have time to spare?', msaa: true, twice: true },
 ];
 export const ROUNDS = 5;
 const SKIP_S = 1;
@@ -24,7 +21,7 @@ const SKIP_S = 1;
 const LEAD_S = 12;
 
 interface Hooks {
-  gfx: Pick<GameRenderer, 'renderer' | 'apart'> & { msaaSamples: number };
+  gfx: Pick<GameRenderer, 'renderer'>;
   /** draws with these numbers from now on; resolves when nothing is left to build for it */
   look(w: Way): Promise<void>;
   /** puts the run at the start of a stretch, the same for every way of a round */
@@ -69,10 +66,8 @@ export class WaysTest {
   /** the phone was put away or something came over the game: this stretch counts for nothing and starts again */
   interrupted(): void { if (this.running) { this.restarts++; this.begin(); } }
 
-  /** right after the game drew a picture. again: draws it once more */
-  drawn(again: () => void): void {
-    if (this.way.twice) again();
-    if (this.way.flush) this.h.gfx.renderer.getContext().flush();
+  /** right after the game drew a picture */
+  drawn(): void {
     // (asking the chip costs a little, and hands the picture over at once too: only now and then)
     this.probe.drawn(this.t > SKIP_S && this.n++ % 20 === 0);
   }
@@ -87,14 +82,14 @@ export class WaysTest {
 
   private begin(): void {
     this.t = 0; this.now = { dt: [], target: [], js: [], chip: [] };
-    const w = this.way; this.h.gfx.apart = !!w.apart; void this.h.look(w); this.h.place(Math.floor(this.at / WAYS.length));
+    void this.h.look(this.way); this.h.place(Math.floor(this.at / WAYS.length));
   }
   private next(): void {
     const s = this.seen.get(this.way.id)!, p = this.now;
     s.lost.push(shortfall(p.dt, p.target, p.js).missed);
     s.dt.push(...p.dt); s.target.push(...p.target); s.js.push(...p.js); s.chip.push(...p.chip);
     if (++this.at < this.order.length) { this.begin(); return; }
-    this.running = false; this.h.gfx.apart = false;
+    this.running = false;
     this.onDone(WAYS.map((w) => this.sum(w)), this.restarts);
   }
   private sum(w: Way): object {
