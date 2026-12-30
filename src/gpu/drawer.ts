@@ -329,7 +329,7 @@ const sides = (m: Any): number[] => (m.transparent && m.side === DoubleSide && m
 function one(to: Any, k: number, n: number, v: Any): void {
   if (typeof v === 'number' || typeof v === 'boolean') { to[k] = +v; return; }
   if (v.isColor) { to[k] = v.r; to[k + 1] = v.g; to[k + 2] = v.b; return; }
-  if (v.length !== undefined) { for (let i = 0; i < n; i++) to[k + i] = v[i]; return; }
+  if (typeof v.length === 'number') { for (let i = 0; i < n; i++) to[k + i] = v[i]; return; }
   to[k] = v.x; if (n > 1) to[k + 1] = v.y; if (n > 2) to[k + 2] = v.z; if (n > 3) to[k + 3] = v.w;
 }
 const FACTOR: Record<number, string> = { [ZeroFactor]: 'zero', [OneFactor]: 'one', [SrcAlphaFactor]: 'src-alpha', [OneMinusSrcAlphaFactor]: 'one-minus-src-alpha', [DstAlphaFactor]: 'dst-alpha' };
