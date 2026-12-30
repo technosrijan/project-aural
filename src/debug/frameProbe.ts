@@ -8,7 +8,8 @@ export class FrameProbe {
   private end = 0;
   private sync: WebGLSync | null = null;
   private syncAt = 0;
-  constructor(private readonly gl: () => WebGL2RenderingContext, private readonly onAfter: (ms: number) => void, private readonly onGpu: (ms: number) => void) {
+  constructor(private readonly gl: () => WebGL2RenderingContext, private readonly onAfter: (ms: number) => void, private readonly onGpu: (ms: number) => void,
+    /** another way to hear that the chip is done, while the game draws through WebGPU */ private readonly done: () => Promise<unknown> | null = () => null) {
     this.ch.port1.onmessage = (e) => (e.data === 1 ? this.onAfter(performance.now() - this.end) : this.poll());
   }
 
@@ -17,6 +18,7 @@ export class FrameProbe {
     this.end = performance.now();
     this.ch.port2.postMessage(1);
     if (!askChip || this.sync) return;
+    const other = this.done(), t0 = this.end; if (other) { void other.then(() => { const t = performance.now() - t0; if (t <= 120) this.onGpu(t); }, () => {}); return; }
     const gl = this.gl();
     this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();

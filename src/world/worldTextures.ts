@@ -18,13 +18,16 @@ export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = nu
  * its smaller sizes; handed to the GPU in one go it held up several frames in the first seconds of a match,
  * so it goes up about a megabyte a frame and is only given out once it is all there.
  */
-export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number, own: OwnSet | null = null): Promise<DataArrayTexture> {
+/** the same pieces for another drawer, beside WebGL's own (src/gpu/drawer.ts) */
+export type Beside = (size: number, layers: number, levels: number, sharp: number) => { put(level: number, y: number, z: number, w: number, rows: number, deep: number, from: Uint8Array, at: number): void; done(t: DataArrayTexture): void } | null;
+export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number, own: OwnSet | null = null, beside?: Beside): Promise<DataArrayTexture> {
   const levels = await loadLevels('hi-', HI_TEX, HI_LAYERS.length, true, own);
-  return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy));
+  return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy), beside);
 }
 
 const FRAME_BYTES = 1 << 20;
-async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size: number, layers: number, anisotropy: number): Promise<DataArrayTexture> {
+async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size: number, layers: number, anisotropy: number, beside?: Beside): Promise<DataArrayTexture> {
+  const too = beside?.(size, layers, levels.length, anisotropy);
   const gl = renderer.getContext() as WebGL2RenderingContext, kind = gl.TEXTURE_2D_ARRAY;
   const made = gl.createTexture()!;
   const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
@@ -50,14 +53,14 @@ async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size:
     for (let z = 0; z < layers; z += deep) for (let y = 0; y < w; y += rows) {
       if (sent >= FRAME_BYTES) { await nextFrame(); sent = 0; }
       const d = Math.min(deep, layers - z), at = z * layer + y * w * 4, bytes = d * rows * w * 4;
-      bound(() => gl.texSubImage3D(kind, l, 0, y, z, w, rows, d, gl.RGBA, gl.UNSIGNED_BYTE, levels[l], at));
+      bound(() => gl.texSubImage3D(kind, l, 0, y, z, w, rows, d, gl.RGBA, gl.UNSIGNED_BYTE, levels[l], at)); too?.put(l, y, z, w, rows, d, levels[l], at);
       sent += bytes;
     }
   }
   await nextFrame();
   // three is handed the finished texture: with no version of its own to send, it only ever binds it
   const t = new DataArrayTexture(null, size, size, layers), p = renderer.properties.get(t) as { __webglTexture?: WebGLTexture; __webglInit?: boolean };
-  p.__webglTexture = made; p.__webglInit = true;
+  p.__webglTexture = made; p.__webglInit = true; too?.done(t);
   return t;
 }
 

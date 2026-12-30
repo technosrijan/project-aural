@@ -1,4 +1,4 @@
-import { Color, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderTarget, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { type Camera, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderTarget, type Object3D, type Texture } from 'three';
 
 /**
  * The lobby squad's own shadow. The town's shadows are drawn once and never again (sunShadow.ts), so in the lobby
@@ -18,7 +18,6 @@ export class LobbyShadow {
   private readonly scene = new Scene();
   private readonly mat: ShaderMaterial;
   private readonly sunView = new Matrix4();
-  private readonly was = new Color();
   private turn = false;
 
   constructor(private readonly sunDir: Vector3, town: { uShadow: { value: Texture | null }; uShadowM: { value: Matrix4 | null }; uShBias: { value: number } }) {
@@ -63,7 +62,7 @@ export class LobbyShadow {
   }
 
   /** draws the squad from the sun; x, y, z: the floor under the one in front */
-  update(renderer: WebGLRenderer, squad: Object3D, x: number, y: number, z: number, turns = false): void {
+  update(gfx: { paint(rt: WebGLRenderTarget, scene: Scene, camera: Camera): void }, squad: Object3D, x: number, y: number, z: number, turns = false): void {
     // the two pictures take turns when friends are there: people standing hardly move from one frame to the next
     this.turn = !this.turn;
     const first = !this.mesh.visible, sun = first || !turns || this.turn, soles = first || !turns || !this.turn;
@@ -78,13 +77,10 @@ export class LobbyShadow {
       this.solesView.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse);
     }
     this.mesh.position.set(x, y + 0.012, z);
-    const home = squad.parent, target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
-    renderer.getClearColor(this.was);
+    const home = squad.parent;
     this.scene.add(squad);
-    renderer.setClearColor(0, 0);
-    if (sun) { renderer.setRenderTarget(this.rt); renderer.render(this.scene, c); }
-    if (soles) { renderer.setRenderTarget(this.soles); renderer.render(this.scene, u); }
-    renderer.setRenderTarget(target); renderer.setClearColor(this.was, alpha);
+    if (sun) gfx.paint(this.rt, this.scene, c);
+    if (soles) gfx.paint(this.soles, this.scene, u);
     home?.add(squad);
     this.mesh.visible = true;
   }

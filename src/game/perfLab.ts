@@ -44,13 +44,13 @@ export class PerfLab {
   private k = -1;
   private t = 0;
   private results: (PartResult | CostResult)[] = [];
-  private costs: number[] = [];
+  private costs: number[] = []; private asked = false;
   private dt: number[] = []; private targets: number[] = []; private js: number[] = []; private paint: number[] = []; private gpu: number[] = [];
   private readonly probe: FrameProbe;
   private n = 0;
 
   constructor(private readonly l: LabHooks) {
-    this.probe = new FrameProbe(() => l.gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => { if (this.running) this.paint.push(ms); }, (ms) => this.gpu.push(ms));
+    this.probe = new FrameProbe(() => l.gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => { if (this.running) this.paint.push(ms); }, (ms) => this.gpu.push(ms), () => l.gfx.gpu?.done() ?? null);
   }
 
   /** onPart: called at the start of every part, to put the run back at its first step */
@@ -85,7 +85,7 @@ export class PerfLab {
   frame(dtMs: number, targetMs: number, jsMs: number): void {
     this.t += dtMs / 1000;
     if (this.parts[this.k].cost) {
-      if (this.t > SKIP_S) this.costs.push(this.l.gfx.timePicture(8));
+      if (this.t > SKIP_S && !this.asked) { const c = this.l.gfx.timePicture(8); if (typeof c === 'number') this.costs.push(c); else { this.asked = true; void c.then((ms) => { this.costs.push(ms); }).finally(() => { this.asked = false; }); } }
       if (this.t > SKIP_S + PART_S * 0.6) this.next();
       return;
     }

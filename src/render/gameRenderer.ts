@@ -10,6 +10,8 @@ import { LOOK } from './look';
 import { mark } from '../debug/glitchLog';
 export { ResolutionController } from './resolution';
 import type { Camera, Object3D } from 'three';
+import type { GpuDrawer } from '../gpu/drawer';
+import { listen } from '../gpu/listen';
 
 /** small steps along slanted edges, smoothed (after FXAA): a few readings along the edge, only where there is one at least this strong */
 const SMOOTH = (edge: string, also: string): string => `
@@ -50,7 +52,7 @@ export class GameRenderer {
   dpr = 1;
   drawCalls = 0;
   triangles = 0;
-  readonly rendererName: string;
+  get rendererName(): string { return this.gpu ? 'WebGPU' : 'WebGL2'; }
   readonly gpuName: string;
 
   private rt: WebGLRenderTarget | null = null;
@@ -109,7 +111,16 @@ export class GameRenderer {
   /** the performance check: a fixed render scale (0: the usual one) */
   forceScale = 0;
 
+  /** draws in WebGL's place while it is there (Settings, Graphics; src/gpu/drawer.ts) */
+  gpu: GpuDrawer | null = null;
+  /** WebGPU stopped, and WebGL has taken over again */
+  onGpuLost: (why: string) => void = () => {};
+  /** the canvas the picture is on */
+  get view(): HTMLCanvasElement { return this.gpu ? this.gpu.canvas : this.canvas; }
+
   constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+    // (a phone that may draw through WebGPU: it needs three.js's shaders)
+    if ('gpu' in navigator) listen();
     this.canvas = canvas;
     this.tuning = tuning;
     this.look = tuning.render;
@@ -147,7 +158,6 @@ export class GameRenderer {
     corner?.provokingVertexWEBGL(corner.FIRST_VERTEX_CONVENTION_WEBGL);
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
-    this.rendererName = 'WebGL2';
 
     this.camera = new PerspectiveCamera(70, 1, 0.05, 400);
     this.camera.rotation.order = 'YXZ';
@@ -232,7 +242,7 @@ export class GameRenderer {
   /** What a match is drawn at, with nothing taken off by dynamic resolution. `smooth` is read off the picture in use, not off the settings. */
   get matchPicture(): { width: number; height: number; smooth: boolean } {
     const k = Math.min(window.devicePixelRatio || 1, this.look.maxDpr);
-    return { width: Math.round(Math.max(1, vw()) * k), height: Math.round(Math.max(1, vh()) * k), smooth: (this.rt?.samples ?? 0) > 0 };
+    return { width: Math.round(Math.max(1, vw()) * k), height: Math.round(Math.max(1, vh()) * k), smooth: (this.gpu ? this.look.msaa : (this.rt?.samples ?? 0) > 0) };
   }
 
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
@@ -242,6 +252,13 @@ export class GameRenderer {
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     const css = `${cssW}x${cssH}`;
+    if (this.gpu) {
+      const g = this.gpu, was = this.gpuSize; this.gpuSize = `${css} ${this.width}x${this.height} ${samples}`; this.css = ''; this.cssHeight = cssH;
+      if (was === this.gpuSize) { this.updateProjection(false); return; }
+      mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}, WebGPU`);
+      this.stale = true; g.size(this.width, this.height, samples || 1, this.rt!.texture); g.canvas.style.width = cssW + 'px'; g.canvas.style.height = cssH + 'px';
+      this.texelU.value.set(1 / this.width, 1 / this.height); this.resU.value.set(this.width, this.height); this.updateProjection(false); return;
+    }
     if (this.rt && this.rt.width === this.width && this.rt.height === this.height && this.rt.samples === samples && css === this.css) { this.updateProjection(false); return; }
     this.css = css; this.cssHeight = cssH; this.stale = true;
     mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}`);
@@ -270,6 +287,64 @@ export class GameRenderer {
   }
 
   private css = '';
+  private gpuSize = '';
+
+  /**
+   * Hands the drawing to WebGPU: everything there is gets ready beside the game first, then the two canvases change places.
+   * WebGL keeps all it has but the memory of its own big picture, and takes over again the moment WebGPU stops.
+   */
+  async handOver(g: GpuDrawer, more: { scene: Object3D; camera: Camera; both?: boolean }[]): Promise<void> {
+    const small = new WebGLRenderTarget(16, 16), sizeFor = () => g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture); g.small = small;
+    sizeFor();
+    const copies = [this.blitMat, this.lobbyMat, this.insetMat].map((m) => { const s = new Scene(), q = new Mesh(this.blitQuad.geometry, m); q.frustumCulled = false; s.add(q); return { scene: s, camera: this.blitCamera as Camera, screen: true }; });
+    await g.prepare([{ scene: this.scene, camera: this.camera }, ...more, ...copies], true);
+    if (g.trouble) throw new Error(g.trouble);
+    // (the first picture is drawn before anyone sees it)
+    this.gpu = g; this.gpuSize = ''; this.resize();
+    g.canvas.style.cssText += ';visibility:hidden'; this.canvas.after(g.canvas);
+    this.canvas.id = 'game-gl'; g.canvas.id = 'game'; this.render(this.lastOverlay);
+    if (!this.gpu) throw new Error(g.trouble || 'the first picture failed');
+    g.canvas.style.visibility = ''; this.canvas.style.display = 'none'; this.stale = true;
+    this.rt?.dispose(); this.renderer.setSize(16, 16, false); mark('drawing through WebGPU');
+  }
+  /** Back to WebGL, from this frame on. */
+  leaveGpu(why = ''): void {
+    const g = this.gpu; if (!g) return;
+    this.gpu = null; g.close(); g.canvas.remove(); this.canvas.id = 'game'; this.canvas.style.display = '';
+    this.rt = null; this.css = ''; this.resize(); mark(`back to WebGL${why ? `: ${why}` : ''}`);
+    if (why) this.onGpuLost(why);
+  }
+  /** draws through WebGPU, or, if that fails, goes back to WebGL and says so (false) */
+  private through(draw: (g: GpuDrawer) => void): boolean {
+    const g = this.gpu; if (!g) return false;
+    try { g.whole(() => draw(g)); this.drawCalls = g.draws; this.triangles = g.triangles; return true; } catch (e) { console.warn('WebGPU', e); this.leaveGpu(String((e as Error)?.message ?? e)); return false; }
+  }
+  /** the passes of one frame; to: the screen, or what stands in for it (tests) */
+  private gpuFrame(g: GpuDrawer, overlay: { scene: Object3D; camera: Camera } | null, to = g.screen): void {
+    const s = this.forceScale || this.scale, w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s)), inside = overlay && s >= 0.999, over = overlay && { ...overlay, over: true };
+    this.renderer.getClearColor(this.insetClear); const c = this.insetClear;
+    this.rt!.texture.repeat.set(w / this.width, h / this.height);
+    g.begin(); g.pass(g.picture_, [c.r, c.g, c.b, 1], [{ scene: this.scene, camera: this.camera }, inside ? over : null], { x: 0, y: 0, w, h });
+    g.pass(to, [0, 0, 0, 1], [{ scene: this.blitScene, camera: this.blitCamera }, inside ? null : over]);
+  }
+  /** Draws `scene` into a small picture of its own, on nothing (the lobby's shadows). */
+  paint(rt: WebGLRenderTarget, scene: Scene, camera: Camera): void {
+    if (this.gpu) { const g = this.gpu; try { g.paint(rt, scene, camera); return; } catch (e) { this.leaveGpu(String((e as Error)?.message ?? e)); } }
+    const r = this.renderer, was = r.getRenderTarget(), alpha = r.getClearAlpha(); r.getClearColor(this.insetClear);
+    r.setClearColor(0, 0); r.setRenderTarget(rt); r.render(scene, camera); r.setRenderTarget(was); r.setClearColor(this.insetClear, alpha);
+  }
+  /** Tests: one moment drawn both ways, from the top down. `overlay`: the gun, as in render(). (Both before anything else gets a turn, so nothing moves in between.) */
+  bothWays(overlay: { scene: Object3D; camera: Camera } | null = this.lastOverlay): Promise<{ w: number; h: number; gl: Uint8Array; gpu: Uint8Array }> {
+    const g = this.gpu!, w = this.width, h = this.height, clock = performance.now, at = clock.call(performance), size = this.gpuSize; performance.now = () => at;
+    try {
+      const theirs = g.read((to) => g.whole(() => this.gpuFrame(g, overlay, to)));
+      this.gpu = null; this.css = ''; const gone = this.rt; this.rt = null; this.resize(); this.render(overlay);
+      const G = this.renderer.getContext() as WebGL2RenderingContext, raw = new Uint8Array(w * h * 4), gl = new Uint8Array(w * h * 4);
+      G.bindFramebuffer(G.FRAMEBUFFER, null); G.readPixels(0, 0, w, h, G.RGBA, G.UNSIGNED_BYTE, raw); for (let y = 0; y < h; y++) gl.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      this.renderer.resetState(); this.rt!.dispose(); this.rt = gone; for (const m of [this.blitMat, this.lobbyMat, this.insetMat]) m.map = gone!.texture; this.gpu = g; this.gpuSize = size; this.texelU.value.set(1 / w, 1 / h);
+      return theirs.then((gpu) => ({ w, h, gl, gpu }));
+    } finally { performance.now = clock; }
+  }
   /** the game's height in css pixels, as of the last resize: asking the page for it makes it lay itself out there and then */
   cssHeight = 1;
 
@@ -294,6 +369,7 @@ export class GameRenderer {
   /** Compiles a scene's shaders for where it is drawn: into the picture (its colours stay linear there), and for the gun onto the canvas too. */
   compile(scene: Scene, camera: Camera, canvasToo = false): void {
     const r = this.renderer;
+    if (this.gpu) { const g = this.gpu; void g.prepare([{ scene, camera, both: canvasToo }]).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
     r.setRenderTarget(this.rt);
     r.compile(scene, camera);
     r.setRenderTarget(null);
@@ -304,6 +380,7 @@ export class GameRenderer {
   ready(mesh: Object3D): Promise<unknown> {
     const s = new Scene(), r = this.renderer;
     s.add(mesh);
+    if (this.gpu) return this.gpu.prepare([{ scene: s, camera: this.camera }]);
     r.setRenderTarget(this.rt);
     const p = r.compileAsync(s, this.camera);
     r.setRenderTarget(null);
@@ -324,7 +401,7 @@ export class GameRenderer {
       if (!o.visible) { o.visible = true; undo.push(() => { o.visible = false; }); }
       if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); }
       if (o.isInstancedMesh && o.count === 0) { o.count = 1; undo.push(() => { o.count = 0; }); }
-      const mat = o.material;
+      const mat = this.gpu ? null : o.material;
       if (mat) for (const m of Array.isArray(mat) ? mat : [mat]) {
         for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture) r.initTexture(t); }
         const u = m.uniforms;
@@ -333,6 +410,11 @@ export class GameRenderer {
     });
     touch(this.scene);
     if (overlay) touch(overlay.scene);
+    if (this.gpu) {
+      const parts = overlay ? [{ scene: this.scene, camera: this.camera }, { ...overlay, over: true }] : [{ scene: this.scene, camera: this.camera }];
+      this.through((g) => { g.begin(true); g.pass(g.picture_, [0, 0, 0, 1], parts); });
+      this.stale = true; for (let i = undo.length - 1; i >= 0; i--) undo[i](); return;
+    }
     const rt = this.rt!;
     rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height);
     r.setRenderTarget(rt);
@@ -357,7 +439,10 @@ export class GameRenderer {
 
   private lastOverlay: { scene: Object3D; camera: Camera } | null = null;
   /** The performance check: what the last picture costs (ms) when the chip draws it n times over and nothing waits for the screen. */
-  timePicture(n: number): number {
+  timePicture(n: number): number | Promise<number> {
+    if (this.gpu) {
+      const g = this.gpu, o = this.lastOverlay; return g.done().then(async () => { const t = performance.now(); for (let i = 0; i < n; i++) this.render(o); await g.done(); return (performance.now() - t) / n; });
+    }
     const gl = this.renderer.getContext() as WebGL2RenderingContext, px = new Uint8Array(4), o = this.lastOverlay;
     // (reading a pixel back waits until everything asked for so far is drawn)
     const wait = () => { this.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
@@ -381,6 +466,7 @@ export class GameRenderer {
     const sharpen = this.look.sharpen ?? 0;
     this.smoothU.value = this.look.smooth ? 1 : 0;
     this.sharpU.value = sharpen * 1.6;
+    if (this.gpu && this.through((g) => this.gpuFrame(g, overlay))) { this.stale = false; return; }
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);
@@ -422,6 +508,11 @@ export class GameRenderer {
   inset(what: { scene: Object3D; camera: Camera }, r: { x: number; y: number; w: number; h: number }, back: number): void {
     const g = this.renderer, rt = this.rt!, q = this.blitQuad, copy = q.material;
     const x = Math.round(r.x), w = Math.round(r.w), h = Math.round(r.h), y = this.height - Math.round(r.y) - h;
+    if (this.gpu) {
+      const c = this.insetClear.set(back), to = { x, y, w, h }; this.rt!.texture.repeat.set(1, 1); this.plainU.value = this.look.msaa ? 0 : 1; q.material = this.insetMat;
+      const ok = this.through((d) => { d.begin(); d.pass(d.picture_, [c.r, c.g, c.b, 1], [what], to); d.pass(d.screen, null, [{ scene: this.blitScene, camera: this.blitCamera }], undefined, to); });
+      q.material = copy; if (ok) return;
+    }
     // the whole picture is emptied, not only the rectangle: a phone's GPU then has nothing to load back first
     rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height);
     g.setRenderTarget(rt);

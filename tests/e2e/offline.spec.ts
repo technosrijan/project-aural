@@ -19,16 +19,6 @@ test('the WebGPU test page says so where a browser has no WebGPU', async ({ page
   await expect(page.locator('h1')).toHaveText('No WebGPU in this browser');
 });
 
-test('so does the Hanabi one, and it never touches the game', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined }));
-  await page.goto('./webgpu-test-hanabi.html');
-  await expect(page.locator('li')).toHaveCount(3);
-  await page.locator('#go').click();
-  await expect(page.locator('h1')).toHaveText('No WebGPU in this browser');
-  // (the one thing there is what every test starts with)
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['aural.setup']);
-});
-
 test('offline: every file of the build is saved on the phone', () => {
   const have = saved(), files = built();
   // the WebGPU test is a page of its own, and none of it goes with the game

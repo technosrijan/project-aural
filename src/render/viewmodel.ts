@@ -178,6 +178,10 @@ export class ViewModel {
     this.mat.envMapIntensity = this.decalMat.envMapIntensity = this.handMat.envMapIntensity = this.mood * (0.55 + 0.3 * this.shade) + this.flashGlow * 0.5;
   }
 
+  /** builds the shaders of all that is here (main.ts puts its own in while the game draws through WebGPU) */
+  build: () => void = () => this.renderer.compile(this.scene, this.camera);
+  private compile(): void { try { this.build(); } catch { /* built on the first draw instead */ } }
+
   constructor(private readonly tuning: Tuning, renderer: WebGLRenderer) {
     this.camera = new PerspectiveCamera(tuning.feel.viewmodelFov, 1, 0.01, 5);
     // the world's sun and sky (look.ts), dimmed by setShade() when you stand in shadow
@@ -201,7 +205,7 @@ export class ViewModel {
     this.kit = new ReloadKit(this.handMat, this.mat);
     this.scene.add(this.kit.root);
     // the hands first, then what a reload needs, so neither holds up the first picture
-    void this.hands.load().then(() => { try { renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw */ } return this.kit.load(); })
+    void this.hands.load().then(() => { this.compile(); return this.kit.load(); })
       .then(() => { this.kitDue = true; for (const v of this.guns) if (v) this.dress(v); }).catch((e) => console.warn('hands', e));
     // the guns you start with arrive first; the rest come when needed (gunLibrary)
     this.want(0);
@@ -309,7 +313,7 @@ export class ViewModel {
     if (!this.compiled) {
       // the gun shader compiles with the first gun, not on the first frame it shows
       this.compiled = true;
-      try { this.renderer.compile(this.scene, this.camera); } catch { /* compiles on first draw instead */ }
+      this.compile();
     }
   }
 

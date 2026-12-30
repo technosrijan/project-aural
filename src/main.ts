@@ -119,7 +119,7 @@ watch(canvas);
 const gfx = new GameRenderer(canvas, tuning);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
-const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4);
+const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4, (...a) => gfx.gpu?.array(...a) ?? null);
 setSkin(world.skin, world.parts);
 gfx.scene.add(world.mesh);
 // what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
@@ -235,6 +235,7 @@ vm.want(1);
 vm.onBeat = (b) => { if (b.sfx && !bench.running) audio.handle(b.sfx, b.vol); };
 vm.setArms(profile().agent);
 const vmPass = { scene: vm.scene, camera: vm.camera };
+{ const own = vm.build; vm.build = () => (gfx.gpu ? gfx.compile(vm.scene, vm.camera) : own()); }
 vm.warm(() => gfx.compile(vm.scene, vm.camera, true));
 
 // ---------------------------------------------------------------- input + UI
@@ -269,7 +270,7 @@ const bench = new Benchmark();
 const drs = new ResolutionController();
 const pacer = new Pacer(), playLog = new PlayLog();
 // (the chip itself is not asked in play: in the test browser that crashed the page now and then)
-const playProbe = new FrameProbe(() => gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => playLog.went(ms), () => {});
+const playProbe = new FrameProbe(() => gfx.renderer.getContext() as WebGL2RenderingContext, (ms) => playLog.went(ms), () => {}, () => gfx.gpu?.done() ?? null);
 /** what is going on in this frame, for the record of play (debug/lossCause.ts) */
 const doingBits = DOING.map((_, i) => 1 << i);
 let fingersWas = 0, draggedWas = 0;
@@ -331,7 +332,7 @@ function renderChanged(): void {
     clearTimeout(tryFor); tryFor = window.setTimeout(tried, 6000);
     drawnWith = JSON.stringify(tuning.render);
   }
-  renderPicked(); keepAuto();
+  renderPicked(); keepAuto(); void drawSystem();
 }
 
 /** set while a phone's first pick is being measured: what the next lobby frame does before it is drawn */
@@ -347,8 +348,8 @@ async function measurePhone(): Promise<void> {
     gfx.look = LEVELS[level].g;
     await world.setLight(!!gfx.look.light, (m) => gfx.ready(m));
     return new Promise<number>((done) => { measureNext = () => {
-      const scale = gfx.scale; gfx.look = LEVELS[level].g; gfx.scale = 1; gfx.setFine(false); gfx.timePicture(2);
-      const ms = Math.min(gfx.timePicture(4), gfx.timePicture(4), gfx.timePicture(4));
+      const scale = gfx.scale, time = (n: number) => gfx.timePicture(n) as number; gfx.look = LEVELS[level].g; gfx.scale = 1; gfx.setFine(false); time(2);
+      const ms = Math.min(time(4), time(4), time(4));
       gfx.setFine(true); gfx.scale = scale; mark(`level ${level}: ${ms.toFixed(1)} ms a picture`); done(ms);
     }; });
   });
@@ -360,6 +361,37 @@ async function measurePhone(): Promise<void> {
   }
   renderPicked(); keepAuto();
 }
+
+// ---------------------------------------------------------------- WebGL or WebGPU
+/** Set while WebGPU is being started. A page that is gone before that has lasted a few seconds doesn't try it again by itself. */
+const GPU_KEY = 'aural:webgpu';
+let gpuBusy = false, gpuWhy = '', gpuTries = 0;
+const gpuMark = (on: boolean) => { try { if (on) localStorage.setItem(GPU_KEY, '1'); else localStorage.removeItem(GPU_KEY); } catch { /* private mode */ } };
+const gpuOff = (why: string) => { gpuWhy = why; tuning.render.webgpu = false; saveTuningSoon(tuning); drawnWith = JSON.stringify(tuning.render); mark(`WebGPU off: ${why}`); };
+if (params.has('webgpu')) tuning.render.webgpu = params.get('webgpu') !== '0';
+try { if (localStorage.getItem(GPU_KEY)) { gpuMark(false); if (tuning.render.webgpu) gpuOff('the page closed while it was starting'); } } catch { /* private mode */ }
+addEventListener('pagehide', () => gpuMark(false));
+/** Takes on what Settings says: through WebGPU, once everything has been made ready for it beside the game, or back to WebGL at once. */
+async function drawSystem(): Promise<void> {
+  if (!tuning.render.webgpu) { gpuWhy = ''; if (gfx.gpu) gfx.leaveGpu(); return; }
+  if (gfx.gpu || gpuBusy || !('gpu' in navigator)) return;
+  gpuBusy = true; gpuWhy = ''; gpuTries++; gpuMark(true);
+  const t0 = performance.now();
+  try {
+    const { GpuDrawer } = await import('./gpu/drawer');
+    await Promise.all([world.textures, world.baked, agentsIn]);
+    const g = await GpuDrawer.make(document.createElement('canvas'), gfx.renderer, (why) => gfx.leaveGpu(why));
+    try { await gfx.handOver(g, [vmPass, shopGun]); } catch (e) { g.close(); throw e; }
+    mark(`WebGPU ready after ${Math.round(performance.now() - t0)} ms, ${g.made} ways of painting`);
+    if (!tuning.render.webgpu) gfx.leaveGpu();
+  } catch (e) { console.warn('WebGPU', e); gpuOff(String((e as Error)?.message ?? e)); }
+  gpuBusy = false; setTimeout(() => gpuMark(false), 6000); panel.refresh();
+}
+gfx.onGpuLost = (why) => {
+  gpuWhy = why; panel.refresh();
+  if (base() === 'play') matchHud.showBanner(performance.now(), 'BACK ON WEBGL', 'WebGPU stopped, so the game draws as it always did', 'info', 5000);
+};
+const agentsIn = new Promise<void>((done) => { const look = () => (bootGot.agents ? done() : setTimeout(look, 60)); look(); });
 
 renderPicked();
 audioSettings();
@@ -375,6 +407,10 @@ const panel = new SettingsScreen(tuning, {
     const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
     return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`], why: auto.say() };
   },
+  webgpu: () => ({
+    off: 'gpu' in navigator ? '' : isIOS ? 'WebGPU needs iOS 26 or newer.' : 'This browser doesn’t have WebGPU.',
+    say: gpuBusy ? 'Getting WebGPU ready.' : gpuWhy ? (tuning.render.webgpu ? 'WebGPU stopped, so WebGL draws for now. The next time you’re in the lobby it tries again.' : 'WebGPU didn’t start on this phone, so the game is back on WebGL.') : '',
+  }),
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
@@ -671,6 +707,7 @@ function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 /** The lost frames check (game/askTest.ts): High, whatever is picked, with the chip asked in several ways in turns. */
 const asking = new AskTest({ gl: () => gfx.renderer.getContext() as WebGL2RenderingContext, place: (round) => { bench.elapsed = 0; bench.toStart(sim, 1 + round * 3); } }, Number(params.get('part')) || 5);
 function startAsk(): void {
+  if (gfx.gpu) { matchHud.showBanner(performance.now(), 'THIS ONE IS FOR WEBGL', 'Pick WebGL in Settings, Graphics first. Your last minute of play counts lost frames on both', 'info', 6000); return; }
   if (net) { matchHud.showBanner(performance.now(), 'NOT WITH FRIENDS', 'Leave the friends room first, then run the check', 'info', 5000); return; }
   if (sim.match) startPractice();
   // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
@@ -691,7 +728,7 @@ function startAsk(): void {
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { drawnWith: gfx.rendererName, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late } : {}), ...(gpuWhy ? { webgpuStopped: gpuWhy } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
@@ -1150,7 +1187,7 @@ function frame(now: number): void {
     // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
     if ((!probed || (auto.wantProbe && !probing)) && boot?.finished !== false && menuFrames > 20) probeScreen(12);
     // and on a phone that is new here, once: what a picture costs it
-    else if (!tuning.render.picked && !measuring && autoOn && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open && !needsFirstRun()) void measurePhone();
+    else if (!tuning.render.picked && !measuring && autoOn && !gfx.gpu && !gpuBusy && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open && !needsFirstRun()) void measurePhone();
     return;
   }
   const cpu0 = performance.now();
@@ -1784,7 +1821,9 @@ function begin(c: MenuChoice): void {
   warmPlay();
 }
 
+void drawSystem();
 (window as any).__aural = {
+  drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: gpuWhy }),
   sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
@@ -1874,6 +1913,7 @@ if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
 
 /** Back to the lobby (the map drifts behind it; play is paused). */
 function showMenu(): void {
+  if (tuning.render.webgpu && !gfx.gpu && gpuTries < 3) void drawSystem();
   clearPlay();
   if (hud.editing) hud.setEditing(false);
   panel.hide();
@@ -1931,7 +1971,7 @@ function menuFrame(now: number): void {
     // the shadow they cast, and the closer dark right under their boots
     const p = menuSquad[1].s.pos;
     if (!stageShadow) { stageShadow = new LobbyShadow(LOOK.sunDir, world.sunMap); gfx.scene.add(stageShadow.mesh); }
-    stageShadow.update(gfx.renderer, menuAgents.mesh, p.x, p.y, p.z, menuFriends.length > 0);
+    stageShadow.update(gfx, menuAgents.mesh, p.x, p.y, p.z, menuFriends.length > 0);
     shadows.begin();
     for (let i = 0; i < menuAgents.feetCount; i++) shadows.add(menuAgents.feet[i * 4], menuAgents.feet[i * 4 + 1], menuAgents.feet[i * 4 + 2], menuAgents.feet[i * 4 + 3]);
     shadows.end();
@@ -1942,9 +1982,9 @@ function menuFrame(now: number): void {
   gfx.vignette = 0;
   gfx.render(null);
   if (measureNext) { const time = measureNext; measureNext = null; time(); gfx.render(null); }
-  lobbyFrost(gfx.renderer.domElement, menuFrames, wide);
+  lobbyFrost(gfx.view, menuFrames, wide);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
-  const cv = gfx.renderer.domElement, cr = rectOf(cv);
+  const cv = gfx.view, cr = rectOf(cv);
   let lineY = -Infinity;
   for (let k = 0; k < LINEUP.length; k++) {
     const a = menuSquad[k + 1];
@@ -1972,5 +2012,5 @@ function menuFrame(now: number): void {
   // the walls round you up close: the sharp pictures, once the lobby is up and still
   if (boot?.finished === false) lobbySince = now;
   else if (now - lobbySince > 1500) world.sharpen();
-  if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();
+  if (menuFrames > 2 && bootGot.tex && bootGot.agents && !gpuBusy) bootDone();
 }

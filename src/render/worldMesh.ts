@@ -4,7 +4,7 @@ import {
 import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
 import { ownSet, ownSharp, sharpIndex } from '../world/ownTextures';
-import { setTextureAnisotropy, loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
+import { type Beside, setTextureAnisotropy, loadSharpTextures, loadWorldTextures } from '../world/worldTextures';
 import { HI_LAYERS } from '../world/atlas';
 import { buildSignMesh } from './signMesh';
 import { buildFlagMesh } from './flagMesh';
@@ -603,7 +603,7 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
  */
-export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMesh {
+export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?: Beside): WorldMesh {
   // each step sharpens far floors a little and costs another read for every pixel of them
   let maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
   const S = staticGeo(), w = S.world, pg = S.props, fol = S.foliage, plates = S.plates;
@@ -680,7 +680,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id)).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); })
+        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id), beside).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); })
           .catch((e) => console.warn('sharp textures', e));
       }, 500);
     });

@@ -61,7 +61,6 @@ npx playwright install webkit && npm run test:e2e   # the game in WebKit at iPho
 Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`; `?bench=ask` the lost frames check (`src/game/askTest.ts`).
 
 `webgpu-test.html` (`src/webgpuTest`) asks a phone whether drawing through WebGPU would lose fewer frames than WebGL does. It is built on its own, is no part of the game and isn't saved for offline play.
-`webgpu-test-hanabi.html` asks the same of the real thing: Hanabi with the gun in hand, drawn the game's way and through WebGPU in turns. `src/gpu` turns three.js's own shaders into WebGPU's language and draws the same scene beside it; the game itself never loads it. What counts as a win was set beforehand, in `src/webgpuTest/trialVerdict.ts`.
 
 Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-ci-quick-<words>`; any other `ci/` branch runs them all. Neither goes live.
 
