@@ -405,7 +405,7 @@ const panel = new SettingsScreen(tuning, {
   ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Ultra looks the same as High on this screen.' : auto.guess > 0 ? 'Ultra is too heavy for this phone.' : ''),
   graphicsNow: () => {
     const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
-    return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`], why: auto.say() };
+    return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`, ...(gfx.gpu ? ['WebGPU'] : [])], why: auto.say() };
   },
   webgpu: () => ({
     off: 'gpu' in navigator ? '' : isIOS ? 'WebGPU needs iOS 26 or newer.' : 'This browser doesn’t have WebGPU.',
