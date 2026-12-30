@@ -8,9 +8,7 @@ export interface Graphics { dynamicResolution: boolean; renderScale: number; min
   /** the map drawn the lighter way (worldMesh.ts) */
   light?: boolean;
   /** without anti-aliasing: slanted edges smoothed in the last step, everything else still sharpened */
-  smooth?: boolean;
-  /** the same, but each slanted edge is followed to both its ends, so long shallow ones run as straight as with samples (EDGES in render/gameRenderer.ts) */
-  edges?: boolean }
+  smooth?: boolean }
 
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY: Record<QualityName, { maxDpr: number; msaa: boolean; sharpen: number }> = {
@@ -44,13 +42,6 @@ export function pickFor(level: number): { maxDpr: number; msaa: boolean; sharpen
   const { maxDpr, msaa, sharpen } = LEVELS[level].g;
   return { maxDpr, msaa, sharpen };
 }
-/**
- * The new edges, on trial (Settings, Graphics, Edges): High with anti-aliasing on is drawn without samples, everything else the
- * same, and its edges are followed in the last step. On an iPhone 15 the samples cost about 90 frames a minute, their trip
- * through memory alone (measured 30 Dec 2026 with game/waysTest.ts), and nothing else in the picture pays for that.
- */
-export const edgesOn = (g: Graphics): Graphics => (g.msaa && g.maxDpr <= 2 ? { ...g, msaa: false, light: false, smooth: true, edges: true } : g);
-
 /** What the renderer draws for a pick. Without anti-aliasing the map is painted the lighter way and edges are smoothed at the end. */
 export function lookOf(r: Picked, adjust: boolean): Graphics {
   const { dynamicResolution, renderScale, minScale, maxDpr, msaa, sharpen } = r, plain = { maxDpr, msaa, sharpen, light: !msaa && maxDpr <= 2, smooth: !msaa };

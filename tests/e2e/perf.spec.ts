@@ -48,38 +48,17 @@ test('full performance check: every part runs and the result comes up', async ({
   expect(errors).toEqual([]);
 });
 
-test('anti-aliasing test: plays by itself, draws High in every way, and leaves the game as it was', async ({ page }) => {
-  test.setTimeout(420_000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // what is set before the test begins (it puts more bots on the map while it runs)
-  await page.addInitScript(() => { const t = setInterval(() => { const a = (window as any).__aural; if (!a) return; clearInterval(t); (window as any).before = { running: !!a.sim.match, render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots) }; }, 1); });
-  await page.goto('./?bench=ways&part=0.2');
-  await page.waitForFunction(() => (window as any).__aural?.sim?.match, null, { timeout: 120_000 });
-  const before = await page.evaluate(() => ({ ...(window as any).before, agents: (window as any).__aural.sim.actors.length }));
-  expect(before.running).toBe(false);
-  expect(before.agents).toBe(10); // a real five a side
-  await page.screenshot({ path: 'test-results/screens/aa-test-start.png' });
-  await page.waitForFunction(() => (window as any).__aural?.ways, null, { timeout: 380_000 });
-  const r = await page.evaluate(() => (window as any).__aural.ways);
-  console.log('WAYS', JSON.stringify(r));
-  expect(r.results.map((x: any) => x.id)).toEqual(['aa', 'edges', 'aa2', 'aa2Edges', 'offLight']);
-  for (const x of r.results) { expect(x.byRound.split(' ').length, x.id).toBe(5); expect(x.frames, x.id).toBeGreaterThanOrEqual(5); expect(x.lost, x.id).toBeGreaterThanOrEqual(0); }
-  const after = await page.evaluate(() => { const a = (window as any).__aural; return { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots), match: !!a.sim.match, god: a.sim.you.godMode, samples: a.gfx.msaaSamples, msaa: a.gfx.look.msaa === a.tuning.render.msaa }; });
-  expect(after).toEqual({ render: before.render, bots: before.bots, match: false, god: false, samples: 4, msaa: true });
-  await expect(page.locator('.bench-modal')).toContainText('with anti-aliasing');
-  await page.screenshot({ path: 'test-results/screens/aa-test.png' });
-  expect(errors).toEqual([]);
-});
-
-test('anti-aliasing test: started from Settings in the lobby, the lobby goes and it plays by itself', async ({ page }) => {
+test('a performance check started from Settings in the lobby leaves the lobby and runs, and a trial setting left on the phone changes nothing', async ({ page }) => {
   test.setTimeout(240_000);
+  await page.addInitScript(() => localStorage.setItem('aural.edges', 'new')); // (the new edges, tried on 30 Dec 2026)
   await page.goto('./?part=0.2');
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.ready && document.body.dataset.base === 'lobby' && a.texturesReady(); }, null, { timeout: 120_000 });
   await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
   await page.locator('.st-cat[data-cat=performance]').click();
-  await page.locator('.st-row[data-id=ways] button').click();
-  await page.waitForFunction(() => { const a = (window as any).__aural; return document.body.dataset.base === 'play' && a.sim.match?.kind === 'tdm'; }, null, { timeout: 60_000 });
+  await expect(page.locator('.st-row[data-id=ways]')).toHaveCount(0);
+  await page.locator('.st-row[data-id=lab] button').click();
+  await page.waitForFunction(() => document.body.dataset.base === 'play', null, { timeout: 60_000 });
+  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; return [g.look.msaa, g.rt.samples]; })).toEqual([true, 4]);
   const n = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
   await page.waitForFunction((k) => (window as any).__aural.stats.totalFrames > k + 3, n, { timeout: 60_000 }); // it draws, so it counts
 });

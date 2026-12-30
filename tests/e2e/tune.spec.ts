@@ -245,37 +245,3 @@ test('first pick: a new phone is measured once in the lobby, and gets what holds
   expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.picked, r.maxDpr, r.msaa]; })).toEqual([true, 1.75, false]);
   expect(errors).toEqual([]);
 });
-
-test('edges on trial: New draws High without samples and says so nowhere it matters, Today is the way it was, and the lobby keeps its samples', async ({ page }) => {
-  test.setTimeout(240_000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('./?autostart&map=hanabi');
-  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 90_000 });
-  const look = () => page.evaluate(() => { const g = (window as any).__aural.gfx, t = (window as any).__aural.tuning.render; return { msaa: g.look.msaa, edges: !!g.look.edges, light: !!g.look.light, samples: g.rt.samples, picked: t.msaa }; });
-  const today = { msaa: true, edges: false, light: false, samples: 4, picked: true }, now = { msaa: false, edges: true, light: false, samples: 0, picked: true };
-  expect(await look()).toEqual(today); // nobody gets the new way unasked
-  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
-  await page.locator('.st-cat[data-cat=graphics]').click();
-  const row = page.locator('.st-row[data-id=edges]');
-  await expect(row.locator('button.on')).toHaveText('Today');
-  await row.locator('button', { hasText: 'New' }).click();
-  expect(await look()).toEqual(now);
-  await page.screenshot({ path: 'test-results/screens/edges-setting.png' });
-  await page.locator('.st-close').click();
-  await page.evaluate(() => { const a = (window as any).__aural; a.stepFrames(3); });
-  await page.screenshot({ path: 'test-results/screens/edges-new.png' });
-  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; g.setFine(true); const n = g.rt.samples; g.setFine(false); return [n, g.rt.samples]; })).toEqual([4, 0]);
-  // kept after a restart, and one tap back
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 90_000 });
-  expect(await look()).toEqual(now);
-  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
-  await page.locator('.st-cat[data-cat=graphics]').click();
-  await page.locator('.st-row[data-id=edges] button', { hasText: 'Today' }).click();
-  expect(await look()).toEqual(today);
-  // without anti-aliasing there is nothing to compare
-  await page.locator('.st-row[data-id=msaa] .st-switch').click();
-  await expect(page.locator('.st-row[data-id=edges]')).toBeHidden();
-  expect(errors).toEqual([]);
-});

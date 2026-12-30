@@ -38,7 +38,6 @@ varying vec3 vGi;
 varying vec4 vFace;
 flat varying int vMat;
 flat varying int vTone;
-flat varying float vFaceId;
 void main() {
   vPos = position;
   vN = normal;
@@ -48,9 +47,6 @@ void main() {
   int am = int(aMat + 0.5);
   vMat = am & 31;
   vTone = am >> 5;
-  // a number for the face, kept beside its colour (the picture shows no alpha): where it changes, one surface ends and another begins
-  vec3 fid = fract(vec3(aFace.zw * 3.7 + normal.xy, normal.z + float(am) * 0.137) * vec3(7.31, 5.17, 3.73));
-  vFaceId = (1.0 + floor(fract(dot(fid, vec3(1.0, 1.7, 2.9)) + floor(dot(position, normal) * 20.0 + 0.37) * 0.618034) * 230.0)) / 255.0;
   // pushed out along the normal a little so surfaces don't shadow themselves
   vSh = (uShadowM * vec4(position + normal * 0.07, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
@@ -162,7 +158,6 @@ varying vec3 vGi;
 varying vec4 vFace;
 flat varying int vMat;
 flat varying int vTone;
-flat varying float vFaceId;
 uniform vec3 uPal[8];
 // what each house paint lies on: brick, stone, panels (-1: the map's own wall), and how much that lifts it
 uniform float uToneL[8], uToneK[8];
@@ -391,7 +386,7 @@ void main() {
     // a lit sign: the glyphs glow in the sign's colour on a dark panel
     vec3 col = mix(vec3(0.05, 0.06, 0.07), tint * 2.2, t.r);
     float dist = length(vPos - cameraPosition);
-    gl_FragColor = vec4(mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85), vFaceId);
+    gl_FragColor = vec4(mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     return;
@@ -521,7 +516,7 @@ ${rugGlsl()}
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = max(vec3(0.0), mix(vec3(lum), col, 1.11)) * (0.80 + 0.34 * smoothstep(0.02, 0.6, lum));
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, viewD) * 0.85);
-  gl_FragColor = vec4(col, vFaceId);
+  gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -536,8 +531,6 @@ export interface WorldMesh {
   textures: Promise<boolean>;
   /** the lighter way of drawing the map, for phones short of time: `ready` builds its shaders in the background and says when they can be used (without it, they are used at once) */
   setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): Promise<void>;
-  /** cleaner leaves wherever there are no samples (Graphics.edges) */
-  setHardLeaves(on: boolean): void;
   /** how sharp far floors are (4, or 8 on Ultra), at once */
   setAnisotropy(n: number): void;
   /** start loading the sharp texture set (once play starts); safe to call again */
@@ -762,7 +755,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, setHardLeaves: foliage.setHard, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

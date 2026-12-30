@@ -29,55 +29,6 @@ const SMOOTH = (edge: string, also: string): string => `
   }`;
 
 /**
- * Slanted edges put right without any samples, the way FXAA 3.11 does at its best quality (Timothy Lottes): where the light
- * jumps, the edge is followed both ways to where its step ends, and the pixel is read a little to the side, by as much as the
- * edge covers it there. Only pixels on an edge pay for the walk, and only they change: all else stays as sharp as it was.
- * What is painted on a surface is no edge: the map writes a number for each face into the picture's alpha (worldMesh.ts), and
- * inside one face nothing is touched, just as samples would leave it.
- * Sets `slant` on those.
- */
-const EDGES = `
-  #define LUM(c) sqrt(dot((c).rgb, vec3(0.299, 0.587, 0.114)))
-  #define AT(p) LUM(textureLod(map, p, 0.0))
-  float lM = LUM(sampledDiffuseColor);
-  vec4 cN = textureLod(map, vMapUv + vec2(0.0, uTexel.y), 0.0), cS = textureLod(map, vMapUv - vec2(0.0, uTexel.y), 0.0);
-  vec4 cE = textureLod(map, vMapUv + vec2(uTexel.x, 0.0), 0.0), cW = textureLod(map, vMapUv - vec2(uTexel.x, 0.0), 0.0);
-  float lN = LUM(cN), lS = LUM(cS), lE = LUM(cE), lW = LUM(cW), face = sampledDiffuseColor.a;
-  bool inside = face < 0.95 && all(lessThan(abs(vec4(cN.a, cS.a, cE.a, cW.a) - face), vec4(0.002)));
-  float top = max(lM, max(max(lN, lS), max(lE, lW))), low = min(lM, min(min(lN, lS), min(lE, lW))), range = top - low;
-  if (!inside && range > max(0.045, top * 0.125)) {
-    float lNW = AT(vMapUv + vec2(-uTexel.x, uTexel.y)), lNE = AT(vMapUv + uTexel), lSW = AT(vMapUv - uTexel), lSE = AT(vMapUv + vec2(uTexel.x, -uTexel.y));
-    float level = abs(lNW + lSW - 2.0 * lW) + 2.0 * abs(lN + lS - 2.0 * lM) + abs(lNE + lSE - 2.0 * lE);
-    float upright = abs(lNW + lNE - 2.0 * lN) + 2.0 * abs(lW + lE - 2.0 * lM) + abs(lSW + lSE - 2.0 * lS);
-    bool flat_ = level >= upright;
-    // the side of the pixel the edge is on
-    float l1 = flat_ ? lS : lW, l2 = flat_ ? lN : lE, g1 = abs(l1 - lM), g2 = abs(l2 - lM), grad = 0.25 * max(g1, g2);
-    float side = flat_ ? uTexel.y : uTexel.x, mid;
-    if (g1 >= g2) { side = -side; mid = 0.5 * (l1 + lM); } else mid = 0.5 * (l2 + lM);
-    vec2 go = flat_ ? vec2(uTexel.x, 0.0) : vec2(0.0, uTexel.y), on = vMapUv + (flat_ ? vec2(0.0, side * 0.5) : vec2(side * 0.5, 0.0));
-    vec2 pA = on - go, pB = on + go;
-    float eA = AT(pA) - mid, eB = AT(pB) - mid;
-    bool dA = abs(eA) >= grad, dB = abs(eB) >= grad;
-    for (int i = 0; i < 9 && !(dA && dB); i++) {
-      float step_ = i < 4 ? 1.0 : i < 6 ? 1.5 : i < 8 ? 3.0 : 8.0;
-      if (!dA) { pA -= go * step_; eA = AT(pA) - mid; dA = abs(eA) >= grad; }
-      if (!dB) { pB += go * step_; eB = AT(pB) - mid; dB = abs(eB) >= grad; }
-    }
-    float toA = flat_ ? vMapUv.x - pA.x : vMapUv.y - pA.y, toB = flat_ ? pB.x - vMapUv.x : pB.y - vMapUv.y;
-    bool nearA = toA < toB;
-    // only on the side of the edge that its nearer end says is stepped
-    float by = ((nearA ? eA : eB) < 0.0) != (lM < mid) ? 0.5 - min(toA, toB) / (toA + toB) : 0.0;
-    // a single bright or dark pixel, or a line one pixel wide, lies on no edge that can be followed: a little of its surroundings
-    float around = abs((2.0 * (lN + lS + lE + lW) + lNW + lNE + lSW + lSE) / 12.0 - lM) / range;
-    around = smoothstep(0.0, 1.0, clamp(around, 0.0, 1.0));
-    by = max(by, around * around * 0.35);
-    if (by > 0.0) {
-      sampledDiffuseColor = textureLod(map, vMapUv + (flat_ ? vec2(0.0, side * by) : vec2(side * by, 0.0)), 0.0);
-      slant = by > 0.06;
-    }
-  }`;
-
-/**
  * Owns the WebGL2 renderer, the scene and dynamic resolution.
  *
  * The scene draws into a multisampled picture, CSS size x min(devicePixelRatio, maxDpr), of which the
@@ -134,8 +85,6 @@ export class GameRenderer {
   private reallyBind: (t: GLenum, f: WebGLFramebuffer | null) => void = () => {};
   /** draws the world and the gun with that switch in between, as it was (a test compares the two pictures) */
   apart = false;
-  /** samples a pixel with anti-aliasing on (only the test in game/waysTest.ts tries another number) */
-  msaaSamples = 4;
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
@@ -227,9 +176,7 @@ export class GameRenderer {
         ${SMOOTH('max(0.06, hi * 0.12)', '')}` : `
         // a phone that plays without anti-aliasing gets the same on strong edges, and sharpening everywhere else
         bool slant = false;
-        if (uSmooth > 1.5) {
-          ${EDGES}
-        } else if (uSmooth > 0.5) {
+        if (uSmooth > 0.5) {
           ${SMOOTH('max(0.1, hi * 0.24)', 'slant = true;')}
         }
         if (!slant) {
@@ -279,12 +226,12 @@ export class GameRenderer {
   /** What a match is drawn at, with nothing taken off by dynamic resolution. `smooth` is read off the picture in use, not off the settings. */
   get matchPicture(): { width: number; height: number; smooth: boolean } {
     const k = Math.min(window.devicePixelRatio || 1, this.look.maxDpr);
-    return { width: Math.round(Math.max(1, vw()) * k), height: Math.round(Math.max(1, vh()) * k), smooth: (this.rt?.samples ?? 0) > 0 || !!this.look.edges };
+    return { width: Math.round(Math.max(1, vw()) * k), height: Math.round(Math.max(1, vh()) * k), smooth: (this.rt?.samples ?? 0) > 0 };
   }
 
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? this.msaaSamples : this.fine && this.look.edges ? 4 : 0; // (the lobby keeps its samples)
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
@@ -426,7 +373,7 @@ export class GameRenderer {
     this.lowU.value = this.lowHealth;
     this.vigU.value = this.vignette;
     const sharpen = this.look.sharpen ?? 0;
-    this.smoothU.value = this.look.edges ? 2 : this.look.smooth ? 1 : 0;
+    this.smoothU.value = this.look.smooth ? 1 : 0;
     this.sharpU.value = sharpen * 1.6;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
