@@ -1,0 +1,36 @@
+name: WebGPU test page in Safari on a Mac
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  gpu:
+    strategy: { fail-fast: false, matrix: { mode: [safari1, safari2] } }
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: sudo safaridriver --enable
+      - run: |
+          npx vite preview --port 4173 &
+          sleep 3
+          if [ ${{ matrix.mode }} = chrome ]; then npx playwright install chromium; fi
+          if [ ${{ matrix.mode }} = sim ]; then
+            xcrun simctl list runtimes | sed 's/^/PAINT /'
+            D=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" | tail -1
+            xcrun simctl openurl "$D" http://localhost:4173/project-aural/manifest.webmanifest || true; sleep 25
+          fi
+          node tools-webgpu.mjs ${{ matrix.mode }} "$D"
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cd /tmp/shots
+          SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}-${{ matrix.mode }}"
+          git init -q -b "$SHOTS"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch none; git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
