@@ -54,7 +54,8 @@ export class Asker {
   }
   /** asks once; false when there is nothing left to wait for */
   private waiting(t: number): boolean {
-    if (!this.sync) return false;
+    // (an asking left over from the way before finds a marker here that nobody is to ask for)
+    if (!this.sync || this.id === 'marker') return false;
     const gl = this.gl(), there = gl.getSyncParameter(this.sync, gl.SYNC_STATUS) === gl.SIGNALED;
     this.asks++; this.askMs += performance.now() - t;
     if (!there) return true;

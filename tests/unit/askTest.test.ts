@@ -27,6 +27,8 @@ describe('the lost frames check', () => {
       expect(log.filter((x) => x === 'gone'), id).toHaveLength(marks); expect(a.done, id).toHaveLength(asked ? 1 : 0);
       if (id === 'awake') expect(a.awakeMs).toBeGreaterThan(0);
     }
+    const left: string[] = [], b = new Asker(() => fake(left) as any); b.drawn('few', performance.now()); b.drawn('marker', performance.now()); await rest(40); b.stop();
+    expect(left.includes('ask')).toBe(false);
     const log: string[] = [], a = new Asker(() => fake(log) as any); for (let i = 0; i < 10; i++) a.drawn('fifth', performance.now()); a.stop();
     expect(log.filter((x) => x === 'marker')).toHaveLength(2);
   });
