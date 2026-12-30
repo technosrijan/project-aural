@@ -3,7 +3,7 @@ import { CATALOG } from '../../src/arsenal/catalog';
 import FACTS from '../../src/arsenal/guns.gen.json';
 import { RELOADS } from '../../src/arsenal/reloads';
 import { shellsMs } from '../../src/arsenal/shells';
-import { elbowOf, forearm, type Forearm } from '../../src/render/forearm';
+import { forearm, type Forearm } from '../../src/render/forearm';
 import { at, euler, joints, mul, type Rigid, type V3 } from '../../src/render/handPose';
 import { Player, holdsOf, type HandNow } from '../../src/render/reloadPlay';
 
@@ -32,7 +32,7 @@ describe('the arms in a reload', () => {
       for (let i = 0; i <= n; i++) {
         const now = p.at(i / n, seconds, place), gun = place(now.gun);
         [now.l, now.r].forEach((h: HandNow, side) => {
-          const right = side === 1, m = mul(gun, h.m), elbow = elbowOf(right, pistol), a = forearm(m, [h.pose[60], h.pose[61], h.pose[62]], elbow, right, h.off), w = was[side];
+          const right = side === 1, m = mul(gun, h.m), elbow = h.elbow, a = forearm(m, [h.pose[60], h.pose[61], h.pose[62]], elbow, right, h.off), w = was[side];
           // the hand's neck ends where the forearm begins, always the same way behind the palm
           expect(len(at(m, [right ? -a.local[0] : a.local[0], a.local[1], a.local[2]]), a.wrist)).toBeLessThan(1e-9);
           if (h.off > .5) {
