@@ -13,10 +13,12 @@ function play(bad: Record<string, number>, leaveAt = -1) {
   for (let i = 0; t.running && i < 200000; i++) {
     expect(gfx.apart).toBe(!!way.apart);
     t.drawn(() => { twice++; });
-    const every = bad[way.id];
+    const every = i < 400 ? 3 : bad[way.id]; // (a rough start)
     t.frame(T + (every && i % every === 0 ? T : 0), T, 2);
     if (i === leaveAt) t.interrupted();
   }
+  // the first way listed is drawn for a while first, and counts for nothing
+  expect(order.shift()).toBe('aa'); expect(rounds.shift()).toBe(0);
   return { by: Object.fromEntries(out.map((o) => [o.id, o])), again, order, rounds, twice, gfx };
 }
 

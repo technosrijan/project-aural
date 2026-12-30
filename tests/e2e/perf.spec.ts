@@ -52,10 +52,14 @@ test('anti-aliasing test: plays by itself, draws High in every way, and leaves t
   test.setTimeout(420_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // what is set before the test begins (it puts more bots on the map while it runs)
+  await page.addInitScript(() => { const t = setInterval(() => { const a = (window as any).__aural; if (!a) return; clearInterval(t); (window as any).before = { running: !!a.sim.match, render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots) }; }, 1); });
   await page.goto('./?bench=ways&part=0.2');
   await page.waitForFunction(() => (window as any).__aural?.sim?.match, null, { timeout: 120_000 });
-  const before = await page.evaluate(() => { const a = (window as any).__aural; return { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots), agents: a.sim.actors.length }; });
+  const before = await page.evaluate(() => ({ ...(window as any).before, agents: (window as any).__aural.sim.actors.length }));
+  expect(before.running).toBe(false);
   expect(before.agents).toBe(10); // a real five a side
+  await page.screenshot({ path: 'test-results/screens/aa-test-start.png' });
   await page.waitForFunction(() => (window as any).__aural?.ways, null, { timeout: 380_000 });
   const r = await page.evaluate(() => (window as any).__aural.ways);
   console.log('WAYS', JSON.stringify(r));
