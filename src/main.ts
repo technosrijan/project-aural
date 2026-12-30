@@ -680,10 +680,10 @@ async function startWays(): Promise<void> {
   // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
   clearPlay(); world.sharpen();
   const tdm = setupMode('tdm', { size: 5, length: 'quick', primary: 0, buyS: 0, roundS: 0 });
-  sim.startMatch(tdm.bots, 'normal', { ...tdm.rules, killTarget: 1e9, timeS: 1e6 }, { kind: 'tdm', allies: tdm.allies, primary: 0 });
+  sim.startMatch(tdm.bots, 'normal', { ...tdm.rules, killTarget: 1e9, timeS: 3599 }, { kind: 'tdm', allies: tdm.allies, primary: 0 });
   matchHud.economy = false; sim.you.look = profile().agent; matchHud.setMatch(true); vm.want(sim.you.w.gun[0]);
   bench.start(sim, 1e9); lastEvent = sim.events.written;
-  matchHud.showBanner(performance.now(), 'TESTING BY ITSELF', `Put the phone down for ${Math.round(ways.seconds / 60)} minutes, charger out, and leave it be`, 'info');
+  matchHud.showBanner(performance.now(), 'TESTING BY ITSELF', `Put the phone down for ${Math.round(ways.seconds / 60)} minutes, charger out, and leave it be`, 'info', 12_000);
   // everything any of them draws with is built before the first
   for (const w of WAYS) { await lookWay(w); warmPlay(); }
   ways.start((results, startedAgain) => {
