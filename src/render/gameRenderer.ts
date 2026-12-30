@@ -139,6 +139,12 @@ export class GameRenderer {
     if (inval) (gl as any).invalidateFramebuffer = (t: GLenum, att: GLenum[]) => { if (!this.holdResolve) inval(t, att); };
     this.reallyBind = gl.bindFramebuffer.bind(gl);
     (gl as any).bindFramebuffer = (t: GLenum, f: WebGLFramebuffer | null) => { if (!this.holdResolve || this.apart || t === gl.FRAMEBUFFER) this.reallyBind(t, f); };
+    // Which corner of a triangle speaks for the whole of it (a wall's material, a leaf's tint). WebGL says the last, Apple's
+    // chips the first, and to bridge that Safari writes every such list of triangles out again, the whole map, for every
+    // picture. Here all three corners say the same (tests/unit/corners.test.ts), so the first will do. On a Mac's chip that
+    // was most of what anti-aliasing costs on Hanabi; no pixel differs.
+    const corner = gl.getExtension('WEBGL_provoking_vertex');
+    corner?.provokingVertexWEBGL(corner.FIRST_VERTEX_CONVENTION_WEBGL);
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown GPU';
     this.rendererName = 'WebGL2';

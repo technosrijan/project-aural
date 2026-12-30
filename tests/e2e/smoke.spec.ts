@@ -1724,6 +1724,8 @@ test('one go: nothing comes between the world and the gun in hand, and the pictu
     return { gun: !!g.lastOverlay, samples: g.rt.samples, inOneGo: next - first, all: log.filter((x) => x === 'draw').length };
   });
   expect(log.gun).toBe(true); expect(log.samples).toBe(4);
+  // and where the browser can take a triangle's first corner for the whole of it, it does
+  expect(await page.evaluate(() => { const gl = (window as any).__aural.gfx.renderer.getContext(), e = gl.getExtension('WEBGL_provoking_vertex'); return !e || gl.getParameter(e.PROVOKING_VERTEX_WEBGL) === e.FIRST_VERTEX_CONVENTION_WEBGL; })).toBe(true);
   // everything but the copy to the screen, without a switch among it
   expect(log.all).toBeGreaterThan(10); expect(log.inOneGo).toBe(log.all - 1);
   const same = await page.evaluate(() => {

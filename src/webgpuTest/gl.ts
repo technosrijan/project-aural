@@ -85,6 +85,8 @@ export class GlDraw {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('This browser has no WebGL2');
     this.gl = gl;
+    // (as the game does: see render/gameRenderer.ts)
+    const corner = gl.getExtension('WEBGL_provoking_vertex'); corner?.provokingVertexWEBGL(corner.FIRST_VERTEX_CONVENTION_WEBGL);
     const ext = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     this.program('solid', VERT, SOLID); this.program('leaf', VERT, LEAF); this.program('dark', VERT, DARK); this.program('copy', FULL, COPY);
     this.vao = gl.createVertexArray()!; this.none = gl.createVertexArray()!; gl.bindVertexArray(this.vao);
