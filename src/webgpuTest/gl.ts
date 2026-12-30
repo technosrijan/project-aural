@@ -155,6 +155,12 @@ export class GlDraw {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
     const c = this.progs.copy; gl.useProgram(c.p); gl.bindTexture(gl.TEXTURE_2D, this.pic); gl.uniform1i(c.u('uPic'), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+  /** what is on the canvas right after draw(), from the top down (not through a 2D canvas: Safari takes WebGL away after that) */
+  shot(): Promise<Uint8Array> {
+    const gl = this.gl, p = new Uint8Array(W * H * 4), o = new Uint8Array(W * H * 4), row = W * 4; gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    for (let y = 0; y < H; y++) o.set(p.subarray(y * row, (y + 1) * row), (H - 1 - y) * row);
+    return Promise.resolve(o);
+  }
   /** resolves when the chip is done with everything asked for */
   done(): Promise<void> { const gl = this.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return Promise.resolve(); }
 }

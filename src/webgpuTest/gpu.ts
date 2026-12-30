@@ -92,6 +92,7 @@ export class GpuDraw {
   private readonly ctx: GPUCanvasContext;
   private readonly pipes: Record<string, GPURenderPipeline> = {};
   private readonly copy: GPURenderPipeline;
+  private readonly copyModule: any;
   private readonly vb: GPUBuffer;
   private readonly ib: GPUBuffer;
   private readonly eyes: GPUBuffer;
@@ -161,7 +162,7 @@ export class GpuDraw {
     });
     const dark = (leaf: boolean) => d.createRenderPipeline({ layout, vertex, ...(leaf ? { fragment: { module, entryPoint: 'dark', targets: [] } } : {}), depthStencil: { format: 'depth32float', depthCompare: 'less', depthWriteEnabled: true, depthBias: 2, depthBiasSlopeScale: 1.5 } });
     const cm = d.createShaderModule({ code: COPY });
-    this.copy = d.createRenderPipeline({ layout: 'auto', vertex: { module: cm, entryPoint: 'vert' }, fragment: { module: cm, entryPoint: 'frag', targets: [{ format: screen }] } });
+    this.copyModule = cm; this.copy = d.createRenderPipeline({ layout: 'auto', vertex: { module: cm, entryPoint: 'vert' }, fragment: { module: cm, entryPoint: 'frag', targets: [{ format: screen }] } });
 
     const A = IMG.DRAW;
     const make = (format: string, sampleCount: number, usage: number) => d.createTexture({ size: [W, H], format, sampleCount, usage }).createView();
@@ -213,6 +214,16 @@ export class GpuDraw {
     const c = enc.beginRenderPass({ colorAttachments: [{ view: this.ctx.getCurrentTexture().createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }] });
     c.setPipeline(this.copy); c.setBindGroup(0, this.copyBind); c.draw(3); c.end();
     d.queue.submit([enc.finish()]);
+  }
+  /** the last picture's final step once more, into something that can be read: from the top down */
+  async shot(): Promise<Uint8Array> {
+    const d = this.device, m = this.copyModule, format = 'rgba8unorm', row = Math.ceil((W * 4) / 256) * 256, out = d.createTexture({ size: [W, H], format, usage: IMG.DRAW | 1 }), buf = d.createBuffer({ size: row * H, usage: BUF.COPY_DST | 1 });
+    const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vert' }, fragment: { module: m, entryPoint: 'frag', targets: [{ format }] } }), enc = d.createCommandEncoder();
+    const c = enc.beginRenderPass({ colorAttachments: [{ view: out.createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }] });
+    c.setPipeline(pipe); c.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.pic }, { binding: 1, resource: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }) }] })); c.draw(3); c.end();
+    enc.copyTextureToBuffer({ texture: out }, { buffer: buf, bytesPerRow: row }, [W, H]); d.queue.submit([enc.finish()]);
+    await buf.mapAsync(1); const p = new Uint8Array(buf.getMappedRange()), o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(p.subarray(y * row, y * row + W * 4), y * W * 4);
+    buf.destroy(); out.destroy(); return o;
   }
   done(): Promise<unknown> { return this.device.queue.onSubmittedWorkDone(); }
 }

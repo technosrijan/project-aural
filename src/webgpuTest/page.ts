@@ -84,10 +84,9 @@ async function run(): Promise<void> {
   // every way once, unseen by the count: a chip builds what it needs the first time
   for (const w of WAYS) if (gpu || w.id[1] === 'l') { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
   // and a look at what came out: something was drawn (a browser may still be building), and both sides drew the same
-  const small = document.createElement('canvas'), pen = small.getContext('2d', { willReadFrequently: true })!; small.width = 142; small.height = 66;
-  const look = async (id: WayId) => { show(id); await next(); draw(id, 0, 40); pen.drawImage(id[1] === 'l' ? glCanvas : gpuCanvas, 0, 0, 142, 66); const p = pen.getImageData(0, 0, 142, 66).data; let lit = 0; for (let i = 0; i < p.length; i += 4) if (p[i] + p[i + 1] + p[i + 2] > 60) lit++; return { p, lit: lit / (p.length / 4) }; };
+  const look = async (id: WayId) => { show(id); await next(); draw(id, 0, 40); const p = await (id[1] === 'l' ? gl : gpu).shot(); let lit = 0; for (let i = 0; i < p.length; i += 4) if (p[i] + p[i + 1] + p[i + 2] > 60) lit++; return { p, lit: lit / (p.length / 4) }; };
   let apart = -1;
-  for (const id of gpu ? ['gl4', 'gpu4'] as const : ['gl4'] as const) { let l = await look(id); for (let i = 0; i < 40 && l.lit < 0.5; i++) { await rest(500); l = await look(id); } if (l.lit < 0.5) { stop(`${id[1] === 'l' ? 'WebGL' : 'WebGPU'} drew nothing`, `Only ${Math.round(l.lit * 100)}% of its picture was lit. ${trouble()}`); return; } }
+  for (const id of gpu ? ['gl4', 'gpu4'] as const : ['gl4'] as const) { let l = await look(id); for (let i = 0; i < 40 && l.lit < 0.5 && !trouble(); i++) { await rest(500); l = await look(id); } if (l.lit < 0.5) { stop(`${id[1] === 'l' ? 'WebGL' : 'WebGPU'} drew nothing`, `Only ${Math.round(l.lit * 100)}% of its picture was lit. ${trouble()}`); return; } }
   if (gpu) { const a = (await look('gl4')).p, b = (await look('gpu4')).p; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); apart = +(d / a.length).toFixed(2); if (apart > 6) { stop('The two sides drew different pictures', `They are ${apart} of 255 apart, so their frames can’t be compared.`); return; } }
   if (q.has('lab')) { (window as any).__ready = { apart }; return; }
 
