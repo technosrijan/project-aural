@@ -1,4 +1,4 @@
-import { type Frame, GUN_EYE, H, LAYERS, type Part, type Scene, SHADOW, SKY, STRIDE, TEX, W } from './scene';
+import { type Frame, GUN_EYE, H, LAYERS, type Part, rounds, type Scene, SHADOW, SKY, STRIDE, TEX, W } from './scene';
 
 /**
  * The same scene through WebGPU, written by hand (no three.js), so what is timed is the chip and the browser. One pass
@@ -47,7 +47,7 @@ fn lit(i: V, col: vec3f, N: vec3f, lo: f32) -> vec3f {
   let sun = sunlit(i.sh); let ndl = dot(N, E.sun);
   let light = vec3f(2.1, 1.8, 1.4) * max(ndl * (1.0 - lo) + lo, 0.0) * sun + mix(vec3f(0.16, 0.14, 0.12), vec3f(0.3, 0.4, 0.62), N.y * 0.5 + 0.5) * (0.4 + 0.6 * i.ao);
   var v = clamp(col, vec3f(0.05), vec3f(0.95));
-  for (var k = 0; k < E.load; k++) { v = v.yzx * (1.0 - v) * 3.9; }
+  ${rounds('E.load')}
   let far = length(i.pos - E.eye);
   return mix(col * light + (v - 0.5) * 0.0004, vec3f(${SKY.join(', ')}), smoothstep(14.0, 80.0, far) * 0.85);
 }

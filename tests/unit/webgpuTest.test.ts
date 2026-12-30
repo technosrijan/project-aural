@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScene, frameAt, mul } from '../../src/webgpuTest/scene';
+import { buildScene, frameAt, MOST, mul, rounds } from '../../src/webgpuTest/scene';
 import { judge, type Lost } from '../../src/webgpuTest/verdict';
 
 const lost = (gl4: number, gl0: number, gpu4: number, gpu4Stored: number, gpu0: number): Lost => ({ gl4, gl0, gpu4, gpu4Stored, gpu0 });
@@ -14,6 +14,10 @@ describe('the WebGPU test', () => {
   it('gives no answer when WebGL did not lose what the game loses, or not because of its samples', () => {
     expect(judge(lost(20, 2, 0, 5, 0), lost(90, 5, 5, 60, 5)).answer).toBe('no answer');
     expect(judge(lost(80, 70, 5, 60, 5), lost(300, 250, 5, 280, 60)).answer).toBe('no answer');
+  });
+  it('adds as many rounds of sums as it is asked for, eight at a time', () => {
+    const at = (load: number) => rounds('L').split('\n').filter((l) => load > Number(l.match(/L > (\d+)/)![1])).join('').split('3.9').length - 1;
+    expect([0, 1, 8, 9, 40, MOST, MOST * 2].map(at)).toEqual([0, 8, 8, 16, 40, MOST, MOST]);
   });
   it('draws a scene as heavy as the game, and the same view whichever way depth runs', () => {
     const s = buildScene();
