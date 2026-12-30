@@ -14,7 +14,7 @@ const TEST_PAGE = /^(?:assets\/)?webgpu-?test\b/, NOT_NEEDED = [/^sw\.js$/, /^wo
 test('the WebGPU test page says so where a browser has no WebGPU', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined }));
   await page.goto('./webgpu-test.html');
-  await expect(page.locator('li')).toHaveCount(3);
+  await expect(page.locator('li')).toHaveCount(6);
   await page.locator('#go').click();
   await expect(page.locator('h1')).toHaveText('No WebGPU in this browser');
 });

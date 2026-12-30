@@ -70,6 +70,7 @@ fn lit(i: V, col: vec3f, N: vec3f, lo: f32) -> vec3f {
 const COPY = /* wgsl */ `
 @group(0) @binding(0) var pic: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var<uniform> M: vec4f;
 struct V { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 @vertex fn vert(@builtin(vertex_index) i: u32) -> V { var o: V; let p = vec2f(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u)); o.uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); o.at = vec4f(p, 0.0, 1.0); return o; }
 fn at(uv: vec2f) -> vec3f { return textureSampleLevel(pic, smp, uv, 0.0).rgb; }
@@ -79,6 +80,7 @@ fn at(uv: vec2f) -> vec3f { return textureSampleLevel(pic, smp, uv, 0.0).rgb; }
   c = clamp(c + 0.5 * (c - (a + b + l + r) * 0.25), min(c, min(min(a, b), min(l, r))), max(c, max(max(a, b), max(l, r))));
   let q = i.uv * 2.0 - 1.0; c *= 1.0 - 0.12 * dot(q, q);
   c = c / (1.0 + c * 0.35);
+  if (M.x >= 0.0 && abs(i.at.x - M.x) < 4.0 && i.at.y < ${H / 2}.0) { return vec4f(1.0); }
   return vec4f(mix(c * 12.92, 1.055 * pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055, step(vec3f(0.0031308), c)), 1.0);
 }`;
 
@@ -93,6 +95,7 @@ export class GpuDraw {
   private readonly pipes: Record<string, GPURenderPipeline> = {};
   private readonly copy: GPURenderPipeline;
   private readonly copyModule: any;
+  private readonly markBuf: GPUBuffer;
   private readonly vb: GPUBuffer;
   private readonly ib: GPUBuffer;
   private readonly eyes: GPUBuffer;
@@ -105,6 +108,7 @@ export class GpuDraw {
   /** the samples, colour and depth: thrown away at the end of the pass, or kept */
   private readonly gone: [GPUTextureView, GPUTextureView];
   private readonly kept: [GPUTextureView, GPUTextureView];
+  private marked = -1;
   private readonly eyeData = new ArrayBuffer(EYE * 2);
   private readonly slotData: Float32Array<ArrayBuffer>;
 
@@ -171,7 +175,8 @@ export class GpuDraw {
     this.pic = pic.createView(); this.depth1 = make('depth24plus', 1, passing);
     this.gone = [make('rgba8unorm-srgb', 4, passing), make('depth24plus', 4, passing)];
     this.kept = [make('rgba8unorm-srgb', 4, A), make('depth24plus', 4, A)];
-    this.copyBind = d.createBindGroup({ layout: this.copy.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.pic }, { binding: 1, resource: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }) }] });
+    this.markBuf = d.createBuffer({ size: 16, usage: BUF.UNIFORM | BUF.COPY_DST }); d.queue.writeBuffer(this.markBuf, 0, new Float32Array([-1, 0, 0, 0]));
+    this.copyBind = d.createBindGroup({ layout: this.copy.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.pic }, { binding: 1, resource: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }) }, { binding: 2, resource: { buffer: this.markBuf } }] });
 
     // the sun's shadows, once: nothing that casts one moves
     this.fillSlots(first); this.writeEye(2, first.shadow, first, 0);
@@ -198,7 +203,8 @@ export class GpuDraw {
     this.scene.parts.forEach((q, i) => { if (want(q)) { p.setBindGroup(1, this.slotBind, [i * SLOT]); p.drawIndexed(q.count, 1, q.first); } });
   }
 
-  draw(f: Frame, samples: Samples): void {
+  draw(f: Frame, samples: Samples, mark = -1): void {
+    if (mark !== this.marked) { this.marked = mark; this.device.queue.writeBuffer(this.markBuf, 0, new Float32Array([mark, 0, 0, 0])); }
     const d = this.device, n = samples === 'none' ? 1 : 4, [color, depth] = samples === 'discard' ? this.gone : this.kept, end = samples === 'store' ? 'store' : 'discard';
     this.fillSlots(f); this.writeEye(0, f.view, f, 0); this.writeEye(1, f.gunView, f, 1); d.queue.writeBuffer(this.eyes, 0, this.eyeData);
     const enc = d.createCommandEncoder(), clearValue = [...SKY, 1];
@@ -220,7 +226,7 @@ export class GpuDraw {
     const d = this.device, m = this.copyModule, format = 'rgba8unorm', row = Math.ceil((W * 4) / 256) * 256, out = d.createTexture({ size: [W, H], format, usage: IMG.DRAW | 1 }), buf = d.createBuffer({ size: row * H, usage: BUF.COPY_DST | 1 });
     const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vert' }, fragment: { module: m, entryPoint: 'frag', targets: [{ format }] } }), enc = d.createCommandEncoder();
     const c = enc.beginRenderPass({ colorAttachments: [{ view: out.createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }] });
-    c.setPipeline(pipe); c.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.pic }, { binding: 1, resource: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }) }] })); c.draw(3); c.end();
+    c.setPipeline(pipe); c.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.pic }, { binding: 1, resource: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }) }, { binding: 2, resource: { buffer: this.markBuf } }] })); c.draw(3); c.end();
     enc.copyTextureToBuffer({ texture: out }, { buffer: buf, bytesPerRow: row }, [W, H]); d.queue.submit([enc.finish()]);
     await buf.mapAsync(1); const p = new Uint8Array(buf.getMappedRange()), o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) o.set(p.subarray(y * row, y * row + W * 4), y * W * 4);
     buf.destroy(); out.destroy(); return o;
