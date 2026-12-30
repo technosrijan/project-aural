@@ -1,0 +1,152 @@
+
+> project-aural@0.1.0 test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90m/home/runner/work/project-aural/project-aural[39m
+
+ [32m✓[39m tests/unit/autoTune.test.ts [2m([22m[2m31 tests[22m[2m)[22m[33m 1252[2mms[22m[39m
+ [32m✓[39m tests/unit/rules.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 450[2mms[22m[39m
+ [32m✓[39m tests/unit/combat.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 2385[2mms[22m[39m
+   [33m[2m✓[22m[39m bots[2m > [22ma headless match runs without NaNs, and bots find and fight the player [33m 542[2mms[22m[39m
+   [33m[2m✓[22m[39m bots[2m > [22mreplays exactly: same seed and commands give the same match [33m 456[2mms[22m[39m
+   [33m[2m✓[22m[39m a gun loaded shell by shell, in a match[2m > [22mbots fight with it, and its count never leaves the magazine [33m 1078[2mms[22m[39m
+ [32m✓[39m tests/unit/netplay.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 474[2mms[22m[39m
+ [32m✓[39m tests/unit/modes.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 2223[2mms[22m[39m
+   [33m[2m✓[22m[39m team deathmatch and free-for-all[2m > [22mroaming bots find each other and fight in team deathmatch [33m 915[2mms[22m[39m
+   [33m[2m✓[22m[39m strike bots[2m > [22mattacking bots take a site and plant within a few rounds [33m 978[2mms[22m[39m
+ [32m✓[39m tests/unit/botDuty.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 4218[2mms[22m[39m
+   [33m[2m✓[22m[39m after the plant[2m > [22measy guards get out of their own blast once nobody can stop it [33m 802[2mms[22m[39m
+   [33m[2m✓[22m[39m after the plant[2m > [22mnormal guards get out of their own blast once nobody can stop it [33m 473[2mms[22m[39m
+   [33m[2m✓[22m[39m after the plant[2m > [22mhard guards get out of their own blast once nobody can stop it [33m 622[2mms[22m[39m
+   [33m[2m✓[22m[39m your squad in Strike[2m > [22mgoes to the site you carry the charge to, and says so [33m 944[2mms[22m[39m
+ [32m✓[39m tests/unit/match.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 455[2mms[22m[39m
+ [32m✓[39m tests/unit/movement.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 440[2mms[22m[39m
+ [32m✓[39m tests/unit/pacer.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 137[2mms[22m[39m
+ [32m✓[39m tests/unit/shells.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 429[2mms[22m[39m
+   [33m[2m✓[22m[39m shell by shell[2m > [22mevery shell is in plain view until it is in the gun [33m 386[2mms[22m[39m
+ [32m✓[39m tests/unit/guns.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+ [32m✓[39m tests/unit/reloadTouch.test.ts [2m([22m[2m31 tests[22m[2m)[22m[33m 3261[2mms[22m[39m
+   [33m[2m✓[22m[39m cause and effect in a reload[2m > [22mTempest, empty [33m 371[2mms[22m[39m
+ [32m✓[39m tests/unit/comeback.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 810[2mms[22m[39m
+ [32m✓[39m tests/unit/reloadArms.test.ts [2m([22m[2m31 tests[22m[2m)[22m[33m 1602[2mms[22m[39m
+ [32m✓[39m tests/unit/save.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m tests/unit/fireAim.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/unit/shortfall.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+ [32m✓[39m tests/unit/fair.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2042[2mms[22m[39m
+   [33m[2m✓[22m[39m bots play the objective[2m > [22mStrike rounds get decided: bots plant and defuse, and few rounds run out the clock [33m 1984[2mms[22m[39m
+ [32m✓[39m tests/unit/modeTable.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 129[2mms[22m[39m
+ [32m✓[39m tests/unit/nav.test.ts [2m([22m[2m40 tests[22m[2m)[22m[33m 946[2mms[22m[39m
+ [32m✓[39m tests/unit/retake.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 130[2mms[22m[39m
+ [32m✓[39m tests/unit/reloads.test.ts [2m([22m[2m30 tests[22m[2m)[22m[33m 3286[2mms[22m[39m
+   [33m[2m✓[22m[39m reloads[2m > [22mBulwark, empty [33m 560[2mms[22m[39m
+   [33m[2m✓[22m[39m reloads[2m > [22mBulwark, with rounds left [33m 396[2mms[22m[39m
+ [32m✓[39m tests/unit/graphics.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/gyroResample.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/unit/spacing.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 15860[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on piazza [33m 2260[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on bazaar [33m 1649[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on relay [33m 1774[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on kora [33m 2063[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on cayo [33m 1755[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on hanabi [33m 1591[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on jantar [33m 1957[2mms[22m[39m
+   [33m[2m✓[22m[39m agents keep their own space[2m > [22ma full team match on taj [33m 1930[2mms[22m[39m
+ [32m✓[39m tests/unit/duel.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 91[2mms[22m[39m
+ [32m✓[39m tests/unit/townKit.test.ts [2m([22m[2m64 tests[22m[2m)[22m[33m 24448[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: piazza[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 2801[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: piazza[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 770[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: bazaar[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 2964[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: bazaar[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 816[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: relay[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 1293[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: relay[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 375[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: kora[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 3547[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: kora[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 468[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: cayo[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 2207[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: cayo[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 413[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: hanabi[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 1397[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: hanabi[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 406[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: jantar[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 3440[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: jantar[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 1014[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: taj[2m > [22mhas no floating pieces: every vertex is on or just off a wall, a crate, or the top of a house [33m 1748[2mms[22m[39m
+   [33m[2m✓[22m[39m town kit: taj[2m > [22mkeeps everything below head height within 0.1 m of a wall, so nothing changes how the map plays [33m 536[2mms[22m[39m
+ [32m✓[39m tests/unit/peek.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+ [2m[90m↓[39m[22m tests/unit/soak.test.ts [2m([22m[2m8 tests[22m[2m | [22m[33m8 skipped[39m[2m)[22m
+ [32m✓[39m tests/unit/lobby.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 5628[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mpiazza: a flat floor under the squad, and a clear view of them [33m 917[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mbazaar: a flat floor under the squad, and a clear view of them [33m 762[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mrelay: a flat floor under the squad, and a clear view of them [33m 502[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mkora: a flat floor under the squad, and a clear view of them [33m 873[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mcayo: a flat floor under the squad, and a clear view of them [33m 687[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mhanabi: a flat floor under the squad, and a clear view of them [33m 637[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mjantar: a flat floor under the squad, and a clear view of them [33m 654[2mms[22m[39m
+   [33m[2m✓[22m[39m lobby spots[2m > [22mtaj: a flat floor under the squad, and a clear view of them [33m 596[2mms[22m[39m
+ [32m✓[39m tests/unit/economy.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/lossCause.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/unit/ladder.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m tests/unit/net.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 56[2mms[22m[39m
+ [32m✓[39m tests/unit/landmarks.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 2371[2mms[22m[39m
+   [33m[2m✓[22m[39m landmarks and signs: kora[2m > [22mbuilds finite geometry within its budget [33m 306[2mms[22m[39m
+   [33m[2m✓[22m[39m landmarks and signs: jantar[2m > [22mbuilds finite geometry within its budget [33m 513[2mms[22m[39m
+   [33m[2m✓[22m[39m landmarks and signs: taj[2m > [22mbuilds finite geometry within its budget [33m 725[2mms[22m[39m
+ [32m✓[39m tests/unit/wayIn.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 32667[2mms[22m[39m
+   [33m[2m✓[22m[39m the way into a friend's room[2m > [22mtwo networks that block each other: neither phone says you are in, both say who can't connect [33m 2274[2mms[22m[39m
+   [33m[2m✓[22m[39m the way into a friend's room[2m > [22ma wrong code: says that nobody answers, and never that you are in [33m 12049[2mms[22m[39m
+   [33m[2m✓[22m[39m the way into a friend's room[2m > [22mgets in and plays though the lookup servers lose half of the messages [33m 18337[2mms[22m[39m
+ [32m✓[39m tests/unit/layout.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/unit/lowRates.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+[90mstdout[2m | tests/unit/duelFence.test.ts[2m > [22m[2mduel fence[2m > [22m[2mpiazza: no fence piece touches a wall, and most of the fence still shows
+[22m[39mpiazza: fence 276 of 338 pieces shown
+
+[90mstdout[2m | tests/unit/duelFence.test.ts[2m > [22m[2mduel fence[2m > [22m[2mbazaar: no fence piece touches a wall, and most of the fence still shows
+[22m[39mbazaar: fence 246 of 338 pieces shown
+
+[90mstdout[2m | tests/unit/duelFence.test.ts[2m > [22m[2mduel fence[2m > [22m[2mrelay: no fence piece touches a wall, and most of the fence still shows
+[22m[39mrelay: fence 267 of 334 pieces shown
+
+[90mstdout[2m | tests/unit/duelFence.test.ts[2m > [22m[2mduel fence[2m > [22m[2mkora: no fence piece touches a wall, and most of the fence still shows
+[22m[39mkora: fence 256 of 298 pieces shown
+
+[90mstdout[2m | tests/unit/duelFence.test.ts[2m > [22m[2mduel fence[2m > [22m[2mcayo: no fence piece touches a wall, and most of the fence still shows
+[22m[39mcayo: fence 284 of 322 pieces shown
+
+ [32m✓[39m tests/unit/duelFence.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 715[2mms[22m[39m
+ [32m✓[39m tests/unit/raycast.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 123[2mms[22m[39m
+ [32m✓[39m tests/unit/ownTextures.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/sides.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/tuning.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+[90mstdout[2m | tests/unit/bake.test.ts[2m > [22m[2mworld bake[2m > [22m[2mbuilds the dressed map within the triangle budget, lights it, and is quick
+[22m[39m59743 verts, 75042 tris, 308 ms
+
+ [32m✓[39m tests/unit/bake.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1078[2mms[22m[39m
+   [33m[2m✓[22m[39m world bake[2m > [22mbuilds the dressed map within the triangle budget, lights it, and is quick [33m 1077[2mms[22m[39m
+ [32m✓[39m tests/unit/gunPreview.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/unit/rejoin.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 35220[2mms[22m[39m
+   [33m[2m✓[22m[39m dropping out of a friends' match and coming back[2m > [22ma reopened app gets its place back, though the host still thinks the old link is alive [33m 4150[2mms[22m[39m
+   [33m[2m✓[22m[39m dropping out of a friends' match and coming back[2m > [22ma namesake joining late waits for the next match, and the first one keeps their place [33m 12460[2mms[22m[39m
+   [33m[2m✓[22m[39m dropping out of a friends' match and coming back[2m > [22manother network: the same link carries on another way within seconds, and nobody leaves the match [33m 2168[2mms[22m[39m
+   [33m[2m✓[22m[39m dropping out of a friends' match and coming back[2m > [22mno other way for the old link: a new one, and the same place in the match [33m 14157[2mms[22m[39m
+   [33m[2m✓[22m[39m dropping out of a friends' match and coming back[2m > [22mthe match ended while they were cut off: they are out of it too, and in the next one [33m 2283[2mms[22m[39m
+ [32m✓[39m tests/unit/gyro.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/drs.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/unit/bots.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 457[2mms[22m[39m
+ [32m✓[39m tests/unit/edges.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/signs.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/props.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 1436[2mms[22m[39m
+ [32m✓[39m tests/unit/mips.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/icons.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/light.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 21049[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mpiazza: the baked light matches the map, and nothing in it is black [33m 2639[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mbazaar: the baked light matches the map, and nothing in it is black [33m 2608[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mrelay: the baked light matches the map, and nothing in it is black [33m 1720[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mkora: the baked light matches the map, and nothing in it is black [33m 4056[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mcayo: the baked light matches the map, and nothing in it is black [33m 3999[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mhanabi: the baked light matches the map, and nothing in it is black [33m 2421[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mjantar: the baked light matches the map, and nothing in it is black [33m 1869[2mms[22m[39m
+   [33m[2m✓[22m[39m map light files[2m > [22mtaj: the baked light matches the map, and nothing in it is black [33m 1735[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m54 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (55)[39m
+[2m      Tests [22m [1m[32m575 passed[39m[22m[2m | [22m[33m8 skipped[39m[90m (583)[39m
+[2m   Start at [22m 04:10:29
+[2m   Duration [22m 71.81s[2m (transform 2.47s, setup 399ms, collect 26.48s, tests 166.40s, environment 8ms, prepare 3.97s)[22m
+
