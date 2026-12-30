@@ -22,7 +22,8 @@ export function listen(): void {
   P.shaderSource = function (s: WebGLShader, t: string) { texts.set(s, t); return was.call(this, s, t); };
 }
 
-interface Unit { id: number; w: Wgsl; vs: Any; fs: Any; layout: Any; bindLayout: Any; own: boolean; uniforms: Record<string, { value: Any }> }
+interface Unit { id: number; w: Wgsl; vs: Any; fs: Any; layout: Any; bindLayout: Any; own: boolean }
+type Uniforms = Record<string, { value: Any }>;
 interface Item { o: Any; g: BufferGeometry; m: Any; group: Any; z: number }
 interface Bound { unit: Unit; pics: (Texture | null)[]; group: Any; at: number; frame: number; pass: number }
 
@@ -101,11 +102,11 @@ export class GpuDrawer {
   /** Builds everything the last learn() saw, off to the side. */
   async ready(): Promise<void> {
     const wait: Promise<unknown>[] = [];
-    for (const [o, p] of this.programs) if (o.isObject3D) for (const m of [o.material].flat()) { const unit = this.unit(p, m, o); for (const side of sides(m)) { const [key, spec] = this.spec(unit, o, m, side, o.userData.copy ? 1 : 4, o.userData.copy ? this.screen : PICTURE); if (!this.pipes.has(key)) { this.pipes.set(key, null); wait.push(this.device.createRenderPipelineAsync(spec).then((x: Any) => { this.pipes.set(key, x); })); } } }
+    for (const [o, p] of this.programs) if (o.isObject3D) for (const m of [o.material].flat()) { const unit = this.unit(p, o); for (const side of sides(m)) { const [key, spec] = this.spec(unit, o, m, side, o.userData.copy ? 1 : 4, o.userData.copy ? this.screen : PICTURE); if (!this.pipes.has(key)) { this.pipes.set(key, null); wait.push(this.device.createRenderPipelineAsync(spec).then((x: Any) => { this.pipes.set(key, x); })); } } }
     await Promise.all(wait);
   }
 
-  private unit(program: Any, m: Any, o: Any): Unit {
+  private unit(program: Any, o: Any): Unit {
     let u = this.units.get(program); if (u) return u;
     const vs = texts.get(program.vertexShader), fs = texts.get(program.fragmentShader); if (!vs || !fs) throw new Error('a shader nobody heard');
     const w = translate(vs, fs, { points: !!o.isPoints, flip: o.userData.copy ? ['map'] : [] }), d = this.device;
@@ -115,7 +116,7 @@ export class GpuDrawer {
       entries.push({ binding: p.binding, visibility: VIS, texture: { sampleType: depth ? 'depth' : 'float', viewDimension: p.type === 'sampler2DArray' ? '2d-array' : p.type === 'samplerCube' ? 'cube' : '2d' } }, { binding: p.binding + 1, visibility: VIS, sampler: { type: depth ? 'comparison' : 'filtering' } });
     }
     const bindLayout = d.createBindGroupLayout({ entries });
-    u = { id: this.units.size, w, vs: d.createShaderModule({ code: w.vertex }), fs: d.createShaderModule({ code: w.fragment }), bindLayout, layout: d.createPipelineLayout({ bindGroupLayouts: [bindLayout] }), own: w.uniforms.some((f) => OBJECT.has(f.name)), uniforms: (this.renderer as Any).properties.get(m).uniforms };
+    u = { id: this.units.size, w, vs: d.createShaderModule({ code: w.vertex }), fs: d.createShaderModule({ code: w.fragment }), bindLayout, layout: d.createPipelineLayout({ bindGroupLayouts: [bindLayout] }), own: w.uniforms.some((f) => OBJECT.has(f.name)) };
     for (const n in w.structs) { const f = w.structs[n]; this.structs.set(n, { f, size: f[f.length - 1].offset + 16 }); }
     this.units.set(program, u); return u;
   }
@@ -162,7 +163,8 @@ export class GpuDrawer {
   private bind(u: Unit, o: Any, m: Any, scene: Scene | null, camera: Camera): Bound {
     const key = `${u.id}|${m.id}|${this.pass}|${u.own ? o.id : ''}`; let b = this.bound.get(key);
     if (b && b.frame === this.frame) return b;
-    const pics = u.w.pictures.map((p) => (u.uniforms[p.name]?.value as Texture) ?? null);
+    // (two materials can share a program: the gun and the gloves do)
+    const mine = (this.renderer as Any).properties.get(m).uniforms as Uniforms, pics = u.w.pictures.map((p) => (mine[p.name]?.value as Texture) ?? null);
     if (!b || pics.some((p, i) => p !== b!.pics[i] || (p && !o.userData.copy && this.pictures.get(p)?.version !== p.version))) {
       const entries: Any[] = [{ binding: 0, resource: { buffer: this.buf, offset: 0, size: u.w.size } }];
       u.w.pictures.forEach((p, i) => {
@@ -173,10 +175,10 @@ export class GpuDrawer {
     }
     b.frame = this.frame; b.at = this.used; this.used += Math.ceil(u.w.size / ALIGN) * ALIGN;
     if (this.used > this.numbers.byteLength) throw new Error('too many numbers');
-    for (const f of u.w.uniforms) this.put(b.at + f.offset, f, f.values ?? this.value(f.name, u, o, m, scene, camera));
+    for (const f of u.w.uniforms) this.put(b.at + f.offset, f, f.values ?? this.value(f.name, mine, o, m, scene, camera));
     return b;
   }
-  private value(name: string, u: Unit, o: Any, m: Any, scene: Scene | null, camera: Any): Any {
+  private value(name: string, mine: Uniforms, o: Any, m: Any, scene: Scene | null, camera: Any): Any {
     switch (name) {
       case 'xView': return this.v4.set(this.w, this.h, 0, 0);
       case 'modelMatrix': return o.matrixWorld; case 'projectionMatrix': return camera.projectionMatrix; case 'viewMatrix': return camera.matrixWorldInverse;
@@ -188,7 +190,7 @@ export class GpuDrawer {
       case 'envMapIntensity': if (m.envMap) return m.envMapIntensity; break;
       case 'directionalLights': return this.lights(scene!, camera).sun; case 'hemisphereLights': return this.lights(scene!, camera).sky;
     }
-    return u.uniforms[name]?.value ?? 0;
+    return mine[name]?.value ?? 0;
   }
   private readonly lit = new Map<Scene, { all: Light[]; frame: number; pass: number; sun: Any[]; sky: Any[] }>();
   private lights(scene: Scene, camera: Camera): { sun: Any[]; sky: Any[] } {
@@ -287,7 +289,7 @@ export class GpuDrawer {
       if (it.group) { from = Math.max(from, it.group.start); to = Math.min(to, it.group.start + it.group.count); }
       const inst = o.isInstancedMesh ? o.count : (g as Any).isInstancedBufferGeometry ? Math.min((g as Any).instanceCount, 1e6) : 1; if (to <= from || !inst) continue;
       o.onBeforeRender(this.renderer, scene, camera, g, m, it.group);
-      const u = this.unit(program, m, o), b = this.bind(u, o, m, scene, camera);
+      const u = this.unit(program, o), b = this.bind(u, o, m, scene, camera);
       for (const side of sides(m)) {
         const [key, spec] = this.spec(u, o, m, side, count, format); let pipe = this.pipes.get(key); if (!pipe) { pipe = this.device.createRenderPipeline(spec); this.pipes.set(key, pipe); }
         p.setPipeline(pipe); p.setBindGroup(0, b.group, [b.at]);
