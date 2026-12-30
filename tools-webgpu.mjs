@@ -24,10 +24,10 @@ const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
 const save = (n, d) => writeFileSync(`/tmp/shots/${MODE}-${n}`, Buffer.from(d.split(',')[1], 'base64'));
 try {
-  await globalThis.__pg.addInitScript(() => { const P = WebGL2RenderingContext.prototype, o = P.shaderSource, all = window.__src = []; P.shaderSource = function (s, t) { all.push(t); return o.call(this, s, t); }; });
-  await go('?map=hanabi&bench=ask&part=0.3'); await until("return !!(window.__aural&&window.__aural.sim&&window.__aural.sim.match)", 120000); await wait(15000);
-  const all = await js('return window.__src'); say('sources', all.length); writeFileSync('/tmp/shots/sources.json', JSON.stringify(all));
-  say(JSON.stringify(await run("const a=await navigator.gpu?.requestAdapter();return a?{f:[...a.features],w:[...(navigator.gpu.wgslLanguageFeatures||[])],i:a.info&&{v:a.info.vendor,a:a.info.architecture}}:'none'")));
+  const { readFileSync } = await import('node:fs'); await go('credits-none.html');
+  const o = JSON.parse(readFileSync('wgsl.json', 'utf8')); await globalThis.__pg.evaluate((x) => { window.__w = x; }, o);
+  const r = await run("const a=await navigator.gpu.requestAdapter(),d=await a.requestDevice();let ok=0;const bad=[];for(const n in window.__w)for(const k of [0,1]){const m=d.createShaderModule({code:window.__w[n][k]}),i=await m.getCompilationInfo(),e=i.messages.filter(x=>x.type==='error');if(e.length)bad.push(n+' '+k+': '+e[0].message+' @ '+window.__w[n][k].split('\\n')[e[0].lineNum-1]?.slice(Math.max(0,e[0].linePos-60),e[0].linePos+80));else ok++;}return {ok,bad}");
+  say('ok', r.ok, 'bad', r.bad?.length, r); for (const b of r.bad ?? []) say(b);
 } catch (e) { say('ERR', e.message); }
 try { await end(); } catch {}
 process.exit(0);
