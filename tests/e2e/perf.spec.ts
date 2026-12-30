@@ -59,10 +59,10 @@ test('anti-aliasing test: plays by itself, draws High in every way, and leaves t
   await page.waitForFunction(() => (window as any).__aural?.ways, null, { timeout: 380_000 });
   const r = await page.evaluate(() => (window as any).__aural.ways);
   console.log('WAYS', JSON.stringify(r));
-  expect(r.results.map((x: any) => x.id)).toEqual(['aa', 'aaTwoGo', 'aa2', 'off', 'offLight', 'aaSooner', 'aaTwice']);
-  for (const x of r.results) { expect(x.byRound.split(' ').length, x.id).toBe(6); expect(x.frames, x.id).toBeGreaterThan(5); expect(x.lost, x.id).toBeGreaterThanOrEqual(0); }
-  const after = await page.evaluate(() => { const a = (window as any).__aural; return { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots), match: !!a.sim.match, god: a.sim.you.godMode, samples: a.gfx.msaaSamples, apart: a.gfx.apart, msaa: a.gfx.look.msaa === a.tuning.render.msaa }; });
-  expect(after).toEqual({ render: before.render, bots: before.bots, match: false, god: false, samples: 4, apart: false, msaa: true });
+  expect(r.results.map((x: any) => x.id)).toEqual(['aa', 'aaTwoGo', 'aa2', 'off', 'offLight', 'aaSooner', 'aaNoHud', 'aaTwice']);
+  for (const x of r.results) { expect(x.byRound.split(' ').length, x.id).toBe(5); expect(x.frames, x.id).toBeGreaterThan(5); expect(x.lost, x.id).toBeGreaterThanOrEqual(0); }
+  const after = await page.evaluate(() => { const a = (window as any).__aural; return { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots), match: !!a.sim.match, god: a.sim.you.godMode, samples: a.gfx.msaaSamples, apart: a.gfx.apart, msaa: a.gfx.look.msaa === a.tuning.render.msaa, hud: !document.body.classList.contains('lab-nohud') }; });
+  expect(after).toEqual({ render: before.render, bots: before.bots, match: false, god: false, samples: 4, apart: false, msaa: true, hud: true });
   await expect(page.locator('.bench-modal')).toContainText('with anti-aliasing');
   await page.screenshot({ path: 'test-results/screens/aa-test.png' });
   expect(errors).toEqual([]);

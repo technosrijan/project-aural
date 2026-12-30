@@ -25,11 +25,11 @@ describe('the anti-aliasing test', () => {
     const { by, order, rounds, twice, gfx } = play({ aaTwoGo: 60, aa: 300 });
     expect(by.aaTwoGo.lostPerMinute).toBeGreaterThan(50); expect(by.aaTwoGo.lostPerMinute).toBeLessThan(65);
     expect(by.aa.lostPerMinute).toBeGreaterThan(8); expect(by.aa.lostPerMinute).toBeLessThan(16);
-    for (const id of ['aa2', 'off', 'offLight', 'aaSooner', 'aaTwice']) expect(by[id].lost, id).toBe(0);
+    for (const id of ['aa2', 'off', 'offLight', 'aaSooner', 'aaNoHud', 'aaTwice']) expect(by[id].lost, id).toBe(0);
     // every way once a round, mixed, at the same place on the map as the others of its round
     expect(order.length).toBe(WAYS.length * ROUNDS);
     for (let r = 0; r < ROUNDS; r++) expect(new Set(order.slice(r * WAYS.length, (r + 1) * WAYS.length)).size).toBe(WAYS.length);
-    expect(order.slice(0, 7)).not.toEqual(order.slice(7, 14)); order.forEach((o, i) => { if (i) expect(o).not.toBe(order[i - 1]); });
+    expect(order.slice(0, 8)).not.toEqual(order.slice(8, 16)); order.forEach((o, i) => { if (i) expect(o).not.toBe(order[i - 1]); });
     expect(rounds).toEqual(order.map((_, i) => Math.floor(i / WAYS.length)));
     expect(by.aa.byRound.split(' ').length).toBe(ROUNDS); expect(by.aa.seconds).toBeGreaterThan(24);
     expect(twice).toBeGreaterThan(1500); expect(gfx.apart).toBe(false);

@@ -670,6 +670,7 @@ const HIGH = LEVELS[0].g;
 async function lookWay(w: Way): Promise<void> {
   gfx.look = { ...HIGH, dynamicResolution: false, msaa: w.msaa, light: !!w.light, smooth: !w.msaa };
   gfx.msaaSamples = w.samples ?? 4;
+  document.body.classList.toggle('lab-nohud', !!w.noHud);
   const ready = world.setLight(!!w.light, (m) => gfx.ready(m)); gfx.resize();
   await ready;
 }
@@ -686,7 +687,7 @@ async function startWays(): Promise<void> {
   // everything any of them draws with is built before the first
   for (const w of WAYS) { await lookWay(w); warmPlay(); }
   ways.start((results, startedAgain) => {
-    gfx.msaaSamples = 4; useAuto(); gfx.resize();
+    gfx.msaaSamples = 4; useAuto(); gfx.resize(); document.body.classList.remove('lab-nohud');
     bench.running = false;
     bench.restore(sim); startPractice();
     const r = { ways: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, aimFps: Math.round(auto.refresh / labEvery()), screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), standalone: isStandalone, startedAgain, results };
