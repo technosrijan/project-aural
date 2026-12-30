@@ -59,12 +59,12 @@ const stayOn = async () => { try { lock = await (navigator as any).wakeLock?.req
 document.addEventListener('visibilitychange', () => { away = true; if (!document.hidden && stage.classList.contains('on')) void stayOn(); });
 
 async function run(): Promise<void> {
-  if (!(navigator as any).gpu) { stop('No WebGPU in this browser', 'This browser doesn’t offer WebGPU, so there is nothing to compare. On an iPhone it needs iOS 26 or later.'); return; }
+  if (!(navigator as any).gpu && !q.has('lab')) { stop('No WebGPU in this browser', 'This browser doesn’t offer WebGPU, so there is nothing to compare. On an iPhone it needs iOS 26 or later.'); return; }
   main.innerHTML = '<h1>Getting ready</h1><p>Building the scene and its paintings.</p>';
   void stayOn(); await rest(50);
   const scene = buildScene(), mips = paintTextures(); let gl: GlDraw, gpu: GpuDraw;
   try { gpu = await GpuDraw.make(gpuCanvas, scene, mips, frameAt(0, 0, scene.movers, true)); }
-  catch (e) { const m = String((e as Error).message ?? e); stop(/^no WebGPU/.test(m) ? 'WebGPU isn’t available here' : 'WebGPU didn’t start', /^no WebGPU/.test(m) ? 'This browser knows WebGPU but gives no graphics chip for it, so there is nothing to compare.' : m); return; }
+  catch (e) { const m = String((e as Error).message ?? e); if (q.has('lab')) gpu = null as any; else { stop(/^no WebGPU/.test(m) ? 'WebGPU isn’t available here' : 'WebGPU didn’t start', /^no WebGPU/.test(m) ? 'This browser knows WebGPU but gives no graphics chip for it, so there is nothing to compare.' : m); return; } }
   try { gl = new GlDraw(glCanvas, scene, mips, frameAt(0, 0, scene.movers, false)); } catch (e) { stop('WebGL didn’t start', String((e as Error).message ?? e)); return; }
 
   let shown = '';
@@ -73,7 +73,7 @@ async function run(): Promise<void> {
   const lab = { draw, show, gl, gpu, scene, WAYS, timePictures }; (window as any).__lab = lab;
   stage.classList.add('on'); note.textContent = 'Finding out how heavy your phone needs it';
   // every way once, unseen by the count: a chip builds what it needs the first time
-  for (const w of WAYS) { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
+  for (const w of WAYS) if (gpu || w.id[1] === 'l') { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
   if (q.has('lab')) return;
 
   // what the screen does with nothing to draw
@@ -158,7 +158,7 @@ function busy(): void { let x = junk; for (let i = 0; i < 150000; i++) x = (x * 
 async function timePictures(draw: (id: WayId, t: number, load: number) => void, show: (id: WayId) => void, gl: { done(): Promise<unknown> }, gpu: { done(): Promise<unknown> }, load: number, goes = 7, n = 20): Promise<Lost> {
   const t: Record<string, number[]> = {};
   for (let g = 0; g < goes; g++) for (let i = 0; i < WAYS.length; i++) {
-    const id = WAYS[(i * (g % 2 ? 2 : 3) + g) % WAYS.length].id, side = id[1] === 'l' ? gl : gpu; show(id); await next();
+    const id = WAYS[(i * (g % 2 ? 2 : 3) + g) % WAYS.length].id, side = id[1] === 'l' ? gl : gpu; if (!side) continue; show(id); await next();
     for (let k = 0; k < 4; k++) draw(id, k * 0.3, load);
     await side.done(); const s = performance.now(); for (let k = 0; k < n; k++) draw(id, k * 0.3, load); await side.done(); (t[id] ??= []).push((performance.now() - s) / n);
   }

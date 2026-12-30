@@ -27,23 +27,26 @@ try {
   if (MODE !== 'chrome') { await go('webgpu-test.html'); } say('start'); await go('webgpu-test.html?lab'); say('opened'); await wait(1500); save('home.png', 'x,' + await picture());
   say('chips', JSON.stringify(await run(`const o={};if(!navigator.gpu)return 'none';for(const [k,v] of Object.entries({plain:undefined,high:{powerPreference:'high-performance'},low:{powerPreference:'low-power'},compat:{featureLevel:'compatibility'}})){const a=await navigator.gpu.requestAdapter(v).catch(e=>String(e));o[k]=a?(a.info?a.info.vendor+' '+a.info.architecture+' '+a.info.description:String(a)):null;}o.transient=typeof GPUTextureUsage!=='undefined'&&GPUTextureUsage.TRANSIENT_ATTACHMENT;o.ua=navigator.userAgent;return o`)));
   if (await until('return !!(window.__lab||window.__result)', 60000)) {
-    await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,info:__lab.gpu.adapter.info&&[__lab.gpu.adapter.info.vendor,__lab.gpu.adapter.info.architecture],onChip:__lab.gpu.onChipOnly,trouble:__lab.gpu.trouble,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));
-    const r = await run(`const L=window.__lab,c=document.createElement('canvas');c.width=1704;c.height=786;const x=c.getContext('2d',{willReadFrequently:true}),out={},px={};
-      for(const t of [0,4,9]) { for(const w of L.WAYS){ L.show(w.id); await new Promise(requestAnimationFrame); L.draw(w.id,t,260); x.drawImage(w.id[1]==='l'?L.gl.canvas:L.gpu.canvas,0,0); px[w.id]=x.getImageData(0,0,1704,786).data; if(t!==4||w.id==='gl4'||w.id==='gpu4')out[t+'-'+w.id]=c.toDataURL('image/jpeg',.92); }
-        const d=(a,b)=>{let s=0,m=0,n=0;for(let i=0;i<a.length;i++){const e=Math.abs(a[i]-b[i]);s+=e;if(e>m)m=e;if(e>24)n++;}return 'mean '+(s/a.length*4/3).toFixed(3)+' max '+m+' over24 '+(n/a.length*400/3).toFixed(2)+'%'}; out['d'+t]=['gl4/gpu4 '+d(px.gl4,px.gpu4),'gl0/gpu0 '+d(px.gl0,px.gpu0),'gpu4/stored '+d(px.gpu4,px.gpu4Stored),'gl4/gl0 '+d(px.gl4,px.gl0)].join(' | '); }
-      return out`);
-    if (typeof r === 'string') say(r); else for (const [k, v] of Object.entries(r)) if (v.startsWith('data:')) save(k + '.jpg', v); else say('same picture?', k, v);
-    for (const load of [0, 130, 260, 520]) say('ms a picture, load', load, JSON.stringify(await run(`const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},9,20)`)), await js('return window.__lab.gpu.trouble'));
+    await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));
+    const PV=(on)=>`{const e=window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex');if(e)e.provokingVertexWEBGL(${on?'e.FIRST_VERTEX_CONVENTION_WEBGL':'e.LAST_VERTEX_CONVENTION_WEBGL'});}`;
+    say('extension', await js("return !!window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex')"));
+    for (const load of [0, 130, 260]) for (const on of [0, 1]) say('ms a picture, load', load, on ? 'first vertex' : 'last vertex (as is)', JSON.stringify(await run(PV(on) + `const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},7,10)`)));
   }
-  await go('?autostart=match&mode=tdm&size=5&map=hanabi');
+  for (const map of ['hanabi', 'taj', 'jantar']) {
+  await go('?autostart=match&mode=tdm&size=5&map=' + map);
   if (await until('const a=window.__aural;return !!(a&&a.stats.totalFrames>5&&a.bakeMs()>=0&&a.texturesReady()&&a.bots().agents)', 120000)) {
     await wait(9000);
-    say('game', JSON.stringify(await run(`const a=window.__aural,g=a.gfx,out={};Object.defineProperty(window,'devicePixelRatio',{get:()=>3});a.sim.you.godMode=true;const st=document.body.style;Object.defineProperty(window,'innerWidth',{get:()=>852});Object.defineProperty(window,'innerHeight',{get:()=>393});
-      const base=g.look;const set=(m)=>{g.look={...base,maxDpr:2,msaa:m,light:false,smooth:!m};g.resize();};const t={};for(let k=0;k<8;k++)for(const m of [true,false]){set(m);g.timePicture(4);(t[m]??=[]).push(g.timePicture(20));}
-      for(const m in t)out[m==='true'?'aa':'off']=t[m].sort((p,q)=>p-q)[4].toFixed(2);out.size=g.width+'x'+g.height;out.calls=g.drawCalls;out.tri=g.triangles;return out`)));
-  }
+    say('game', map, JSON.stringify(await run(`const a=window.__aural,g=a.gfx,out={},gl=g.renderer.getContext(),e=gl.getExtension('WEBGL_provoking_vertex');Object.defineProperty(window,'devicePixelRatio',{get:()=>3});a.sim.you.godMode=true;Object.defineProperty(window,'innerWidth',{get:()=>852});Object.defineProperty(window,'innerHeight',{get:()=>393});
+      if(!e)return 'no extension';const base=g.look;let cur='';const set=(m,f)=>{const k=''+m;g.look={...base,maxDpr:2,msaa:m,light:false,smooth:!m};if(k!==cur){cur=k;g.resize();}e.provokingVertexWEBGL(f?e.FIRST_VERTEX_CONVENTION_WEBGL:e.LAST_VERTEX_CONVENTION_WEBGL);};
+      const px=(m,f)=>{set(m,f);g.timePicture(1);const p=new Uint8Array(g.width*g.height*4);g.render(g.lastOverlay);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,g.width,g.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;};
+      const p0=px(true,false),p1=px(true,true),p2=px(true,false);const d=(x,y)=>{let n=0,mx=0;for(let i=0;i<x.length;i++){const v=Math.abs(x[i]-y[i]);if(v){n++;if(v>mx)mx=v;}}return n+' of '+x.length+' differ, most '+mx;};out.same=d(p0,p1);out.twice=d(p0,p2);
+      const t={};for(let k=0;k<9;k++)for(const m of k%2?[1,0]:[0,1])for(const f of k%3?[1,0]:[0,1]){set(!!m,!!f);g.timePicture(4);(t[(m?'aa':'off')+(f?'First':'Now')]??=[]).push(g.timePicture(20));}
+      for(const m in t)out[m]=t[m].sort((p,q)=>p-q)[4].toFixed(2);out.size=g.width+'x'+g.height;out.calls=g.drawCalls;out.tri=g.triangles;return out`)));
+  } }
+  if (MODE === 'chrome') {
   await go('webgpu-test.html?auto&part=2');
   const t = Date.now(); while (Date.now() - t < 280000) { const r = await js('return window.__result||null'); if (r) { say('full run', JSON.stringify(r)); break; } await wait(3000); }
+  }
   save('result.png', 'x,' + await picture());
 } catch (e) { say('ERR', e.message); }
 try { await end(); } catch {}
