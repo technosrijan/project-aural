@@ -66,9 +66,16 @@ const EDGES = `
     float around = abs((2.0 * (lN + lS + lE + lW) + lNW + lNE + lSW + lSE) / 12.0 - lM) / range;
     around = smoothstep(0.0, 1.0, clamp(around, 0.0, 1.0));
     by = max(by, around * around * 0.35);
+    // a pixel brighter or darker than all eight around it is a speck of something thinner than a pixel: it would come and go as the view turns
+    float over = max(lM - max(max(max(lN, lS), max(lE, lW)), max(max(lNW, lNE), max(lSW, lSE))), min(min(min(lN, lS), min(lE, lW)), min(min(lNW, lNE), min(lSW, lSE))) - lM) / range;
+    float speck = clamp(over * 2.0, 0.0, 1.0) * 0.5;
     if (by > 0.0) {
       sampledDiffuseColor = textureLod(map, vMapUv + (flat_ ? vec2(0.0, side * by) : vec2(side * by, 0.0)), 0.0);
       slant = by > 0.06;
+    }
+    if (speck > 0.0) {
+      sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, 0.25 * (textureLod(map, vMapUv + uTexel * 0.75, 0.0).rgb + textureLod(map, vMapUv - uTexel * 0.75, 0.0).rgb + textureLod(map, vMapUv + vec2(uTexel.x, -uTexel.y) * 0.75, 0.0).rgb + textureLod(map, vMapUv - vec2(uTexel.x, -uTexel.y) * 0.75, 0.0).rgb), speck);
+      slant = true;
     }
   }`;
 
