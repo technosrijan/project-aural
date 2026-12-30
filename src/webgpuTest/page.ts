@@ -11,7 +11,7 @@ import { judge, type Lost, RULE, type WayId, WAYS } from './verdict';
 const q = new URLSearchParams(location.search);
 const PART_S = Number(q.get('part')) || 5, SKIP_S = Math.min(1, PART_S * 0.3), ROUNDS = 4, HEAVY_ROUNDS = 2;
 /** the load at which WebGL costs a Mac's chip what the game's heaviest map does; each phone finds its own from there */
-const LOAD0 = 260;
+const LOAD0 = 40;
 /** WebGL with four samples should lose about what the game loses with them: 64 to 91 a minute on an iPhone 15 */
 const AIM = 80, FEW = 60, MANY = 115;
 
@@ -46,9 +46,18 @@ function home(): void {
 }
 function stop(title: string, why: string): void {
   stage.classList.remove('on');
-  main.innerHTML = `<h1>${esc(title)}</h1><p>${esc(why)}</p><button id="again">Back</button>`;
+  main.innerHTML = `<h1>${esc(title)}</h1><p>${esc(why)}</p><button id="copy">Copy this</button> <button id="again">Back</button>`;
+  copies(`${title}. ${why} ${__BUILD_ID__} ${navigator.userAgent}`);
   document.getElementById('again')!.onclick = home;
   (window as any).__result = { stopped: title, why };
+}
+
+function copies(text: string): void {
+  const b = document.getElementById('copy') as HTMLButtonElement;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+    b.textContent = 'Copied';
+  };
 }
 
 interface Seen { dt: number[]; js: number[]; lost: number[] }
@@ -59,12 +68,12 @@ const stayOn = async () => { try { lock = await (navigator as any).wakeLock?.req
 document.addEventListener('visibilitychange', () => { away = true; if (!document.hidden && stage.classList.contains('on')) void stayOn(); });
 
 async function run(): Promise<void> {
-  if (!(navigator as any).gpu) { stop('No WebGPU in this browser', 'This browser doesn’t offer WebGPU, so there is nothing to compare. On an iPhone it needs iOS 26 or later.'); return; }
+  if (!(navigator as any).gpu && !q.has('lab')) { stop('No WebGPU in this browser', 'This browser doesn’t offer WebGPU, so there is nothing to compare. On an iPhone it needs iOS 26 or later.'); return; }
   main.innerHTML = '<h1>Getting ready</h1><p>Building the scene and its paintings.</p>';
   void stayOn(); await rest(50);
   const scene = buildScene(), mips = paintTextures(); let gl: GlDraw, gpu: GpuDraw;
   try { gpu = await GpuDraw.make(gpuCanvas, scene, mips, frameAt(0, 0, scene.movers, true)); }
-  catch (e) { const m = String((e as Error).message ?? e); stop(/^no WebGPU/.test(m) ? 'WebGPU isn’t available here' : 'WebGPU didn’t start', /^no WebGPU/.test(m) ? 'This browser knows WebGPU but gives no graphics chip for it, so there is nothing to compare.' : m); return; }
+  catch (e) { const m = String((e as Error).message ?? e); if (q.has('lab')) gpu = null as any; else { stop(/^no WebGPU/.test(m) ? 'WebGPU isn’t available here' : 'WebGPU didn’t start', /^no WebGPU/.test(m) ? 'This browser knows WebGPU but gives no graphics chip for it, so there is nothing to compare.' : m); return; } }
   try { gl = new GlDraw(glCanvas, scene, mips, frameAt(0, 0, scene.movers, false)); } catch (e) { stop('WebGL didn’t start', String((e as Error).message ?? e)); return; }
 
   let shown = '';
@@ -73,7 +82,7 @@ async function run(): Promise<void> {
   const lab = { draw, show, gl, gpu, scene, WAYS, timePictures }; (window as any).__lab = lab;
   stage.classList.add('on'); note.textContent = 'Finding out how heavy your phone needs it';
   // every way once, unseen by the count: a chip builds what it needs the first time
-  for (const w of WAYS) { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
+  for (const w of WAYS) if (gpu || w.id[1] === 'l') { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
   if (q.has('lab')) return;
 
   // what the screen does with nothing to draw
@@ -113,7 +122,7 @@ async function run(): Promise<void> {
     load = hi && (lo || hi < 12) ? (lo + hi) / 2 : hi ? hi / 1.5 : lo * 1.5;
     if (hi && hi - lo < 6) break;
   }
-  const loads = { game: Math.round(best), heavy: Math.round(best * 1.25 + 20) };
+  const loads = { game: Math.round(best), heavy: Math.round(best * 1.25 + 40) };
 
   const order: { id: WayId; heavy: boolean; round: number }[] = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let r = 0; r < ROUNDS + HEAVY_ROUNDS; r++) {
@@ -142,12 +151,7 @@ async function run(): Promise<void> {
     <button id="copy">Copy the figures</button>
     <table><tr><th></th><th>Frames lost a minute</th><th>95% of frames within</th><th>Lost in the heavier scene</th><th>One picture</th></tr>${ways.map((w) => `<tr><td>${w.what}</td><td>${Math.round(w.lostPerMinute)}</td><td>${w['frameMs p95 p99 max'][0]} ms</td><td>${Math.round(w.heavierLostPerMinute)}</td><td>${w.pictureMs} ms</td></tr>`).join('')}</table>
     <p>Both sides are written by hand for this test, so it shows what the chip and the browser can do. The game’s drawing library would add work of its own on WebGPU.</p>`;
-  const b = document.getElementById('copy') as HTMLButtonElement;
-  b.onclick = async () => {
-    const text = JSON.stringify(report, null, 1);
-    try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
-    b.textContent = 'Copied';
-  };
+  copies(JSON.stringify(report, null, 1));
 }
 
 let junk = 1;
@@ -158,7 +162,7 @@ function busy(): void { let x = junk; for (let i = 0; i < 150000; i++) x = (x * 
 async function timePictures(draw: (id: WayId, t: number, load: number) => void, show: (id: WayId) => void, gl: { done(): Promise<unknown> }, gpu: { done(): Promise<unknown> }, load: number, goes = 7, n = 20): Promise<Lost> {
   const t: Record<string, number[]> = {};
   for (let g = 0; g < goes; g++) for (let i = 0; i < WAYS.length; i++) {
-    const id = WAYS[(i * (g % 2 ? 2 : 3) + g) % WAYS.length].id, side = id[1] === 'l' ? gl : gpu; show(id); await next();
+    const id = WAYS[(i * (g % 2 ? 2 : 3) + g) % WAYS.length].id, side = id[1] === 'l' ? gl : gpu; if (!side) continue; show(id); await next();
     for (let k = 0; k < 4; k++) draw(id, k * 0.3, load);
     await side.done(); const s = performance.now(); for (let k = 0; k < n; k++) draw(id, k * 0.3, load); await side.done(); (t[id] ??= []).push((performance.now() - s) / n);
   }
