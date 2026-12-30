@@ -688,7 +688,8 @@ async function startLab(): Promise<void> {
   startBench(1e9);
   // everything a later part draws with is built before the first: another graphics level has no anti-aliasing, so every surface is
   // set up again. Built at the switch, it showed as dropped frames in that part
-  await lookAs(1); warmPlay(); await lookAs(-1);
+  while (gpuBusy) await new Promise((r) => setTimeout(r, 100));
+  await lookAs(1); warmPlay(); await lookAs(-1); warmPlay();
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
     bench.running = false;
