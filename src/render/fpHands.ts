@@ -3,8 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { AGENTS } from './agentDefs';
 import type { GunMaterial } from './gunMaterial';
-import { ELBOW, elbowOf, forearm } from './forearm';
-import { POSE, type Pose } from './handPose';
+import { ELBOW, forearm } from './forearm';
+import { POSE, type Pose, type V3 } from './handPose';
 import type { ReloadKit } from './reloadKit';
 
 /**
@@ -107,10 +107,10 @@ export class FpHands {
     this.put(wrap ? 'wrapL' : 'underL', M);
     this.arm('armL', W.copy(wrap ? WRIST.wrapL : WRIST.underL).applyMatrix4(M), E.fromArray(pistol ? ELBOW.pl : ELBOW.l));
   }
-  /** a hand off the gun, bent by the kit (or, until that has arrived, the shut left one in its place); at: its place in camera space; off: how far it is from its grip */
-  loose(kit: ReloadKit, right: boolean, at: Matrix4, pose: Pose, pistol: boolean, off: number): void {
+  /** a hand off the gun, bent by the kit (or, until that has arrived, the shut left one in its place); at: its place in camera space; off: how far it is from its grip; elbow: where its arm comes from */
+  loose(kit: ReloadKit, right: boolean, at: Matrix4, pose: Pose, elbow: V3, off: number): void {
     at.decompose(P, Q, X);
-    const f = forearm({ p: [P.x, P.y, P.z], q: [Q.x, Q.y, Q.z, Q.w] }, [pose[60], pose[61], pose[62]], elbowOf(right, pistol), right, off);
+    const f = forearm({ p: [P.x, P.y, P.z], q: [Q.x, Q.y, Q.z, Q.w] }, [pose[60], pose[61], pose[62]], elbow, right, off);
     BENT.set(pose); BENT.set(f.local, 60);
     if (kit.ready) kit.glove(right, at, BENT); else if (!right) this.put('wrapL', at);
     // the part runs from the wrist along its own -z

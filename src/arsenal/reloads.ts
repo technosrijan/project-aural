@@ -43,6 +43,8 @@ export interface Reload {
   gun: GunKey[];
   left: HandKey[];
   right?: HandKey[];
+  /** how far the trigger arm's elbow is swung out of the way, in front of the eye (m) */
+  elbow?: { t: number; p?: V3; f?: 1 | 2 }[];
   parts: Record<string, Key[]>;
   pivots?: Record<string, V3>;
   /** a part that rides on another */
@@ -104,20 +106,22 @@ function tempest(empty: boolean): Reload {
   };
 }
 
-/** Quill: a bullpup, so it goes out and up to bring its magazine, behind the grip, in front of the eye. The old one drops by itself while the hand is already coming with the next. */
+/** Quill: a bullpup, so it goes out and up to bring its magazine, behind the grip, in front of the eye, and the trigger arm swings out behind the gun to leave the way to it open. The hand takes the spent one, draws it out, and brings the next. */
 function quill(empty: boolean): Reload {
-  const m: Mag = { at: [0, -.118, .056], rake: 11, w: .029, d: .060, len: .11 };
+  const m: Mag = { at: [0, -.118, .056], rake: 11, w: .029, d: .060, len: .11 }, hold = { on: 'mag', ...onMag(m, -.012), hold: ['mag'] };
+  // round the outside of the trigger hand, on the way to the magazine and back
+  const past = { p: [-.115, -.10, -.09] as V3, roll: -20, hand: 'loose' };
   return {
-    gun: [{ t: 0 }, { t: .14, p: [-.075, .10, -.13], r: [16, 20, -30], f: 1 }, { t: .24, p: [-.09, .115, -.15], r: [20, 26, -44] }, { t: .47, p: [-.085, .105, -.145], r: [17, 24, -40], f: 1 }, { t: .56, p: [-.08, .125, -.15], r: [21, 24, -40] }, { t: .72, p: [-.06, .09, -.09], r: [6, 10, -8], f: 1 }, { t: .8, p: [-.05, .07, -.06], r: [3, 6, -2] }, { t: 1 }],
-    left: [{ t: 0, on: 'rest' }, { t: .12, on: 'cam', p: [-.17, -.25, -.40], roll: -60, hand: 'fist', f: 1 }, { t: .28, on: 'mag2', ...onMag(m, -.012), hold: ['mag'] }, { t: .59, on: 'mag2', ...onMag(m, -.012), hold: ['mag'] },
-      ...(empty ? [{ t: 0.700, ...knock(-0.099, -0.008, -0.020, 24, -60) }, { t: 0.755, ...knock(-0.044, 0.012, -0.03, 24, -60), f: 2 }, { t: 0.785, ...knock(-0.056, 0.008, -0.03, 24, -60) }] as HandKey[] : []), { t: .95, on: 'rest' }, { t: 1, on: 'rest' }],
+    gun: [{ t: 0 }, { t: .13, p: [-.075, .115, -.13], r: [16, 20, -30], f: 1 }, { t: .22, p: [-.09, .135, -.15], r: [19, 25, -42] }, { t: .47, p: [-.085, .125, -.145], r: [16, 23, -39], f: 1 }, { t: .56, p: [-.08, .145, -.15], r: [21, 23, -39] }, { t: .70, p: [-.06, .09, -.09], r: [6, 10, -8], f: 1 }, { t: .8, p: [-.05, .07, -.06], r: [3, 6, -2] }, { t: 1 }],
+    left: [{ t: 0, on: 'rest' }, { t: .085, ...past, f: 1 }, { t: .18, ...hold }, { t: .585, ...hold },
+      ...(empty ? [{ t: .64, ...past, f: 1 }, { t: .705, ...knock(-.099, .0, -.105, 24, -60) }, { t: .755, ...knock(-.044, .016, -.115, 24, -60), f: 2 }, { t: .785, ...knock(-.056, .012, -.115, 24, -60) }] : [{ t: .69, ...past, f: 1 }]) as HandKey[], { t: empty ? .95 : .83, on: 'rest' }, { t: 1, on: 'rest' }],
+    elbow: [{ t: 0 }, { t: .14, p: [.30, .22, -.04] }, { t: .60, p: [.30, .22, -.04] }, { t: .80 }, { t: 1 }],
     parts: {
-      mag: [{ t: 0 }, { t: .15, fall: [-.15, -.35, .05, -1.5, .5, 1.2] }, { t: .5, hide: true }, { t: .6 }, { t: 1 }],
-      mag2: [{ t: 0, hide: true }, { t: .2, on: 'cam', p: [-.16, -.36, -.36], r: [10, 20, -40] }, { t: .36, on: 'cam', p: [-.15, -.27, -.4], r: [14, 24, -40], f: 1 }, { t: .48, p: [-.01, -.066, .01], r: [6, 0, -4], f: 1 }, { t: .56, f: 2 }, { t: .6, hide: true }, { t: 1 }],
+      mag: [{ t: 0 }, { t: .20 }, { t: .27, p: [-.004, -.10, .02], r: [-4, 0, -4], f: 1 }, { t: .355, on: 'cam', p: [-.19, -.33, -.35], r: [14, 20, -44], f: 1 }, { t: .395, on: 'cam', p: [-.17, -.31, -.37], r: [14, 22, -42], f: 1 }, { t: .495, p: [-.004, -.062, .012], r: [4, 0, -3], f: 1 }, { t: .56, f: 2 }, { t: 1 }],
       action: empty ? [{ t: 0, p: [0, 0, .035] }, { t: .755, p: [0, 0, .035] }, { t: .77, f: 2 }, { t: 1 }] : [{ t: 0 }],
     },
-    pivots: { mag: [0, -.045, .065], mag2: [0, -.045, .065] }, boxes: { mag: magBox(m) },
-    beats: [{ t: .15, sfx: 'magOut' }, { t: .555, sfx: 'magIn', knock: [-.1, 1.1, .3, .8, .4] }, ...(empty ? [{ t: .755, sfx: 'boltFwd', knock: [0, -1.4, 0, .6, -.5] }] as Beat[] : [])],
+    pivots: { mag: [0, -.045, .065] }, boxes: { mag: magBox(m) },
+    beats: [{ t: .2, sfx: 'magOut', knock: [0, -.5, .2, -.4, 0] }, { t: .555, sfx: 'magIn', knock: [-.1, 1.1, .3, .8, .4] }, ...(empty ? [{ t: .755, sfx: 'boltFwd', knock: [0, -1.4, 0, .6, -.5] }] as Beat[] : [])],
   };
 }
 
@@ -166,11 +170,11 @@ function hornet(empty: boolean): Reload {
   return {
     gun: [{ t: 0 }, { t: .13, p: [-.05, .085, -.04], r: [10, 14, -26], f: 1 }, { t: .22, p: [-.06, .10, -.045], r: [14, 20, -48] }, { t: .47, p: [-.055, .085, -.04], r: [8, 16, -40], f: 1 }, { t: .54, p: [-.045, .105, -.05], r: [15, 15, -34] },
       ...(empty ? [{ t: .67, p: [-.04, .088, -.03], r: [8, 6, -22] }, { t: .745, p: [-.038, .066, -.03], r: [4, 4, -14] }, { t: .8, p: [-.035, .07, -.028], r: [5, 3, -14] }] as GunKey[] : [{ t: .68, p: [-.04, .07, -.025], r: [6, 6, -16], f: 1 }] as GunKey[]), { t: 1 }],
-    left: [{ t: 0, on: 'rest' }, { t: .135, on: 'mag', ...hold }, { t: .215, on: 'mag', ...hold, f: 1 }, { t: .27, on: 'cam', p: [-.2, -.30, -.40], roll: -60, hand: 'fist', f: 1 }, { t: .35, on: 'mag2', ...hold }, { t: .57, on: 'mag2', ...hold },
+    left: [{ t: 0, on: 'rest' }, { t: .135, on: 'mag', ...hold }, { t: .215, on: 'mag', ...hold, f: 1 }, { t: .27, on: 'cam', p: [-.2, -.30, -.40], roll: -60, hand: 'fist', f: 1 }, { t: .34, on: 'mag2', ...hold }, { t: .57, on: 'mag2', ...hold },
       ...(empty ? [{ t: 0.665, ...knock(-0.099, 0.010, 0.020, 24) }, { t: 0.720, ...knock(-0.044, 0.03, 0.01, 24), f: 2 }, { t: 0.750, ...knock(-0.056, 0.026, 0.01, 24) }] as HandKey[] : []), { t: .95, on: 'rest' }, { t: 1, on: 'rest' }],
     parts: {
       mag: [{ t: 0 }, { t: .15 }, { t: .215, p: [-.03, -.13, -.01], r: [0, 0, -14], fall: [-1.5, -.1, -.3, 2, 3, 9] }, { t: .5, hide: true }, { t: .58 }, { t: 1 }],
-      mag2: [{ t: 0, hide: true }, { t: .28, on: 'cam', p: [-.17, -.36, -.36], r: [6, 20, -40] }, { t: .37, on: 'cam', p: [-.14, -.30, -.4], r: [10, 20, -40], f: 1 }, { t: .47, p: [-.006, -.064, .004], r: [5, 0, -3], f: 1 }, { t: .54, f: 2 }, { t: .58, hide: true }, { t: 1 }],
+      mag2: [{ t: 0, hide: true }, { t: .335, on: 'cam', p: [-.155, -.335, -.375], r: [8, 20, -40] }, { t: .37, on: 'cam', p: [-.14, -.30, -.4], r: [10, 20, -40], f: 1 }, { t: .47, p: [-.006, -.064, .004], r: [5, 0, -3], f: 1 }, { t: .54, f: 2 }, { t: .58, hide: true }, { t: 1 }],
       handle: empty ? [{ t: 0, p: [0, 0, .062] }, { t: .715, p: [0, 0, .062] }, { t: .73, f: 2 }, { t: 1 }] : [{ t: 0 }],
       action: empty ? [{ t: 0, p: [0, 0, .045] }, { t: .715, p: [0, 0, .045] }, { t: .73, f: 2 }, { t: 1 }] : [{ t: 0 }],
     },
@@ -179,20 +183,20 @@ function hornet(empty: boolean): Reload {
   };
 }
 
-/** Rattler: the quickest. The gun is flicked over so the magazine flies out by itself, and swung back onto the fresh one so hard that the bolt goes home with it. */
+/** Rattler: the quickest. The hand rips the magazine out and throws it as the gun is snapped the other way, and the gun is swung back onto the fresh one so hard that the bolt goes home with it. */
 function rattler(empty: boolean): Reload {
   const m: Mag = { at: [0, -.128, -.100], rake: 20, w: .0235, d: .041, len: .12 };
-  const hold = { on: 'mag2', ...onMag(m), hold: ['mag'] };
+  const hold = { ...onMag(m), hold: ['mag'] };
   return {
-    gun: [{ t: 0 }, { t: .11, p: [-.03, .06, -.02], r: [16, -8, -30], f: 1 }, { t: .185, p: [-.05, .09, -.04], r: [2, 26, 34], f: 1 }, { t: .26, p: [-.06, .095, -.045], r: [6, 26, 26] }, { t: .43, p: [-.07, .105, -.04], r: [14, 18, -46], f: 1 }, { t: .54, p: [-.07, .10, -.045], r: [10, 20, -50] }, { t: .62, p: [-.045, .112, -.06], r: [18, 10, -22] }, { t: .74, p: [-.04, .07, -.03], r: [2, 6, 10], f: 1 }, { t: .84, p: [-.02, .03, -.01], r: [2, 2, 4], f: 1 }, { t: 1 }],
-    left: [{ t: 0, on: 'rest' }, { t: .13, on: 'cam', p: [-.15, -.26, -.38], roll: -60, hand: 'fist', f: 1 }, { t: .28, ...hold }, { t: .66, ...hold }, { t: .9, on: 'rest' }, { t: 1, on: 'rest' }],
+    gun: [{ t: 0 }, { t: .115, p: [-.045, .085, -.03], r: [12, 12, -34], f: 1 }, { t: .15, p: [-.05, .095, -.035], r: [13, 14, -38] }, { t: .225, p: [-.05, .115, -.045], r: [14, 24, 6] }, { t: .28, p: [-.055, .105, -.045], r: [10, 24, 2], f: 1 }, { t: .43, p: [-.07, .105, -.04], r: [14, 18, -46], f: 1 }, { t: .54, p: [-.07, .10, -.045], r: [10, 20, -50] }, { t: .62, p: [-.045, .112, -.06], r: [18, 10, -22] }, { t: .74, p: [-.04, .07, -.03], r: [2, 6, 10], f: 1 }, { t: .84, p: [-.02, .03, -.01], r: [2, 2, 4], f: 1 }, { t: 1 }],
+    left: [{ t: 0, on: 'rest' }, { t: .13, on: 'mag', ...hold }, { t: .205, on: 'mag', ...hold, f: 1 }, { t: .27, on: 'cam', p: [-.18, -.30, -.40], roll: -60, hand: 'fist', f: 1 }, { t: .345, on: 'mag2', ...hold }, { t: .66, on: 'mag2', ...hold }, { t: .9, on: 'rest' }, { t: 1, on: 'rest' }],
     parts: {
-      mag: [{ t: 0 }, { t: .14, fall: [1.5, -.6, -.5, 1, -2, -9] }, { t: .6, hide: true }, { t: .66 }, { t: 1 }],
-      mag2: [{ t: 0, hide: true }, { t: .2, on: 'cam', p: [-.15, -.34, -.36], r: [6, 20, -40] }, { t: .37, on: 'cam', p: [-.12, -.25, -.4], r: [14, 24, -44], f: 1 }, { t: .54, p: [-.008, -.075, -.02], r: [-6, 0, -4], f: 1 }, { t: .615, f: 2 }, { t: .66, hide: true }, { t: 1 }],
+      mag: [{ t: 0 }, { t: .14 }, { t: .205, p: [-.03, -.13, -.02], r: [0, 0, -14], fall: [-1.6, -.2, -.3, 2, 3, 9] }, { t: .6, hide: true }, { t: .66 }, { t: 1 }],
+      mag2: [{ t: 0, hide: true }, { t: .34, on: 'cam', p: [-.135, -.30, -.375], r: [9, 22, -42] }, { t: .37, on: 'cam', p: [-.12, -.25, -.4], r: [14, 24, -44], f: 1 }, { t: .54, p: [-.008, -.075, -.02], r: [-6, 0, -4], f: 1 }, { t: .615, f: 2 }, { t: .66, hide: true }, { t: 1 }],
       action: empty ? [{ t: 0, p: [0, 0, .042] }, { t: .625, p: [0, 0, .042] }, { t: .64, f: 2 }, { t: 1 }] : [{ t: 0 }],
     },
     pivots: { mag: [0, -.054, -.079], mag2: [0, -.054, -.079] }, boxes: { mag: magBox(m) },
-    beats: [{ t: .14, sfx: 'magOut', knock: [0, 0, -1, 2, 0] }, { t: .613, sfx: 'magIn', knock: [-.1, 1.8, 0, 1.6, .5] }, ...(empty ? [{ t: .638, sfx: 'boltFwd', knock: [-.3, -.6, 0, .8, 0] }] as Beat[] : [])],
+    beats: [{ t: .14, sfx: 'magOut', knock: [0, -.4, -1, 2, 0] }, { t: .613, sfx: 'magIn', knock: [-.1, 1.8, 0, 1.6, .5] }, ...(empty ? [{ t: .638, sfx: 'boltFwd', knock: [-.3, -.6, 0, .8, 0] }] as Beat[] : [])],
   };
 }
 
@@ -219,20 +223,20 @@ function brawler(empty: boolean): Reload {
 /** a pistol's magazine: held low, so the fingers clear the grip it goes into */
 const inGrip = (w: number, d: number, down: number): Mag => ({ at: [0, -.010 - .9689 * down, .022 + .2474 * down], rake: -14.3, w, d, len: .05 });
 
-/** Ember: tipped up, the magazine drops free, the next goes in from below and the slide is let go. */
+/** Ember: tipped up, the magazine is stripped out of the grip and let fall, the next goes in from below and the slide is let go. */
 function ember(empty: boolean): Reload {
   const m = inGrip(.0225, .034, .088), hold = { ...onMag(m, -.014), hold: ['mag'] };
   return {
-    gun: [{ t: 0 }, { t: .13, p: [-.045, .085, -.04], r: [20, 14, -24], f: 1 }, { t: .24, p: [-.055, .12, -.05], r: [24, 20, -36] }, { t: .5, p: [-.055, .115, -.05], r: [20, 18, -34], f: 1 }, { t: .58, p: [-.05, .135, -.06], r: [28, 16, -30] },
+    gun: [{ t: 0 }, { t: .115, p: [-.045, .085, -.04], r: [20, 14, -24], f: 1 }, { t: .24, p: [-.055, .12, -.05], r: [24, 20, -36] }, { t: .5, p: [-.055, .115, -.05], r: [20, 18, -34], f: 1 }, { t: .58, p: [-.05, .135, -.06], r: [28, 16, -30] },
       ...(empty ? [{ t: .7, p: [-.045, .06, -.02], r: [12, 8, -10] }, { t: .775, p: [-.04, .055, -.02], r: [10, 6, -8] }] as GunKey[] : [{ t: .7, p: [-.04, .05, -.02], r: [12, 8, -12], f: 1 }] as GunKey[]), { t: 1 }],
-    left: [{ t: 0, on: 'rest' }, { t: .15, on: 'cam', p: [-.13, -.30, -.36], roll: -60, hand: 'fist', f: 1 }, { t: .3, on: 'mag2', ...hold }, { t: .545, on: 'mag2', ...hold }, { t: .56, on: 'mag2', ...hold }, { t: .8, on: 'rest' }, { t: 1, on: 'rest' }],
+    left: [{ t: 0, on: 'rest' }, { t: .155, on: 'mag', ...hold }, { t: .24, on: 'mag', ...hold, f: 1 }, { t: .295, on: 'cam', p: [-.15, -.30, -.38], roll: -60, hand: 'fist', f: 1 }, { t: .35, on: 'mag2', ...hold }, { t: .545, on: 'mag2', ...hold }, { t: .56, on: 'mag2', ...hold }, { t: .77, on: 'rest' }, { t: 1, on: 'rest' }],
     parts: {
-      mag: [{ t: 0 }, { t: .15, fall: [-.12, -.5, .1, -.6, 0, .8] }, { t: .5, hide: true }, { t: .6 }, { t: 1 }],
-      mag2: [{ t: 0, hide: true }, { t: .22, on: 'cam', p: [-.13, -.30, -.38], r: [20, 10, -30] }, { t: .38, on: 'cam', p: [-.10, -.24, -.38], r: [24, 16, -32], f: 1 }, { t: .48, p: [-.002, -.105, .024], r: [-3, 0, 0], f: 1 }, { t: .545, p: [0, -.017, .0044] }, { t: .58, f: 2 }, { t: .6, hide: true }, { t: 1 }],
+      mag: [{ t: 0 }, { t: .16 }, { t: .24, p: [-.008, -.13, .034], fall: [-.5, -.9, .1, -1, 1, 3] }, { t: .5, hide: true }, { t: .6 }, { t: 1 }],
+      mag2: [{ t: 0, hide: true }, { t: .30, on: 'cam', p: [-.13, -.30, -.38], r: [20, 10, -30] }, { t: .38, on: 'cam', p: [-.10, -.24, -.38], r: [24, 16, -32], f: 1 }, { t: .48, p: [-.002, -.105, .024], r: [-3, 0, 0], f: 1 }, { t: .545, p: [0, -.017, .0044] }, { t: .58, f: 2 }, { t: .6, hide: true }, { t: 1 }],
       action: empty ? [{ t: 0, p: [0, 0, .032] }, { t: .765, p: [0, 0, .032] }, { t: .78, f: 2 }, { t: 1 }] : [{ t: 0 }],
     },
     pivots: { mag: [0, -.014, .023], mag2: [0, -.014, .023] }, boxes: { mag: magBox(m) },
-    beats: [{ t: .15, sfx: 'magOut' }, { t: .578, sfx: 'magIn', knock: [0, 1.6, .3, .8, .5] }, ...(empty ? [{ t: .765, sfx: 'slide', knock: [-.5, -1.2, 0, 0, 0] }] as Beat[] : [])],
+    beats: [{ t: .16, sfx: 'magOut', knock: [0, -.4, 0, -.3, 0] }, { t: .578, sfx: 'magIn', knock: [0, 1.6, .3, .8, .5] }, ...(empty ? [{ t: .765, sfx: 'slide', knock: [-.5, -1.2, 0, 0, 0] }] as Beat[] : [])],
   };
 }
 
@@ -359,8 +363,13 @@ const CRANE: V3 = [-.0085, .0090, 0], OUT = 98;
 /** its chambers: how many, and how far from the middle (scripts/guns/armory.py) */
 export const CHAMBERS = 7, RING = .0128;
 const HUNG = ((): [number, number] => { const a = OUT * rad, x = -CRANE[0], y = .0295 - CRANE[1]; return [CRANE[0] + x * Math.cos(a) - y * Math.sin(a), CRANE[1] + x * Math.sin(a) + y * Math.cos(a)]; })();
-/** Harrow: the cylinder swings out, a palm on the rod throws the spent cases, seven rounds go in at once off a loader, and it is shut by hand. */
+/** Harrow: the cylinder swings out, the hand that drew it out pushes the rod and the spent cases fly, seven rounds go in at once off a loader, and it is shut by hand. */
 function warden(): Reload {
+  // the left hand over the cylinder: it draws it out about the crane, then slides ahead of it and pushes the rod back
+  const over = (deg: number, x0 = 0, z = 0): { p: V3; r: V3; hand: string } => {
+    const a = deg * rad, x = -CRANE[0], y = .0295 - CRANE[1], k = overTop(-.022 + z, .0495, .020, 62);
+    return { p: [k.p[0] + x0 + CRANE[0] + x * Math.cos(a) - y * Math.sin(a), k.p[1] - .0295 + CRANE[1] + x * Math.sin(a) + y * Math.cos(a), k.p[2]], r: k.r, hand: 'clamp' };
+  };
   const [hx, hy] = HUNG, held = { on: 'loader', ...setTo(SHELL, [0, -.005, .015], 70), hand: 'shell' };
   const casing = (i: number): Loose => {
     const a = 2 * Math.PI * i / CHAMBERS, x = Math.cos(a) * RING, y = .0295 + Math.sin(a) * RING, j = ((i * 37) % 11) / 11 - .5, l = ((i * 53) % 13) / 13;
@@ -368,10 +377,10 @@ function warden(): Reload {
   };
   return {
     gun: [{ t: 0 }, { t: .1, p: [-.05, .09, -.05], r: [12, 14, -18], f: 1 }, { t: .19, p: [-.05, .11, -.06], r: [30, 18, -16], f: 1 }, { t: .265, p: [-.05, .125, -.07], r: [46, 14, -14] }, { t: .34, p: [-.05, .115, -.065], r: [40, 14, -16], f: 1 }, { t: .46, p: [-.075, .115, -.07], r: [6, -5, -12] }, { t: .575, p: [-.075, .113, -.07], r: [4, -7, -12] }, { t: .62, p: [-.072, .108, -.08], r: [0, -6, -13] }, { t: .72, p: [-.06, .10, -.065], r: [7, 0, -18] }, { t: .785, p: [-.035, .095, -.06], r: [9, 10, 4] }, { t: .85, p: [-.03, .06, -.04], r: [6, 6, 0], f: 1 }, { t: 1 }],
-    left: [{ t: 0, on: 'rest' }, { t: .2, on: 'cam', p: [-.14, -.30, -.36], roll: -60, hand: 'fist', f: 1 }, { t: .42, ...held }, { t: .69, ...held },
+    left: [{ t: 0, on: 'rest' }, { t: .105, ...over(0) }, { t: .14, ...over(OUT / 2, -.010), f: 1 }, { t: .175, ...over(OUT, -.024) }, { t: .25, ...over(OUT, -.018, -.080) }, { t: .288, ...over(OUT, -.018, -.058), f: 2 }, { t: .375, on: 'cam', p: [-.14, -.30, -.36], roll: -60, hand: 'fist', f: 1 }, { t: .44, ...held }, { t: .69, ...held },
       { t: .75, ...knock(hx - .053, hy - .01, -.02, 24, -64) }, { t: .79, ...knock(-0.030, .028, -.02, 24, -64), f: 2 }, { t: .82, ...knock(-0.038, .024, -.02, 24, -64) }, { t: .95, on: 'rest' }, { t: 1, on: 'rest' }],
     parts: {
-      crane: [{ t: 0 }, { t: .105 }, { t: .165, r: [0, 0, OUT], f: 2 }, { t: .75, r: [0, 0, OUT] }, { t: .787, f: 2 }, { t: 1 }],
+      crane: [{ t: 0 }, { t: .105 }, { t: .175, r: [0, 0, OUT] }, { t: .75, r: [0, 0, OUT] }, { t: .787, f: 2 }, { t: 1 }],
       action: [{ t: 0 }, { t: 1 }], star: [{ t: 0 }, { t: .268 }, { t: .288, p: [0, 0, .021] }, { t: .30, p: [0, 0, .021] }, { t: .34 }, { t: 1 }],
       rounds: [{ t: 0 }, { t: .268, hide: true }, { t: .622 }, { t: 1 }],
       loader: [{ t: 0, hide: true }, { t: .37, on: 'cam', p: [-.14, -.32, -.34], r: [-28, -10, 6] }, { t: .47, on: 'cam', p: [-.12, -.16, -.36], r: [-6, 0, 0], f: 1 }, { t: .555, p: [hx, hy, .052], r: [0, 0, -4.9] }, { t: .62, p: [hx, hy, -.0045], r: [0, 0, -4.9], f: 2 }, { t: .645, p: [hx, hy, -.0045], r: [0, 0, -4.9] }, { t: .668, p: [hx, hy, -.0042], r: [0, 0, 22] }, { t: .69, p: [hx - .008, hy - .002, .024], r: [0, 0, 24], fall: [-.5, -.1, .15, -3, 0, 4] }, { t: .99, hide: true }, { t: 1, hide: true }],
@@ -380,7 +389,7 @@ function warden(): Reload {
     pivots: { crane: CRANE }, under: { action: 'crane', star: 'crane', rounds: 'crane', load: 'loader' },
     boxes: {},
     loose: Array.from({ length: CHAMBERS }, (_, i) => casing(i)),
-    beats: [{ t: .108, sfx: 'tap', vol: .8 }, { t: .162, sfx: 'boltBack', knock: [0, 0, .4, -.8, 0] }, { t: .27, sfx: 'magOut', knock: [.2, .8, 0, 0, 0] }, { t: .618, sfx: 'shellIn', knock: [-.3, -.4, 0, 0, 0] }, { t: .66, sfx: 'tap', vol: .6 }, { t: .785, sfx: 'boltFwd', knock: [0, .5, -1, -1.6, 0] }],
+    beats: [{ t: .108, sfx: 'tap', vol: .8 }, { t: .168, sfx: 'boltBack', knock: [0, 0, .4, -.8, 0] }, { t: .27, sfx: 'magOut', knock: [.2, .8, 0, 0, 0] }, { t: .618, sfx: 'shellIn', knock: [-.3, -.4, 0, 0, 0] }, { t: .66, sfx: 'tap', vol: .6 }, { t: .785, sfx: 'boltFwd', knock: [0, .5, -1, -1.6, 0] }],
   };
 }
 
@@ -391,7 +400,7 @@ function anvil(): Reload {
     gun: [{ t: 0 }, { t: .07, p: [-.05, .05, -.05], r: [4, 8, -10], f: 1 }, { t: .125, p: [-.06, .055, -.06], r: [3, 12, -14] }, { t: .19, p: [-.065, .045, -.06], r: [-2, 14, -16], f: 1 }, { t: .28, p: [-.065, .085, -.07], r: [5, 15, -26] }, { t: .36, p: [-.06, .10, -.07], r: [8, 14, -22], f: 1 }, { t: .53, p: [-.065, .09, -.07], r: [5, 15, -26] }, { t: .60, p: [-.055, .078, -.07], r: [3, 13, -20] }, { t: .69, p: [-.055, .07, -.065], r: [4, 12, -16], f: 1 }, { t: .775, p: [-.055, .05, -.06], r: [-3, 11, -12] }, { t: .83, p: [-.05, .055, -.05], r: [3, 9, -10], f: 1 }, { t: 1 }],
     left: [{ t: 0, on: 'rest' }, { t: .055, p: [-.10, .0, -.06], roll: -10, hand: 'loose', f: 1 }, { t: .105, on: 'cover', ...overTop(.096, .062, .013), hand: 'clamp' }, { t: .15, on: 'cover', ...overTop(.096, .062, .013, 88), hand: 'clamp', f: 1 }, { t: .235, p: [-.12, .02, -.02], roll: 0, hand: 'loose', f: 1 }, { t: .285, ...side }, { t: .63, ...side }, { t: .675, p: [-.12, .05, -.02], roll: 0, hand: 'loose', f: 1 }, { t: .725, on: 'cover', ...overTop(.020, .062, .026, 112), hand: 'clamp' }, { t: .81, on: 'cover', ...overTop(.020, .062, .026), hand: 'clamp' }, { t: .875, p: [-.11, .0, -.08], roll: -10, hand: 'loose', f: 1 }, { t: .95, on: 'rest' }, { t: 1, on: 'rest' }],
     parts: {
-      cover: [{ t: 0 }, { t: .115 }, { t: .2, r: [-66, 0, 0], f: 1 }, { t: .23, r: [-72, 0, 0] }, { t: .725, r: [-70, 0, 0] }, { t: .79, f: 2 }, { t: 1 }],
+      cover: [{ t: 0 }, { t: .115 }, { t: .2, r: [-66, 0, 0], f: 1 }, { t: .23, r: [-72, 0, 0] }, { t: .725, r: [-72, 0, 0] }, { t: .79, f: 2 }, { t: 1 }],
       mag: [{ t: 0 }, { t: .3 }, { t: .355, p: [-.10, -.012, .0], r: [0, 0, 6], f: 1 }, { t: .43, on: 'cam', p: [-.26, -.42, -.4], r: [6, 10, -10], f: 1 }, { t: .47, on: 'cam', p: [-.26, -.38, -.42], r: [6, 10, -10], f: 1 }, { t: .55, p: [-.105, -.006, .0], r: [0, 0, 4], f: 1 }, { t: .605, f: 2 }, { t: 1 }],
       belt: [{ t: 0 }, { t: 1 }],
     },

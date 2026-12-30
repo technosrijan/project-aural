@@ -17,7 +17,8 @@ import { MuzzleFlash } from './muzzleFlash';
 import { FpHands } from './fpHands';
 import { ReloadKit, matrixOf } from './reloadKit';
 import { HOME, Player, easeFrom, gunAt, holdsOf, keep, type Holds, type ReloadNow } from './reloadPlay';
-import { blend, euler, mul, slerp, POSE, type Rigid } from './handPose';
+import { blend, euler, mul, slerp, POSE, type Rigid, type V3 } from './handPose';
+import { elbowOf } from './forearm';
 import { RELOADS, type Beat } from '../arsenal/reloads';
 import type { Tuning } from '../config/tuning';
 
@@ -619,11 +620,13 @@ export class ViewModel {
     if (!this.hands.ready) { this.hands.root.visible = false; return; }
     const pts = g.model.points, pistol = CATALOG[g.model.id].cls === 'sidearm', wrap = this.wraps(g), holds = g.holds!;
     const easing = (from: Float64Array, to: Float64Array): Float64Array => (w >= 1 ? to : blend(from, to, w, this.poseNow));
+    // the trigger arm's elbow, back where it always is as the reload lets go
+    const at = elbowOf(true, pistol), e = now.r.elbow, elbow: V3 = [at[0] + (e[0] - at[0]) * w, at[1] + (e[1] - at[1]) * w, at[2] + (e[2] - at[2]) * w];
     this.hands.begin();
     if (now.r.rest || !this.kit.ready) this.hands.right(G, pts.gripR, pistol);
-    else this.hands.loose(this.kit, true, matrixOf(back(now.r.m, holds.r), this.mG).premultiply(G), easing(holds.rPose, now.r.pose), pistol, now.r.off * w);
+    else this.hands.loose(this.kit, true, matrixOf(back(now.r.m, holds.r), this.mG).premultiply(G), easing(holds.rPose, now.r.pose), elbow, now.r.off * w);
     if (now.l.rest) this.hands.left(G, pts.gripL, wrap, pistol, 0, this.pumpZ);
-    else this.hands.loose(this.kit, false, matrixOf(back(now.l.m, holds.l), this.mG).premultiply(G), easing(holds.lPose, now.l.pose), pistol, now.l.off * w);
+    else this.hands.loose(this.kit, false, matrixOf(back(now.l.m, holds.l), this.mG).premultiply(G), easing(holds.lPose, now.l.pose), now.l.elbow, now.l.off * w);
   }
 
   /** Hands on the gun by its grip points, following it through every move. */
