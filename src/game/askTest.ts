@@ -106,14 +106,15 @@ export class AskTest {
 
   /** once a frame. dtMs: since the last one; targetMs: what it should have taken; jsMs: this frame's own code */
   frame(dtMs: number, targetMs: number, jsMs: number): void {
-    this.t += dtMs / 1000;
+    const from = this.t; this.t += dtMs / 1000;
     if (this.lead) { if (this.t > this.leadS) { this.lead = false; this.begin(); } return; }
-    if (this.t > SKIP_S) {
+    // (a frame counts when all of it came after the first second: what was asked in it is then this way's)
+    if (from > SKIP_S) {
       const s = this.now, a = this.asker; s.dt.push(dtMs); s.target.push(targetMs); s.js.push(jsMs);
       s.asks += a.asks; s.askMs += a.askMs; s.awakeMs += a.awakeMs; s.done.push(...a.done);
     }
     this.clear();
-    if (this.t > SKIP_S + this.partS) this.next();
+    if (this.t > SKIP_S + this.partS && this.now.dt.length) this.next();
   }
   private clear(): void { const a = this.asker; a.asks = a.askMs = a.awakeMs = 0; a.done.length = 0; }
   private begin(): void { this.t = 0; this.now = empty(); this.clear(); this.h.place(Math.floor(this.at / ASKS.length)); }
