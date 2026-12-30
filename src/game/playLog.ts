@@ -25,16 +25,33 @@ export class PlayLog {
   private readonly after = new Float32Array(N);
   private readonly moved = new Float32Array(N);
   private n = 0;
+  /** frames before this one have been written over or left out */
+  private low = 0;
+  private skip = 0;
+  private leftAt = 0;
+  private readonly breaks: { n: number; s: number }[] = [];
   private gyroSeen = 0;
   private dragSeen = 0;
 
   /** doing: what went on (lossCause.ts); moved: how much game time it was given (ms); began: how long after the browser's own time for it the frame began (ms); targetMs: what the frame should have taken; turn: how far the gyro turned the view this frame (deg); rate: the newest reading (deg/s); age: how old it was (ms) */
   frame(dtMs: number, targetMs: number, cpuMs: number, behind: number, ticks: number, gyro: number, age: number, turn: number, rate: number, drags: number, scale: number, agents = 0, doing = 0, began = 0, moved = 0): void {
+    if (this.skip > 0) { this.skip--; this.gyroSeen = gyro; this.dragSeen = drags; return; }
+    this.low = Math.max(this.low, this.n + 1 - N);
     const i = this.n++ % N;
     this.dt[i] = dtMs; this.target[i] = targetMs; this.cpu[i] = cpuMs; this.behind[i] = behind; this.ticks[i] = ticks; this.age[i] = age;
     this.samples[i] = Math.min(255, Math.max(0, gyro - this.gyroSeen)); this.gyroSeen = gyro;
     this.drags[i] = Math.min(255, Math.max(0, drags - this.dragSeen)); this.dragSeen = drags;
     this.turn[i] = turn; this.rate[i] = rate; this.scale[i] = scale; this.agents[i] = agents; this.doing[i] = doing; this.began[i] = began; this.moved[i] = moved; this.after[i] = -1;
+  }
+  /**
+   * The player left the game (a call, another app) and came back. The frames around it are iOS moving the game off the
+   * screen and back on, not play: the last half second before and the first second after count for nothing.
+   */
+  away(now: number): void { if (!this.leftAt) { this.leftAt = now; this.n = Math.max(this.low, this.n - 30); } }
+  back(now: number): void {
+    if (!this.leftAt) return;
+    this.breaks.push({ n: this.n, s: (now - this.leftAt) / 1000 }); if (this.breaks.length > 20) this.breaks.shift();
+    this.leftAt = 0; this.skip = 60;
   }
   /** what came in later about the newest frame: how long the page went on after the game's code (ms) */
   went(after: number): void { if (this.n) this.after[(this.n - 1) % N] = after; }
@@ -42,7 +59,7 @@ export class PlayLog {
 
   /** lateMs: a frame longer than this came late */
   summary(lateMs = 25) {
-    const n = Math.min(this.n, N), first = this.n - n, at = (k: number) => (first + k) % N;
+    const n = this.n - this.low, first = this.low, at = (k: number) => (first + k) % N;
     const pct = (a: ArrayLike<number>, ps: number[]) => { const s = Float32Array.from(a).sort(); return ps.map((p) => +s[Math.min(s.length - 1, Math.floor(s.length * p))]?.toFixed(1)); };
     const all = (a: ArrayLike<number>) => Array.from({ length: n }, (_, k) => a[at(k)]);
     const rms = (a: number[]) => (a.length ? Math.sqrt(a.reduce((t, v) => t + v * v, 0) / a.length) : 0);
@@ -75,6 +92,7 @@ export class PlayLog {
       lostPer1000: lossByDoing(lost.at, all(this.doing)),
       'msBeforeLoss, otherwise': grew,
       beganMs: { 'p50 p95 p99 max': some(this.began) }, pageAfterMs: { 'p50 p95 p99 max': some(this.after) },
+      ...(this.breaks.some((b) => b.n > first) ? { leftTheGame: this.breaks.filter((b) => b.n > first).map((b) => `${(dt.slice(0, b.n - first).reduce((x, y) => x + y, 0) / 1000).toFixed(1)}s for ${Math.round(b.s)}s`).join(', ') } : {}),
       frameMs: { 'p50 p95 p99 max': pct(dt, [0.5, 0.95, 0.99, 1]) },
       callbackBehindMs: { 'p1 p50 p99': pct(all(this.behind), [0.01, 0.5, 0.99]) },
       worldMovedMs: { 'p1 p50 p99 max': pct(all(this.moved), [0.01, 0.5, 0.99, 1]), leaps: all(this.moved).filter((v, k) => v > this.target[at(k)] * 1.3).length },

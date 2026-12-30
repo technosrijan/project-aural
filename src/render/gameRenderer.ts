@@ -85,6 +85,8 @@ export class GameRenderer {
   private reallyBind: (t: GLenum, f: WebGLFramebuffer | null) => void = () => {};
   /** draws the world and the gun with that switch in between, as it was (a test compares the two pictures) */
   apart = false;
+  /** samples a pixel with anti-aliasing on (only the test in game/waysTest.ts tries another number) */
+  msaaSamples = 4;
   /** multisample resolves done so far (a test counts them per frame) */
   resolves = 0;
 
@@ -231,7 +233,7 @@ export class GameRenderer {
 
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? this.msaaSamples : 0;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));

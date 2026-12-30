@@ -50,6 +50,7 @@ import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
+import { type Way, WAYS, WaysTest } from './game/waysTest';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
@@ -380,6 +381,7 @@ const panel = new SettingsScreen(tuning, {
   editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
   runBenchmark: () => startBench(60),
   runCheck: () => startLab(),
+  runWays: () => startWays(),
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
@@ -660,6 +662,37 @@ async function startLab(): Promise<void> {
     (window as any).__aural.lab = r;
     const n = parts[0] as { avgFps: number; missed: number; frames: number };
     showFigures('Full performance check', `<p>With everything drawn: ${n.avgFps.toFixed(1)} frames a second on average, aiming for ${r.aimFps}, and ${n.missed} of ${n.frames + n.missed} never came. Copy the figures and send them on.</p>`, r);
+  });
+}
+
+/** The anti-aliasing test (game/waysTest.ts): High's picture, whatever is picked, in several ways in turns. */
+const HIGH = LEVELS[0].g;
+async function lookWay(w: Way): Promise<void> {
+  gfx.look = { ...HIGH, dynamicResolution: false, msaa: w.msaa, light: !!w.light, smooth: !w.msaa };
+  gfx.msaaSamples = w.samples ?? 4;
+  const ready = world.setLight(!!w.light, (m) => gfx.ready(m)); gfx.resize();
+  await ready;
+}
+const ways = new WaysTest({ gfx, look: lookWay, place: (round) => { bench.elapsed = 0; bench.toStart(sim, 1 + round * 3); } }, Number(params.get('part')) || 5);
+async function startWays(): Promise<void> {
+  if (sim.match) startPractice();
+  // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
+  clearPlay(); world.sharpen();
+  const tdm = setupMode('tdm', { size: 5, length: 'quick', primary: 0, buyS: 0, roundS: 0 });
+  sim.startMatch(tdm.bots, 'normal', { ...tdm.rules, killTarget: 1e9, timeS: 1e6 }, { kind: 'tdm', allies: tdm.allies, primary: 0 });
+  matchHud.economy = false; sim.you.look = profile().agent; matchHud.setMatch(true); vm.want(sim.you.w.gun[0]);
+  bench.start(sim, 1e9); lastEvent = sim.events.written;
+  matchHud.showBanner(performance.now(), 'TESTING BY ITSELF', `Put the phone down for ${Math.round(ways.seconds / 60)} minutes, charger out, and leave it be`, 'info');
+  // everything any of them draws with is built before the first
+  for (const w of WAYS) { await lookWay(w); warmPlay(); }
+  ways.start((results, startedAgain) => {
+    gfx.msaaSamples = 4; useAuto(); gfx.resize();
+    bench.running = false;
+    bench.restore(sim); startPractice();
+    const r = { ways: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, aimFps: Math.round(auto.refresh / labEvery()), screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), standalone: isStandalone, startedAgain, results };
+    (window as any).__aural.ways = r;
+    const lost = (id: string) => (results as { id: string; lostPerMinute: number }[]).find((x) => x.id === id)!.lostPerMinute;
+    showFigures('Anti-aliasing test', `<p>Frames lost a minute on High: ${lost('aa')} with anti-aliasing, ${lost('offLight')} with it off.${lost('aa') < 6 ? ' That is next to none, so this run did not bring up what your matches do.' : ''} Copy the figures and send them on: they hold all ${results.length} ways.</p>`, r);
   });
 }
 
@@ -1106,7 +1139,7 @@ function frame(now: number): void {
   }
   // the frame rate it aims for: the refreshes in between are left out, evenly
   // (the performance check aims for 60 or as near as the screen has it, so its figures compare from phone to phone)
-  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running || ways.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
   drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
@@ -1404,7 +1437,7 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (lab.running) { gfx.scale = 1; drs.reset(1); } else {
+  if (lab.running || ways.running) { gfx.scale = 1; drs.reset(1); } else {
     const room = gfx.look.dynamicResolution;
     const floor = room ? gfx.look.minScale : 1;
     if (room) gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
@@ -1421,10 +1454,12 @@ function frame(now: number): void {
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
+  if (ways.running) ways.drawn(() => gfx.render(vmPass));
   const cpuMs = performance.now() - cpu0;
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
+  if (ways.running) ways.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
   if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
@@ -1563,6 +1598,8 @@ function matchTick(now: number): void {
 }
 
 document.addEventListener('visibilitychange', () => {
+  // a test's stretch starts again, and the record of play leaves out the moments around it
+  if (!document.hidden) { ways.interrupted(); playLog.back(performance.now()); } else playLog.away(performance.now());
   // (Low Power Mode may have been switched while the player was away)
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });
@@ -1807,6 +1844,12 @@ if (params.get('bench') === 'lab') {
   showing('match', true);
   restoreAfterMenu();
   const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
+  go();
+} else if (params.get('bench') === 'ways') {
+  // the anti-aliasing test
+  showing('match', true);
+  restoreAfterMenu();
+  const go = () => { if (texturesReady && agentsReady) { bootDone(); void startWays(); } else setTimeout(go, 100); };
   go();
 } else if (params.get('bench') === 'auto') {
   showing('match', true);
