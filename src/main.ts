@@ -373,7 +373,7 @@ try { if (localStorage.getItem(GPU_KEY)) { gpuMark(false); if (tuning.render.web
 addEventListener('pagehide', () => gpuMark(false));
 /** Takes on what Settings says: through WebGPU, once everything has been made ready for it beside the game, or back to WebGL at once. */
 async function drawSystem(): Promise<void> {
-  if (!tuning.render.webgpu) { gpuWhy = ''; if (gfx.gpu) gfx.leaveGpu(); return; }
+  if (!tuning.render.webgpu) { if (gfx.gpu) { gpuWhy = ''; gfx.leaveGpu(); } return; }
   if (gfx.gpu || gpuBusy || !('gpu' in navigator)) return;
   gpuBusy = true; gpuWhy = ''; gpuTries++; gpuMark(true);
   const t0 = performance.now();
@@ -383,7 +383,7 @@ async function drawSystem(): Promise<void> {
     const g = await GpuDrawer.make(document.createElement('canvas'), gfx.renderer, (why) => gfx.leaveGpu(why));
     try { await gfx.handOver(g, [{ ...vmPass, both: gfx.look.dynamicResolution || gfx.look.renderScale < 1 }, shopGun]); } catch (e) { g.close(); throw e; }
     mark(`WebGPU ready after ${Math.round(performance.now() - t0)} ms, ${g.made} ways of painting (${g.took.join(' + ')} ms)`);
-    if (!tuning.render.webgpu) gfx.leaveGpu();
+    if (!tuning.render.webgpu) gfx.leaveGpu(); else if (base() === 'play') warmPlay(); // (it came in the middle of a match)
   } catch (e) { console.warn('WebGPU', e); gpuOff(String((e as Error)?.message ?? e)); }
   gpuBusy = false; setTimeout(() => gpuMark(false), 6000); panel.refresh();
 }
@@ -2012,5 +2012,5 @@ function menuFrame(now: number): void {
   // the walls round you up close: the sharp pictures, once the lobby is up and still
   if (boot?.finished === false) lobbySince = now;
   else if (now - lobbySince > 1500) world.sharpen();
-  if (menuFrames > 2 && bootGot.tex && bootGot.agents && !gpuBusy) bootDone();
+  if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();
 }
