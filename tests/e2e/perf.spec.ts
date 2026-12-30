@@ -55,10 +55,32 @@ test('a performance check started from Settings in the lobby leaves the lobby an
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.ready && document.body.dataset.base === 'lobby' && a.texturesReady(); }, null, { timeout: 120_000 });
   await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
   await page.locator('.st-cat[data-cat=performance]').click();
-  await expect(page.locator('.st-row[data-id=ways]')).toHaveCount(0);
   await page.locator('.st-row[data-id=lab] button').click();
   await page.waitForFunction(() => document.body.dataset.base === 'play', null, { timeout: 60_000 });
   expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; return [g.look.msaa, g.rt.samples]; })).toEqual([true, 4]);
   const n = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
   await page.waitForFunction((k) => (window as any).__aural.stats.totalFrames > k + 3, n, { timeout: 60_000 }); // it draws, so it counts
+});
+
+test('lost frames check: plays by itself on High, asks the chip in six ways, and leaves the game as it was', async ({ page }) => {
+  test.setTimeout(420_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // what is set before it begins (it puts more bots on the map while it runs)
+  await page.addInitScript(() => { const t = setInterval(() => { const a = (window as any).__aural; if (!a) return; clearInterval(t); (window as any).before = { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots) }; }, 1); });
+  await page.goto('./?bench=ask&part=0.2');
+  await page.waitForFunction(() => (window as any).__aural?.sim?.match, null, { timeout: 120_000 });
+  expect(await page.evaluate(() => (window as any).__aural.sim.actors.length)).toBe(10); // a real five a side
+  await page.waitForFunction(() => (window as any).__aural?.ask, null, { timeout: 380_000 });
+  const r = await page.evaluate(() => (window as any).__aural.ask);
+  console.log('ASK', JSON.stringify(r));
+  expect(r.results.map((x: any) => x.id)).toEqual(['now', 'marker', 'fifth', 'few', 'always', 'awake']);
+  for (const x of r.results) { expect(x.byRound.split(' ').length, x.id).toBe(5); expect(x.frames, x.id).toBeGreaterThanOrEqual(5); }
+  const asks = Object.fromEntries(r.results.map((x: any) => [x.id, x.asksPerFrame]));
+  expect([asks.now, asks.marker, asks.awake]).toEqual([0, 0, 0]); expect(asks.few).toBeGreaterThan(0); expect(asks.always).toBeGreaterThan(0);
+  const after = await page.evaluate(() => { const a = (window as any).__aural; return { render: JSON.stringify(a.tuning.render), bots: JSON.stringify(a.tuning.bots), match: !!a.sim.match, god: a.sim.you.godMode, msaa: a.gfx.look.msaa === a.tuning.render.msaa }; });
+  expect(after).toEqual({ ...(await page.evaluate(() => (window as any).before)), match: false, god: false, msaa: true });
+  await expect(page.locator('.bench-modal')).toContainText('frames');
+  await page.screenshot({ path: 'test-results/screens/ask-check.png' });
+  expect(errors).toEqual([]);
 });

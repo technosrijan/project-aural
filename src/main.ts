@@ -50,6 +50,7 @@ import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
+import { AskTest, decide } from './game/askTest';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
@@ -380,6 +381,7 @@ const panel = new SettingsScreen(tuning, {
   editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
   runBenchmark: () => { fromLobby(); startBench(60); },
   runCheck: () => { fromLobby(); void startLab(); },
+  runAsk: () => { fromLobby(); startAsk(); },
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
@@ -665,6 +667,27 @@ async function startLab(): Promise<void> {
 
 /** a check picked in Settings over the lobby: the lobby goes first, or it runs unseen and never ends */
 function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
+
+/** The lost frames check (game/askTest.ts): High, whatever is picked, with the chip asked in several ways in turns. */
+const asking = new AskTest({ gl: () => gfx.renderer.getContext() as WebGL2RenderingContext, place: (round) => { bench.elapsed = 0; bench.toStart(sim, 1 + round * 3); } }, Number(params.get('part')) || 5);
+function startAsk(): void {
+  if (net) { matchHud.showBanner(performance.now(), 'NOT WITH FRIENDS', 'Leave the friends room first, then run the check', 'info', 5000); return; }
+  if (sim.match) startPractice();
+  // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
+  clearPlay(); world.sharpen();
+  const tdm = setupMode('tdm', { size: 5, length: 'quick', primary: 0, buyS: 0, roundS: 0 });
+  sim.startMatch(tdm.bots, 'normal', { ...tdm.rules, killTarget: 1e9, timeS: 3599 }, { kind: 'tdm', allies: tdm.allies, primary: 0 });
+  matchHud.economy = false; sim.you.look = profile().agent; matchHud.setMatch(true); vm.want(sim.you.w.gun[0]);
+  bench.start(sim, 1e9); lastEvent = sim.events.written;
+  matchHud.showBanner(performance.now(), 'CHECKING BY ITSELF', `Put the phone down for ${Math.ceil(asking.seconds / 60)} minutes, charger out, and leave it be`, 'info', 12_000);
+  gfx.look = { ...LEVELS[0].g, dynamicResolution: false }; void world.setLight(false, (m) => gfx.ready(m)); gfx.resize(); warmPlay();
+  asking.start((results, startedAgain) => {
+    useAuto(); gfx.resize(); bench.running = false; bench.restore(sim); startPractice();
+    const d = decide(results), r = { check: 'lost frames', build: __BUILD_ID__, answer: d.answer, take: d.take, say: d.say, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, aimFps: Math.round(auto.refresh / labEvery()), screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), standalone: isStandalone, startedAgain, results };
+    (window as any).__aural.ask = r;
+    showFigures('Lost frames check', `<p>${d.say} Copy the figures and send them on.</p>`, r);
+  });
+}
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
@@ -1109,7 +1132,7 @@ function frame(now: number): void {
   }
   // the frame rate it aims for: the refreshes in between are left out, evenly
   // (the performance check aims for 60 or as near as the screen has it, so its figures compare from phone to phone)
-  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running || asking.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
   drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
@@ -1407,7 +1430,7 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (lab.running) { gfx.scale = 1; drs.reset(1); } else {
+  if (lab.running || asking.running) { gfx.scale = 1; drs.reset(1); } else {
     const room = gfx.look.dynamicResolution;
     const floor = room ? gfx.look.minScale : 1;
     if (room) gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
@@ -1424,10 +1447,12 @@ function frame(now: number): void {
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
+  if (asking.running) asking.drawn(now);
   const cpuMs = performance.now() - cpu0;
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
+  if (asking.running) { playProbe.drawn(false); asking.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs); }
   if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
@@ -1566,8 +1591,8 @@ function matchTick(now: number): void {
 }
 
 document.addEventListener('visibilitychange', () => {
-  // the record of play leaves out the moments around it
-  if (!document.hidden) playLog.back(performance.now()); else playLog.away(performance.now());
+  // a check's stretch starts again, and the record of play leaves out the moments around it
+  if (!document.hidden) { asking.interrupted(); playLog.back(performance.now()); } else playLog.away(performance.now());
   // (Low Power Mode may have been switched while the player was away)
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });
@@ -1812,6 +1837,12 @@ if (params.get('bench') === 'lab') {
   showing('match', true);
   restoreAfterMenu();
   const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
+  go();
+} else if (params.get('bench') === 'ask') {
+  // the lost frames check
+  showing('match', true);
+  restoreAfterMenu();
+  const go = () => { if (texturesReady && agentsReady) { bootDone(); startAsk(); } else setTimeout(go, 100); };
   go();
 } else if (params.get('bench') === 'auto') {
   showing('match', true);

@@ -46,11 +46,11 @@ export class Benchmark {
     this.toStart(sim);
   }
 
-  /** back to the first step of the route */
-  toStart(sim: Sim): void {
-    this.wp = 1; this.stuckT = 0; this.lastDistToWp = Infinity;
+  /** back to the first step of the route, or to another one of it */
+  toStart(sim: Sim, step = 0): void {
+    step %= BENCH_ROUTE.length / 2; this.wp = (step + 1) % (BENCH_ROUTE.length / 2); this.stuckT = 0; this.lastDistToWp = Infinity;
     const p = sim.player;
-    p.pos.set(BENCH_ROUTE[0], 0.05, BENCH_ROUTE[1]);
+    p.pos.set(BENCH_ROUTE[step * 2], 0.05, BENCH_ROUTE[step * 2 + 1]);
     p.prevPos.copy(p.pos);
     p.vel.set(0, 0, 0);
   }
@@ -119,7 +119,7 @@ export class Benchmark {
     let best = -1, bestD = 45;
     for (let i = 1; i < sim.actors.length; i++) {
       const b = sim.actors[i];
-      if (!b.alive) continue;
+      if (!b.alive || b.squad === sim.you.squad) continue;
       const d = Math.hypot(b.s.pos.x - p.x, b.s.pos.z - p.z);
       if (d >= bestD) continue;
       if (!sim.lineClear(p.x, p.y + EYE_HEIGHT, p.z, b.s.pos.x, b.s.pos.y + BODY.chestY, b.s.pos.z)) continue;

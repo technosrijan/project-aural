@@ -36,6 +36,7 @@ export interface SettingsHooks {
   editHud(): void;
   runBenchmark(): void;
   runCheck(): void;
+  runAsk(): void;
   lastMinute(): void;
   /** how the link ran in the last match with friends */
   connection(): void;
@@ -528,6 +529,7 @@ export class SettingsScreen {
           { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
+          { kind: 'action', id: 'ask', label: 'Lost frames check', desc: 'About three minutes, best on the map you lose frames on. The game plays by itself on High, tries six ways of keeping frames from getting lost, in turns, and says if one works. Nothing about your game changes.', button: 'Run check', paths: [], run: () => { this.hide(); h.runAsk(); } },
           { kind: 'custom', id: 'offline', label: 'Play without internet', get desc() { return h.offline().say; }, paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${h.offline().ready ? 'Ready' : 'Not yet'}</span>`; return d; } },
         ],
       },
