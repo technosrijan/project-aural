@@ -690,6 +690,7 @@ async function startLab(): Promise<void> {
   // set up again. Built at the switch, it showed as dropped frames in that part
   while (gpuBusy) await new Promise((r) => setTimeout(r, 100));
   await lookAs(1); warmPlay(); await lookAs(-1); warmPlay();
+  await gfx.gpu?.prepare([{ ...vmPass, both: true }]).catch(() => {}); // (one part draws the gun straight to the screen)
   lab.start(() => { bench.elapsed = 0; bench.toStart(sim); }, (parts) => {
     bench.lab = false;
     bench.running = false;
