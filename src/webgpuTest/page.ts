@@ -83,7 +83,13 @@ async function run(): Promise<void> {
   stage.classList.add('on'); note.textContent = 'Finding out how heavy your phone needs it';
   // every way once, unseen by the count: a chip builds what it needs the first time
   for (const w of WAYS) if (gpu || w.id[1] === 'l') { show(w.id); for (let i = 0; i < 12; i++) { await next(); draw(w.id, i * 0.5, 40); } }
-  if (q.has('lab')) return;
+  // and a look at what came out: something was drawn (a browser may still be building), and both sides drew the same
+  const small = document.createElement('canvas'), pen = small.getContext('2d', { willReadFrequently: true })!; small.width = 142; small.height = 66;
+  const look = async (id: WayId) => { show(id); await next(); draw(id, 0, 40); pen.drawImage(id[1] === 'l' ? glCanvas : gpuCanvas, 0, 0, 142, 66); const p = pen.getImageData(0, 0, 142, 66).data; let lit = 0; for (let i = 0; i < p.length; i += 4) if (p[i] + p[i + 1] + p[i + 2] > 60) lit++; return { p, lit: lit / (p.length / 4) }; };
+  let apart = -1;
+  for (const id of gpu ? ['gl4', 'gpu4'] as const : ['gl4'] as const) { let l = await look(id); for (let i = 0; i < 40 && l.lit < 0.5; i++) { await rest(500); l = await look(id); } if (l.lit < 0.5) { stop(`${id[1] === 'l' ? 'WebGL' : 'WebGPU'} drew nothing`, `Only ${Math.round(l.lit * 100)}% of its picture was lit. ${gpu?.trouble ?? ''}`); return; } }
+  if (gpu) { const a = (await look('gl4')).p, b = (await look('gpu4')).p; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); apart = +(d / a.length).toFixed(2); if (apart > 6) { stop('The two sides drew different pictures', `They are ${apart} of 255 apart, so their frames can’t be compared.`); return; } }
+  if (q.has('lab')) { (window as any).__ready = { apart }; return; }
 
   // what the screen does with nothing to draw
   let t0 = await next(); const idle: number[] = []; for (let i = 0; i < 90; i++) { const t = await next(); idle.push(t - t0); t0 = t; }
@@ -114,15 +120,15 @@ async function run(): Promise<void> {
   // as heavy as it takes for WebGL's four samples to lose what the game loses with them
   let load = LOAD0, lo = 0, hi = 0, best = load, off = 1e9; const tries: string[] = [];
   for (let i = 0; i < 10; i++) {
-    const s = await stretch('gl4', Math.round(load), 0, PART_S * 0.9), rate = perMinute(lostIn(s.dt), s.dt); tries.push(`${Math.round(load)}:${Math.round(rate)}`);
+    const s = await stretch('gl4', load, 0, PART_S * 0.9), rate = perMinute(lostIn(s.dt), s.dt); tries.push(`${load}:${Math.round(rate)}`);
     if (gpu.trouble) break;
     if (Math.abs(rate - AIM) < off) { off = Math.abs(rate - AIM); best = load; }
     if (rate >= FEW && rate <= MANY) break;
-    if (rate < FEW) lo = load; else hi = load;
-    load = hi && (lo || hi < 12) ? (lo + hi) / 2 : hi ? hi / 1.5 : Math.min(MOST, lo * 1.5);
-    if ((hi && hi - lo < STEP) || lo >= MOST) break;
+    if (rate < FEW) lo = load; else if (load) hi = load; else break;
+    load = hi && (lo || hi < 24) ? (lo + hi) / 2 : hi ? hi / 1.5 : Math.min(MOST, lo * 1.5);
+    load = Math.round(load / STEP) * STEP; if ((hi && (load === hi || load === lo)) || lo >= MOST) break;
   }
-  const loads = { game: Math.round(best), heavy: Math.min(MOST, Math.round(best * 1.25 + 40)) };
+  const loads = { game: best, heavy: Math.min(MOST, Math.round((best * 1.25 + 40) / STEP) * STEP) };
 
   const order: { id: WayId; heavy: boolean; round: number }[] = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let r = 0; r < ROUNDS + HEAVY_ROUNDS; r++) {
@@ -145,7 +151,7 @@ async function run(): Promise<void> {
   const game = rate('game'), heavy = rate('heavy'), v = judge(game, heavy);
   const ways = WAYS.map((w) => { const g = got.game[w.id], b = got.heavy[w.id]; return { id: w.id, what: w.what, lostPerMinute: game[w.id], byRound: g.lost.join(' '), 'frameMs p95 p99 max': [pct(g.dt, 0.95), pct(g.dt, 0.99), pct(g.dt, 1)], 'codeMs p50 p95': [pct(g.js, 0.5), pct(g.js, 0.95)], heavierLostPerMinute: heavy[w.id], heavierByRound: b.lost.join(' '), heavierP95: pct(b.dt, 0.95), pictureMs: ms[w.id] }; });
   const report = { test: 'webgpu', build: __BUILD_ID__, answer: v.answer, why: v.why, rule: RULE, ways, screen: { refreshMs: +refresh.toFixed(2), every, picture: `${W}x${H}`, window: `${innerWidth}x${innerHeight}@${devicePixelRatio}` },
-    load: { ...loads, onAMac: LOAD0, tries: tries.join(' ') }, scene: { triangles: scene.triangles, draws: scene.parts.length }, samplesOnChipOnly: gpu.onChipOnly, restarts, chip: { webgl: gl.chip, webgpu: [gpu.adapter.info?.vendor, gpu.adapter.info?.architecture].filter(Boolean).join(' ') }, browser: navigator.userAgent, at: new Date().toISOString() };
+    load: { ...loads, onAMac: LOAD0, tries: tries.join(' ') }, scene: { triangles: scene.triangles, draws: scene.parts.length }, samplesOnChipOnly: gpu.onChipOnly, picturesApart: apart, restarts, chip: { webgl: gl.chip, webgpu: [gpu.adapter.info?.vendor, gpu.adapter.info?.architecture].filter(Boolean).join(' ') }, browser: navigator.userAgent, at: new Date().toISOString() };
   (window as any).__result = report;
   main.innerHTML = `<p class="big">${{ 'worth it': 'Worth planning a rewrite', 'drop it': 'Not worth a rewrite', 'no answer': 'No answer from this run' }[v.answer]}</p><p>${esc(v.why)}${v.answer === 'no answer' ? ' Let the phone cool down and run it once more.' : ''}</p>
     <button id="copy">Copy the figures</button>

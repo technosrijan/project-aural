@@ -16,9 +16,10 @@ describe('the WebGPU test', () => {
     expect(judge(lost(500, 10, 5, 60, 5), lost(900, 250, 5, 280, 60)).answer).toBe('no answer');
     expect(judge(lost(80, 70, 5, 60, 5), lost(300, 250, 5, 280, 60)).answer).toBe('no answer');
   });
-  it('adds as many rounds of sums as it is asked for, eight at a time', () => {
-    const at = (load: number) => rounds('L').split('\n').filter((l) => load > Number(l.match(/L > (\d+)/)![1])).join('').split('3.9').length - 1;
-    expect([0, 1, 8, 9, 40, MOST, MOST * 2].map(at)).toEqual([0, 8, 8, 16, 40, MOST, MOST]);
+  it('adds as many rounds of sums as it is asked for, and they never run away', () => {
+    const run = (load: number, v: number) => { let n = 0; for (const l of rounds('L').split('\n')) if (new Function('L', `return ${l.match(/if \((.+?)\) \{/)![1]}`)(load)) for (let k = l.split('3.9').length - 1; k > 0; k--) { v = v * (1 - v) * 3.9; n++; expect(v).toBeGreaterThan(0); expect(v).toBeLessThan(1); } return n; };
+    expect([0, 8, 40, 48, 56, 200, MOST].map((l) => run(l, 0.31))).toEqual([0, 8, 40, 48, 56, 200, MOST]);
+    run(MOST, 0.05); run(MOST, 0.95);
   });
   it('draws a scene as heavy as the game, and the same view whichever way depth runs', () => {
     const s = buildScene();
