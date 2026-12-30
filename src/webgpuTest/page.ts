@@ -76,7 +76,7 @@ async function run(): Promise<void> {
   catch (e) { const m = String((e as Error).message ?? e); if (q.has('lab')) gpu = null as any; else { stop(/^no WebGPU/.test(m) ? 'WebGPU isn’t available here' : 'WebGPU didn’t start', /^no WebGPU/.test(m) ? 'This browser knows WebGPU but gives no graphics chip for it, so there is nothing to compare.' : m); return; } }
   try { gl = new GlDraw(glCanvas, scene, mips, frameAt(0, 0, scene.movers, false)); } catch (e) { stop('WebGL didn’t start', String((e as Error).message ?? e)); return; }
 
-  let shown = '';
+  let shown = ''; const trouble = () => gl.trouble || gpu?.trouble || '';
   const draw = (id: WayId, t: number, load: number) => { const f = frameAt(t, load, scene.movers, id[1] === 'p'); if (id === 'gl4' || id === 'gl0') gl.draw(f, id === 'gl4'); else gpu.draw(f, id === 'gpu4' ? 'discard' : id === 'gpu0' ? 'none' : 'store'); };
   const show = (id: WayId) => { const g = id[1] === 'l'; if (shown !== (g ? 'gl' : 'gpu')) { shown = g ? 'gl' : 'gpu'; glCanvas.style.visibility = g ? 'visible' : 'hidden'; gpuCanvas.style.visibility = g ? 'hidden' : 'visible'; } };
   const lab = { draw, show, gl, gpu, scene, WAYS, timePictures }; (window as any).__lab = lab;
@@ -87,7 +87,7 @@ async function run(): Promise<void> {
   const small = document.createElement('canvas'), pen = small.getContext('2d', { willReadFrequently: true })!; small.width = 142; small.height = 66;
   const look = async (id: WayId) => { show(id); await next(); draw(id, 0, 40); pen.drawImage(id[1] === 'l' ? glCanvas : gpuCanvas, 0, 0, 142, 66); const p = pen.getImageData(0, 0, 142, 66).data; let lit = 0; for (let i = 0; i < p.length; i += 4) if (p[i] + p[i + 1] + p[i + 2] > 60) lit++; return { p, lit: lit / (p.length / 4) }; };
   let apart = -1;
-  for (const id of gpu ? ['gl4', 'gpu4'] as const : ['gl4'] as const) { let l = await look(id); for (let i = 0; i < 40 && l.lit < 0.5; i++) { await rest(500); l = await look(id); } if (l.lit < 0.5) { stop(`${id[1] === 'l' ? 'WebGL' : 'WebGPU'} drew nothing`, `Only ${Math.round(l.lit * 100)}% of its picture was lit. ${gpu?.trouble ?? ''}`); return; } }
+  for (const id of gpu ? ['gl4', 'gpu4'] as const : ['gl4'] as const) { let l = await look(id); for (let i = 0; i < 40 && l.lit < 0.5; i++) { await rest(500); l = await look(id); } if (l.lit < 0.5) { stop(`${id[1] === 'l' ? 'WebGL' : 'WebGPU'} drew nothing`, `Only ${Math.round(l.lit * 100)}% of its picture was lit. ${trouble()}`); return; } }
   if (gpu) { const a = (await look('gl4')).p, b = (await look('gpu4')).p; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); apart = +(d / a.length).toFixed(2); if (apart > 6) { stop('The two sides drew different pictures', `They are ${apart} of 255 apart, so their frames can’t be compared.`); return; } }
   if (q.has('lab')) { (window as any).__ready = { apart }; return; }
 
@@ -108,9 +108,9 @@ async function run(): Promise<void> {
         const c = performance.now(); busy(); draw(id, from + (now - start) / 1000, load); const took = performance.now() - c;
         if (now - start > SKIP_S * 1000) { dt.push(now - last); js.push(took); }
         last = now;
-        if (away || gpu.trouble || now - start > (SKIP_S + seconds) * 1000) break;
+        if (away || trouble() || now - start > (SKIP_S + seconds) * 1000) break;
       }
-      if (gpu.trouble || !away) return { dt, js };
+      if (trouble() || !away) return { dt, js };
       restarts++; while (document.hidden) await rest(300);
     }
   };
@@ -121,7 +121,7 @@ async function run(): Promise<void> {
   let load = LOAD0, lo = 0, hi = 0, best = load, off = 1e9; const tries: string[] = [];
   for (let i = 0; i < 10; i++) {
     const s = await stretch('gl4', load, 0, PART_S * 0.9), rate = perMinute(lostIn(s.dt), s.dt); tries.push(`${load}:${Math.round(rate)}`);
-    if (gpu.trouble) break;
+    if (trouble()) break;
     if (Math.abs(rate - AIM) < off) { off = Math.abs(rate - AIM); best = load; }
     if (rate >= FEW && rate <= MANY) break;
     if (rate < FEW) lo = load; else if (load) hi = load; else break;
@@ -136,11 +136,11 @@ async function run(): Promise<void> {
     while (left.length) { let i = Math.floor(rnd() * left.length); if (left.length > 1 && left[i] === order[order.length - 1]?.id) i = (i + 1) % left.length; order.push({ id: left.splice(i, 1)[0], heavy: r % 3 === 2, round: r }); }
   }
   const seen = (): Record<WayId, Seen> => Object.fromEntries(WAYS.map((w) => [w.id, { dt: [], js: [], lost: [] }])) as any, got = { game: seen(), heavy: seen() };
-  for (let i = 0; i < order.length && !gpu.trouble; i++) {
+  for (let i = 0; i < order.length && !trouble(); i++) {
     const o = order[i], k = o.heavy ? 'heavy' : 'game'; note.textContent = `Part ${i + 1} of ${order.length}`;
     const s = await stretch(o.id, loads[k], o.round * 3), g = got[k][o.id]; g.lost.push(lostIn(s.dt)); g.dt.push(...s.dt); g.js.push(...s.js);
   }
-  if (gpu.trouble) { stop('WebGPU stopped', gpu.trouble); return; }
+  if (trouble()) { stop(gl.trouble ? 'WebGL stopped' : 'WebGPU stopped', trouble()); return; }
 
   note.textContent = 'Last part: how long one picture takes';
   const ms = await timePictures(draw, show, gl, gpu, loads.game);
