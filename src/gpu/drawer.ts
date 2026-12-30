@@ -42,6 +42,8 @@ export class GpuDrawer {
   draws = 0; triangles = 0;
   /** ways of painting that had to be made in the middle of a frame */
   late = 0;
+  /** the first of them, by name */
+  readonly lateOnes: string[] = [];
   private closed = false;
   private readonly ctx: Any;
   private readonly screenFormat: string;
@@ -235,7 +237,7 @@ export class GpuDrawer {
     const pipe = this.pipes.get(key); if (pipe) return pipe;
     // a thing that comes a blink later beats a frame that does; what was there already never goes missing
     if (pipe === null && !this.now && !p.drawn) return null;
-    const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) this.late++; return made;
+    const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) { this.late++; if (this.lateOnes.length < 40) this.lateOnes.push(`${o.name || o.type} ${m.type}${m.defines?.PART !== undefined ? m.defines.PART : ''} ${this.goal.id}`); } return made;
   }
 
   /** the pictures a shader reads and its numbers, as of this pass; where its numbers begin */
