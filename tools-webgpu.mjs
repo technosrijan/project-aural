@@ -18,7 +18,7 @@ if (MODE === 'chrome') {
   run = (body) => call('POST', S + '/execute/async', { script: `const done=arguments[arguments.length-1];(async()=>{${body}})().then((v)=>done(v),(e)=>done('ERR '+(e&&e.stack||e)))`, args: [] }, 290000);
   open = (u) => call('POST', S + '/url', { url: u }, 110000); size = async (w, h) => { for (let i = 0, W2 = w, H2 = h + 60; i < 3; i++) { await call('POST', S + '/window/rect', { width: W2, height: H2, x: 0, y: 40 }).catch((e) => say(e.message)); await wait(500); const [a, b] = await js('return [innerWidth,innerHeight]'); say('window', a, b); W2 += w - a; H2 += h - b; } }; picture = () => call('GET', S + '/screenshot'); end = () => call('DELETE', S);
 }
-const T0 = Date.now(); setTimeout(() => { say('out of time'); process.exit(0); }, 9 * 60000);
+const T0 = Date.now(); setTimeout(() => { say('out of time'); process.exit(0); }, 12 * 60000);
 const until = async (script, ms) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (await js(script)) return true; } catch (e) { say('js', e.message); } await wait(1000); } say('gave up on', script); return false; };
 const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
@@ -30,7 +30,7 @@ try {
     await wait(4000); if (await js('return !!window.__result')) throw new Error(JSON.stringify(await js('return window.__result'))); say('stopped?', JSON.stringify(await js('return window.__result||null')), JSON.stringify(await js("return window.__lab?{chip:__lab.gl.chip,err:__lab.gl.gl.getError(),tri:__lab.scene.triangles,parts:__lab.scene.parts.length}:0")));
     const PV=(on)=>`{const e=window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex');if(e)e.provokingVertexWEBGL(${on?'e.FIRST_VERTEX_CONVENTION_WEBGL':'e.LAST_VERTEX_CONVENTION_WEBGL'});}`;
     say('extension', await js("return !!window.__lab.gl.gl.getExtension('WEBGL_provoking_vertex')"));
-    for (const load of [0, 60, 120, 200]) for (const on of [1]) say('ms a picture, load', load, on ? 'first vertex' : 'last vertex (as is)', JSON.stringify(await run(PV(on) + `const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},7,10)`)));
+    for (const load of [0, 40, 90]) for (const on of [1]) say('ms a picture, load', load, on ? 'first vertex' : 'last vertex (as is)', JSON.stringify(await run(PV(on) + `const L=window.__lab;return L.timePictures(L.draw,L.show,L.gl,L.gpu,${load},7,10)`)));
   }
   if (MODE !== 'chrome') { await size(852, 393); }
   for (const map of ['hanabi', 'taj', 'jantar']) {
@@ -45,7 +45,7 @@ try {
       for(const m in t)out[m]=t[m].sort((p,q)=>p-q)[4].toFixed(2);out.size=g.width+'x'+g.height;out.calls=g.drawCalls;out.tri=g.triangles;return out`)));
   } }
   if (MODE === 'chrome') {
-  await go('webgpu-test.html?auto&part=2');
+  await go('webgpu-test.html?auto&part=5');
   const t = Date.now(); while (Date.now() - t < 280000) { const r = await js('return window.__result||null'); if (r) { say('full run', JSON.stringify(r)); break; } await wait(3000); }
   }
   save('result.png', 'x,' + await picture());
