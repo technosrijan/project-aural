@@ -124,12 +124,14 @@ export class GpuDrawer {
   /** Makes the ways of painting all that is in these, hidden things too, and with `pictures` copies those over, a little at a time. */
   /** how long the parts of the last prepare() with pictures took (ms): the shaders, waiting for the chip to build them, the pictures */
   took: number[] = [];
-  async prepare(parts: { scene: Object3D; camera: Camera; screen?: boolean; both?: boolean }[], pictures = false): Promise<void> {
+  async prepare(parts: { scene: Object3D; camera: Camera; screen?: boolean; both?: boolean }[], pictures = false, count = this.picGoal!.count): Promise<void> {
+    // (with or without anti-aliasing: a way of painting is made for one of them)
+    const pic = this.picGoal!, into = pic.count === count ? pic : { ...pic, id: count > 1 ? 1 : 2, count };
     const wait: Promise<unknown>[] = [], t: { o: Any; m: Any; p: Plan; goal: Goal }[] = [], a = performance.now(); let t0 = a;
     const rest = async () => { if (performance.now() - t0 > 8) { await breathe(); t0 = performance.now(); } };
     for (const part of parts) {
       const things: Any[] = []; part.scene.updateMatrixWorld(); part.scene.traverse((o: Any) => { if ((o.isMesh || (o.isPoints && !(part.scene as Any).overrideMaterial)) && o.material && o.geometry) things.push(o); });
-      for (const o of things) for (const m of [(part.scene as Any).overrideMaterial ?? o.material].flat()) for (const goal of part.both ? [this.picGoal!, this.screenGoal] : [part.screen ? this.screenGoal : this.picGoal!]) {
+      for (const o of things) for (const m of [(part.scene as Any).overrideMaterial ?? o.material].flat()) for (const goal of part.both ? [into, this.screenGoal] : [part.screen ? this.screenGoal : into]) {
         if (this.closed) return;
         const p = this.plan(o, m, goal.screen, part.scene as Scene, part.camera);
         for (const side of sides(m)) {

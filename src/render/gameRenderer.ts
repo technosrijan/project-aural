@@ -247,13 +247,20 @@ export class GameRenderer {
 
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? 4 : 0;
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh());
+    let samples = this.look.msaa ? 4 : 0;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
     const css = `${cssW}x${cssH}`;
     if (this.gpu) {
-      const g = this.gpu, was = this.gpuSize; this.gpuSize = `${css} ${this.width}x${this.height} ${samples}`; this.css = ''; this.cssHeight = cssH;
+      const g = this.gpu;
+      // with or without anti-aliasing: everything is made ready for it first, and the picture stays as it was until then
+      const now = g.picture_.count; if ((samples || 1) !== now && !this.atOnce && this.gpuSize) {
+        if (this.changing !== samples) { this.changing = samples; void g.prepare(this.gpuParts, false, samples || 1).catch(() => {}).then(() => { if (this.gpu !== g || this.changing !== samples) return; this.changing = -1; this.atOnce = true; this.resize(); this.atOnce = false; }); }
+        samples = now > 1 ? now : 0;
+      } else this.changing = -1;
+      const was = this.gpuSize; this.gpuSize = `${css} ${this.width}x${this.height} ${samples}`; this.css = ''; this.cssHeight = cssH;
       if (was === this.gpuSize) { this.updateProjection(false); return; }
       mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}, WebGPU`);
       this.stale = true; g.size(this.width, this.height, samples || 1, this.rt!.texture); g.canvas.style.width = cssW + 'px'; g.canvas.style.height = cssH + 'px';
@@ -288,6 +295,10 @@ export class GameRenderer {
 
   private css = '';
   private gpuSize = '';
+  private gpuParts: { scene: Object3D; camera: Camera; both?: boolean }[] = [];
+  /** the anti-aliasing that is being made ready for WebGPU (-1: none), and whether it is taken on without waiting */
+  private changing = -1;
+  private atOnce = false;
 
   /**
    * Hands the drawing to WebGPU: everything there is gets ready beside the game first, then the two canvases change places.
@@ -297,7 +308,8 @@ export class GameRenderer {
     const small = new WebGLRenderTarget(16, 16), sizeFor = () => g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture); g.small = small;
     sizeFor();
     const copies = [this.blitMat, this.lobbyMat, this.insetMat].map((m) => { const s = new Scene(), q = new Mesh(this.blitQuad.geometry, m); q.frustumCulled = false; s.add(q); return { scene: s, camera: this.blitCamera as Camera, screen: true }; });
-    await g.prepare([{ scene: this.scene, camera: this.camera }, ...more, ...copies], true);
+    this.gpuParts = [{ scene: this.scene, camera: this.camera }, ...more]; this.changing = -1;
+    await g.prepare([...this.gpuParts, ...copies], true);
     if (g.trouble) throw new Error(g.trouble);
     // (the first picture is drawn before anyone sees it)
     this.gpu = g; this.gpuSize = ''; this.resize();
@@ -369,7 +381,7 @@ export class GameRenderer {
   /** Compiles a scene's shaders for where it is drawn: into the picture (its colours stay linear there), and for the gun onto the canvas too. */
   compile(scene: Scene, camera: Camera, canvasToo = false): void {
     const r = this.renderer;
-    if (this.gpu) { const g = this.gpu; void g.prepare([{ scene, camera, both: canvasToo }]).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
+    if (this.gpu) { const g = this.gpu; void g.prepare([{ scene, camera, both: canvasToo }], false, this.look.msaa ? 4 : 1).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
     r.setRenderTarget(this.rt);
     r.compile(scene, camera);
     r.setRenderTarget(null);
@@ -380,7 +392,7 @@ export class GameRenderer {
   ready(mesh: Object3D): Promise<unknown> {
     const s = new Scene(), r = this.renderer;
     s.add(mesh);
-    if (this.gpu) return this.gpu.prepare([{ scene: s, camera: this.camera }]);
+    if (this.gpu) return this.gpu.prepare([{ scene: s, camera: this.camera }], false, this.look.msaa ? 4 : 1);
     r.setRenderTarget(this.rt);
     const p = r.compileAsync(s, this.camera);
     r.setRenderTarget(null);
@@ -411,6 +423,7 @@ export class GameRenderer {
     touch(this.scene);
     if (overlay) touch(overlay.scene);
     if (this.gpu) {
+      if (this.changing >= 0) { this.atOnce = true; this.resize(); this.atOnce = false; }
       const parts = overlay ? [{ scene: this.scene, camera: this.camera }, { ...overlay, over: true }] : [{ scene: this.scene, camera: this.camera }];
       this.through((g) => { g.begin(true); g.pass(g.picture_, [0, 0, 0, 1], parts); });
       this.stale = true; for (let i = undo.length - 1; i >= 0; i--) undo[i](); return;

@@ -381,7 +381,7 @@ async function drawSystem(): Promise<void> {
     const { GpuDrawer } = await import('./gpu/drawer');
     await Promise.all([world.textures, world.baked, agentsIn]);
     const g = await GpuDrawer.make(document.createElement('canvas'), gfx.renderer, (why) => gfx.leaveGpu(why));
-    try { await gfx.handOver(g, [vmPass, shopGun]); } catch (e) { g.close(); throw e; }
+    try { await gfx.handOver(g, [{ ...vmPass, both: gfx.look.dynamicResolution || gfx.look.renderScale < 1 }, shopGun]); } catch (e) { g.close(); throw e; }
     mark(`WebGPU ready after ${Math.round(performance.now() - t0)} ms, ${g.made} ways of painting (${g.took.join(' + ')} ms)`);
     if (!tuning.render.webgpu) gfx.leaveGpu();
   } catch (e) { console.warn('WebGPU', e); gpuOff(String((e as Error)?.message ?? e)); }
