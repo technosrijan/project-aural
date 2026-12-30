@@ -1,0 +1,112 @@
+{
+  "avgFps": 0.6,
+  "frames": 12,
+  "seconds": 20.74,
+  "missedFrames": 1233,
+  "missedPct": 99.04,
+  "missedInSlowCode": 1044,
+  "missedAtS": "3.2x189 6.4x193 7.8x83 9.5x103 11.3x106 12.7x80 14.1x83 15.5x84 17.2x103 18.3x65 19.5x71 20.7x73",
+  "p50Ms": 1427,
+  "p95Ms": 3239,
+  "p99Ms": 3239,
+  "maxMs": 3239,
+  "lateFrames": 12,
+  "latePct": 100,
+  "framesOver33ms": 12,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 3.18,
+      "ms": 3166,
+      "cpuMs": 790,
+      "before": "-"
+    },
+    {
+      "atS": 6.42,
+      "ms": 3239,
+      "cpuMs": 1036,
+      "before": "-"
+    },
+    {
+      "atS": 7.82,
+      "ms": 1398,
+      "cpuMs": 906,
+      "before": "-"
+    },
+    {
+      "atS": 9.55,
+      "ms": 1733,
+      "cpuMs": 1324,
+      "before": "-"
+    },
+    {
+      "atS": 11.33,
+      "ms": 1773,
+      "cpuMs": 823,
+      "before": "-"
+    },
+    {
+      "atS": 12.69,
+      "ms": 1360,
+      "cpuMs": 1020,
+      "before": "-"
+    },
+    {
+      "atS": 14.08,
+      "ms": 1396,
+      "cpuMs": 1075,
+      "before": "-"
+    },
+    {
+      "atS": 15.51,
+      "ms": 1427,
+      "cpuMs": 1369,
+      "before": "-"
+    },
+    {
+      "atS": 17.23,
+      "ms": 1726,
+      "cpuMs": 793,
+      "before": "-"
+    },
+    {
+      "atS": 18.34,
+      "ms": 1102,
+      "cpuMs": 846,
+      "before": "-"
+    },
+    {
+      "atS": 19.53,
+      "ms": 1189,
+      "cpuMs": 877,
+      "before": "-"
+    },
+    {
+      "atS": 20.76,
+      "ms": 1235,
+      "cpuMs": 1366,
+      "before": "-"
+    }
+  ],
+  "drawnWith": "WebGL2",
+  "aimFps": 60,
+  "screenHz": 60,
+  "graphics": "high",
+  "antiAliasing": true,
+  "autoAdjust": "off",
+  "fpsPicked": 60,
+  "drawCalls": 58,
+  "triangles": 297517,
+  "trianglesMean": 185757,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "4f897e4 2026-12-30 18:11Z",
+  "dynamicResolution": false,
+  "warmMs": 1263
+}
