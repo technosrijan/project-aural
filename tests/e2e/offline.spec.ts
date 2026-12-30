@@ -25,7 +25,8 @@ test('so does the Hanabi one, and it never touches the game', async ({ page }) =
   await expect(page.locator('li')).toHaveCount(3);
   await page.locator('#go').click();
   await expect(page.locator('h1')).toHaveText('No WebGPU in this browser');
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  // (the one thing there is what every test starts with)
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['aural.setup']);
 });
 
 test('offline: every file of the build is saved on the phone', () => {
