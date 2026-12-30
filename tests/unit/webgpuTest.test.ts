@@ -18,7 +18,7 @@ describe('the WebGPU test', () => {
   });
   it('adds as many rounds of sums as it is asked for, and they never run away', () => {
     const run = (load: number, v: number) => { let n = 0; for (const l of rounds('L').split('\n')) if (new Function('L', `return ${l.match(/if \((.+?)\) \{/)![1]}`)(load)) for (let k = l.split('3.9').length - 1; k > 0; k--) { v = v * (1 - v) * 3.9; n++; expect(v).toBeGreaterThan(0); expect(v).toBeLessThan(1); } return n; };
-    expect([0, 8, 40, 48, 56, 200, MOST].map((l) => run(l, 0.31))).toEqual([0, 8, 40, 48, 56, 200, MOST]);
+    expect([0, 8, 40, 48, 56, 200, 240, 280, MOST].map((l) => run(l, 0.31))).toEqual([0, 8, 40, 48, 56, 200, 240, 280, MOST]);
     run(MOST, 0.05); run(MOST, 0.95);
   });
   it('draws a scene as heavy as the game, and the same view whichever way depth runs', () => {

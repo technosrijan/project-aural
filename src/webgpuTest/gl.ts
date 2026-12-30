@@ -68,6 +68,8 @@ void main() {
 }`;
 
 export class GlDraw {
+  /** what went wrong, if anything did */
+  trouble = '';
   readonly gl: WebGL2RenderingContext;
   readonly chip: string;
   private readonly progs: Record<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }> = {};
@@ -85,6 +87,7 @@ export class GlDraw {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('This browser has no WebGL2');
     this.gl = gl;
+    canvas.addEventListener('webglcontextlost', () => { this.trouble ||= 'The browser took WebGL away from the page.'; });
     // (as the game does: see render/gameRenderer.ts)
     const corner = gl.getExtension('WEBGL_provoking_vertex'); corner?.provokingVertexWEBGL(corner.FIRST_VERTEX_CONVENTION_WEBGL);
     const ext = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));

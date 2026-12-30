@@ -154,16 +154,16 @@ export function paintTextures(): Uint8Array<ArrayBuffer>[] {
 
 const SUN: [number, number, number] = [0.42, 0.78, 0.46];
 /** how heavy the painting can be made, in rounds of sums a pixel, and the smallest step */
-export const MOST = 960, STEP = 8;
+export const MOST = 288, STEP = 8;
 const BIG = 48;
 /**
  * The rounds themselves, the same words in both shader languages: big helpings and then small ones. Written out and not as
  * a loop: browsers put guards of their own into a loop, each its own kind, and then those would be compared. (Each number
- * stays between 0 and 1 and never settles.)
+ * stays between 0 and 1 and never settles. Much longer than this, and Safari takes its WebGL away.)
  */
 export const rounds = (load: string): string => {
-  const one = 'v = (v * (1.0 - v) * 3.9).yzx; ', big = Array.from({ length: MOST / BIG }, (_, i) => `if (${load} >= ${(i + 1) * BIG}) { ${one.repeat(BIG)}}`);
-  return [...big, ...Array.from({ length: BIG / STEP - 1 }, (_, i) => `if (${load} % ${BIG} >= ${(i + 1) * STEP}) { ${one.repeat(STEP)}}`)].join('\n  ');
+  const one = 'v = (v * (1.0 - v) * 3.9).yzx; ', big = Array.from({ length: MOST / BIG - 1 }, (_, i) => `if (${load} >= ${(i + 1) * BIG}) { ${one.repeat(BIG)}}`);
+  return [...big, ...Array.from({ length: BIG / STEP }, (_, i) => `if (${load} % ${BIG} >= ${(i + 1) * STEP} || ${load} >= ${MOST}) { ${one.repeat(STEP)}}`)].join('\n  ');
 };
 
 /** everything that changes from one picture to the next */
