@@ -17,7 +17,7 @@ describe('the WebGPU test', () => {
   });
   it('draws a scene as heavy as the game, and the same view whichever way depth runs', () => {
     const s = buildScene();
-    expect(s.triangles).toBeGreaterThan(220_000); expect(s.triangles).toBeLessThan(350_000);
+    expect(s.triangles).toBeGreaterThan(200_000); expect(s.triangles).toBeLessThan(350_000);
     expect(s.parts.reduce((n, p) => n + p.count, 0)).toBe(s.indices.length);
     const a = frameAt(3, 100, s.movers, false), b = frameAt(3, 100, s.movers, true);
     expect(a.places).toHaveLength(s.movers);

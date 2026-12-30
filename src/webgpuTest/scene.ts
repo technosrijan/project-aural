@@ -81,8 +81,8 @@ export function buildScene(): Scene {
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) B.box(-48 + gx * 48 + i * 3 + 1.5, -0.5 + ((i * 7 + j * 5) % 3) * 0.012, -48 + gz * 48 + j * 3 + 1.5, 1.49, 0.5, 1.49, (i + j) % 5 ? 2 : 4);
   });
   // houses round the court, boarded, with window bars and tiled roofs: most of the triangles, and most of the edges
-  for (let h = 0; h < 40; h++) part(() => {
-    const ring = h < 16 ? 0 : 1, k = ring ? (h - 16) / 24 : h / 16, a = k * Math.PI * 2 + ring * 0.13, R = ring ? 34 : 17 + (h % 3) * 1.5;
+  for (let h = 0; h < 34; h++) part(() => {
+    const ring = h < 16 ? 0 : 1, k = ring ? (h - 16) / 18 : h / 16, a = k * Math.PI * 2 + ring * 0.13, R = ring ? 34 : 17 + (h % 3) * 1.5;
     const x = Math.cos(a) * R, z = Math.sin(a) * R, yaw = -a, w = 2.6 + rnd() * 0.8, d = 2.2 + rnd(), t = 3.2 + rnd() * 3.4, c = Math.cos(yaw), s = Math.sin(yaw);
     const at = (lx: number, ly: number, lz: number, hx: number, hy: number, hz: number, layer: number, ao = 1) => B.box(x + lx * c + lz * s, ly, z - lx * s + lz * c, hx, hy, hz, layer, ao, yaw);
     at(0, t / 2, 0, w, t / 2, d, h % 3 ? 0 : 2, 0.95);
@@ -95,7 +95,7 @@ export function buildScene(): Scene {
   // trees and hedges: cards cut out by the leaf painting, many deep
   for (let t = 0; t < 14; t++) part(() => {
     const a = t * 2.4, R = 5 + (t % 7) * 1.5, x = Math.cos(a) * R, z = Math.sin(a) * R, up = t % 3 ? 3.4 : 0.8;
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < 560; i++) {
       const p = rnd() * Math.PI * 2, q = Math.acos(rnd() * 2 - 1), r = 1.75 * Math.cbrt(rnd()), nx = Math.sin(q) * Math.cos(p), ny = Math.cos(q), nz = Math.sin(q) * Math.sin(p);
       const cx = x + nx * r, cy = up + ny * r * 0.7, cz = z + nz * r, b = rnd() * Math.PI, ux = Math.cos(b) * 0.27, uz = Math.sin(b) * 0.27, vy = 0.27, vx = (rnd() - 0.5) * 0.2, vz = (rnd() - 0.5) * 0.2;
       const v = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i2, j2]) => B.vert(cx + ux * i2 + vx * j2, cy + vy * j2, cz + uz * i2 + vz * j2, (i2 + 1) / 2, (j2 + 1) / 2, nx, ny, nz, 5, 0.5 + r / 3.5));
