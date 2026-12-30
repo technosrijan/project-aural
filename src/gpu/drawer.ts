@@ -120,11 +120,13 @@ export class GpuDrawer {
   // ---- making everything ready beside the game
 
   /** Makes the ways of painting all that is in these, hidden things too, and with `pictures` copies those over, a little at a time. */
+  /** how long the parts of the last prepare() with pictures took (ms): the shaders, waiting for the chip to build them, the pictures */
+  took: number[] = [];
   async prepare(parts: { scene: Object3D; camera: Camera; screen?: boolean; both?: boolean }[], pictures = false): Promise<void> {
-    const wait: Promise<unknown>[] = [], t: { o: Any; m: Any; p: Plan; goal: Goal }[] = []; let t0 = performance.now();
+    const wait: Promise<unknown>[] = [], t: { o: Any; m: Any; p: Plan; goal: Goal }[] = [], a = performance.now(); let t0 = a;
     const rest = async () => { if (performance.now() - t0 > 8) { await breathe(); t0 = performance.now(); } };
     for (const part of parts) {
-      const things: Any[] = []; part.scene.updateMatrixWorld(); part.scene.traverse((o: Any) => { if ((o.isMesh || o.isPoints) && o.material && o.geometry) things.push(o); });
+      const things: Any[] = []; part.scene.updateMatrixWorld(); part.scene.traverse((o: Any) => { if ((o.isMesh || (o.isPoints && !(part.scene as Any).overrideMaterial)) && o.material && o.geometry) things.push(o); });
       for (const o of things) for (const m of [(part.scene as Any).overrideMaterial ?? o.material].flat()) for (const goal of part.both ? [this.picGoal!, this.screenGoal] : [part.screen ? this.screenGoal : this.picGoal!]) {
         if (this.closed) return;
         const p = this.plan(o, m, goal.screen, part.scene as Scene, part.camera);
@@ -138,8 +140,9 @@ export class GpuDrawer {
       }
     }
     // (what the language's own reader says is worth more than "it failed")
-    try { await Promise.all(wait); } catch (e) { await this.words(); throw e; }
-    for (const { p, m } of t) for (const x of p.unit.w.pictures) { if (this.closed) return; const tex = this.textureOf(x.name, p, m); if (tex && !drawnHere(tex)) { this.picture(tex, x.type); await rest(); } }
+    const b = performance.now(); try { await Promise.all(wait); } catch (e) { await this.words(); throw e; }
+    const c = performance.now(); for (const { p, m } of t) for (const x of p.unit.w.pictures) { if (this.closed) return; const tex = this.textureOf(x.name, p, m); if (tex && !drawnHere(tex)) { this.picture(tex, x.type); await rest(); } }
+    if (pictures) this.took = [b - a, c - b, performance.now() - c].map(Math.round);
   }
   private async words(): Promise<void> {
     for (const u of this.units.values()) for (const m of [u.vs, u.fs]) for (const x of (await m.getCompilationInfo?.())?.messages ?? []) if (x.type === 'error') throw new Error(`${x.message} (line ${x.lineNum} of ${m === u.vs ? 'vertex' : 'fragment'} ${u.id}: ${(m === u.vs ? u.w.vertex : u.w.fragment).split('\n')[x.lineNum - 1]?.slice(0, 160)})`);
@@ -401,7 +404,7 @@ export class GpuDrawer {
         if (o.boundingSphere !== undefined) { if (!o.boundingSphere) o.computeBoundingSphere(); v.copy(o.boundingSphere.center); } else { if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere!.center as Any); }
         const z = v.applyMatrix4(o.matrixWorld).applyMatrix4(this.pv).z;
         if (o.isSkinnedMesh && this.posed.get(o.skeleton) !== this.frame) { this.posed.set(o.skeleton, this.frame); o.skeleton.update(); }
-        if (all) this.item(o, g, all, null, z);
+        if (all) { if (o.isMesh) this.item(o, g, all, null, z); } // (points painted flat have no size)
         else if (Array.isArray(o.material)) for (const group of g.groups) { const m = o.material[group.materialIndex!]; if (m?.visible) this.item(o, g, m, group, z); }
         else if (o.material.visible) this.item(o, g, o.material, null, z);
       }
