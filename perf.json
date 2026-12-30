@@ -1,0 +1,147 @@
+{
+  "avgFps": 0.9,
+  "frames": 18,
+  "seconds": 20.63,
+  "missedFrames": 1220,
+  "missedPct": 98.55,
+  "missedInSlowCode": 1002,
+  "missedAtS": "3.7x218 7x200 8.1x67 8.8x38 9.7x56 10.6x54 11.6x58 12.5x49 13x32 13.8x46 14.7x54 15.5x45 16.7x70 17.4x45 18.3x49 19x44 19.8x44 20.6x51",
+  "p50Ms": 862,
+  "p95Ms": 3653,
+  "p99Ms": 3653,
+  "maxMs": 3653,
+  "lateFrames": 18,
+  "latePct": 100,
+  "framesOver33ms": 18,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 3.67,
+      "ms": 3653,
+      "cpuMs": 2074,
+      "before": "-"
+    },
+    {
+      "atS": 7.01,
+      "ms": 3345,
+      "cpuMs": 705,
+      "before": "-"
+    },
+    {
+      "atS": 8.14,
+      "ms": 1128,
+      "cpuMs": 465,
+      "before": "-"
+    },
+    {
+      "atS": 8.8,
+      "ms": 655,
+      "cpuMs": 685,
+      "before": "-"
+    },
+    {
+      "atS": 9.76,
+      "ms": 960,
+      "cpuMs": 713,
+      "before": "-"
+    },
+    {
+      "atS": 10.66,
+      "ms": 903,
+      "cpuMs": 711,
+      "before": "-"
+    },
+    {
+      "atS": 11.64,
+      "ms": 984,
+      "cpuMs": 571,
+      "before": "-"
+    },
+    {
+      "atS": 12.48,
+      "ms": 831,
+      "cpuMs": 380,
+      "before": "-"
+    },
+    {
+      "atS": 13.03,
+      "ms": 557,
+      "cpuMs": 546,
+      "before": "-"
+    },
+    {
+      "atS": 13.82,
+      "ms": 791,
+      "cpuMs": 677,
+      "before": "-"
+    },
+    {
+      "atS": 14.73,
+      "ms": 902,
+      "cpuMs": 526,
+      "before": "-"
+    },
+    {
+      "atS": 15.51,
+      "ms": 781,
+      "cpuMs": 940,
+      "before": "-"
+    },
+    {
+      "atS": 16.68,
+      "ms": 1170,
+      "cpuMs": 527,
+      "before": "-"
+    },
+    {
+      "atS": 17.45,
+      "ms": 775,
+      "cpuMs": 579,
+      "before": "-"
+    },
+    {
+      "atS": 18.28,
+      "ms": 825,
+      "cpuMs": 533,
+      "before": "-"
+    },
+    {
+      "atS": 19.03,
+      "ms": 757,
+      "cpuMs": 422,
+      "before": "-"
+    },
+    {
+      "atS": 19.79,
+      "ms": 752,
+      "cpuMs": 615,
+      "before": "-"
+    },
+    {
+      "atS": 20.65,
+      "ms": 862,
+      "cpuMs": 578,
+      "before": "-"
+    }
+  ],
+  "aimFps": 60,
+  "screenHz": 60,
+  "graphics": "high",
+  "antiAliasing": true,
+  "autoAdjust": "off",
+  "fpsPicked": 60,
+  "drawCalls": 58,
+  "triangles": 269060,
+  "trianglesMean": 189451,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "a670278 2026-12-30 11:58Z",
+  "dynamicResolution": false,
+  "warmMs": 3499
+}
