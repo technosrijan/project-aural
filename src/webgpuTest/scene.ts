@@ -153,6 +153,14 @@ export function paintTextures(): Uint8Array<ArrayBuffer>[] {
 }
 
 const SUN: [number, number, number] = [0.42, 0.78, 0.46];
+/** how heavy the painting can be made, in rounds of sums a pixel, and how many of them come together */
+export const MOST = 480, STEP = 8;
+/**
+ * The rounds themselves, the same words in both shader languages. Written out and not as a loop: browsers put guards of
+ * their own into a loop, each its own kind, and then those would be compared.
+ */
+export const rounds = (load: string): string => Array.from({ length: MOST / STEP }, (_, i) => `if (${load} > ${i * STEP}) { ${'v = v.yzx * (1.0 - v) * 3.9; '.repeat(STEP)}}`).join('\n  ');
+
 /** everything that changes from one picture to the next */
 export interface Frame { view: Mat; gunView: Mat; shadow: Mat; eye: [number, number, number]; sun: [number, number, number]; load: number; places: Mat[] }
 

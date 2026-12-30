@@ -1,7 +1,7 @@
 import { shortfall } from '../debug/shortfall';
 import { GlDraw } from './gl';
 import { GpuDraw } from './gpu';
-import { buildScene, frameAt, H, paintTextures, W } from './scene';
+import { buildScene, frameAt, H, MOST, paintTextures, STEP, W } from './scene';
 import { judge, type Lost, RULE, type WayId, WAYS } from './verdict';
 
 /**
@@ -119,10 +119,10 @@ async function run(): Promise<void> {
     if (Math.abs(rate - AIM) < off) { off = Math.abs(rate - AIM); best = load; }
     if (rate >= FEW && rate <= MANY) break;
     if (rate < FEW) lo = load; else hi = load;
-    load = hi && (lo || hi < 12) ? (lo + hi) / 2 : hi ? hi / 1.5 : lo * 1.5;
-    if (hi && hi - lo < 6) break;
+    load = hi && (lo || hi < 12) ? (lo + hi) / 2 : hi ? hi / 1.5 : Math.min(MOST, lo * 1.5);
+    if ((hi && hi - lo < STEP) || lo >= MOST) break;
   }
-  const loads = { game: Math.round(best), heavy: Math.round(best * 1.25 + 40) };
+  const loads = { game: Math.round(best), heavy: Math.min(MOST, Math.round(best * 1.25 + 40)) };
 
   const order: { id: WayId; heavy: boolean; round: number }[] = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let r = 0; r < ROUNDS + HEAVY_ROUNDS; r++) {

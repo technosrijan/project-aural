@@ -1,4 +1,4 @@
-import { type Frame, GUN_EYE, H, LAYERS, type Part, type Scene, SHADOW, SKY, STRIDE, TEX, W } from './scene';
+import { type Frame, GUN_EYE, H, LAYERS, type Part, rounds, type Scene, SHADOW, SKY, STRIDE, TEX, W } from './scene';
 
 /**
  * The scene through WebGL2, asked for in the same order as the game asks for it: the world and then the gun into one
@@ -29,7 +29,7 @@ vec3 lit(vec3 col, vec3 N, float lo) {
   vec3 light = vec3(2.1, 1.8, 1.4) * max(ndl * (1.0 - lo) + lo, 0.0) * sun + mix(vec3(0.16, 0.14, 0.12), vec3(0.3, 0.4, 0.62), N.y * 0.5 + 0.5) * (0.4 + 0.6 * vAo);
   // the rest of the game's painting, as plain sums: how many is what sets the load
   vec3 v = clamp(col, 0.05, 0.95);
-  for (int i = 0; i < uLoad; i++) v = v.yzx * (1.0 - v) * 3.9;
+  ${rounds('uLoad')}
   float far = length(vPos - uEye);
   return mix(col * light + (v - 0.5) * 0.0004, vec3(${SKY.join(', ')}), smoothstep(14.0, 80.0, far) * 0.85);
 }`;
