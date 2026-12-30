@@ -531,7 +531,7 @@ export interface WorldMesh {
   textures: Promise<boolean>;
   /** the lighter way of drawing the map, for phones short of time: `ready` builds its shaders in the background and says when they can be used (without it, they are used at once) */
   setLight(on: boolean, ready?: (probe: Mesh) => Promise<unknown>): Promise<void>;
-  /** drawn without samples: a leaf is there or not, pixel by pixel */
+  /** cleaner leaves wherever there are no samples (Graphics.edges) */
   setHardLeaves(on: boolean): void;
   /** how sharp far floors are (4, or 8 on Ultra), at once */
   setAnisotropy(n: number): void;
@@ -757,7 +757,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4): WorldMe
     gi.needsUpdate = true;
     return performance.now() - t0;
   });
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, setHardLeaves: (on: boolean) => { foliage.uCut.value = on ? 0.5 : 0.02; }, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, setHardLeaves: foliage.setHard, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

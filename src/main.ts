@@ -53,7 +53,7 @@ import { PerfLab } from './game/perfLab';
 import { type Way, WAYS, WaysTest } from './game/waysTest';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
-import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
+import { edgesOn, firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import { fullScreen } from './platform/fullscreen';
 import { FrameProbe } from './debug/frameProbe';
 import { DOING } from './debug/lossCause';
@@ -133,7 +133,10 @@ if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tu
 else tuning.render.fps ||= phoneFps;
 auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
 /** what the renderer is given: the pick itself, or as far below it as auto-adjust has gone */
-const lookNow = (): Graphics => (tuning.render.adjust && auto.level > levelOf(tuning.render) ? auto.graphics : lookOf(tuning.render, tuning.render.adjust));
+const EDGES_KEY = 'aural.edges';
+let newEdges = false;
+try { newEdges = localStorage.getItem(EDGES_KEY) === 'new'; } catch { /* private mode */ }
+const lookNow = (): Graphics => (newEdges ? edgesOn : (g: Graphics) => g)(tuning.render.adjust && auto.level > levelOf(tuning.render) ? auto.graphics : lookOf(tuning.render, tuning.render.adjust));
 // decided before anything is built, so only one set of the map's shaders is
 if (lookNow().light) world.setLight(true);
 let bakeMs = -1;
@@ -381,6 +384,8 @@ const panel = new SettingsScreen(tuning, {
   editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
   runBenchmark: () => { fromLobby(); startBench(60); },
   runCheck: () => { fromLobby(); void startLab(); },
+  edges: () => (newEdges ? 'new' : 'today'),
+  setEdges: (v) => { newEdges = v === 'new'; try { localStorage.setItem(EDGES_KEY, v); } catch { /* private mode */ } useAuto(); gfx.resize(); },
   runWays: () => { fromLobby(); void startWays(); },
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
@@ -673,7 +678,6 @@ const HIGH = LEVELS[0].g;
 async function lookWay(w: Way): Promise<void> {
   gfx.look = { ...HIGH, dynamicResolution: false, msaa: w.msaa, light: !!w.light, smooth: !w.msaa, edges: !!w.edges };
   gfx.msaaSamples = w.samples ?? 4; world.setHardLeaves(!!w.edges);
-  document.body.classList.toggle('lab-nohud', !!w.noHud);
   const ready = world.setLight(!!w.light, (m) => gfx.ready(m)); gfx.resize();
   await ready;
 }
@@ -691,19 +695,19 @@ async function startWays(): Promise<void> {
   // everything any of them draws with is built before the first
   for (const w of WAYS) { await lookWay(w); warmPlay(); }
   ways.start((results, startedAgain) => {
-    gfx.msaaSamples = 4; useAuto(); gfx.resize(); document.body.classList.remove('lab-nohud');
+    gfx.msaaSamples = 4; useAuto(); gfx.resize();
     bench.running = false;
     bench.restore(sim); startPractice();
     const r = { ways: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, aimFps: Math.round(auto.refresh / labEvery()), screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), standalone: isStandalone, startedAgain, results };
     (window as any).__aural.ways = r;
     const lost = (id: string) => (results as { id: string; lostPerMinute: number }[]).find((x) => x.id === id)!.lostPerMinute;
-    showFigures('Anti-aliasing test', `<p>Frames lost a minute on High: ${lost('aa')} with anti-aliasing, ${lost('offLight')} with it off.${lost('aa') < 6 ? ' That is next to none, so this run did not bring up what your matches do.' : ''} Copy the figures and send them on: they hold all ${results.length} ways.</p>`, r);
+    showFigures('Anti-aliasing test', `<p>Frames lost a minute on High: ${lost('aa')} with anti-aliasing, ${lost('edges')} with the new edges, ${lost('offLight')} with it off.${lost('aa') < 6 ? ' That is next to none, so this run did not bring up what your matches do.' : ''} Copy the figures and send them on: they hold all ${results.length} ways.</p>`, r);
   });
 }
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa || !!gfx.look.edges, ...(gfx.look.edges ? { edges: 'new' } : {}), autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
@@ -1459,7 +1463,7 @@ function frame(now: number): void {
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
-  if (ways.running) ways.drawn(() => gfx.render(vmPass));
+  if (ways.running) ways.drawn();
   const cpuMs = performance.now() - cpu0;
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);

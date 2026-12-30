@@ -286,7 +286,7 @@ export class GameRenderer {
 
   /** Call on resize / orientation change, or when `look` changes. Reallocates the render target if it has to. */
   resize(): void {
-    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? this.msaaSamples : 0;
+    const cssW = Math.max(1, vw()), cssH = Math.max(1, vh()), samples = this.look.msaa ? this.msaaSamples : this.fine && this.look.edges ? 4 : 0; // (the lobby keeps its samples)
     this.dpr = Math.min(window.devicePixelRatio || 1, this.fine ? this.fineDpr : this.look.maxDpr);
     this.width = Math.max(1, Math.round(cssW * this.dpr));
     this.height = Math.max(1, Math.round(cssH * this.dpr));
