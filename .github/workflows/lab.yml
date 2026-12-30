@@ -1,0 +1,49 @@
+name: Reload lab
+on:
+  push:
+    branches: ['lab/**']
+permissions:
+  contents: write
+jobs:
+  bake:
+    if: contains(github.event.head_commit.message, '[bake]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q bpy pillow numpy fonttools brotli && pip list | grep -i -E "bpy|numpy"
+      - run: sudo apt-get install -y -q libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 > /dev/null || true
+      - run: bash lab/job.sh
+      - if: always()
+        run: bash lab/push.sh lab-out /tmp/out
+        env: { TOKEN: '${{ github.token }}' }
+  check:
+    if: contains(github.event.head_commit.message, '[check]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: mkdir -p /tmp/chk; (npx tsc --noEmit > /tmp/chk/tsc.txt 2>&1 || true) & (npm test > /tmp/chk/unit.txt 2>&1 || true); wait
+      - run: bash lab/push.sh lab-check /tmp/chk
+        env: { TOKEN: '${{ github.token }}' }
+  shots:
+    if: contains(github.event.head_commit.message, '[shots]')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: { guns: ['10', '1', '8', '7'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npx vite build
+      - run: cp lab/shots.spec.ts tests/e2e/zz-shots.spec.ts && mkdir -p shots && npx playwright test tests/e2e/zz-shots.spec.ts --reporter=line 2>&1 | tee shots/log.txt; true
+        env: { GUNS: '${{ matrix.guns }}', TIMES: '.03,.07,.11,.15,.18,.22,.26,.3,.34,.42,.46,.5,.55,.6,.65,.7,.755,.8,.88,.95' }
+      - run: bash lab/push.sh "lab-shots-$(echo '${{ matrix.guns }}' | tr , -)" shots
+        env: { TOKEN: '${{ github.token }}' }
