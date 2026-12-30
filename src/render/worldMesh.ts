@@ -38,6 +38,7 @@ varying vec3 vGi;
 varying vec4 vFace;
 flat varying int vMat;
 flat varying int vTone;
+flat varying float vFaceId;
 void main() {
   vPos = position;
   vN = normal;
@@ -47,6 +48,9 @@ void main() {
   int am = int(aMat + 0.5);
   vMat = am & 31;
   vTone = am >> 5;
+  // a number for the face, kept beside its colour (the picture shows no alpha): where it changes, one surface ends and another begins
+  vec3 fid = fract(vec3(aFace.zw * 3.7 + normal.xy, normal.z + float(am) * 0.137) * vec3(7.31, 5.17, 3.73));
+  vFaceId = (1.0 + floor(fract(dot(fid, vec3(1.0, 1.7, 2.9))) * 230.0)) / 255.0;
   // pushed out along the normal a little so surfaces don't shadow themselves
   vSh = (uShadowM * vec4(position + normal * 0.07, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
@@ -158,6 +162,7 @@ varying vec3 vGi;
 varying vec4 vFace;
 flat varying int vMat;
 flat varying int vTone;
+flat varying float vFaceId;
 uniform vec3 uPal[8];
 // what each house paint lies on: brick, stone, panels (-1: the map's own wall), and how much that lifts it
 uniform float uToneL[8], uToneK[8];
@@ -386,7 +391,7 @@ void main() {
     // a lit sign: the glyphs glow in the sign's colour on a dark panel
     vec3 col = mix(vec3(0.05, 0.06, 0.07), tint * 2.2, t.r);
     float dist = length(vPos - cameraPosition);
-    gl_FragColor = vec4(mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85), 1.0);
+    gl_FragColor = vec4(mix(col, uFog, smoothstep(uFogNear, uFogFar, dist) * 0.85), vFaceId);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     return;
@@ -516,7 +521,7 @@ ${rugGlsl()}
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = max(vec3(0.0), mix(vec3(lum), col, 1.11)) * (0.80 + 0.34 * smoothstep(0.02, 0.6, lum));
   col = mix(col, uFog, smoothstep(uFogNear, uFogFar, viewD) * 0.85);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, vFaceId);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

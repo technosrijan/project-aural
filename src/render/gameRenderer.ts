@@ -32,15 +32,20 @@ const SMOOTH = (edge: string, also: string): string => `
  * Slanted edges put right without any samples, the way FXAA 3.11 does at its best quality (Timothy Lottes): where the light
  * jumps, the edge is followed both ways to where its step ends, and the pixel is read a little to the side, by as much as the
  * edge covers it there. Only pixels on an edge pay for the walk, and only they change: all else stays as sharp as it was.
+ * What is painted on a surface is no edge: the map writes a number for each face into the picture's alpha (worldMesh.ts), and
+ * inside one face nothing is touched, just as samples would leave it.
  * Sets `slant` on those.
  */
 const EDGES = `
   #define LUM(c) sqrt(dot((c).rgb, vec3(0.299, 0.587, 0.114)))
   #define AT(p) LUM(textureLod(map, p, 0.0))
   float lM = LUM(sampledDiffuseColor);
-  float lN = AT(vMapUv + vec2(0.0, uTexel.y)), lS = AT(vMapUv - vec2(0.0, uTexel.y)), lE = AT(vMapUv + vec2(uTexel.x, 0.0)), lW = AT(vMapUv - vec2(uTexel.x, 0.0));
+  vec4 cN = textureLod(map, vMapUv + vec2(0.0, uTexel.y), 0.0), cS = textureLod(map, vMapUv - vec2(0.0, uTexel.y), 0.0);
+  vec4 cE = textureLod(map, vMapUv + vec2(uTexel.x, 0.0), 0.0), cW = textureLod(map, vMapUv - vec2(uTexel.x, 0.0), 0.0);
+  float lN = LUM(cN), lS = LUM(cS), lE = LUM(cE), lW = LUM(cW), face = sampledDiffuseColor.a;
+  bool inside = face < 0.95 && all(lessThan(abs(vec4(cN.a, cS.a, cE.a, cW.a) - face), vec4(0.002)));
   float top = max(lM, max(max(lN, lS), max(lE, lW))), low = min(lM, min(min(lN, lS), min(lE, lW))), range = top - low;
-  if (range > max(0.045, top * 0.125)) {
+  if (!inside && range > max(0.045, top * 0.125)) {
     float lNW = AT(vMapUv + vec2(-uTexel.x, uTexel.y)), lNE = AT(vMapUv + uTexel), lSW = AT(vMapUv - uTexel), lSE = AT(vMapUv + vec2(uTexel.x, -uTexel.y));
     float level = abs(lNW + lSW - 2.0 * lW) + 2.0 * abs(lN + lS - 2.0 * lM) + abs(lNE + lSE - 2.0 * lE);
     float upright = abs(lNW + lNE - 2.0 * lN) + 2.0 * abs(lW + lE - 2.0 * lM) + abs(lSW + lSE - 2.0 * lS);
