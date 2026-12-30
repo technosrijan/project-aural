@@ -165,9 +165,9 @@ async function run(): Promise<void> {
   };
   const rate = (dt: number[]) => (60000 * shortfall(dt, dt.map(() => target)).missed) / Math.max(1, sum(dt));
 
-  // the phone wakes up and warms up first, and then it has to lose about what the game loses (the middle one of three goes, so one bad moment doesn't): if it doesn't, both sides get more pixels
-  note.textContent = 'Warming up'; await stretch('gl', 0, PART_S * 1.2); await stretch('gpu', 0, PART_S * 0.6); const tries: string[] = [];
-  for (let i = 0; i < 4; i++) { note.textContent = 'Finding the weight that WebGL loses frames at'; const m: number[] = []; for (let k = 0; k < 3; k++) m.push(rate((await stretch('gl', (i * 3 + k) * 4.5, PART_S * 0.8)).dt)); const x = middle(m); tries.push(`${env.weight.toFixed(2)}:${Math.round(x)}`); if (x >= 30 || i === 3) break; env.heavier(1.2); await rest(300); }
+  // the phone wakes up and warms up first, and then it has to lose about what the game loses (the middle one of three goes, so one bad moment doesn't decide it; WebGPU gets the same warm-up): if it doesn't, both sides get more pixels
+  note.textContent = 'Warming up'; await stretch('gl', 0, PART_S * 1.2); await stretch('gpu', 0, PART_S * 0.6); const tries: string[] = [], early: number[] = [];
+  for (let i = 0; i < 4; i++) { note.textContent = 'Finding the weight that WebGL loses frames at'; const m: number[] = []; for (let k = 0; k < 3; k++) { m.push(rate((await stretch('gl', (i * 3 + k) * 4.5, PART_S * 0.8)).dt)); early.push(Math.round(rate((await stretch('gpu', (i * 3 + k) * 4.5, PART_S * 0.8)).dt))); } const x = middle(m); tries.push(`${env.weight.toFixed(2)}:${Math.round(x)}`); if (x >= 30 || i === 3) break; env.heavier(1.2); await rest(300); }
 
   const got = { gl: { dt: [] as number[], js: [] as number[], lost: [] as number[] }, gpu: { dt: [] as number[], js: [] as number[], lost: [] as number[] } };
   for (let r = 0; r < ROUNDS && !gpu.trouble; r++) for (const w of (r % 2 ? ['gpu', 'gl'] : ['gl', 'gpu']) as Way[]) {
@@ -184,7 +184,7 @@ async function run(): Promise<void> {
   const figure = (w: Way, done: number[]) => { const g = got[w]; return { lostPerMinute: +middle(g.lost).toFixed(1), inAll: +(sum(g.lost) / g.lost.length).toFixed(1), byRound: g.lost.map((x) => Math.round(x)).join(' '), 'frameMs p95 p99 max': [pct(g.dt, 0.95), pct(g.dt, 0.99), pct(g.dt, 1)], 'codeMs p50 p95': [pct(g.js, 0.5), pct(g.js, 0.95)], 'doneMs p50 p95': [pct(done, 0.5), pct(done, 0.95)], pictureMs: flatOut[w] }; };
   const gl = figure('gl', glDone), g2 = figure('gpu', gpuDone);
   const v = judgeTrial({ gl: got.gl.lost, gpu: got.gpu.lost, glCode: gl['codeMs p50 p95'][0], gpuCode: g2['codeMs p50 p95'][0], glDone: gl['doneMs p50 p95'][1], gpuDone: g2['doneMs p50 p95'][1], glMid: gl['doneMs p50 p95'][0], gpuMid: g2['doneMs p50 p95'][0], same: alike });
-  const report = { test: 'hanabi through WebGPU', build: __BUILD_ID__, answer: v.answer, why: v.why, webgl: gl, webgpu: g2, 'pictures apart mean far%': same.map((d) => `${d.mean} ${d.farPct}`), picture: `${gfx.width}x${gfx.height}`, weight: +env.weight.toFixed(2), tries: tries.join(' '), screen: { refreshMs: refresh, every, window: `${innerWidth}x${innerHeight}` }, draws: gpu.draws, triangles: Math.round(gpu.triangles), leftOut: [...gpu.missed], restarts, rule: TRIAL_RULE, agent: navigator.userAgent };
+  const report = { test: 'hanabi through WebGPU', build: __BUILD_ID__, answer: v.answer, why: v.why, webgl: gl, webgpu: g2, 'pictures apart mean far%': same.map((d) => `${d.mean} ${d.farPct}`), picture: `${gfx.width}x${gfx.height}`, weight: +env.weight.toFixed(2), tries: tries.join(' '), 'webgpu while warming up': early.join(' '), screen: { refreshMs: refresh, every, window: `${innerWidth}x${innerHeight}` }, draws: gpu.draws, triangles: Math.round(gpu.triangles), leftOut: [...gpu.missed], restarts, rule: TRIAL_RULE, agent: navigator.userAgent };
   (window as Any).__trial = report;
   const result = () => {
     main.innerHTML = `<p class="big">${{ 'WebGPU wins': 'WebGPU wins on Hanabi', 'drop it': 'Not worth it: High stays as it is', 'no answer': 'No answer from this run' }[v.answer]}</p><p>${esc(v.why)}</p>
