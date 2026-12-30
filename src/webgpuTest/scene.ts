@@ -153,14 +153,18 @@ export function paintTextures(): Uint8Array<ArrayBuffer>[] {
 }
 
 const SUN: [number, number, number] = [0.42, 0.78, 0.46];
-/** how heavy the painting can be made, in rounds of sums a pixel, and how many of them come together */
-const Q = new URLSearchParams(globalThis.location?.search);
-export const MOST = Number(Q.get('most')) || 480, STEP = Number(Q.get('step')) || 8;
+/** how heavy the painting can be made, in rounds of sums a pixel, and the smallest step */
+export const MOST = 960, STEP = 8;
+const BIG = 48;
 /**
- * The rounds themselves, the same words in both shader languages. Written out and not as a loop: browsers put guards of
- * their own into a loop, each its own kind, and then those would be compared.
+ * The rounds themselves, the same words in both shader languages: big helpings and then small ones. Written out and not as
+ * a loop: browsers put guards of their own into a loop, each its own kind, and then those would be compared. (Each number
+ * stays between 0 and 1 and never settles.)
  */
-export const rounds = (load: string): string => Q.get('kind') === 'loop' ? `for (${load[0] === 'E' ? 'var k' : 'int k'} = 0; k < ${load}; k++) { v = v.yzx * (1.0 - v) * 3.9; }` : Q.get('kind') === 'mix' ? Array.from({ length: MOST / STEP }, (_, i) => `v = mix(v, ${'g('.repeat(STEP)}v${')'.repeat(STEP)}, step(${i * STEP}.5, float(${load})));`).join('\n') : Array.from({ length: MOST / STEP }, (_, i) => `if (${load} > ${i * STEP}) { ${'v = v.yzx * (1.0 - v) * 3.9; '.repeat(STEP)}}`).join('\n  ');
+export const rounds = (load: string): string => {
+  const one = 'v = (v * (1.0 - v) * 3.9).yzx; ', big = Array.from({ length: MOST / BIG }, (_, i) => `if (${load} >= ${(i + 1) * BIG}) { ${one.repeat(BIG)}}`);
+  return [...big, ...Array.from({ length: BIG / STEP - 1 }, (_, i) => `if (${load} % ${BIG} >= ${(i + 1) * STEP}) { ${one.repeat(STEP)}}`)].join('\n  ');
+};
 
 /** everything that changes from one picture to the next */
 export interface Frame { view: Mat; gunView: Mat; shadow: Mat; eye: [number, number, number]; sun: [number, number, number]; load: number; places: Mat[] }
