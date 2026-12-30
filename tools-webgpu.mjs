@@ -24,10 +24,12 @@ const go = (u) => open('http://localhost:4173/project-aural/' + u);
 mkdirSync('/tmp/shots', { recursive: true });
 const save = (n, d) => writeFileSync(`/tmp/shots/${MODE}-${n}`, Buffer.from(d.split(',')[1], 'base64'));
 try {
-  await go('?map=hanabi&bench=ask&part=2'); if (MODE !== 'chrome') await size(852, 393);
-  await until("return !!(window.__aural&&window.__aural.ask)", 330000); say('ask', JSON.stringify(await js('return window.__aural.ask'))); save('ask.png', 'x,' + await picture());
-  // the same moment drawn with and without a marker behind it
-  say('same', JSON.stringify(await run(`const a=window.__aural,g=a.gfx,gl=g.renderer.getContext();const px=(m)=>{g.render(g.lastOverlay);let s;if(m){s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();gl.getSyncParameter(s,gl.SYNC_STATUS);}gl.bindFramebuffer(gl.FRAMEBUFFER,null);const p=new Uint8Array(g.width*g.height*4);gl.readPixels(0,0,g.width,g.height,gl.RGBA,gl.UNSIGNED_BYTE,p);if(s)gl.deleteSync(s);return p;};const x=px(0),y=px(1);let n=0,l=0;for(let i=0;i<x.length;i++){if(x[i]!==y[i])n++;if(x[i]>40)l++;}return {differ:n,lit:l/x.length,lost:gl.isContextLost(),err:gl.getError(),w:g.width,h:g.height}`)));
+  // is it the machine that goes down to 30 a second after a while? A page with nothing on it, and then the game with nothing of the check
+  const COUNT = (n) => `window.__c=[];let n=0,t0=performance.now();const f=(t)=>{n++;if(t-t0>=5000){window.__c.push(Math.round(n*1000/(t-t0)));n=0;t0=t;}if(window.__c.length<${n})requestAnimationFrame(f);};requestAnimationFrame(f);`;
+  if (MODE === 'safari1') { await go('credits-none.html'); await js(COUNT(24)); await until('return window.__c.length>=24', 200000); say('blank page fps per 5 s', await js("return window.__c.join(' ')")); }
+  await go('?map=hanabi'); if (MODE !== 'chrome') await size(852, 393); await js(COUNT(20)); await until('return window.__c.length>=20', 200000); say('lobby fps per 5 s', await js("return window.__c.join(' ')"));
+  await go('?map=hanabi&bench=ask&part=1'); await until("return !!(window.__aural&&window.__aural.ask)", 330000); say('byRound', await js("return window.__aural.ask.results.map(r=>r.id+': '+r.byRound).join(' | ')"));
+  say('same', JSON.stringify(await run(`const a=window.__aural,g=a.gfx,gl=g.renderer.getContext();const px=(m)=>{g.render(g.lastOverlay);let s;if(m){s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();gl.getSyncParameter(s,gl.SYNC_STATUS);}gl.bindFramebuffer(gl.FRAMEBUFFER,null);const p=new Uint8Array(g.width*g.height*4);gl.readPixels(0,0,g.width,g.height,gl.RGBA,gl.UNSIGNED_BYTE,p);if(s)gl.deleteSync(s);return p;};const out=[];for(let k=0;k<6;k++){const x=px(0),y=px(0),z=px(1);let n=0,m=0;for(let i=0;i<x.length;i++){if(x[i]!==y[i])n++;if(x[i]!==z[i])m++;}out.push(n+'/'+m);}return {plainAgain_withMarker:out.join(' ')}`)));
 } catch (e) { say('ERR', e.message); }
 try { await end(); } catch {}
 process.exit(0);
