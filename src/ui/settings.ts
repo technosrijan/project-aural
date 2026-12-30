@@ -477,9 +477,9 @@ export class SettingsScreen {
         rows: [
           nowRow, qualityRow, fpsRow,
           { kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', desc: 'Smooth edges. Off gives the phone less to draw.', paths: ['render.msaa'], after: drawn },
+          { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
           { kind: 'seg', id: 'edges', label: 'Edges', desc: 'On trial. New smooths edges a lighter way, to win back lost frames on High. Play a little on each and keep the one you like.', paths: [],
             when: () => t.render.msaa && t.render.maxDpr <= 2, options: [{ v: 'today', label: 'Today' }, { v: 'new', label: 'New' }], get: () => h.edges(), set: (v) => h.setEdges(v as 'today' | 'new') },
-          { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
           { kind: 'toggle', id: 'gun', label: 'Show your gun', desc: 'Hide it for a clearer view; you still see sights when aiming.', paths: ['feel.viewmodel'] },
