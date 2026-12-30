@@ -379,9 +379,9 @@ const panel = new SettingsScreen(tuning, {
   requestGyro: () => controls.requestGyro(),
   // from the lobby, Done comes back here; in a match, back to the fight
   editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
-  runBenchmark: () => startBench(60),
-  runCheck: () => startLab(),
-  runWays: () => startWays(),
+  runBenchmark: () => { fromLobby(); startBench(60); },
+  runCheck: () => { fromLobby(); void startLab(); },
+  runWays: () => { fromLobby(); void startWays(); },
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
@@ -665,6 +665,9 @@ async function startLab(): Promise<void> {
   });
 }
 
+/** a check picked in Settings over the lobby: the lobby goes first, or it runs unseen and never ends */
+function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
+
 /** The anti-aliasing test (game/waysTest.ts): High's picture, whatever is picked, in several ways in turns. */
 const HIGH = LEVELS[0].g;
 async function lookWay(w: Way): Promise<void> {
@@ -676,6 +679,7 @@ async function lookWay(w: Way): Promise<void> {
 }
 const ways = new WaysTest({ gfx, look: lookWay, place: (round) => { bench.elapsed = 0; bench.toStart(sim, 1 + round * 3); } }, Number(params.get('part')) || 5);
 async function startWays(): Promise<void> {
+  if (net) { matchHud.showBanner(performance.now(), 'NOT WITH FRIENDS', 'Leave the friends room first, then run the test', 'info', 5000); return; }
   if (sim.match) startPractice();
   // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
   clearPlay(); world.sharpen();

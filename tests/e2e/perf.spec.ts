@@ -71,3 +71,15 @@ test('anti-aliasing test: plays by itself, draws High in every way, and leaves t
   await page.screenshot({ path: 'test-results/screens/aa-test.png' });
   expect(errors).toEqual([]);
 });
+
+test('anti-aliasing test: started from Settings in the lobby, the lobby goes and it plays by itself', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('./?part=0.2');
+  await page.waitForFunction(() => { const a = (window as any).__aural; return a?.ready && document.body.dataset.base === 'lobby' && a.texturesReady(); }, null, { timeout: 120_000 });
+  await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
+  await page.locator('.st-cat[data-cat=performance]').click();
+  await page.locator('.st-row[data-id=ways] button').click();
+  await page.waitForFunction(() => { const a = (window as any).__aural; return document.body.dataset.base === 'play' && a.sim.match?.kind === 'tdm'; }, null, { timeout: 60_000 });
+  const n = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
+  await page.waitForFunction((k) => (window as any).__aural.stats.totalFrames > k + 3, n, { timeout: 60_000 }); // it draws, so it counts
+});
