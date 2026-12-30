@@ -165,9 +165,9 @@ async function run(): Promise<void> {
   };
   const rate = (dt: number[]) => (60000 * shortfall(dt, dt.map(() => target)).missed) / Math.max(1, sum(dt));
 
-  // the phone wakes up and warms up first, and then it has to lose about what the game loses: if it doesn't, both sides get more pixels
+  // the phone wakes up and warms up first, and then it has to lose about what the game loses (the middle one of three goes, so one bad moment doesn't): if it doesn't, both sides get more pixels
   note.textContent = 'Warming up'; await stretch('gl', 0, PART_S * 1.2); await stretch('gpu', 0, PART_S * 0.6); const tries: string[] = [];
-  for (let i = 0; i < 4; i++) { note.textContent = 'Finding the weight that WebGL loses frames at'; const s = await stretch('gl', i * 5, PART_S * 1.3), x = rate(s.dt); tries.push(`${env.weight.toFixed(2)}:${Math.round(x)}`); if (x >= 35 || i === 3) break; env.heavier(1.2); await rest(300); }
+  for (let i = 0; i < 4; i++) { note.textContent = 'Finding the weight that WebGL loses frames at'; const m: number[] = []; for (let k = 0; k < 3; k++) m.push(rate((await stretch('gl', (i * 3 + k) * 4.5, PART_S * 0.8)).dt)); const x = middle(m); tries.push(`${env.weight.toFixed(2)}:${Math.round(x)}`); if (x >= 30 || i === 3) break; env.heavier(1.2); await rest(300); }
 
   const got = { gl: { dt: [] as number[], js: [] as number[], lost: [] as number[] }, gpu: { dt: [] as number[], js: [] as number[], lost: [] as number[] } };
   for (let r = 0; r < ROUNDS && !gpu.trouble; r++) for (const w of (r % 2 ? ['gpu', 'gl'] : ['gl', 'gpu']) as Way[]) {
