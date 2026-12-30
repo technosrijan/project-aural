@@ -4,7 +4,7 @@
  * moment can be drawn or tested on its own.
  */
 import type { Key, HandKey, Reload, Space, GunKey } from '../arsenal/reloads';
-import { elbowOf, straight } from './forearm';
+import { ELBOW, elbowOf, straight } from './forearm';
 import { at, blend, closeOn, euler, inv, mul, mulQ, POSE, POSES, slerp, type Pose, type PoseName, type Q4, type Rigid, type V3 } from './handPose';
 
 const D = Math.PI / 180;
@@ -43,7 +43,7 @@ function rigid(k: { t: number; f?: 1 | 2 }[], u: number, v: (i: number) => Rigid
 /** what a gun brings to its reload: where its hands rest, in the hand's own space (handPose.ts), and how they are shut there */
 export interface Holds { l: Rigid; r: Rigid; lPose: Pose; rPose: Pose; /** which way each comes off the gun, and back onto it (m) */ lOff: V3; rOff: V3; /** both hands on a pistol: the arms come from the corners */ pistol: boolean }
 
-export interface HandNow { m: Rigid; pose: Pose; /** still exactly where it holds the gun */ rest: boolean; /** 0 on its grip to 1 well away from it (forearm.ts) */ off: number }
+export interface HandNow { m: Rigid; pose: Pose; /** still exactly where it holds the gun */ rest: boolean; /** 0 on its grip to 1 well away from it (forearm.ts) */ off: number; /** its elbow, in front of the eye */ elbow: V3 }
 export interface ReloadNow {
   /** added to the gun's own place and turn (radians) */
   gun: number[];
@@ -64,7 +64,7 @@ export class Player {
   private readonly poses: { l: Pose[]; r: Pose[] };
   /** where parts that are out of sight will turn up */
   private readonly soon = new Map<string, Rigid>();
-  private readonly out: ReloadNow = { gun: [], parts: new Map(), l: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0 }, r: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0 }, loose: [] };
+  private readonly out: ReloadNow = { gun: [], parts: new Map(), l: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0, elbow: ELBOW.l }, r: { m: HOME, pose: new Float64Array(POSE), rest: true, off: 0, elbow: ELBOW.r }, loose: [] };
   /** fingers already shut on something: the same magazine is taken the same way in every reload of its gun */
   private static readonly shut = new Map<string, Pose>();
 
@@ -111,7 +111,7 @@ export class Player {
       const up = d.under?.[name]; if (up) { const a = o.parts.get(up), b = o.parts.get(name); o.parts.set(name, a && b ? mul(a, b) : null); }
     }
     const space = (on: Space | undefined, hand?: Rigid): Rigid => (on === 'cam' ? eye : on === 'left' ? hand! : !on || on === 'gun' || on === 'rest' ? HOME : o.parts.get(on) ?? this.soon.get(on) ?? HOME);
-    const hand = (k: HandKey[] | undefined, poses: Pose[], h: HandNow, home: Rigid, shut: Pose, off: V3, right: boolean): void => {
+    const hand = (k: HandKey[] | undefined, poses: Pose[], h: HandNow, home: Rigid, shut: Pose, off: V3): void => {
       if (!k?.length) { h.m = home; h.rest = true; h.off = 0; h.pose.set(shut); return; }
       const [i, s] = find(k, u), j = Math.min(i + 1, k.length - 1);
       h.rest = k[i].on === 'rest' && k[j].on === 'rest';
@@ -119,7 +119,7 @@ export class Player {
         if (k[n].on === 'rest') return home;
         const m = mul(space(k[n].on), k[n].home ? home : this.own(k[n])), roll = k[n].roll;
         // on its way, a hand simply lies straight on its forearm
-        return roll === undefined ? m : { p: m.p, q: mulQ(eye.q, straight(at(gun, m.p), elbowOf(right, this.holds.pistol), roll)) };
+        return roll === undefined ? m : { p: m.p, q: mulQ(eye.q, straight(at(gun, m.p), h.elbow, roll)) };
       });
       const leaves = k[i].on === 'rest', comes = k[j].on === 'rest', a0 = leaves || k[i].home ? 0 : 1, a1 = comes || k[j].home ? 0 : 1, sm = s * s * (3 - 2 * s);
       h.off = a0 + (a1 - a0) * sm;
@@ -134,8 +134,16 @@ export class Player {
       // between its grip and anything else a hand goes half shut, never spread
       if (a0 !== a1) blend(h.pose, POSES.loose, Math.min(1, 7 * s * (1 - s)), h.pose);
     };
-    hand(d.left, this.poses.l, o.l, this.holds.l, this.holds.lPose, this.holds.lOff, false);
-    hand(d.right, this.poses.r, o.r, this.holds.r, this.holds.rPose, this.holds.rOff, true);
+    o.l.elbow = elbowOf(false, this.holds.pistol); o.r.elbow = elbowOf(true, this.holds.pistol);
+    let out = 0;
+    if (d.elbow) {
+      const e = numbers(d.elbow, u, 3, (i, c) => d.elbow![i].p?.[c] ?? 0), far = Math.max(...d.elbow.map((k) => Math.hypot(...(k.p ?? [0, 0, 0]))));
+      o.r.elbow = [o.r.elbow[0] + e[0], o.r.elbow[1] + e[1], o.r.elbow[2] + e[2]]; out = Math.min(1, Math.hypot(...e) / far);
+    }
+    hand(d.left, this.poses.l, o.l, this.holds.l, this.holds.lPose, this.holds.lOff);
+    hand(d.right, this.poses.r, o.r, this.holds.r, this.holds.rPose, this.holds.rOff);
+    // a hand still on its grip, its arm swung out: the wrist gives
+    if (out > 0) { o.r.off = Math.max(o.r.off, out); o.r.rest = false; }
     o.loose.length = 0;
     for (const l of d.loose ?? []) {
       const k = l.keys, [i] = find(k, u);
@@ -149,7 +157,7 @@ export class Player {
 }
 /** a moment kept, to ease out of (a reload that skips ahead to its end, or is followed at once by the next) */
 export function keep(n: ReloadNow): ReloadNow {
-  const h = (x: HandNow): HandNow => ({ m: { p: [...x.m.p], q: [...x.m.q] }, pose: Float64Array.from(x.pose), rest: x.rest, off: x.off });
+  const h = (x: HandNow): HandNow => ({ m: { p: [...x.m.p], q: [...x.m.q] }, pose: Float64Array.from(x.pose), rest: x.rest, off: x.off, elbow: [...x.elbow] });
   return { gun: [...n.gun], parts: new Map([...n.parts].map(([k, m]) => [k, m && { p: [...m.p], q: [...m.q] }] as const)), l: h(n.l), r: h(n.r), loose: [] };
 }
 /** Brings a moment part of the way (w: 1 all of it) back to one kept. */
@@ -158,7 +166,7 @@ export function easeFrom(n: ReloadNow, was: ReloadNow, w: number): void {
   for (const [k, m] of n.parts) { const o = was.parts.get(k); if (m && o) n.parts.set(k, mix(m, o)); }
   for (const [h, o] of [[n.l, was.l], [n.r, was.r]] as const) {
     if (h.rest && o.rest) continue;
-    h.m = mix(h.m, o.m); h.rest = false; h.off += (o.off - h.off) * w; blend(h.pose, o.pose, w, h.pose);
+    h.m = mix(h.m, o.m); h.rest = false; h.off += (o.off - h.off) * w; h.elbow = [0, 1, 2].map((c) => h.elbow[c] + (o.elbow[c] - h.elbow[c]) * w) as V3; blend(h.pose, o.pose, w, h.pose);
   }
 }
 /** Something let go s seconds ago, tumbling about c, in front of the eye; null once it is far below the picture. */
