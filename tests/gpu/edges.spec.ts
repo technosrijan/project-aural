@@ -5,7 +5,7 @@ for (const map of ['hanabi', 'jantar', 'taj']) test(`edges, ${map}`, async ({ pa
   page.on('pageerror', (e) => console.log('PAINT ERR', e.message)); page.on('console', (m) => { if (m.type() === 'error') console.log('PAINT CON', m.text().slice(0, 600)); });
   await page.goto(`./?autostart=match&mode=tdm&size=5&map=${map}`);
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.stats.totalFrames > 5 && a.bakeMs() >= 0 && a.texturesReady() && a.bots().agents; }, null, { timeout: 120_000 });
-  await page.waitForTimeout(9000);
+  await page.waitForTimeout(9000); await page.evaluate(() => { let d = 3; Object.defineProperty(window, 'devicePixelRatio', { get: () => d }); (window as any).__dpr = (n: number) => { d = n; }; });
   const r = await page.evaluate(async () => {
     const a = (window as any).__aural, g = a.gfx, gl = g.renderer.getContext() as WebGL2RenderingContext, out: string[] = [], shots: Record<string, string> = {};
     a.sim.you.godMode = true; a.sim.match.phaseEnd = a.sim.tick + 1e6; let fol: any; g.scene.traverse((o: any) => { if (o.name === 'foliage') fol = o; });
@@ -27,7 +27,7 @@ for (const map of ['hanabi', 'jantar', 'taj']) test(`edges, ${map}`, async ({ pa
       const step = (cam.fov * Math.PI / 180) * (W / H) / W * 0.2, off: Record<string, Float32Array[]> = {};
       for (let s = 0; s < 6; s++) {
         cam.rotation.y = rx + s * step; cam.updateMatrixWorld();
-        set('today', 0, 2 * K); g.render(ov); const big = read(), BW = g.width, ref = new Float32Array(W * H);
+        (window as any).__dpr(2 * K); set('today', 0, 2 * K); g.render(ov); const big = read(), BW = g.width; (window as any).__dpr(3); const ref = new Float32Array(W * H);
         const px = (p: Uint8Array, i: number) => 0.3 * lin[p[i]] + 0.59 * lin[p[i + 1]] + 0.11 * lin[p[i + 2]];
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let t = 0; for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) t += px(big, ((y * K + j) * BW + x * K + i) * 4); ref[y * W + x] = sr(t / (K * K)); }
         for (const n of names) { set(n, 0); g.render(ov); const p = read(), d = new Float32Array(W * H); for (let i = 0; i < d.length; i++) d[i] = sr(px(p, i * 4)) - ref[i]; (off[n] ??= []).push(d); }
