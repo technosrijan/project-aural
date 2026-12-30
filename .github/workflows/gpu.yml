@@ -1,0 +1,29 @@
+name: WebGPU test page in Safari on a Mac
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  gpu:
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: sudo safaridriver --enable
+      - run: |
+          npx vite preview --port 4173 &
+          sleep 3
+          node tools-webgpu.mjs
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cd /tmp/shots
+          SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
+          git init -q -b "$SHOTS"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch none; git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
