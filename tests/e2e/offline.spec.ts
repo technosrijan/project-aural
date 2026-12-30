@@ -9,10 +9,20 @@ const built = (dir = DIST): string[] => readdirSync(dir).flatMap((f) => { const 
 const saved = (): Set<string> => new Set([...readFileSync(join(DIST, 'sw.js'), 'utf8').matchAll(/url:"([^"]+)"/g)].map((m) => m[1]));
 
 /** Files the game itself never asks for: iOS and the browser keep these on their own, or nobody but us reads them. */
-const NOT_NEEDED = [/^sw\.js$/, /^workbox-\w+\.js$/, /\.map$/, /^brand\/launch-/, /^fonts\/OFL/, /^guns\/bake\.json$/];
+const TEST_PAGE = /^(?:assets\/)?webgpu-?test\b/, NOT_NEEDED = [/^sw\.js$/, /^workbox-\w+\.js$/, /\.map$/, /^brand\/launch-/, /^fonts\/OFL/, /^guns\/bake\.json$/, TEST_PAGE];
+
+test('the WebGPU test page says so where a browser has no WebGPU', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined }));
+  await page.goto('./webgpu-test.html');
+  await expect(page.locator('li')).toHaveCount(3);
+  await page.locator('#go').click();
+  await expect(page.locator('h1')).toHaveText('No WebGPU in this browser');
+});
 
 test('offline: every file of the build is saved on the phone', () => {
   const have = saved(), files = built();
+  // the WebGPU test is a page of its own, and none of it goes with the game
+  expect(files.filter((f) => TEST_PAGE.test(f)).length).toBeGreaterThan(1); expect([...have].filter((f) => TEST_PAGE.test(f))).toEqual([]);
   expect(files.filter((f) => !have.has(f) && !NOT_NEEDED.some((n) => n.test(f)))).toEqual([]);
   for (const m of MAP_LIST) for (const what of [`^maps/${m.id}-.+\\.js$`, `^maps/${m.id}\\.webp$`, `^assets/light-${m.id}-`, `^assets/sky-${m.id}-`]) {
     expect([...have].filter((f) => new RegExp(what).test(f)), `${m.name}: ${what}`).toHaveLength(1);

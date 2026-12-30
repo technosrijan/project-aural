@@ -62,6 +62,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2,bin}'],
         // Beware 'maps/*/**' here: it also leaves out maps/<name>.js, and without its map the game stops while loading.
         globIgnores: ['icons/*512*'],
+        // a page of its own, built after the game (vite.webgpu-test.config.ts) and never saved: always fetched
+        navigateFallbackDenylist: [/webgpu-test/],
         // the sharp textures are asked for with their fingerprint (?v=)
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         // names that carry their content's own hash never need fetching twice
