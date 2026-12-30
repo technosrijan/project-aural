@@ -87,9 +87,9 @@ export function buildScene(): Scene {
     const at = (lx: number, ly: number, lz: number, hx: number, hy: number, hz: number, layer: number, ao = 1) => B.box(x + lx * c + lz * s, ly, z - lx * s + lz * c, hx, hy, hz, layer, ao, yaw);
     at(0, t / 2, 0, w, t / 2, d, h % 3 ? 0 : 2, 0.95);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 28; i++) { const u = (i + 0.5) / 28 * 2 - 1; at(side * (w + 0.04), t / 2, u * d, 0.04, t / 2, d / 31, 1, 0.9); at(u * w, t / 2, side * (d + 0.04), w / 31, t / 2, 0.04, 1, 0.9); }
+      for (let i = 0; i < 22; i++) { const u = (i + 0.5) / 22 * 2 - 1; at(side * (w + 0.04), t / 2, u * d, 0.04, t / 2, d / 24, 1, 0.9); at(u * w, t / 2, side * (d + 0.04), w / 24, t / 2, 0.04, 1, 0.9); }
       for (let i = 0; i < 12; i++) for (let f = 0; f < 2; f++) { at(side * (w + 0.12), 1.4 + f * 1.8, (i / 11 - 0.5) * d, 0.03, 0.55, 0.025, 3, 0.8); at((i / 11 - 0.5) * w, 1.4 + f * 1.8, side * (d + 0.12), 0.025, 0.55, 0.03, 3, 0.8); }
-      for (let i = 0; i < 20; i++) for (let j = 0; j < 6; j++) at(side * (j + 0.5) / 6 * (w + 0.7), t + 0.12 + (1 - (j + 0.5) / 6) * 1.5, ((i + 0.5) / 20 * 2 - 1) * (d + 0.5), 0.32, 0.07, 0.11, 3, 0.95);
+      for (let i = 0; i < 18; i++) for (let j = 0; j < 6; j++) at(side * (j + 0.5) / 6 * (w + 0.7), t + 0.12 + (1 - (j + 0.5) / 6) * 1.5, ((i + 0.5) / 18 * 2 - 1) * (d + 0.5), 0.32, 0.07, 0.11, 3, 0.95);
     }
   });
   // trees and hedges: cards cut out by the leaf painting, many deep

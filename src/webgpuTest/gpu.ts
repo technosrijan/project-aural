@@ -113,14 +113,20 @@ export class GpuDraw {
     const adapter = await nav.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('no WebGPU chip');
     const device = await adapter.requestDevice();
-    device.pushErrorScope('validation');
-    const g = new GpuDraw(device, adapter, canvas, scene, mips, first);
-    const e = await device.popErrorScope(); if (e) throw new Error(`WebGPU: ${e.message}`);
-    await device.queue.onSubmittedWorkDone();
-    return g;
+    // a picture that never leaves the chip, where the browser has those; an ordinary one, thrown away, where that fails
+    const onChip = (globalThis as { GPUTextureUsage?: { TRANSIENT_ATTACHMENT?: number } }).GPUTextureUsage?.TRANSIENT_ATTACHMENT ?? 0;
+    for (const flag of onChip ? [onChip, 0] : [0]) {
+      device.pushErrorScope('validation');
+      const g = new GpuDraw(device, adapter, canvas, scene, mips, first, flag); g.draw(first, 'discard');
+      const e = await device.popErrorScope(); if (e && flag) continue;
+      if (e) throw new Error(`WebGPU: ${e.message}`);
+      await device.queue.onSubmittedWorkDone();
+      return g;
+    }
+    throw new Error('WebGPU');
   }
 
-  private constructor(readonly device: GPUDevice, readonly adapter: GPUAdapter, readonly canvas: HTMLCanvasElement, private readonly scene: Scene, mips: Uint8Array<ArrayBuffer>[], first: Frame) {
+  private constructor(readonly device: GPUDevice, readonly adapter: GPUAdapter, readonly canvas: HTMLCanvasElement, private readonly scene: Scene, mips: Uint8Array<ArrayBuffer>[], first: Frame, onChip: number) {
     const d = device;
     device.addEventListener('uncapturederror', (e: any) => { this.trouble ||= e.error.message; });
     void device.lost.then((i: any) => { this.trouble ||= `the chip was taken away: ${i.message || i.reason}`; });
@@ -157,7 +163,7 @@ export class GpuDraw {
     const cm = d.createShaderModule({ code: COPY });
     this.copy = d.createRenderPipeline({ layout: 'auto', vertex: { module: cm, entryPoint: 'vert' }, fragment: { module: cm, entryPoint: 'frag', targets: [{ format: screen }] } });
 
-    const onChip = (globalThis as { GPUTextureUsage?: { TRANSIENT_ATTACHMENT?: number } }).GPUTextureUsage?.TRANSIENT_ATTACHMENT ?? 0, A = IMG.DRAW;
+    const A = IMG.DRAW;
     const make = (format: string, sampleCount: number, usage: number) => d.createTexture({ size: [W, H], format, sampleCount, usage }).createView();
     const pic = d.createTexture({ size: [W, H], format: 'rgba8unorm-srgb', usage: A | IMG.READ });
     this.onChipOnly = !!onChip; const passing = A | onChip;

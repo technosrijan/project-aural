@@ -11,7 +11,7 @@ import { judge, type Lost, RULE, type WayId, WAYS } from './verdict';
 const q = new URLSearchParams(location.search);
 const PART_S = Number(q.get('part')) || 5, SKIP_S = Math.min(1, PART_S * 0.3), ROUNDS = 4, HEAVY_ROUNDS = 2;
 /** the load at which WebGL costs a Mac's chip what the game's heaviest map does; each phone finds its own from there */
-const LOAD0 = 260;
+const LOAD0 = 40;
 /** WebGL with four samples should lose about what the game loses with them: 64 to 91 a minute on an iPhone 15 */
 const AIM = 80, FEW = 60, MANY = 115;
 
@@ -46,9 +46,18 @@ function home(): void {
 }
 function stop(title: string, why: string): void {
   stage.classList.remove('on');
-  main.innerHTML = `<h1>${esc(title)}</h1><p>${esc(why)}</p><button id="again">Back</button>`;
+  main.innerHTML = `<h1>${esc(title)}</h1><p>${esc(why)}</p><button id="copy">Copy this</button> <button id="again">Back</button>`;
+  copies(`${title}. ${why} ${__BUILD_ID__} ${navigator.userAgent}`);
   document.getElementById('again')!.onclick = home;
   (window as any).__result = { stopped: title, why };
+}
+
+function copies(text: string): void {
+  const b = document.getElementById('copy') as HTMLButtonElement;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+    b.textContent = 'Copied';
+  };
 }
 
 interface Seen { dt: number[]; js: number[]; lost: number[] }
@@ -113,7 +122,7 @@ async function run(): Promise<void> {
     load = hi && (lo || hi < 12) ? (lo + hi) / 2 : hi ? hi / 1.5 : lo * 1.5;
     if (hi && hi - lo < 6) break;
   }
-  const loads = { game: Math.round(best), heavy: Math.round(best * 1.25 + 20) };
+  const loads = { game: Math.round(best), heavy: Math.round(best * 1.25 + 40) };
 
   const order: { id: WayId; heavy: boolean; round: number }[] = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let r = 0; r < ROUNDS + HEAVY_ROUNDS; r++) {
@@ -142,12 +151,7 @@ async function run(): Promise<void> {
     <button id="copy">Copy the figures</button>
     <table><tr><th></th><th>Frames lost a minute</th><th>95% of frames within</th><th>Lost in the heavier scene</th><th>One picture</th></tr>${ways.map((w) => `<tr><td>${w.what}</td><td>${Math.round(w.lostPerMinute)}</td><td>${w['frameMs p95 p99 max'][0]} ms</td><td>${Math.round(w.heavierLostPerMinute)}</td><td>${w.pictureMs} ms</td></tr>`).join('')}</table>
     <p>Both sides are written by hand for this test, so it shows what the chip and the browser can do. The game’s drawing library would add work of its own on WebGPU.</p>`;
-  const b = document.getElementById('copy') as HTMLButtonElement;
-  b.onclick = async () => {
-    const text = JSON.stringify(report, null, 1);
-    try { await navigator.clipboard.writeText(text); } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
-    b.textContent = 'Copied';
-  };
+  copies(JSON.stringify(report, null, 1));
 }
 
 let junk = 1;

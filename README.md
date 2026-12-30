@@ -60,6 +60,8 @@ npx playwright install webkit && npm run test:e2e   # the game in WebKit at iPho
 
 Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
 
+`webgpu-test.html` (`src/webgpuTest`) asks a phone whether drawing through WebGPU would lose fewer frames than WebGL does. It is built on its own, is no part of the game and isn't saved for offline play.
+
 Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-ci-quick-<words>`; any other `ci/` branch runs them all. Neither goes live.
 
 A failing test on a `ci/` branch doesn't fail its run, because every failed run mails the owner. So **read the jobs, not the run**, which says success either way: `gh api repos/technosrijan/project-aural/actions/runs/<id>/jobs -q '.jobs[]|[.name,.conclusion]|@tsv'`. On `main` a failure still fails the run, blocks going live and mails. Type check, unit tests and build are quicker on your own machine: run them before pushing a test branch.
@@ -95,7 +97,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## How fast it runs
 
-The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
+The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. In a shader, a `flat` value has to be the same at all three corners of its triangle (`tests/unit/corners.test.ts`): the browser is told to read it off the first one, which spares Apple's chips a rewritten list of triangles. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
 
 A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so two strict mobile networks can refuse the connection. The game says so on both phones, and a relay gets round it: `src/net/relay.txt` holds one address that answers with a relay's servers (empty: none).
 
