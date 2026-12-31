@@ -244,6 +244,8 @@ export class ViewModel {
     void gunLibrary.load(id).then((a) => this.attach(a)).catch(() => undefined);
   }
 
+  /** True once the gun can be drawn (tests). */
+  has(id: number): boolean { return !!this.guns[id]; }
   /** The player picked another finish: repaint the gun in hand. */
   refreshFinish(): void { this.paint(this.slot); }
   /** True when the gun in hand draws its own reticle in its sight's glass. */
