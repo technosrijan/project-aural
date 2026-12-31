@@ -1,0 +1,41 @@
+name: Final pass figures
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  sizes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node lab/sizes.mjs
+      - run: |
+          cat > /tmp/v.mjs <<'X'
+          import { build } from 'vite'; import game from '/home/runner/work/project-aural/project-aural/vite.config.ts';
+          X
+          cat > lab/mods.config.ts <<'X'
+          import game from '../vite.config';
+          export default { ...(game as any), build: { ...(game as any).build, minify: false, outDir: '/tmp/mods' }, plugins: [{ name: 'mods', generateBundle(_: any, b: any) { for (const f of Object.values(b) as any[]) if (f.type === 'chunk') { const m = Object.entries(f.modules).map(([k, v]: any) => [v.renderedLength, k.replace(/.*project-aural\/project-aural\//, '')]).sort((x: any, y: any) => y[0] - x[0]); console.log('MOD', f.fileName, f.code.length); for (const [n, k] of m.slice(0, 90)) if (n > 1500) console.log('MOD   ', n, k); } } }] };
+          X
+          npx vite build -c lab/mods.config.ts
+  mac:
+    strategy: { fail-fast: false, matrix: { what: ['start', 'lobby,match', 'lobby,match,gpu'] } }
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build --minify false
+      - run: npx playwright install chromium
+      - run: |
+          npx vite preview --port 4173 &
+          sleep 3
+          WHAT=${{ matrix.what }} node lab/measure.mjs
