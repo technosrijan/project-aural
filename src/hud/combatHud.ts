@@ -138,7 +138,6 @@ export class CombatHud {
     this.calloutUntil = now + (streak >= 2 ? 1500 : 1080);
   }
 
-  setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
 
   /**
    * reserve -1: spare ammo never runs out (shown as ∞). out: the gun in hand and its

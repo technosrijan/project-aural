@@ -14,7 +14,6 @@ export interface Dir { pan: number; front: number }
  */
 export class Audio {
   ctx: AudioContext | null = null;
-  private shotBuf: AudioBuffer | null = null;
   private hitBuf: AudioBuffer | null = null;
   private headBuf: AudioBuffer | null = null;
   private killBuf: AudioBuffer | null = null;
@@ -38,7 +37,6 @@ export class Audio {
   private uiSelect: AudioBuffer | null = null;
   private uiConfirm: AudioBuffer | null = null;
   private uiWhoosh: AudioBuffer | null = null;
-  private multiBuf: AudioBuffer | null = null;
   private heartBuf: AudioBuffer | null = null;
   private stepIdx = 0;
   /** per gun id: three takes of your own shot, each a little different, and one far take */
@@ -117,7 +115,6 @@ export class Audio {
       this.verbSend.connect(this.verb); this.verb.connect(this.master);
       // the guns you start with now; the rest a gun at a time in the background
       this.prepareGun(0); this.prepareGun(1);
-      this.shotBuf = this.gunTakes[0][0];
       this.crackBuf = makeCrack(this.ctx, 77);
       for (const k of ['magOut', 'magIn', 'tap', 'boltBack', 'boltFwd', 'rack', 'slide', 'pumpBack', 'pumpFwd', 'shellIn', 'dry', 'equip'] as HandlingSfx[]) {
         this.handling.set(k, makeHandling(this.ctx, k, 900 + k.length * 37 + k.charCodeAt(0)));
@@ -148,7 +145,6 @@ export class Audio {
       this.uiSelect = this.makeChord(this.ctx, [1318.5, 1975.5], 0.035, 0.08);
       this.uiConfirm = this.makeChord(this.ctx, [659.25, 987.77, 1318.5], 0.05, 0.25);
       this.uiWhoosh = this.makeNoise(this.ctx, 0.45, 0.12, 0.3, 0.2, 13);
-      this.multiBuf = this.makeChord(this.ctx, [1046.5, 1318.5, 1568, 2093], 0.04, 0.3);
       this.heartBuf = this.makeHeart(this.ctx);
     }
     // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
@@ -160,16 +156,6 @@ export class Audio {
 
   /** Resume after the app comes back from the background. */
   resume(): void { if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume(); }
-
-  /** Placeholder shot: a short filtered noise burst, generated (no asset). */
-  shot(): void {
-    const c = this.ctx;
-    if (!c || !this.shotBuf || !this.master) return;
-    const s = c.createBufferSource();
-    s.buffer = this.shotBuf;
-    s.connect(this.bus!);
-    s.start();
-  }
 
   private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
@@ -377,7 +363,6 @@ export class Audio {
   /** one heartbeat (low health) */
   heartbeat(gain: number): void { this.play(this.heartBuf, gain); }
   /** a kill streak callout: higher for each kill in the streak */
-  streak(n: number): void { this.play(this.multiBuf, 0.35, 0, 1 + Math.min(4, n - 2) * 0.12); }
   roundEnd(won: boolean): void { if (!this.event(won ? 'win' : 'lose', 0.55, 0, 1, 0, 0)) this.play(won ? this.winBuf : this.loseBuf, 0.5); }
   buy(sell: boolean): void { this.play(this.buyBuf, 0.35, 0, sell ? 0.75 : 1); }
   /** The charge's beep, from where it lies: heard across a site, faint beyond. */

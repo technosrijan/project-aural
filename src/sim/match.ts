@@ -1,4 +1,3 @@
-import { TICK_RATE } from './core';
 import type { Actor, Sim } from './sim';
 import { Gun } from './weapons';
 import { CATALOG, GUN_IDS, type GunClass } from '../arsenal/catalog';
@@ -283,4 +282,3 @@ export function botBuy(sim: Sim, a: Actor): void {
   }
 }
 
-export const secs = (ticks: number): number => ticks / TICK_RATE;

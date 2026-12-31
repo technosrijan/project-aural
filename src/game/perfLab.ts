@@ -79,8 +79,6 @@ export class PerfLab {
     this.onDone(this.results);
   }
 
-  get label(): string { return `${this.k + 1} / ${PARTS.length}`; }
-
   /** once a frame, after drawing. dtMs: since the last frame; targetMs: what it should have taken; jsMs: this frame's own code */
   frame(dtMs: number, targetMs: number, jsMs: number): void {
     this.t += dtMs / 1000;

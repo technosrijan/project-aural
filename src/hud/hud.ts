@@ -6,7 +6,7 @@ import {
 import { pxPerCm, playRect, type SafeRect } from '../platform/device';
 import { vh, vw } from '../platform/viewport';
 import type { HudLike } from '../input/controls';
-import { COMING_SOON, CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
+import { CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
 import { CONTROL_ICONS } from './icons';
 
 interface Drag { id: string; mode: 'move' | 'size'; startX: number; startY: number; ocx: number; ocy: number; moved: boolean; }
@@ -66,12 +66,6 @@ export class Hud implements HudLike {
       if (icon) { label.className = 'hud-icon'; label.innerHTML = icon; el.title = CONTROL_NAMES[id] ?? id; }
       else label.textContent = CONTROL_LABELS[id] ?? id;
       el.appendChild(label);
-      if (COMING_SOON.has(id)) {
-        const soon = document.createElement('i');
-        soon.className = 'hud-soon';
-        soon.textContent = 'soon';
-        el.appendChild(soon);
-      }
       const handle = document.createElement('div');
       handle.className = 'hud-handle';
       el.appendChild(handle);
@@ -136,7 +130,7 @@ export class Hud implements HudLike {
       // a saved spot can sit nearer the edge than the button is wide (a bigger size, another phone): keep it whole
       const inside = (v: number, max: number) => (d >= max ? max / 2 : Math.max(d / 2 + 1, Math.min(max - d / 2 - 1, v)));
       const cx = inside(this.rect.left + it.x * this.rect.width, vw()), cy = inside(this.rect.top + it.y * this.rect.height, vh());
-      const live = it.visible && !COMING_SOON.has(id);
+      const live = it.visible;
       el.style.width = el.style.height = d + 'px';
       el.style.fontSize = Math.max(8, Math.min(d * 0.2, 15)) + 'px';
       el.style.transform = `translate(${cx - d / 2}px, ${cy - d / 2}px)`;
@@ -450,7 +444,7 @@ export class Hud implements HudLike {
       if (id) {
         const [lo, hi] = sizeRange(id);
         this.card.innerHTML =
-          `<h3>${CONTROL_NAMES[id] ?? id}${COMING_SOON.has(id) ? ' <small>works once weapons arrive</small>' : ''}</h3>` +
+          `<h3>${CONTROL_NAMES[id] ?? id}</h3>` +
           row('Size', `<input type="range" data-k="size" min="${lo}" max="${hi}" step="0.05">`, 'v-size') +
           row('Opacity', `<input type="range" data-k="opacity" min="0.1" max="1" step="0.05">`, 'v-opacity') +
           `<label class="chk"><input type="checkbox" data-k="visible"> Show in game</label>` +

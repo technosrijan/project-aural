@@ -1,4 +1,4 @@
-"""Writes public/guns/bake.json: a hash of everything the guns are drawn from (tests/unit/guns.test.ts checks it)."""
+"""Writes scripts/guns/bake.json: a hash of everything the guns are drawn from (tests/unit/guns.test.ts checks it)."""
 import json
 import struct
 from pathlib import Path
@@ -24,4 +24,4 @@ def about(f):
 def write():
     import armory
     files = {k: about(ROOT / f'public/guns/{k}.glb') for k in armory.GUNS}
-    (ROOT / 'public/guns/bake.json').write_text(json.dumps(dict(hash=digest(), files=files), indent=1) + '\n')
+    (ROOT / 'scripts/guns/bake.json').write_text(json.dumps(dict(hash=digest(), files=files), indent=1) + '\n')

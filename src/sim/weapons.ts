@@ -195,7 +195,6 @@ export class WeaponState {
   }
 
   get reloading(): boolean { return this.reloadT > 0; }
-  get equipping(): boolean { return this.equipT > 0; }
 
   startReload(def: WeaponDef): boolean {
     const s = this.slot;

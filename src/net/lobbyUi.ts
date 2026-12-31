@@ -142,8 +142,6 @@ export class FriendsScreen {
     this.el.addEventListener('click', (e) => this.onClick(e));
   }
 
-  get controller(): NetController | null { return this.net; }
-
   /** Show the screen: the lobby if you're in a room, else host or join. */
   show(joinCode?: string): void {
     if (!this.el.isConnected) document.body.appendChild(this.el);

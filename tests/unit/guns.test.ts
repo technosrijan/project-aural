@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../src/arsenal/catalog';
 import FACTS from '../../src/arsenal/guns.gen.json';
 import { SLOT_COUNT, slotTable } from '../../src/arsenal/palette';
-import bake from '../../public/guns/bake.json';
+import bake from '../../scripts/guns/bake.json';
 
 const sources = import.meta.glob('../../scripts/guns/*.py', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
