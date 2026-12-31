@@ -599,6 +599,31 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
 }
 
 /**
+ * The light: worked out ahead and shipped with the map; if the file can't be had, a rough version is made here. On its own,
+ * so that the lists the town was built from (some 15 MB) are let go once it is in.
+ */
+async function lightUp(S: ReturnType<typeof staticGeo>, g: BufferGeometry, gi: BufferAttribute, file: Promise<Response>): Promise<number> {
+  const t0 = performance.now(), w = S.world, pg = S.props, nw = w.vertexCount, np = pg.mat.length, a = gi.array as Uint8Array;
+  try {
+    const l = await loadLight(MAP.id, file, nw, np);
+    a.set(l.world); a.set(l.props, nw * 4);
+    // surfaces that shared a plane step a few millimetres apart, so none flickers
+    const at = g.getAttribute('position') as BufferAttribute, p = at.array as Float32Array;
+    applySettle(l.settle, p.subarray(0, nw * 3), w.normal, 3, w.index, 0);
+    applySettle(l.settle, p.subarray(nw * 3), pg.nor, 3, pg.idx, nw);
+    at.needsUpdate = true;
+  } catch (e) {
+    console.warn('map light', e);
+    const b = bakeMap({ holes: S.openings, parts: S.parts }), S2 = LOOK.sky, G = LOOK.ground;
+    const put = (v: number, ao: number, ny: number) => { const k = ny * 0.5 + 0.5; a[v * 4] = enc((G.r + (S2.r - G.r) * k) * ao); a[v * 4 + 1] = enc((G.g + (S2.g - G.g) * k) * ao); a[v * 4 + 2] = enc((G.b + (S2.b - G.b) * k) * ao); };
+    for (let v = 0; v < b.vertexCount; v++) put(v, b.light[v * 2], b.normal[v * 3 + 1]);
+    for (let v = 0; v < np; v++) put(nw + v, pg.light[v * 2], pg.nor[v * 3 + 1]);
+  }
+  gi.needsUpdate = true;
+  return performance.now() - t0;
+}
+
+/**
  * The whole static map, its dressing and the skyline.
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
@@ -625,7 +650,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
   };
   // the blocks and everything hung on them share one set of buffers; what's drawn is picked by which part of
   // the map is in view (each part has its own list of triangles into the same buffers)
-  const nw = w.vertexCount, np = pg.mat.length;
+  const nw = w.vertexCount;
   const both = (a: ArrayLike<number>, b: ArrayLike<number>) => { const o = new Float32Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; };
   const idx = new Uint32Array(w.index.length + pg.idx.length);
   idx.set(w.index, 0);
@@ -737,26 +762,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
   };
   drawShadow();
 
-  // the light: worked out ahead and shipped with the map; if the file can't be had, a rough version is made here
-  const t0 = performance.now();
-  const baked = loadLight(MAP.id, lightFile, w.vertexCount, pg.mat.length).then((l) => {
-    (gi.array as Uint8Array).set(l.world); (gi.array as Uint8Array).set(l.props, nw * 4);
-    gi.needsUpdate = true;
-    // surfaces that shared a plane step a few millimetres apart, so none flickers
-    const at = g.getAttribute('position') as BufferAttribute, p = at.array as Float32Array;
-    applySettle(l.settle, p.subarray(0, nw * 3), w.normal, 3, w.index, 0);
-    applySettle(l.settle, p.subarray(nw * 3), pg.nor, 3, pg.idx, nw);
-    at.needsUpdate = true;
-    return performance.now() - t0;
-  }).catch((e) => {
-    console.warn('map light', e);
-    const b = bakeMap({ holes: S.openings, parts: S.parts }), S2 = LOOK.sky, G = LOOK.ground, a = gi.array as Uint8Array;
-    const put = (out: Uint8Array, v: number, ao: number, ny: number) => { const k = ny * 0.5 + 0.5; out[v * 4] = enc((G.r + (S2.r - G.r) * k) * ao); out[v * 4 + 1] = enc((G.g + (S2.g - G.g) * k) * ao); out[v * 4 + 2] = enc((G.b + (S2.b - G.b) * k) * ao); };
-    for (let v = 0; v < b.vertexCount; v++) put(a, v, b.light[v * 2], b.normal[v * 3 + 1]);
-    for (let v = 0; v < np; v++) put(a, nw + v, pg.light[v * 2], pg.nor[v * 3 + 1]);
-    gi.needsUpdate = true;
-    return performance.now() - t0;
-  });
+  const baked = lightUp(S, g, gi, lightFile);
   return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;

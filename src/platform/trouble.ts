@@ -7,7 +7,7 @@ import { mark } from '../debug/glitchLog';
  */
 let up = false, whys: string[] = [], again: () => void = () => location.reload();
 
-function card(title: string, say: string, on = false): void {
+function card(title: string, say: string): void {
   if (up) return;
   up = true; mark(`card: ${title}`);
   const el = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), row = document.createElement('div');
@@ -16,7 +16,6 @@ function card(title: string, say: string, on = false): void {
   const button = (text: string, act: (b: HTMLButtonElement) => void, main = false) => { const b = document.createElement('button'); b.textContent = text; if (main) b.className = 'primary'; b.addEventListener('click', () => act(b)); row.appendChild(b); };
   button('Start again', () => again(), true);
   if (whys.length) button('Copy details', (b) => { void navigator.clipboard?.writeText(`${__BUILD_ID__}\n${navigator.userAgent}\n${whys.join('\n\n')}`).then(() => { b.textContent = 'Copied'; }, () => { p.textContent = whys[0]; }); });
-  if (on) button('Carry on', () => { el.remove(); up = false; });
   el.append(h, p, row); document.body.appendChild(el);
 }
 
@@ -45,13 +44,13 @@ export function watchTrouble(started: () => boolean, restart: () => void): void 
  * A phone short of memory can take the graphics chip away and give it back empty. Light, shadows and skins were painted on
  * it, so the game starts again: by itself in the lobby (once in a while: never over and over), with a word in a match.
  */
-export function watchGraphics(canvas: HTMLCanvasElement, lost: () => boolean, drawnElsewhere: () => boolean, quiet: () => boolean): () => void {
+export function watchGraphics(canvas: HTMLCanvasElement, drawnElsewhere: () => boolean, quiet: () => boolean): () => void {
   const KEY = 'aural:lostAt';
   const deal = () => {
     if (drawnElsewhere() || up) return;
     let last = 0; try { last = Number(sessionStorage.getItem(KEY)) || 0; sessionStorage.setItem(KEY, String(Date.now())); } catch { last = Date.now(); }
     if (quiet() && Date.now() - last > 60_000) { again(); return; }
-    card('The picture was lost', 'The phone took the graphics chip away for a moment, which happens when it runs low on memory. Your progress is saved.' + (lost() ? '' : ' You can carry on, but parts of the picture may look wrong until you start again.'), !lost());
+    card('The picture was lost', 'The phone took the graphics chip away for a moment, which happens when it runs low on memory. Your progress is saved.');
   };
   // (in the background nothing is drawn, and the phone often gives it back with the app; dealt with once someone is looking)
   const soon = () => setTimeout(() => { if (document.hidden) document.addEventListener('visibilitychange', () => { if (!document.hidden) deal(); }, { once: true }); else deal(); }, 600);
