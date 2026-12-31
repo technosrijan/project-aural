@@ -159,7 +159,6 @@ export class SmokeView {
     this.group.add(this.marker);
   }
 
-  get meshes(): (InstancedMesh | Group)[] { return [this.group]; }
 
   /** Makes everything visible for one compile at load, then hides it again. */
   warm(fn: () => void): void {

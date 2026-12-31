@@ -32,8 +32,6 @@ export class KillMark {
     this.c = this.el.getContext('2d');
   }
 
-  get playing(): boolean { return this.at >= 0; }
-
   hit(now: number, head: boolean, streak: number): void {
     this.at = now; this.head = head; this.n = Math.max(1, Math.min(5, streak)); this.life = this.n >= 2 ? 1500 : 1100;
     // the shape of the ring: two slow waves and a little chance, never the same twice

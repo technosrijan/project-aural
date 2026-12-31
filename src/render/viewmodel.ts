@@ -244,7 +244,7 @@ export class ViewModel {
     void gunLibrary.load(id).then((a) => this.attach(a)).catch(() => undefined);
   }
 
-  /** True once the gun can be drawn. */
+  /** True once the gun can be drawn (tests). */
   has(id: number): boolean { return !!this.guns[id]; }
   /** The player picked another finish: repaint the gun in hand. */
   refreshFinish(): void { this.paint(this.slot); }

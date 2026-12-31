@@ -1,19 +1,14 @@
-import { Box3, BufferAttribute, BufferGeometry, Line3, Ray, Vector3 } from 'three';
-import { ExtendedTriangle, MeshBVH } from 'three-mesh-bvh';
+import { Box3, Line3, Vector3 } from 'three';
+import { ExtendedTriangle } from 'three-mesh-bvh';
 import type { Box } from './map';
 import { buildCollisionPositions } from './boxGeometry';
 
 /**
  * Static world collision over every colliding triangle in the map.
  * The capsule solver pushes a capsule out of triangles. Candidates come from a
- * flat xz grid (4 m cells) instead of the BVH's shapecast, which allocates a
- * callback object, a closure and two helper functions per node it visits. The
- * grid walk allocates nothing. The BVH is kept only as a reference for tests.
+ * flat xz grid (4 m cells), whose walk allocates nothing.
  */
 export class CollisionWorld {
-  readonly bvh: MeshBVH;
-  readonly geometry: BufferGeometry;
-
   // capsule query state
   private readonly seg = new Line3();
   private readonly box = new Box3();
@@ -46,9 +41,6 @@ export class CollisionWorld {
   private stampId = 0;
   private readonly tri = new ExtendedTriangle();
   private static readonly CELL = 4;
-
-  // ray query state
-  private readonly ray = new Ray();
 
   // the colliding boxes, for rays: centre, half size, rotation about x (cos, sin); 8 floats each
   /** the boxes rays can hit, in hitBox's order */
@@ -96,11 +88,6 @@ export class CollisionWorld {
     const fill = counts.slice(0, ncell);
     for (let t = 0; t < nt; t++) span(t, (c) => { this.cellTris[fill[c]++] = t; });
     this.stamp = new Uint32Array(nt);
-
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pos.slice(), 3));
-    this.geometry = g;
-    this.bvh = new MeshBVH(g, { targetLeafSize: 8 });
   }
 
   /**
@@ -263,20 +250,6 @@ export class CollisionWorld {
       tmax = Math.min(tmax, Math.max(t0, t1));
     }
     return tmax;
-  }
-
-  /** The same query through the BVH (allocates a hit per call). Kept to check raycast() against. */
-  raycastBVH(origin: Vector3, direction: Vector3, far: number): number {
-    this.ray.origin.copy(origin);
-    this.ray.direction.copy(direction);
-    const hit = this.bvh.raycastFirst(this.ray, 2 /* DoubleSide */, 0, far);
-    if (!hit) return Infinity;
-    const f = hit.face;
-    if (f) {
-      this.hitNormal.copy(f.normal);
-      if (this.hitNormal.dot(direction) > 0) this.hitNormal.negate();
-    }
-    return hit.distance;
   }
 
   private updateBox(): void {

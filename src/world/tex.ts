@@ -59,44 +59,6 @@ function hash(x: number, y: number, s: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-const fieldCache = new Map<string, Float32Array>();
-
-/**
- * Tileable fbm over the whole texture, fx by fy lattice cells at the base octave
- * (integers, so it wraps), returned per pixel in 0..1. Cached: painters share them.
- */
-export function field(fx: number, fy: number, oct: number, s: number, gain = 0.5): Float32Array {
-  const key = `${fx}|${fy}|${oct}|${s}|${gain}`;
-  const hit = fieldCache.get(key);
-  if (hit) return hit;
-  const N = TEX, out = new Float32Array(N * N);
-  const sx = new Float32Array(N), ix0 = new Int32Array(N), ix1 = new Int32Array(N);
-  let amp = 1, norm = 0;
-  for (let o = 0; o < oct; o++) {
-    const px = Math.min(N, fx << o), py = Math.min(N, fy << o);
-    const lat = new Float32Array(px * py);
-    for (let j = 0; j < py; j++) for (let i = 0; i < px; i++) lat[j * px + i] = hash(i, j, s + o * 31);
-    for (let x = 0; x < N; x++) {
-      const u = (x + 0.5) / N * px, xi = Math.floor(u), f = u - xi;
-      sx[x] = f * f * (3 - 2 * f); ix0[x] = xi % px; ix1[x] = (xi + 1) % px;
-    }
-    for (let y = 0; y < N; y++) {
-      const v = (y + 0.5) / N * py, yi = Math.floor(v), fv = v - yi, sy = fv * fv * (3 - 2 * fv);
-      const r0 = (yi % py) * px, r1 = ((yi + 1) % py) * px;
-      for (let x = 0, i = y * N; x < N; x++, i++) {
-        const a = lat[r0 + ix0[x]], b = lat[r0 + ix1[x]], c = lat[r1 + ix0[x]], d = lat[r1 + ix1[x]];
-        const t = sx[x];
-        const top = a + (b - a) * t, bot = c + (d - c) * t;
-        out[i] += (top + (bot - top) * sy) * amp;
-      }
-    }
-    norm += amp; amp *= gain;
-  }
-  for (let i = 0; i < N * N; i++) out[i] /= norm;
-  fieldCache.set(key, out);
-  return out;
-}
-
 /** tileable value noise, period f lattice cells over u,v in 0..1 */
 function vnoise(u: number, v: number, f: number, s: number): number {
   const X = u * f, Y = v * f, xi = Math.floor(X), yi = Math.floor(Y);

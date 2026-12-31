@@ -105,7 +105,6 @@ export class Reader {
   v: DataView;
   o = 0;
   constructor(buf: ArrayBuffer) { this.v = new DataView(buf); }
-  get left(): number { return this.v.byteLength - this.o; }
   u8(): number { return this.v.getUint8(this.o++); }
   i8(): number { return this.v.getInt8(this.o++); }
   u16(): number { const x = this.v.getUint16(this.o); this.o += 2; return x; }

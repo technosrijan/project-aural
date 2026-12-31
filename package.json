@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build && vite build -c vite.webgpu-test.config.ts",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host --port 4173",
     "test": "vitest run",
     "test:e2e": "playwright test",

@@ -769,7 +769,6 @@ export class AgentView {
   lamps = 1.35;
 
   setLibrary(lib: AgentLib): void { this.lib = lib; }
-  get ready(): boolean { return this.lib !== null; }
   /** every agent's full figure, one after the other (the agents page is open) */
   async sharpenAll(): Promise<void> { for (let i = 0; i < AGENTS.length && this.lib; i++) await this.lib.sharpen(i); }
 
@@ -954,12 +953,5 @@ export class AgentView {
     }
     this.feetCount = f;
     this.visibleCount = vis;
-  }
-
-  /** triangles drawn this frame (for the budget check) */
-  get triangles(): number {
-    let t = 0;
-    for (const ag of this.agents) if (ag && ag.root.visible) ag.model.traverse((o) => { const m = o as Mesh; if (m.isMesh && m.geometry.index) t += m.geometry.index.count / 3; });
-    return t;
   }
 }

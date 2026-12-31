@@ -137,7 +137,6 @@ class Pool {
       this.lo = MAXP; this.hi = -1;
     }
   }
-  clear(): void { for (let i = 0; i < MAXP; i++) this.buf[i * STRIDE + 3] = -1e6; this.lo = 0; this.hi = MAXP - 1; this.until = 0; }
 }
 
 const Z = new Vector3(0, 0, 1);
@@ -188,7 +187,6 @@ void main() {
     if (this.mesh.count < this.mesh.instanceMatrix.count) this.mesh.count++;
     this.mesh.instanceMatrix.needsUpdate = true; this.look.needsUpdate = true;
   }
-  clear(): void { this.mesh.count = 0; this.next = 0; }
 }
 
 /** what a bullet hit, for how it bursts, marks and sounds */
@@ -211,7 +209,6 @@ export class Effects {
   private r11(): number { return this.r01() * 2 - 1; }
 
   update(now: number): void { this.bits.update(now); }
-  clear(): void { this.holes.clear(); this.bits.clear(); }
 
   /** The light falling on dust and chips at a point facing n, into `here`. */
   private lightAt(x: number, y: number, z: number, nx: number, ny: number, nz: number): Color {

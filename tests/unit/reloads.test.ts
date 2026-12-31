@@ -5,7 +5,7 @@ import { RELOADS } from '../../src/arsenal/reloads';
 import { shellsMs } from '../../src/arsenal/shells';
 import { euler, type Rigid } from '../../src/render/handPose';
 import { Player, gunAt, holdsOf } from '../../src/render/reloadPlay';
-import bake from '../../public/guns/bake.json';
+import bake from '../../scripts/guns/bake.json';
 
 const files = bake.files as unknown as Record<string, { parts: string[] }>;
 /** things a reload can show that come with the hands (public/guns/reload.glb) */

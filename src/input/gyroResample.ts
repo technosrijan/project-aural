@@ -58,12 +58,4 @@ export class GyroResampler {
   /** when the newest sample was taken (ms), and how fast the view turned then (deg/s) */
   get newest(): number { return this.lastT; }
   get yawRate(): number { return this.rateY; }
-
-  /** Drops any rotation not yet taken (gyro switched off, view reset). */
-  reset(): void {
-    this.accY = this.accP = this.rateY = this.rateP = 0;
-    this.outY = this.outP = 0;
-    this.wasY = this.wasP = this.gap = 0;
-    this.lastT = -1;
-  }
 }

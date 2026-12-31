@@ -79,8 +79,5 @@ export const CONTROL_LABELS: Record<string, string> = {
   reload: 'RELOAD', swap: 'SWAP', ability: 'SMOKE', walk: 'WALK', leanL: 'PEEK', leanR: 'PEEK', settings: '⚙', debug: 'ƒ',
 };
 
-/** Controls whose feature arrives in a later milestone: placed in the editor, hidden in play. */
-export const COMING_SOON = new Set<string>();
-
 /** Size limits in cm. */
 export const sizeRange = (id: string): [number, number] => id === 'joystick' ? [1.6, 5] : [0.5, 3.5];

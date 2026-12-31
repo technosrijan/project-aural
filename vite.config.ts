@@ -26,8 +26,8 @@ export default defineConfig({
   build: {
     target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900,
     rollupOptions: {
-      // the connection test is its own small page (no game code)
-      input: { main: 'index.html', nettest: 'net-test.html' },
+      // the connection test is its own small page, for the browser tests alone: what goes live is built without it
+      input: { main: 'index.html', ...(process.env.AURAL_TEST_PAGE ? { nettest: 'net-test.html' } : {}) },
       // each map is its own small chunk under maps/, fetched when it is picked (src/sim/mapList.ts)
       output: { chunkFileNames: (c) => (c.facadeModuleId && /\/src\/sim\/maps\//.test(c.facadeModuleId) ? 'maps/[name]-[hash].js' : 'assets/[name]-[hash].js') },
     },
@@ -40,7 +40,7 @@ export default defineConfig({
       manifest: {
         name: 'Aural',
         short_name: 'Aural',
-        description: 'Original tactical shooter prototype for iPhone',
+        description: 'A tactical shooter that plays right in your browser, with friends or offline against bots',
         display: 'standalone',
         // Android leaves its status bar out; iPhones don't read this line and go by the one above
         display_override: ['fullscreen', 'standalone'],
@@ -62,8 +62,6 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2,bin}'],
         // Beware 'maps/*/**' here: it also leaves out maps/<name>.js, and without its map the game stops while loading.
         globIgnores: ['icons/*512*'],
-        // a page of its own, built after the game (vite.webgpu-test.config.ts) and never saved: always fetched
-        navigateFallbackDenylist: [/webgpu-test/],
         // the sharp textures are asked for with their fingerprint (?v=)
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         // names that carry their content's own hash never need fetching twice

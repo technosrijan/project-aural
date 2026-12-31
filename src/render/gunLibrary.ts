@@ -20,7 +20,6 @@ export interface GunAsset {
   port: V3;
   action: Action;
   pivot: V3;
-  grab?: V3;
   /** how the left hand holds it: cupped under a handguard (when not set) or closed round a foregrip */
   hold?: 'wrap';
   points: Record<string, number[]>;
@@ -40,6 +39,7 @@ class GunLibrary {
   private readonly pending = new Map<number, Promise<GunAsset>>();
   private prefetching = false;
 
+  /** a gun that is in, or undefined (tests) */
   get(id: number): GunAsset | undefined { return this.ready.get(id); }
 
   load(id: number): Promise<GunAsset> {

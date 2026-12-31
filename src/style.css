@@ -16,8 +16,6 @@ html, body {
 #input-layer { position: fixed; inset: 0; z-index: 1; touch-action: none; }
 #hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 
-.hud-soon { display: none; position: absolute; top: -1.35em; font: 600 9px/1 var(--display); font-style: normal;
-  color: #ffd166; letter-spacing: 0.06em; text-transform: uppercase; }
 .hud-handle { display: none; position: absolute; right: 0.4%; bottom: 0.4%; width: 22%; height: 22%; min-width: 16px; min-height: 16px;
   border-radius: 50%; background: #ffd166; transform: translate(10%, 10%); }
 
@@ -27,7 +25,6 @@ html, body {
 body.hud-editing .hud-grid { display: block; }
 body.hud-editing #input-layer { background: rgba(5,7,12,0.45); }
 body.hud-editing .hud-joystick > span { opacity: 1; }
-body.hud-editing .hud-soon { display: block; }
 body.hud-editing .hud-btn.selected .hud-handle { display: block; }
 .hud-editbar { display: none; position: fixed; z-index: 20; top: calc(var(--sa-t) + 5px); left: 50%; transform: translateX(-50%);
   gap: 5px; align-items: center; padding: 5px 7px; background: rgba(7, 10, 16, 0.92); clip-path: var(--cut-s); pointer-events: auto; white-space: nowrap; font: 600 12px/1 var(--display); }
@@ -47,7 +44,6 @@ body.hud-editing #crosshair, body.hud-editing #debug { opacity: 0.3; }
 .hud-card.mid { right: auto; left: 50%; transform: translateX(-50%); }
 body.hud-editing .hud-card { display: block; }
 .hud-card h3 { margin: 0 0 8px; font: 700 15px/1.1 var(--display); }
-.hud-card h3 small { display: block; font-weight: 400; color: rgba(236, 244, 255, 0.72); font-size: 11px; }
 .hud-card .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .hud-card .row .lbl2 { width: 58px; flex: none; }
 .hud-card .row input[type=range] { flex: 1; min-width: 0; accent-color: var(--gold); height: 26px; }

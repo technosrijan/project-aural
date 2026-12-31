@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Ray, Vector3 } from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import { buildCollisionPositions } from '../../src/sim/boxGeometry';
 import { CollisionWorld } from '../../src/sim/collision';
 import { MAP_BOXES } from '../../src/sim/map';
 import { Rng } from '../../src/sim/rng';
@@ -17,6 +19,15 @@ function inside(p: Vector3, m = 0.05): boolean {
 }
 
 describe('world raycast (box slab test)', () => {
+  // the same query against every triangle of the map, through a library's tree
+  const geometry = new BufferGeometry(); geometry.setAttribute('position', new BufferAttribute(buildCollisionPositions(MAP_BOXES), 3));
+  const tree = new MeshBVH(geometry, { targetLeafSize: 8 }), ray = new Ray();
+  const byTree = (o: Vector3, d: Vector3, far: number, n: Vector3): number => {
+    ray.origin.copy(o); ray.direction.copy(d);
+    const hit = tree.raycastFirst(ray, 2 /* DoubleSide */, 0, far); if (!hit) return Infinity;
+    if (hit.face) { n.copy(hit.face.normal); if (n.dot(d) > 0) n.negate(); }
+    return hit.distance;
+  };
   it('matches the BVH on 20,000 random rays, distance and normal', () => {
     const w = new CollisionWorld(MAP_BOXES);
     const rng = new Rng(7);
@@ -26,8 +37,7 @@ describe('world raycast (box slab test)', () => {
       o.set(rng.range(-45, 45), rng.range(0.2, 4), rng.range(-75, 80));
       if (inside(o)) continue; // rays never start inside walls in play
       d.set(rng.range(-1, 1), rng.range(-0.6, 0.6), rng.range(-1, 1)).normalize();
-      const a = w.raycastBVH(o, d, 200);
-      n1.copy(w.hitNormal);
+      const a = byTree(o, d, 200, n1);
       const b = w.raycast(o, d, 200);
       if (a === Infinity && b === Infinity) continue;
       hits++;
