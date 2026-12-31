@@ -25,7 +25,7 @@ describe('what other phones send', () => {
     expect(cleanStart({ map: 'kora', you: 1, list, rules: { roundS: 'long', buyS: -4 } })!.rules).toMatchObject({ roundS: RULES_DEFAULTS.roundS, buyS: 0 });
   });
   it('a name is one short line, and never a piece of the page', () => {
-    expect(cleanName('  Riju\n\u202e<b>and a very long rest  ')).toBe('Riju<b>and a ver');
+    expect(cleanName('  Riju\n\u202e<b>and a very long rest  ')).toBe('Rijuband a very');
     expect(cleanName(12)).toBe('Player');
     expect(esc('<img src=x onerror="go()">&')).not.toMatch(/[<>"]|&(?!#)/);
   });
