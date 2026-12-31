@@ -50,7 +50,7 @@ import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
-import { BatteryTest, decide, ORDER } from './game/batteryTest';
+import { AskTest, decide } from './game/askTest';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
@@ -417,7 +417,7 @@ const panel = new SettingsScreen(tuning, {
   editHud: () => { controls.releaseAll(); hud.setEditing(true, base() === 'play' ? null : () => panel.show()); },
   runBenchmark: () => { fromLobby(); startBench(60); },
   runCheck: () => { fromLobby(); void startLab(); },
-  runBattery: () => { fromLobby(); void startBattery(); },
+  runAsk: () => { fromLobby(); startAsk(); },
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
@@ -706,39 +706,26 @@ async function startLab(): Promise<void> {
 /** a check picked in Settings over the lobby: the lobby goes first, or it runs unseen and never ends */
 function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 
-/** The battery test (game/batteryTest.ts): the game plays by itself, first through WebGPU and then through WebGL. */
-const battery = new BatteryTest({
-  use: async (system) => { tuning.render.webgpu = system === 'WebGPU'; await drawSystem(); while (gpuBusy) await new Promise((r) => setTimeout(r, 100)); return (system === 'WebGPU') === !!gfx.gpu; },
-  place: (minute) => { bench.elapsed = 0; bench.toStart(sim, 1 + (minute % 5) * 3); },
-  level: askLevel,
-}, Number(params.get('minutes')) || 15);
-function askLevel(after: number): Promise<number | null> {
-  const m = document.createElement('div'), n = Math.round(battery.minutes); m.className = 'bench-modal';
-  m.innerHTML = `<h2>${after ? (after < ORDER.length ? 'Halfway: how full is the battery now?' : 'Done: how full is the battery now?') : 'How full is the battery now?'}</h2><p>${after ? 'The game goes on until you type it in, so take your time.' : `Charger out, Low Power Mode off, and leave the brightness as it is. The game then plays by itself for ${n} minutes, asks again, plays ${n} more and asks once more.`} Swipe down from the top right corner to see the percentage.</p><input type="number" inputmode="numeric" min="1" max="100" aria-label="Battery, percent"><div><button data-a="ok" class="primary">${after < ORDER.length ? 'Go on' : 'Finish'}</button><button data-a="stop">Stop the test</button></div>`;
-  document.body.appendChild(m); if (after) for (const k of [0, 1, 2]) setTimeout(() => audio.ui('confirm'), k * 700);
-  return new Promise((done) => m.addEventListener('click', (e) => {
-    const a = (e.target as HTMLElement).dataset.a, v = Math.round(Number(m.querySelector('input')!.value));
-    if (a === 'stop' || (a === 'ok' && v >= 1 && v <= 100)) { m.remove(); done(a === 'ok' ? v : null); } else if (a === 'ok') m.querySelector('input')!.focus();
-  }));
-}
-async function startBattery(): Promise<void> {
-  if (battery.running) return;
-  const no = (why: string) => matchHud.showBanner(performance.now(), 'NO BATTERY TEST', why, 'info', 6000);
-  if (!('gpu' in navigator)) { no('It compares WebGPU with WebGL, and this phone has no WebGPU'); return; }
-  if (net) { no('Leave the friends room first, then run it'); return; }
+/** The lost frames check (game/askTest.ts): High, whatever is picked, with the chip asked in several ways in turns. */
+const asking = new AskTest({ gl: () => gfx.renderer.getContext() as WebGL2RenderingContext, place: (round) => { bench.elapsed = 0; bench.toStart(sim, 1 + round * 3); } }, Number(params.get('part')) || 5);
+function startAsk(): void {
+  if (gfx.gpu) { matchHud.showBanner(performance.now(), 'THIS ONE IS FOR WEBGL', 'Pick WebGL in Settings, Graphics first. Your last minute of play counts lost frames on both', 'info', 6000); return; }
+  if (net) { matchHud.showBanner(performance.now(), 'NOT WITH FRIENDS', 'Leave the friends room first, then run the check', 'info', 5000); return; }
   if (sim.match) startPractice();
   // a team deathmatch, five a side, that nobody wins: what a match draws, with a script in your place
   clearPlay(); world.sharpen();
-  const tdm = setupMode('tdm', { size: 5, length: 'quick', primary: 0, buyS: 0, roundS: 0 }), mine = tuning.render.webgpu;
+  const tdm = setupMode('tdm', { size: 5, length: 'quick', primary: 0, buyS: 0, roundS: 0 });
   sim.startMatch(tdm.bots, 'normal', { ...tdm.rules, killTarget: 1e9, timeS: 3599 }, { kind: 'tdm', allies: tdm.allies, primary: 0 });
   matchHud.economy = false; sim.you.look = profile().agent; matchHud.setMatch(true); vm.want(sim.you.w.gun[0]);
-  bench.start(sim, 1e9); lastEvent = sim.events.written; warmPlay();
-  const halves = await battery.run(), why = gpuWhy;
-  tuning.render.webgpu = mine; void drawSystem(); bench.running = false; bench.restore(sim); startPractice();
-  if (!halves) { if (why) no('WebGPU didn’t start on this phone'); return; }
-  const d = decide(halves), r = { check: 'battery', build: __BUILD_ID__, answer: d.answer, say: d.say, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, ...picked(), standalone: isStandalone, halves };
-  (window as any).__aural.battery = r;
-  showFigures('Battery test', `<p>${d.say} Copy the figures and send them on.</p>`, r);
+  bench.start(sim, 1e9); lastEvent = sim.events.written;
+  matchHud.showBanner(performance.now(), 'CHECKING BY ITSELF', `Put the phone down for ${Math.ceil(asking.seconds / 60)} minutes, charger out, and leave it be`, 'info', 12_000);
+  gfx.look = { ...LEVELS[0].g, dynamicResolution: false }; void world.setLight(false, (m) => gfx.ready(m)); gfx.resize(); warmPlay();
+  asking.start((results, startedAgain) => {
+    useAuto(); gfx.resize(); bench.running = false; bench.restore(sim); startPractice();
+    const d = decide(results), r = { check: 'lost frames', build: __BUILD_ID__, answer: d.answer, take: d.take, say: d.say, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, aimFps: Math.round(auto.refresh / labEvery()), screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), standalone: isStandalone, startedAgain, results };
+    (window as any).__aural.ask = r;
+    showFigures('Lost frames check', `<p>${d.say} Copy the figures and send them on.</p>`, r);
+  });
 }
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
@@ -1184,7 +1171,7 @@ function frame(now: number): void {
   }
   // the frame rate it aims for: the refreshes in between are left out, evenly
   // (the performance check aims for 60 or as near as the screen has it, so its figures compare from phone to phone)
-  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
+  if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running || asking.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
   drewLast = true;
   const dtMs = lastFrame ? now - lastFrame : 16.67;
   lastFrame = now;
@@ -1482,7 +1469,7 @@ function frame(now: number): void {
   crosshair.style.visibility = you.alive ? '' : 'hidden';
 
   // 5. resolution, then draw
-  if (lab.running || battery.running) { gfx.scale = 1; drs.reset(1); } else {
+  if (lab.running || asking.running) { gfx.scale = 1; drs.reset(1); } else {
     const room = gfx.look.dynamicResolution;
     const floor = room ? gfx.look.minScale : 1;
     if (room) gfx.scale = drs.update(dtMs, auto.targetMs, floor, stats.warm, auto.lateMs);
@@ -1499,11 +1486,12 @@ function frame(now: number): void {
   if (!labAgents) foeView().mesh.visible = false;
   gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
+  if (asking.running) asking.drawn(now);
   const cpuMs = performance.now() - cpu0;
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
-  if (battery.running) battery.frame(dtMs, auto.targetMs, cpuMs);
+  if (asking.running) { playProbe.drawn(false); asking.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs); }
   // (the end screen and Settings lie over a match that goes on behind them)
   if (!bench.running && (base() !== 'play' || panel.open || hud.editing || sim.match?.phase === Phase.Over)) playLog.aside();
   else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
@@ -1645,7 +1633,7 @@ function matchTick(now: number): void {
 
 document.addEventListener('visibilitychange', () => {
   // a check's stretch starts again, and the record of play leaves out the moments around it
-  if (!document.hidden) { battery.back(); playLog.back(performance.now()); } else { battery.away(); playLog.away(performance.now()); }
+  if (!document.hidden) { asking.interrupted(); playLog.back(performance.now()); } else playLog.away(performance.now());
   // (Low Power Mode may have been switched while the player was away)
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });
@@ -1894,11 +1882,11 @@ if (params.get('bench') === 'lab') {
   restoreAfterMenu();
   const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
   go();
-} else if (params.get('bench') === 'battery') {
-  // the battery test
+} else if (params.get('bench') === 'ask') {
+  // the lost frames check
   showing('match', true);
   restoreAfterMenu();
-  const go = () => { if (texturesReady && agentsReady) { bootDone(); void startBattery(); } else setTimeout(go, 100); };
+  const go = () => { if (texturesReady && agentsReady) { bootDone(); startAsk(); } else setTimeout(go, 100); };
   go();
 } else if (params.get('bench') === 'auto') {
   showing('match', true);

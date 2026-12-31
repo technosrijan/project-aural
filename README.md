@@ -60,7 +60,7 @@ npm run build
 npx playwright install webkit && npm run test:e2e   # the game in WebKit at iPhone size, with pictures
 ```
 
-Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`; `?bench=battery&minutes=15` the battery test, WebGPU against WebGL (`src/game/batteryTest.ts`).
+Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`; `?bench=ask` the lost frames check (`src/game/askTest.ts`).
 
 `webgpu-test.html` (`src/webgpuTest`) asks a phone whether drawing through WebGPU would lose fewer frames than WebGL does. It is built on its own, is no part of the game and isn't saved for offline play.
 
