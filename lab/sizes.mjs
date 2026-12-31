@@ -1,0 +1,4 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'; import { gzipSync } from 'node:zlib'; import { join } from 'node:path';
+const all = []; (function w(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) w(p); else all.push([statSync(p).size, gzipSync(readFileSync(p)).length, p]); } })('dist');
+let a = 0, b = 0; for (const [s, g, p] of all.sort((x, y) => y[0] - x[0])) { if (!/\.map$/.test(p)) { a += s; b += g; } if (/\.(js|css|html|map)$/.test(p) || s > 60000) console.log('SIZE', s, g, p); } console.log('SIZE total without maps', a, b);
+const sw = readFileSync('dist/sw.js', 'utf8'), urls = [...sw.matchAll(/url:\s*"([^"]+)"/g)].map((m) => m[1]); let c = 0; for (const u of urls) try { c += statSync('dist/' + u).size; } catch {} console.log('SIZE saved copy', urls.length, 'files', c);
