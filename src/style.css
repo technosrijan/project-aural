@@ -16,7 +16,6 @@ html, body {
 #input-layer { position: fixed; inset: 0; z-index: 1; touch-action: none; }
 #hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 
-  color: #ffd166; letter-spacing: 0.06em; text-transform: uppercase; }
 .hud-handle { display: none; position: absolute; right: 0.4%; bottom: 0.4%; width: 22%; height: 22%; min-width: 16px; min-height: 16px;
   border-radius: 50%; background: #ffd166; transform: translate(10%, 10%); }
 
