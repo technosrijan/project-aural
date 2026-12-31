@@ -154,12 +154,16 @@ export class Audio {
     void this.ctx.resume();
   }
 
-  /** Resume after the app comes back from the background. */
-  resume(): void { if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume(); }
+  /** Sound on again: the app is back in front, a match begins, or a finger comes down (its tick follows a moment later). */
+  resume(): void { this.resting = false; if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {}); }
+  /** Nothing to hear for now (a lobby nobody touches, the app put away): the phone's sound hardware can sleep. */
+  rest(): void { if (this.resting || this.ctx?.state !== 'running') return; this.resting = true; void this.ctx.suspend().catch(() => {}); }
+  private resting = false;
 
   private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
     if (!c || !buf || !this.master || !this.bus) return;
+    if (this.resting) this.resume();
     const to = this.over ? this.master : this.bus;
     const s = c.createBufferSource();
     s.buffer = buf;

@@ -416,6 +416,8 @@ const panel = new SettingsScreen(tuning, {
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
+  credits: () => void fetch(`${import.meta.env.BASE_URL}licences.txt`).then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+    .then((t) => showText('Credits and licences', '', t), () => showText('Credits and licences', '<p>They couldn’t be loaded. Connect to the internet and try again.</p>', '')),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => base() === 'play',
@@ -521,7 +523,7 @@ let lobbySince = performance.now();
 let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, menuSkip = 0, lastTouchAt = 0;
-window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
+window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.resume(); }, { capture: true, passive: true });
 /**
  * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
  * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
@@ -533,7 +535,7 @@ function curtain(): void { if (veil) { veil.classList.add('on'); curtainFor = 6;
 
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
-  menuHidden = false;
+  menuHidden = false; audio.resume();
   dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true; dropView.setVisible(true);
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
@@ -761,16 +763,16 @@ function showGlitches(): void {
 }
 
 
-function showFigures(title: string, say: string, r: object): void {
+const showFigures = (title: string, say: string, r: object): void => showText(title, say, JSON.stringify(r, null, 1));
+function showText(title: string, say: string, text: string): void {
   const m = document.createElement('div');
   m.className = 'bench-modal';
-  const json = JSON.stringify(r, null, 1);
   m.innerHTML = `<h2>${title}</h2>` + say + '<textarea readonly></textarea>' +
     '<div><button data-a="copy">Copy</button><button data-a="close">Close</button></div>';
-  m.querySelector('textarea')!.value = json;
+  m.querySelector('textarea')!.value = text;
   m.addEventListener('click', async (e) => {
     const a = (e.target as HTMLElement).dataset.a;
-    if (a === 'copy') { try { await navigator.clipboard.writeText(json); (e.target as HTMLElement).textContent = 'Copied'; } catch { m.querySelector('textarea')!.select(); } }
+    if (a === 'copy') { try { await navigator.clipboard.writeText(text); (e.target as HTMLElement).textContent = 'Copied'; } catch { m.querySelector('textarea')!.select(); } }
     if (a === 'close') m.remove();
   });
   document.body.appendChild(m);
@@ -1155,6 +1157,7 @@ function frame(now: number): void {
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
   audio.setPlaying(!inMenu && !bench.running);
+  if (inMenu && now - lastTouchAt > 20_000 && !net) audio.rest();
   if (inMenu) {
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0; // turning the phone here aims nothing later
     menuFrame(now);
@@ -1605,7 +1608,7 @@ function matchTick(now: number): void {
 
 document.addEventListener('visibilitychange', () => {
   // a check's stretch starts again, and the record of play leaves out the moments around it
-  if (!document.hidden) playLog.back(performance.now()); else playLog.away(performance.now());
+  if (!document.hidden) playLog.back(performance.now()); else { playLog.away(performance.now()); audio.rest(); }
   // (Low Power Mode may have been switched while the player was away)
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });

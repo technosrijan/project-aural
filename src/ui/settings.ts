@@ -42,6 +42,8 @@ export interface SettingsHooks {
   /** how the link ran in the last match with friends */
   connection(): void;
   glitchReport(): void;
+  /** who else's work is in the game, and on what terms */
+  credits(): void;
   setOverlay(v: boolean): void;
   pxPerCmInfo(): string;
   /** a match or practice is running behind the screen (offers back to spawn / leave) */
@@ -530,6 +532,8 @@ export class SettingsScreen {
           { kind: 'slider', id: 'hudscale', label: 'Button size', desc: 'Every on-screen button at once. Move single buttons in Customize.', paths: ['hudOpts.scale'], min: 0.5, max: 1.8, step: 0.05, fmt: pct, after: layout },
           { kind: 'slider', id: 'hudop', label: 'Button opacity', paths: ['hudOpts.opacity'], min: 0.15, max: 1, step: 0.05, fmt: pct, after: layout },
           { kind: 'action', id: 'layout2', label: 'Button layout and crosshair', desc: 'Move and resize buttons, save layouts, and style your crosshair.', button: 'Customize', paths: [], run: () => { this.hide(); h.editHud(); } },
+          { kind: 'head', id: 'i-c', label: 'About', paths: [] },
+          { kind: 'action', id: 'credits', label: 'Credits and licences', desc: `Whose work Aural is built on. This is version ${__BUILD_ID__.split(' ')[0]}.`, button: 'Show', paths: [], run: () => { this.hide(); h.credits(); } },
           { kind: 'head', id: 'i-adv', label: 'Screen size', adv: true, paths: [] },
           { kind: 'slider', id: 'pxcm', adv: true, label: 'Screen calibration', desc: `Pixels per centimetre, so swipe speeds match across phones. 0 uses the value found for this phone (${h.pxPerCmInfo()}).`, paths: ['device.pxPerCmOverride'], min: 0, max: 120, step: 0.5, fmt: (v) => (v ? v.toFixed(1) : 'Auto'), after: layout },
         ],
