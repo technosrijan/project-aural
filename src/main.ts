@@ -730,7 +730,7 @@ function startAsk(): void {
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { drawnWith: gfx.rendererName, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late } : {}), ...(gpuWhy ? { webgpuStopped: gpuWhy } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { drawnWith: gfx.rendererName, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(gpuWhy ? { webgpuStopped: gpuWhy } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
@@ -1492,7 +1492,9 @@ function frame(now: number): void {
   stats.push(dtMs, cpuMs);
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
   if (asking.running) { playProbe.drawn(false); asking.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs); }
-  if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
+  // (the end screen and Settings lie over a match that goes on behind them)
+  if (!bench.running && (base() !== 'play' || panel.open || hud.editing || sim.match?.phase === Phase.Over)) playLog.aside();
+  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1777,6 +1779,7 @@ function warmPlay(): void {
   if (params.has('nowarm')) return;
   const t0 = performance.now();
   gfx.warmDraw(vmPass);
+  gfx.gpu?.playing();
   lastWarmMs = performance.now() - t0;
 }
 let lastWarmMs = 0;

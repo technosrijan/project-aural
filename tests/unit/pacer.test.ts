@@ -119,4 +119,30 @@ describe('frame pacing', () => {
       expect(Math.abs(game - now), name).toBeLessThan(1.5 * T);
     }
   });
+
+  it('a real match through WebGPU (31 Dec 2026): forty callbacks up to 15 ms late and no refresh lost, so nothing leaps after the first', () => {
+    // 60 s on Hanabi; seven of them came 31 ms or more after the last and were each taken for two refreshes
+    const at = [2.19, 2.64, 3.27, 4.14, 4.77, 5.17, 6.65, 7.05, 19.45, 21, 21.68, 23.53, 24.33, 24.91, 26.56, 27.21, 28.61, 29.99, 31.17, 31.52, 35.13, 38.29, 42.55, 45.42, 45.82, 47, 47.6, 48.4, 49.1, 50, 51.3, 52, 53.2, 54.4, 55.5, 56.2, 57, 57.8, 58.6, 59.2];
+    const ms = [29, 28, 28, 27, 28, 26, 28, 26, 26, 31, 28, 27, 30, 27, 31, 29, 29, 30, 29, 27, 27, 28, 29, 29, 30, 31, 28, 32, 27, 31, 29, 31, 27, 32, 28, 26, 29, 27, 28, 30];
+    const p = new Pacer(); let acc = 0, last = 0, li = 0, was = 0, leaps = 0, drags = 0;
+    for (let v = 1; v * T < 60000; v++) {
+      const late = li < at.length && v * T > at[li] * 1000 ? ms[li++] - T : 0, now = Math.round(v * T + late), step = p.step(now - last, T, v > 60, acc); last = now; acc = (acc + step) % T;
+      const shown = now - p.behind;
+      if (v > 60) { if (step > T * 1.3 || shown - was > T * 1.3) leaps++; if (step < T * 0.87) drags++; }
+      was = shown;
+    }
+    expect(leaps).toBeLessThanOrEqual(1);
+    expect(drags).toBeLessThanOrEqual(12);
+  });
+
+  it('refreshes that are really lost still count as two, also after callbacks that were only late', () => {
+    const p = new Pacer(); let acc = 0; const step = (dt: number) => { const s = p.step(dt, T, true, acc); acc = (acc + s) % T; return s; };
+    for (let i = 0; i < 60; i++) step(T);
+    for (let k = 0; k < 5; k++) { step(31); step(2 * T - 31); for (let i = 0; i < 40; i++) step(T); }
+    expect(step(32), 'still taken for a late one').toBeLessThan(T * 1.3); step(2 * T - 32); for (let i = 0; i < 40; i++) step(T);
+    const lost: number[] = []; let game = 0, now = 0;
+    for (let k = 0; k < 12; k++) { const s = step(2 * T); lost.push(s); game += s; now += 2 * T; for (let i = 0; i < 40; i++) { game += step(T); now += T; } }
+    expect(lost.slice(3).every((s) => s > T * 1.8), lost.map((x) => x.toFixed(0)).join(' ')).toBe(true);
+    expect(Math.abs(game - now)).toBeLessThan(T);
+  });
 });

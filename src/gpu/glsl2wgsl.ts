@@ -4,7 +4,9 @@
  * need, and says so when it meets something else. Both parts of a pair share one block of numbers (`U`) and one row of
  * pictures; what neither of them uses is left out.
  */
-export interface Field { name: string; type: string; /** 0: not a list */ count: number; offset: number; /** a list written into the shader itself */ values?: number[] }
+export interface Field { name: string; type: string; /** 0: not a list */ count: number; offset: number; /** a list written into the shader itself */ values?: number[]; /** how it is written down (drawer.ts), worked out once */ way?: Way }
+/** whole: whole numbers; wide: how many to a value; mat: 0, or how many columns; parts: a struct's own fields, `size` bytes apart */
+export interface Way { whole: boolean; wide: number; mat: number; parts: Field[] | null; size: number }
 export interface Picture { name: string; type: string; binding: number }
 export interface Wgsl {
   vertex: string; fragment: string;

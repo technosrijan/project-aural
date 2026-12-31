@@ -3,7 +3,7 @@ import {
   PlaneGeometry, type Object3D, Scene, SrcAlphaFactor, DstAlphaFactor, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, type Texture, Vector3, Vector4, type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { type Field, translate, type Wgsl } from './glsl2wgsl';
+import { type Field, translate, type Way, type Wgsl } from './glsl2wgsl';
 import { shaderText } from './listen';
 
 /**
@@ -44,6 +44,9 @@ export class GpuDrawer {
   late = 0;
   /** the first of them, by name */
   readonly lateOnes: string[] = [];
+  private playFrom = 0;
+  /** a match starts: from here on nothing should have to be made */
+  playing(): void { this.late = this.lateOnes.length = 0; this.playFrom = performance.now(); }
   private closed = false;
   private readonly ctx: Any;
   private readonly screenFormat: string;
@@ -239,7 +242,9 @@ export class GpuDrawer {
     const pipe = this.pipes.get(key); if (pipe) return pipe;
     // a thing that comes a blink later beats a frame that does; what was there already never goes missing
     if (pipe === null && !this.now && !p.drawn) return null;
-    const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) { this.late++; if (this.lateOnes.length < 40) this.lateOnes.push(`${o.name || o.type} ${m.type}${m.defines?.PART !== undefined ? m.defines.PART : ''} ${this.goal.id}`); } return made;
+    // (the lobby's shadows: whoever comes to stand there gets one a blink later, and nothing waits for it)
+    if (goal > 2 && !this.now && !p.drawn) { this.pipes.set(key, null); void this.device.createRenderPipelineAsync(this.spec(p.unit, o, m, side, this.goal)[1]).then((x: Any) => { this.pipes.set(key, x); }, () => { this.pipes.delete(key); }); return null; }
+    const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) { this.late++; if (this.lateOnes.length < 40) this.lateOnes.push(`${o.name || o.type} ${m.type}${m.defines?.PART !== undefined ? m.defines.PART : ''} ${goal}, ${((performance.now() - this.playFrom) / 1000).toFixed(1)}s`); } return made;
   }
 
   /** the pictures a shader reads and its numbers, as of this pass; where its numbers begin */
@@ -305,14 +310,17 @@ export class GpuDrawer {
     for (const s of l.sky) { s.direction.setFromMatrixPosition(s.x.matrixWorld).transformDirection(camera.matrixWorldInverse); s.skyColor.copy(s.x.color).multiplyScalar(s.x.intensity); s.groundColor.copy(s.x.groundColor).multiplyScalar(s.x.intensity); }
     return l;
   }
+  private way(f: Field): Way {
+    const S = this.structs.get(f.type), n = /vec(\d)/.exec(f.type)?.[1], mat = /^mat(\d)/.exec(f.type)?.[1];
+    return f.way = { whole: /^(i|b|u)vec|^(int|bool|uint)$/.test(f.type), wide: n ? +n : 1, mat: mat ? +mat : 0, parts: S?.f ?? null, size: S?.size ?? 0 };
+  }
+  /** Runs for every number of every thing, thousands of times a frame: nothing in here may leave anything behind for the browser to clean up. */
   private put(at: number, f: Field, v: Any): void {
-    const k = at / 4, whole = /^(i|b|u)vec|^(int|bool|uint)$/.test(f.type), to: Any = whole ? this.i32 : this.f32, n = /vec(\d)/.exec(f.type)?.[1], wide = n ? +n : 1;
-    const S = this.structs.get(f.type);
-    if (S) { (v as Any[]).forEach?.((x, i) => { if (i < (f.count || 1)) for (const y of S.f) this.put(at + i * S.size + y.offset, y, x[y.name]); }); return; }
-    const mat = /^mat(\d)/.exec(f.type);
-    if (mat) { const e = v.elements ?? v, m = +mat[1]; if (!e?.length) return;
-      if (m === 4) { const n = Math.min(e.length, 16 * (f.count || 1)); for (let i = 0; i < n; i++) to[k + i] = e[i]; return; }
-      for (let c = 0; c < m; c++) for (let r = 0; r < m; r++) to[k + c * 4 + r] = e[c * m + r]; return; }
+    const { whole, wide, mat, parts, size } = f.way ?? this.way(f), k = at / 4, to: Any = whole ? this.i32 : this.f32;
+    if (parts) { if (v) for (let i = 0; i < v.length && i < (f.count || 1); i++) for (let y = 0; y < parts.length; y++) this.put(at + i * size + parts[y].offset, parts[y], v[i][parts[y].name]); return; }
+    if (mat) { const e = v.elements ?? v; if (!e?.length) return;
+      if (mat === 4) { const n = Math.min(e.length, 16 * (f.count || 1)); for (let i = 0; i < n; i++) to[k + i] = e[i]; return; }
+      for (let c = 0; c < mat; c++) for (let r = 0; r < mat; r++) to[k + c * 4 + r] = e[c * mat + r]; return; }
     if (!f.count) { one(to, k, wide, v); return; }
     if (typeof v[0] === 'number') { for (let i = 0; i < f.count; i++) for (let c = 0; c < wide; c++) to[k + i * 4 + c] = v[i * wide + c]; } else for (let i = 0; i < Math.min(f.count, v.length); i++) one(to, k + i * 4, wide, v[i]);
   }

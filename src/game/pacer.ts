@@ -19,6 +19,10 @@ export class Pacer {
   static readonly PHASE = 0.9;
   private carry = 0;
   private debt = 0;
+  /** the last frame came nearly two refreshes after the one before: the next one tells what it was */
+  private unsure = false;
+  /** what such frames turned out to be lately: above 0 callbacks that were only late, below refreshes that were lost */
+  private onlyLate = 0;
   locked = false;
 
   /**
@@ -29,7 +33,7 @@ export class Pacer {
    */
   get behind(): number { return this.locked ? this.carry : this.debt; }
 
-  reset(): void { this.carry = 0; this.debt = 0; this.locked = false; }
+  reset(): void { this.carry = 0; this.debt = 0; this.locked = this.unsure = false; }
 
   /**
    * dtMs: time since the last frame. intervalMs: median refresh interval, once `warm`.
@@ -52,7 +56,11 @@ export class Pacer {
     // isn't a late callback, so once half a refresh is owed what is owed counts too: counting each of those on its own ran
     // the clock ahead without end, up to seconds, and threw it back when the rate changed: agents died standing up and
     // their limbs came apart.
-    const two = dtMs >= iv * 1.85 || (dtMs >= iv * 1.49 && this.carry >= iv * 0.5);
+    // Nearly two can still be one that is only late (31 ms, seven times in a minute of WebGPU, with no refresh lost). The
+    // frame after tells: it follows at once, or a whole refresh later. What such frames were lately decides for the next one.
+    if (this.unsure) this.onlyLate = Math.max(-2, Math.min(3, this.onlyLate + (dtMs < iv * 0.72 ? 1 : -1)));
+    const far = dtMs >= iv * 1.85; this.unsure = far && dtMs < iv * 2.2;
+    const two = (far && !(this.unsure && this.onlyLate > 0)) || (dtMs >= iv * 1.49 && this.carry >= iv * 0.5);
     const n = two ? Math.max(1, Math.round((dtMs + this.carry) / iv)) : 1;
     this.carry += dtMs - n * iv;
     let pay = Math.max(-2, Math.min(2, this.carry * 0.15));

@@ -53,6 +53,8 @@ export class PlayLog {
     this.breaks.push({ n: this.n, s: (now - this.leftAt) / 1000 }); if (this.breaks.length > 20) this.breaks.shift();
     this.leftAt = 0; this.skip = 60;
   }
+  /** a frame that isn't play: the match is over, or Settings lies over it. It counts for nothing, nor do the first ones after. */
+  aside(): void { this.skip = Math.max(this.skip, 3); }
   /** what came in later about the newest frame: how long the page went on after the game's code (ms) */
   went(after: number): void { if (this.n) this.after[(this.n - 1) % N] = after; }
   get ready(): boolean { return this.n > 300; }
@@ -64,13 +66,14 @@ export class PlayLog {
     const all = (a: ArrayLike<number>) => Array.from({ length: n }, (_, k) => a[at(k)]);
     const rms = (a: number[]) => (a.length ? Math.sqrt(a.reduce((t, v) => t + v * v, 0) / a.length) : 0);
     const dt = all(this.dt), lost = shortfall(dt, all(this.target), all(this.cpu)), slow: { atS: number; ms: number; cpuMs: number }[] = [], count = [0, 0, 0, 0], got = [0, 0, 0, 0];
+    const lateAt: number[] = [];
     let t = 0, late = 0, resized = 0, turned = 0, none = 0, two = 0;
     const even: number[] = [], raw: number[] = [];
     for (let k = 0; k < n; k++) {
       const i = at(k), j = at(k - 1);
       t += this.dt[i];
       count[Math.min(3, this.ticks[i])]++; got[Math.min(3, this.samples[i])]++;
-      if (this.dt[i] > lateMs) late++;
+      if (this.dt[i] > lateMs) { late++; lateAt.push(k); }
       if (this.dt[i] > lateMs && slow.length < 25) slow.push({ atS: +(t / 1000).toFixed(2), ms: Math.round(this.dt[i]), cpuMs: +this.cpu[i].toFixed(1) });
       if (k === 0) continue;
       if (this.scale[i] !== this.scale[j]) resized++;
@@ -89,7 +92,7 @@ export class PlayLog {
     return {
       avgFps: +((1000 * n) / t).toFixed(1), frames: n, seconds: +(t / 1000).toFixed(2),
       missedFrames: lost.missed, missedPct: lost.pct, missedInSlowCode: lost.fromCode, missedAtS: moments(lost.atS), lateFrames: late,
-      lostPer1000: lossByDoing(lost.at, all(this.doing)),
+      lostPer1000: lossByDoing(lost.at, all(this.doing)), latePer1000: lossByDoing(lateAt, all(this.doing)),
       'msBeforeLoss, otherwise': grew,
       beganMs: { 'p50 p95 p99 max': some(this.began) }, pageAfterMs: { 'p50 p95 p99 max': some(this.after) },
       ...(this.breaks.some((b) => b.n > first) ? { leftTheGame: this.breaks.filter((b) => b.n > first).map((b) => `${(dt.slice(0, b.n - first).reduce((x, y) => x + y, 0) / 1000).toFixed(1)}s for ${Math.round(b.s)}s`).join(', ') } : {}),
