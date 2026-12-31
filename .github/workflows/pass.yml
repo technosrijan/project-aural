@@ -1,0 +1,25 @@
+name: Before and after on one machine
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: read
+jobs:
+  ab:
+    strategy: { fail-fast: false, matrix: { net: ['0', '1'] } }
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - run: git worktree add /tmp/before 89da30c && ln -s "$PWD/node_modules" /tmp/before/node_modules && cd /tmp/before && npx vite build
+      - run: npx playwright install chromium
+      - run: |
+          npx vite preview --port 4173 &
+          (cd /tmp/before && npx vite preview --port 4174) &
+          sleep 4
+          NET=${{ matrix.net }} node lab/ab.mjs
