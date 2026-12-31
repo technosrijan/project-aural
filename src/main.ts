@@ -107,7 +107,7 @@ const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
 watch(canvas);
-const graphicsGone = watchGraphics(canvas, () => gfx.renderer.getContext().isContextLost(), () => !!gfx.gpu, () => base() === 'lobby' && !net);
+const graphicsGone = watchGraphics(canvas, () => !!gfx.gpu, () => base() === 'lobby' && !net);
 const gfx = new GameRenderer(canvas, tuning);
 // (the building of the town below takes a second or two of this thread: what comes from outside is on its way meanwhile)
 const agentFiles = loadAgents(profile().agent);
