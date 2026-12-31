@@ -24,7 +24,7 @@ jobs:
           X
           npx vite build -c lab/mods.config.ts
   mac:
-    strategy: { fail-fast: false, matrix: { what: ['start', 'lobby,match', 'lobby,match,gpu'] } }
+    strategy: { fail-fast: false, matrix: { what: ['net', 'lobby,match', 'lobby,match,gpu'] } }
     runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 25
