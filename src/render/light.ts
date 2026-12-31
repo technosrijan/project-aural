@@ -77,8 +77,11 @@ export function unpackLight(d: Uint8Array): MapLight & { nWorld: number; nProps:
 export const lightState = { ok: false };
 let probes: Uint8Array | null = null;
 
-export async function loadLight(map: string, nWorld: number, nProps: number): Promise<MapLight> {
-  const r = await fetch(FILES[map]());
+/** asks for a map's light; loadLight() takes what comes */
+export const askLight = (map: string): Promise<Response> => fetch(FILES[map]());
+
+export async function loadLight(map: string, asked: Promise<Response>, nWorld: number, nProps: number): Promise<MapLight> {
+  const r = await asked;
   if (!r.ok || !r.body) throw new Error(`light ${map}: ${r.status}`);
   const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const l = unpackLight(new Uint8Array(buf));

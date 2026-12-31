@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryAmmo, defaultTuning, mergeKnown } from '../../src/config/tuning';
+import { carryAmmo, defaultTuning, forSaving, mergeKnown } from '../../src/config/tuning';
 
 describe('tuning JSON', () => {
   it('round-trips through JSON', () => {
@@ -29,5 +29,11 @@ describe('tuning JSON', () => {
     const now = { rev: 7, weapons: { rifle: { mag: 25 } } };
     carryAmmo(now); mergeKnown(t, now);
     expect(w.rifle.mag).toBe(25);
+  });
+  it('saves of the guns and of movement only what was changed, so new numbers reach everyone who left them alone', () => {
+    const t = defaultTuning(); t.weapons.rifle.damage = 44; t.movement.runSpeed = 5; t.look.sensitivity = 33;
+    const kept = JSON.parse(JSON.stringify(forSaving(t)));
+    expect(kept.weapons).toEqual({ rifle: { damage: 44 } }); expect(kept.movement).toEqual({ runSpeed: 5 });
+    const back = defaultTuning(); mergeKnown(back, kept); expect(back).toEqual(t);
   });
 });

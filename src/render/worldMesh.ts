@@ -20,7 +20,7 @@ import type { Parts } from '../world/rows';
 import { SunShadow } from './sunShadow';
 import { bakeMap } from './worldDef';
 import { staticGeo } from './staticGeo';
-import { loadLight } from './light';
+import { askLight, loadLight } from './light';
 import { enc } from './gi';
 import { N_MATS, matLook, wallLook } from './matLook';
 
@@ -606,6 +606,8 @@ function parted(g: BufferGeometry, idx: Uint32Array, mat: ShaderMaterial, pieces
 export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?: Beside): WorldMesh {
   // each step sharpens far floors a little and costs another read for every pixel of them
   let maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
+  // what comes from outside is asked for first: it is on its way, and decoded in a worker, while the town is built here
+  const lightFile = askLight(MAP.id), painted = loadWorldTextures(maxAnisotropy, ownSet(MAP.id));
   const S = staticGeo(), w = S.world, pg = S.props, fol = S.foliage, plates = S.plates;
   const attrs = (g: BufferGeometry, src: { pos: ArrayLike<number>; nor: ArrayLike<number>; uv: ArrayLike<number>; mat: ArrayLike<number>; face: ArrayLike<number>; idx: ArrayLike<number> }) => {
     const n = src.mat.length, i8 = new Int8Array(n * 4), fc = new Int16Array(n * 4);
@@ -664,7 +666,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
       uFlash: { value: new Vector4(0, 0, 0, 0) },
     },
   });
-  const textures = loadWorldTextures(maxAnisotropy, ownSet(MAP.id)).then((t) => {
+  const textures = painted.then((t) => {
     mat.uniforms.uTex.value = t;
     // leaves need their cut-outs for the shadow pass
     drawShadow();
@@ -737,7 +739,7 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
 
   // the light: worked out ahead and shipped with the map; if the file can't be had, a rough version is made here
   const t0 = performance.now();
-  const baked = loadLight(MAP.id, w.vertexCount, pg.mat.length).then((l) => {
+  const baked = loadLight(MAP.id, lightFile, w.vertexCount, pg.mat.length).then((l) => {
     (gi.array as Uint8Array).set(l.world); (gi.array as Uint8Array).set(l.props, nw * 4);
     gi.needsUpdate = true;
     // surfaces that shared a plane step a few millimetres apart, so none flickers

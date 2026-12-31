@@ -39,11 +39,24 @@ const blank = (): Profile => ({
 
 let cache: Profile | null = null;
 
+/** A profile out of whatever was saved: a part that is damaged (a save written half, or edited) starts again, the rest stays. */
+export function readProfile(saved: unknown): Profile {
+  const p = blank(), o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {}), s = o(saved);
+  const count = (v: unknown): number => { const n = Math.floor(Number(v)); return n > 0 && n < 1e8 ? n : 0; }, text = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 80) : '');
+  for (const k of ['agent', 'xp', 'seenXp', 'matches', 'wins', 'kills', 'deaths', 'heads', 'rounds', 'best', 'mvps'] as const) p[k] = count(s[k]);
+  if (p.agent >= AGENTS.length) p.agent = 0;
+  for (const [k, v] of Object.entries(o(s.modes))) p.modes[k] = { played: count(o(v).played), won: count(o(v).won) };
+  p.recent = (Array.isArray(s.recent) ? s.recent : []).slice(0, 8).map((v) => { const m = o(v); return { kind: text(m.kind), map: text(m.map), won: Math.sign(Number(m.won)) || 0, k: count(m.k), d: count(m.d), at: Number(m.at) || 0 }; });
+  const d = o(s.daily), list = (Array.isArray(d.list) ? d.list : []).map((v) => { const c = o(v); return { id: text(c.id), text: text(c.text), goal: count(c.goal), prog: count(c.prog), xp: Math.min(5000, count(c.xp)), done: c.done === true }; });
+  if (list.length === 3 && list.every((c) => c.goal && c.id)) p.daily = { day: text(d.day), list };
+  return p;
+}
+
 export function profile(): Profile {
   if (cache) return cache;
-  const p = blank();
-  try { Object.assign(p, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* none saved */ }
-  if (!(p.agent >= 0 && p.agent < AGENTS.length)) p.agent = 0;
+  let saved: unknown = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* none saved */ }
+  const p = readProfile(saved);
   cache = p;
   refreshDailies(p);
   return p;

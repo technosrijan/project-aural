@@ -1,3 +1,5 @@
+import { esc } from './esc';
+
 export interface IntroPlayer { name: string; agent: string; you?: boolean }
 
 /** Takes the intro away before its time (the match was left). */
@@ -12,7 +14,7 @@ export function showIntro(o: { mode: string; map: string; side: string; allies: 
   const el = document.createElement('div');
   el.className = 'intro';
   const row = (p: IntroPlayer, i: number) =>
-    `<li style="--i:${i}" class="${p.you ? 'you' : ''}"><b>${p.name}</b><small>${p.agent}</small></li>`;
+    `<li style="--i:${i}" class="${p.you ? 'you' : ''}"><b>${esc(p.name)}</b><small>${esc(p.agent)}</small></li>`;
   const teams = o.allies.length
     ? `<div class="intro-teams"><ul class="ally">${o.allies.map(row).join('')}</ul><span class="intro-vs">VS</span>` +
       `<ul class="foe">${o.foes.map(row).join('')}</ul></div>`

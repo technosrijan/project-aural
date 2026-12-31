@@ -1,3 +1,4 @@
+import { esc } from './esc';
 import { showing } from './screen';
 import { rectOf, type GameRect } from '../platform/viewport';
 import { MAP } from '../sim/map';
@@ -83,7 +84,7 @@ let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLEl
  * the part of it that lies behind the panel. Taken a few times as the lobby settles, and again when friends come or go.
  */
 let frost = '', frostFor = -1;
-const FROST_AT = [4, 14, 45, 160];
+const FROST_AT = [4, 45, 160];
 export function lobbyFrost(cv: HTMLCanvasElement, frames: number, people: number): void {
   if (!live || live.tab() !== 'play' || (people === frostFor && !FROST_AT.includes(frames))) return;
   frostFor = people;
@@ -110,8 +111,11 @@ function placeFrost(el: HTMLElement): void {
 
 /** Places the name plates (CSS px; null hides one): the front three in a row at their feet, the back two over their heads. */
 const plateBox: { i: number; x: number; y: number; w: number; h: number }[] = [];
+let platesOn = true;
 export function lobbyPlates(pts: ({ x: number; y: number } | null)[]): void {
   if (!live) return;
+  // (alone there are none: nothing on the page is measured or written)
+  const any = pts.some(Boolean); if (!any && !platesOn) return; platesOn = any;
   plateBox.length = 0;
   const listRight = (pts[3] || pts[4]) && live.el.classList.contains('daily-open') ? rectOf(live.daily).right + 6 : 0;
   live.plates.forEach((p, i) => {
@@ -179,7 +183,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     // soft light over the scene; no twinkling motes or moving sweeps, which read as flicker over the map
     '<div class="ss-fx"><i class="ss-halo"></i><i class="ss-vig"></i></div>' +
     '<div class="lb-plates">' + LINEUP.map((_, i) => `<div class="lb-plate${i === 0 ? ' lead' : i > 2 ? ' over' : ''}" style="opacity:0"><b></b><small></small></div>`).join('') + '</div>' +
-    `<header class="lb-top"><div class="lb-cap" data-fr><div class="lb-brand" aria-label="Aural">${logoMark('brand-mark')}</div>` +
+    `<header class="lb-top"><div class="lb-cap" data-fr><div class="lb-brand" aria-label="Aural">${logoMark()}</div>` +
       '<nav class="lb-tabs">' + ['play', 'agents', 'armory', 'career'].map((t) => `<button data-tab="${t}"${t === 'play' ? ' class="on"' : ''}>${t}</button>`).join('') + '<i class="lb-tab-bar"></i></nav></div>' +
       '<div class="lb-cap" data-fr><div class="lb-me"><div class="lb-lvl"><span class="lb-lvl-n"></span></div><div class="lb-me-txt"><b></b><small></small><div class="lb-xp"><i></i></div></div></div>' +
       `<div class="lb-icons"><button class="ss-act" data-a="friends" aria-label="Friends">${ICON.friends}</button>` +
@@ -318,7 +322,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     $('.lb-ds').innerHTML = `<b>Daily</b><span class="lb-ds-n">${ds.filter((d) => d.done).length} / ${ds.length}</span>` +
       `<span class="lb-ds-bars">${ds.map((d) => `<i${d.done ? ' class="done"' : ''} style="--p:${(d.prog / d.goal).toFixed(3)}"></i>`).join('')}</span>${ICON.down}`;
     $('.lb-daily-list').innerHTML = ds.map((d) =>
-      `<div class="lb-ch${d.done ? ' done' : ''}"><span class="lb-ch-txt">${d.text}</span>` +
+      `<div class="lb-ch${d.done ? ' done' : ''}"><span class="lb-ch-txt">${esc(d.text)}</span>` +
       `<span class="lb-ch-r"><em>${d.done ? 'Done' : `+${d.xp} XP`}</em><small>${d.prog} / ${d.goal}</small></span>` +
       `<div class="lb-ch-bar"><i style="transform:scaleX(${(d.prog / d.goal).toFixed(3)})"></i></div></div>`).join('');
     const h = Math.floor(dailyLeftMs() / 3.6e6), m = Math.floor((dailyLeftMs() % 3.6e6) / 6e4);
@@ -439,7 +443,7 @@ export function startScreen(onStart: (c: MenuChoice) => void, hooks: MenuHooks =
     $('.lb-recent-list').innerHTML = p.recent.length ? p.recent.slice(0, 5).map((r) => {
       const mode = MODES.find((m) => m.kind === r.kind)?.name ?? r.kind, map = MAP_LIST.find((m) => m.id === r.map)?.name ?? r.map;
       const res = r.won > 0 ? 'win' : r.won < 0 ? 'draw' : 'loss';
-      return `<div class="lb-rec ${res}"><em>${res === 'win' ? 'Win' : res === 'draw' ? 'Draw' : 'Loss'}</em><b>${mode}</b><small>${map}</small><span>${r.k} / ${r.d}</span></div>`;
+      return `<div class="lb-rec ${res}"><em>${res === 'win' ? 'Win' : res === 'draw' ? 'Draw' : 'Loss'}</em><b>${esc(mode)}</b><small>${esc(map)}</small><span>${r.k} / ${r.d}</span></div>`;
     }).join('') : '<p class="lb-empty">Play a match and it shows up here.</p>';
   };
 
@@ -575,8 +579,4 @@ function launchFx(line: string): void {
   fx.innerHTML = `<i class="lb-lf-flash"></i><div class="lb-lf-band"><small>Deploying</small><b>${esc(line)}</b><span>${ticks(12)}</span></div>`;
   document.body.appendChild(fx);
   setTimeout(() => fx.remove(), 1300);
-}
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 }

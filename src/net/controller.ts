@@ -1,13 +1,14 @@
-import { CATALOG } from '../arsenal/catalog';
 import type { Difficulty } from '../sim/bots';
 import { Phase } from '../sim/match';
 import type { ModeId, StrikeLength } from '../sim/modes';
 import type { HumanSlot, InputCommand, Sim } from '../sim/sim';
+import { agentNo, cleanLobby, cleanName, cleanSettings, cleanStart, finishNo, gunNo } from './clean';
 import { Chan, type PeerLink } from './peer';
 import { Room, type AtDoor, type JoinStep } from './room';
 import { settleSides, sideCap, sideFor, sideSize, switchSide } from './sides';
-import { ClientSession, HostSession, makeStart, type NetHooks, type StartMsg } from './session';
+import { ClientSession, HostSession, makeStart, type NetHooks } from './session';
 import { makeCode, makeId } from './signal';
+import { mark } from '../debug/glitchLog';
 
 /**
  * Play with friends: the room, the lobby before a match, and the match session.
@@ -64,6 +65,9 @@ export interface NetMainHooks extends NetHooks {
   mapId: string;
 }
 
+/** people one room takes: both sides full, and a few who wait for the next match */
+const ROOM = 14;
+
 type Json = { t: string; [k: string]: unknown };
 
 export class NetController {
@@ -76,6 +80,7 @@ export class NetController {
   /** host: which phone each person here is on (never sent on) */
   private phones = new Map<string, string>();
   private told = '';
+  private odd = 0;
 
   private constructor(readonly role: 'host' | 'guest', readonly sim: Sim, readonly hooks: NetMainHooks, readonly name: string, code: string, private agent = 0, held: Held = NO_GUN) {
     this.held = held;
@@ -107,9 +112,12 @@ export class NetController {
     r.onLinkClosed = (id, why) => this.onLinkClosed(id, why);
     r.onBeat = () => { if (this.closed) return; if (this.role === 'host') this.reseat(); this.look(); this.way(); };
     r.onData = (from, _chan, data) => {
-      if (typeof data === 'string') { let m: Json; try { m = JSON.parse(data); } catch { return; } this.onJson(from, m); return; }
-      if (this.host) this.host.onData(from, data);
-      else if (this.client && from === r.hostId) this.client.onData(data);
+      // (a packet that makes no sense, cut short or from a changed game, is dropped: the match goes on)
+      try {
+        if (typeof data === 'string') { const m = JSON.parse(data) as Json; if (m && typeof m === 'object') this.onJson(from, m); }
+        else if (this.host) this.host.onData(from, data);
+        else if (this.client && from === r.hostId) this.client.onData(data);
+      } catch (e) { if (this.odd++ < 3) mark(`a packet nobody could read: ${(e as Error)?.name}`); }
     };
     this.status(r.sig.up);
     this.hooks.onLobby(this.state);
@@ -204,15 +212,16 @@ export class NetController {
   private onJson(from: string, m: Json): void {
     if (this.role === 'host') {
       if (m.t === 'join') {
-        const name = String(m.name ?? 'Player').slice(0, 16) || 'Player';
+        const name = cleanName(m.name);
         let p = this.state.players.find((x) => x.id === from);
         if (!p) {
+          if (this.state.players.length >= ROOM) return;
           // on the host's team while it has room
           p = { id: from, name, squad: sideFor(this.state.players, this.state.kind) };
           this.state.players.push(p);
         }
         p.agent = agentNo(m.agent); p.gun = gunNo(m.gun); p.finish = finishNo(m.gun, m.finish);
-        this.phones.set(from, String(m.phone ?? '').slice(0, 40));
+        this.phones.set(from, typeof m.phone === 'string' ? m.phone.slice(0, 40) : '');
         this.reseat(from);
         this.pushLobby();
       } else if (m.t === 'squad') {
@@ -226,7 +235,9 @@ export class NetController {
       }
     } else {
       if (m.t === 'lobby') {
-        this.state = m.state as LobbyState;
+        const lobby = cleanLobby(m.state, this.state.code);
+        if (!lobby) { this.hooks.onStatus('The host is on a map this version doesn’t have', false); return; }
+        this.state = lobby;
         if (this.state.map !== this.hooks.mapId) { this.hooks.switchMap(this.state.map, this.state.code); return; }
         // it ended, or began again without you, while you were cut off
         // (not on the list at all: the host hasn't got to our join yet)
@@ -235,7 +246,8 @@ export class NetController {
         this.hooks.onLobby(this.state);
         this.way();
       } else if (m.t === 'start') {
-        const s = m as unknown as StartMsg;
+        const s = cleanStart(m);
+        if (!s) return;
         if (s.map !== this.hooks.mapId) { this.hooks.switchMap(s.map, this.state.code); return; }
         this.client?.close();
         this.client = new ClientSession(this.room, this.sim, this.hooks);
@@ -407,20 +419,13 @@ function phoneId(): string {
   return madeUp;
 }
 
-/** an agent number from another phone: a small whole number or the first agent */
-const agentNo = (v: unknown): number => { const n = Math.floor(Number(v)); return n >= 0 && n < 16 ? n : 0; };
-
 const KEY = 'aural.lobby.v1';
 function loadSettings(): Partial<LobbyState> | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (!s) return null;
-    return { kind: s.kind, size: s.size, length: s.length ?? 'quick', fill: s.fill, difficulty: s.difficulty };
+    return s ? cleanSettings(s) : null;
   } catch { return null; }
 }
 function saveSettings(s: LobbyState): void {
   try { localStorage.setItem(KEY, JSON.stringify({ kind: s.kind, size: s.size, length: s.length, fill: s.fill, difficulty: s.difficulty })); } catch { /* private mode */ }
 }
-/** a gun and finish from another phone: ones this version has, or none (-1) and the gun's own look */
-const gunNo = (v: unknown): number => { const n = Math.floor(Number(v)); return n >= 0 && n < CATALOG.length ? n : -1; };
-const finishNo = (gun: unknown, v: unknown): number => { const g = gunNo(gun), n = Math.floor(Number(v)); return g >= 0 && n >= 0 && n < CATALOG[g].finishes.length ? n : 0; };

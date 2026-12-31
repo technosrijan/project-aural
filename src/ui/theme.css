@@ -21,7 +21,6 @@
 
 /* ---------------------------------------------------------------- main menu */
 /* the map shows through on the right; the left is shaded for the menu */
-.brand-mark { width: 26px; height: 26px; background: var(--ally); clip-path: polygon(50% 0, 100% 100%, 72% 100%, 50% 52%, 28% 100%, 0 100%); }
 .maps { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
 /* every map in one row: short cards, the name and one line under it */
 .map-art { position: absolute; inset: 0; }
@@ -182,10 +181,12 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 @keyframes ss-breathe { 50% { opacity: 0.65; } }
 .ss-vig { inset: 0; background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55)); }
 /* the mark in the corner: the pulse glows and beats */
-.start-screen .brand-mark { width: 36px; height: 36px; background: none; clip-path: none; overflow: visible; flex: none; }
-.brand-mark .lm-pulse { filter: drop-shadow(0 0 5px rgba(255, 77, 90, 0.95)); animation: ss-beat 1.6s ease-in-out infinite; }
+.start-screen .brand-mark { width: 36px; height: 36px; flex: none; }
+.brand-mark { position: relative; display: block; } .brand-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* (the pulse is a picture of its own, so only its layer changes as it beats and the page isn't painted again) */
+.brand-mark .lm-beat { animation: ss-beat 1.6s ease-in-out infinite; will-change: opacity; } .brand-mark .lm-pulse { filter: drop-shadow(0 0 5px rgba(255, 77, 90, 0.95)); }
 @keyframes ss-beat { 0%, 100% { opacity: 1; } 10% { opacity: 0.5; } 20% { opacity: 1; } 30% { opacity: 0.7; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ss-fx > *, .brand-mark .lm-pulse { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ss-fx > *, .brand-mark .lm-beat { animation: none !important; } }
 
 /* ---------------------------------------------------------------- ammo out, notices, spectating, pick up */
 

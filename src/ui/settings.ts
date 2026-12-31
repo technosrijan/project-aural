@@ -138,6 +138,9 @@ export class SettingsScreen {
   }
 
   get open(): boolean { return this.el.style.display !== 'none'; }
+  /** it hides all that lies under it, now that it has come in: the game needn't be drawn */
+  get covers(): boolean { return this.open && performance.now() - this.since > 400; }
+  private since = 0;
   /** something shown here has changed by itself */
   refresh(): void { if (this.open) this.render(); }
 
@@ -145,7 +148,7 @@ export class SettingsScreen {
     this.backedUp = '';
     this.undo.clear();
     Object.assign(this.def.render, this.hooks.phonePick());
-    this.el.style.display = '';
+    this.el.style.display = ''; this.since = performance.now();
     this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
     this.render();
   }
