@@ -39,6 +39,8 @@ class GunLibrary {
   private readonly pending = new Map<number, Promise<GunAsset>>();
   private prefetching = false;
 
+  /** a gun that is in, or undefined (tests) */
+  get(id: number): GunAsset | undefined { return this.ready.get(id); }
 
   load(id: number): Promise<GunAsset> {
     const have = this.ready.get(id);
