@@ -110,6 +110,7 @@ body.hud-editing .hud-card { display: block; }
 .bench-nums b { display: block; margin-bottom: 6px; font: 700 21px/1 var(--display); color: #fff; }
 .bench-modal textarea { width: min(560px, calc(90 * var(--vw))); height: calc(26 * var(--vh)); box-sizing: border-box; border: 0; padding: 8px 10px; font: 10.5px ui-monospace, Menlo, monospace; background: #111; color: #ddd; touch-action: auto; -webkit-user-select: text; user-select: text; }
 .bench-modal div { display: flex; gap: 10px; }
+.bench-modal input { width: 110px; box-sizing: border-box; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 0; background: #111; color: #fff; font: 700 22px/1 var(--display); text-align: center; touch-action: auto; -webkit-user-select: text; user-select: text; }
 /* turn-sideways screen: a phone outline that tips over to landscape, the lock hint, Play anyway */
 .rotate-overlay { display: none; z-index: 10000; gap: 0; padding: calc(var(--sa-t) + 24px) 32px calc(var(--sa-b) + 24px);
   font-family: var(--display, 'Chakra Petch', system-ui, sans-serif); color: #eef2f7;

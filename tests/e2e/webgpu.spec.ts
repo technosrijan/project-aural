@@ -65,3 +65,20 @@ test('WebGPU: a phone without it can’t pick it, and a start that took the page
   const b = page.locator('.st-body button', { hasText: 'WebGPU' });
   await expect(b).toHaveCount(1); await expect(b).toBeDisabled(); await expect(page.locator('.st-body')).toContainText('WebGPU needs iOS 26');
 });
+
+test('battery test: both halves played by themselves, the level typed in three times, and the pick left as it was', async ({ page }) => {
+  test.setTimeout(420_000);
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+  await pretend(page, 'works');
+  await page.goto('./?bench=battery&minutes=0.02');
+  const box = page.locator('.bench-modal'), say = async (title: string, n: string) => { await expect(box.locator('h2')).toContainText(title, { timeout: 150_000 }); await box.locator('input').fill(n); await box.locator('button[data-a=ok]').dispatchEvent('click'); };
+  await expect(box).toContainText('Charger out', { timeout: 120_000 }); expect(await state(page)).toMatchObject({ on: true });
+  await page.screenshot({ path: 'test-results/screens/battery-test.png' });
+  await box.locator('button[data-a=ok]').dispatchEvent('click'); await expect(box, 'nothing typed in: it still asks').toHaveCount(1);
+  await say('How full', '80'); await say('Halfway', '74'); await say('Done', '71');
+  await page.waitForFunction(() => (window as any).__aural.battery, null, { timeout: 60_000 });
+  const r = await page.evaluate(() => (window as any).__aural.battery); console.log('BATTERY', JSON.stringify(r));
+  expect(r.halves.map((x: any) => [x.drawnWith, x.from, x.to])).toEqual([['WebGPU', 80, 74], ['WebGL', 74, 71]]); expect(r.answer).toBeTruthy();
+  expect(await page.evaluate(() => { const a = (window as any).__aural; return [a.tuning.render.webgpu, !!a.sim.match, a.sim.you.godMode, a.gfx.rendererName]; })).toEqual([false, false, false, 'WebGL2']);
+  await expect(box).toContainText('of the battery'); expect(errors).toEqual([]);
+});
