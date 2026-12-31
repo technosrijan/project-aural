@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // what a player sees when something goes wrong (src/platform/trouble.ts), and what isn't drawn because nobody can see it
-const A = '(window as any).__aural';
+const A = 'window.__aural';
 const lobby = async (page: Page) => { await page.goto('./'); await page.waitForFunction(`${A}?.bootDone?.() && ${A}.menuFrames() > 3`, null, { timeout: 90_000 }); };
 const lose = (page: Page) => page.evaluate(() => { (window as any).stays = 1; (window as any).__aural.gfx.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
 
