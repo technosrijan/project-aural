@@ -16,8 +16,8 @@ const MODES = ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder'] as const sati
 /** actors a match can hold (session.ts), and people a room shows */
 const MOST = 16;
 
-/** a player's name: one short line (whoever shows it still escapes it) */
-export const cleanName = (v: unknown, or = 'Player'): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 16) : '') || or;
+/** a player's name: one short line, with nothing in it that a page could take for its own (and whoever shows it escapes it) */
+export const cleanName = (v: unknown, or = 'Player'): string => (typeof v === 'string' ? v.replace(/[<>\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 16).trim() : '') || or;
 const cleanId = (v: unknown): string => (typeof v === 'string' ? v.replace(/[^\w-]/g, '').slice(0, 64) : '');
 /** an agent number: a small whole number or the first agent */
 export const agentNo = (v: unknown): number => { const n = Math.floor(Number(v)); return n >= 0 && n < MOST ? n : 0; };
