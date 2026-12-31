@@ -329,6 +329,7 @@ export class GameRenderer {
   /** draws through WebGPU, or, if that fails, goes back to WebGL and says so (false) */
   private through(draw: (g: GpuDrawer) => void): boolean {
     const g = this.gpu; if (!g) return false;
+    g.calm = this.fine;
     try { g.whole(() => draw(g)); this.drawCalls = g.draws; this.triangles = g.triangles; return true; } catch (e) { console.warn('WebGPU', e); this.leaveGpu(String((e as Error)?.message ?? e)); return false; }
   }
   /** the passes of one frame; to: the screen, or what stands in for it (tests) */

@@ -45,6 +45,8 @@ export class GpuDrawer {
   /** the first of them, by name */
   readonly lateOnes: string[] = [];
   private playFrom = 0;
+  /** the lobby is up */
+  calm = false;
   /** a match starts: from here on nothing should have to be made */
   playing(): void { this.late = this.lateOnes.length = 0; this.playFrom = performance.now(); }
   private closed = false;
@@ -242,8 +244,8 @@ export class GpuDrawer {
     const pipe = this.pipes.get(key); if (pipe) return pipe;
     // a thing that comes a blink later beats a frame that does; what was there already never goes missing
     if (pipe === null && !this.now && !p.drawn) return null;
-    // (the lobby's shadows: whoever comes to stand there gets one a blink later, and nothing waits for it)
-    if (goal > 2 && !this.now && !p.drawn) { this.pipes.set(key, null); void this.device.createRenderPipelineAsync(this.spec(p.unit, o, m, side, this.goal)[1]).then((x: Any) => { this.pipes.set(key, x); }, () => { this.pipes.delete(key); }); return null; }
+    // (in the lobby and its shadows whatever is new comes a blink later, and nothing waits for it)
+    if ((this.calm || goal > 2) && !this.now && !p.drawn) { this.pipes.set(key, null); void this.device.createRenderPipelineAsync(this.spec(p.unit, o, m, side, this.goal)[1]).then((x: Any) => { this.pipes.set(key, x); }, () => { this.pipes.delete(key); }); return null; }
     const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) { this.late++; if (this.lateOnes.length < 40) this.lateOnes.push(`${o.name || o.type} ${m.type}${m.defines?.PART !== undefined ? m.defines.PART : ''} ${goal}, ${((performance.now() - this.playFrom) / 1000).toFixed(1)}s`); } return made;
   }
 
