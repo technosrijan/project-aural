@@ -35,6 +35,18 @@ async function stretch(name, { pg, c }, ms, top = 16) {
 const ready = (pg) => pg.waitForFunction(() => window.__aural?.bootDone?.(), null, { timeout: 90000 });
 const WHAT = (process.env.WHAT || 'start,lobby,match,gpu').split(',');
 try {
+  if (WHAT.includes('net')) {
+    // a first visit on mobile data (25 Mbit/s, 40 ms), nothing kept from before but the chip's own shaders
+    const go = async (map, slow) => {
+      const x = await page(true); await x.c.send('Network.enable'); await x.c.send('Network.setCacheDisabled', { cacheDisabled: true });
+      if (slow) { await x.c.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 25e6 / 8, uploadThroughput: 5e6 / 8 }); await x.c.send('Emulation.setCPUThrottlingRate', { rate: 2 }); }
+      const t = Date.now(); await x.pg.goto(B + '?map=' + map); await ready(x.pg); const ms = Date.now() - t;
+      await x.pg.waitForFunction(() => window.__aural.menuFrames() > 30, null, { timeout: 60000 }); await wait(4000);
+      await x.c.send('HeapProfiler.collectGarbage'); await x.c.send('HeapProfiler.collectGarbage'); const kept = +((await metrics(x.c)).JSHeapUsedSize / 1048576).toFixed(1), whole = await x.pg.evaluate(async () => { try { return +((await performance.measureUserAgentSpecificMemory()).bytes / 1048576).toFixed(1); } catch { return null; } });
+      const arrays = (await metrics(x.c)).ArrayBufferContents; await x.cx.close(); return { ms, kept, whole, arrays };
+    };
+    for (const map of ['taj', 'jantar', 'hanabi']) { await go(map, false); const r = []; for (let k = 0; k < 4; k++) r.push(await go(map, true)); say('== FIRST VISIT', map, JSON.stringify({ ms: r.map((v) => v.ms).sort((p, q) => p - q), kept: r.map((v) => v.kept), whole: r.map((v) => v.whole), arrays: r.map((v) => v.arrays) })); }
+  }
   if (WHAT.includes('start')) for (const map of ['piazza', 'taj']) {
     const x = await page(false); const net = []; const got = new Map();
     await x.c.send('Network.enable'); x.c.on('Network.responseReceived', (e) => got.set(e.requestId, { u: e.response.url })); x.c.on('Network.loadingFinished', (e) => { const g = got.get(e.requestId); if (g) net.push([e.encodedDataLength, g.u.replace(B, ''), e.timestamp]); });
