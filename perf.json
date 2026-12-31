@@ -1,0 +1,106 @@
+{
+  "avgFps": 0.5,
+  "frames": 11,
+  "seconds": 20.2,
+  "missedFrames": 1201,
+  "missedPct": 99.09,
+  "missedInSlowCode": 959,
+  "missedAtS": "4x242 8.2x250 9.8x94 11.3x91 12.6x74 13.9x76 14.8x53 16.1x76 17.7x99 19x77 20.2x69",
+  "p50Ms": 1308,
+  "p95Ms": 4195,
+  "p99Ms": 4195,
+  "maxMs": 4195,
+  "lateFrames": 11,
+  "latePct": 100,
+  "framesOver33ms": 11,
+  "avgRenderScale": 1,
+  "shots": 0,
+  "botKills": 0,
+  "maxBotsInView": 5,
+  "slowFrames": [
+    {
+      "atS": 4.06,
+      "ms": 4044,
+      "cpuMs": 1849,
+      "before": "-"
+    },
+    {
+      "atS": 8.26,
+      "ms": 4195,
+      "cpuMs": 1027,
+      "before": "-"
+    },
+    {
+      "atS": 9.84,
+      "ms": 1582,
+      "cpuMs": 1228,
+      "before": "-"
+    },
+    {
+      "atS": 11.36,
+      "ms": 1521,
+      "cpuMs": 784,
+      "before": "-"
+    },
+    {
+      "atS": 12.62,
+      "ms": 1261,
+      "cpuMs": 973,
+      "before": "-"
+    },
+    {
+      "atS": 13.9,
+      "ms": 1280,
+      "cpuMs": 623,
+      "before": "-"
+    },
+    {
+      "atS": 14.81,
+      "ms": 906,
+      "cpuMs": 985,
+      "before": "-"
+    },
+    {
+      "atS": 16.09,
+      "ms": 1284,
+      "cpuMs": 1235,
+      "before": "-"
+    },
+    {
+      "atS": 17.74,
+      "ms": 1654,
+      "cpuMs": 954,
+      "before": "-"
+    },
+    {
+      "atS": 19.05,
+      "ms": 1308,
+      "cpuMs": 806,
+      "before": "-"
+    },
+    {
+      "atS": 20.22,
+      "ms": 1167,
+      "cpuMs": 977,
+      "before": "-"
+    }
+  ],
+  "drawnWith": "WebGL2",
+  "aimFps": 60,
+  "screenHz": 60,
+  "graphics": "high",
+  "antiAliasing": true,
+  "autoAdjust": "off",
+  "fpsPicked": 60,
+  "drawCalls": 59,
+  "triangles": 303060,
+  "trianglesMean": 197622,
+  "backing": "1468x686 @dpr 2",
+  "renderer": "WebGL2",
+  "gpu": "Apple GPU",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+  "standalone": false,
+  "build": "5bd9d76 2026-12-31 05:34Z",
+  "dynamicResolution": false,
+  "warmMs": 1632
+}
