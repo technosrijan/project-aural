@@ -257,7 +257,8 @@ export class GameRenderer {
       const g = this.gpu;
       // with or without anti-aliasing: everything is made ready for it first, and the picture stays as it was until then
       const now = g.picture_.count; if ((samples || 1) !== now && !this.atOnce && this.gpuSize) {
-        if (this.changing !== samples) { this.changing = samples; void g.prepare(this.gpuParts, false, samples || 1).catch(() => {}).then(() => { if (this.gpu !== g || this.changing !== samples) return; this.changing = -1; this.atOnce = true; this.resize(); this.atOnce = false; }); }
+        const want = samples;
+        if (this.changing !== want) { this.changing = want; void g.prepare(this.gpuParts, false, want || 1).catch(() => {}).then(() => { if (this.gpu !== g || this.changing !== want) return; this.changing = -1; this.atOnce = true; this.resize(); this.atOnce = false; }); }
         samples = now > 1 ? now : 0;
       } else this.changing = -1;
       const was = this.gpuSize; this.gpuSize = `${css} ${this.width}x${this.height} ${samples}`; this.css = ''; this.cssHeight = cssH;
@@ -318,6 +319,10 @@ export class GameRenderer {
     if (!this.gpu) throw new Error(g.trouble || 'the first picture failed');
     g.canvas.style.visibility = ''; this.canvas.style.display = 'none'; this.stale = true;
     this.rt?.dispose(); this.renderer.setSize(16, 16, false); mark('drawing through WebGPU');
+  }
+  /** something new to draw: with or without anti-aliasing, as is picked, and as it still is while that changes */
+  private async prepareNew(g: GpuDrawer, part: { scene: Object3D; camera: Camera; both?: boolean }): Promise<void> {
+    const want = this.look.msaa ? 4 : 1; await Promise.all([...new Set([want, g.picture_.count])].map((n) => g.prepare([part], false, n)));
   }
   /** Back to WebGL, from this frame on. */
   leaveGpu(why = ''): void {
@@ -382,7 +387,7 @@ export class GameRenderer {
   /** Compiles a scene's shaders for where it is drawn: into the picture (its colours stay linear there), and for the gun onto the canvas too. */
   compile(scene: Scene, camera: Camera, canvasToo = false): void {
     const r = this.renderer;
-    if (this.gpu) { const g = this.gpu; void g.prepare([{ scene, camera, both: canvasToo }], false, this.look.msaa ? 4 : 1).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
+    if (this.gpu) { const g = this.gpu; void this.prepareNew(g, { scene, camera, both: canvasToo }).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
     r.setRenderTarget(this.rt);
     r.compile(scene, camera);
     r.setRenderTarget(null);
@@ -393,7 +398,7 @@ export class GameRenderer {
   ready(mesh: Object3D): Promise<unknown> {
     const s = new Scene(), r = this.renderer;
     s.add(mesh);
-    if (this.gpu) return this.gpu.prepare([{ scene: s, camera: this.camera }], false, this.look.msaa ? 4 : 1);
+    if (this.gpu) return this.prepareNew(this.gpu, { scene: s, camera: this.camera });
     r.setRenderTarget(this.rt);
     const p = r.compileAsync(s, this.camera);
     r.setRenderTarget(null);

@@ -39,6 +39,11 @@ for (const map of ['hanabi', 'cayo', 'jantar']) test(`WebGPU: a match on ${map} 
   const g = await page.evaluate(() => { const x = (window as any).__gpu; return { shaders: x.shaders.length, frames: x.frames, draws: x.draws, errors: [...new Set(x.errors)] }; });
   expect(g.errors).toEqual([]); expect(g.shaders).toBeGreaterThan(50); expect(g.frames).toBeGreaterThan(30); expect(g.draws / g.frames).toBeGreaterThan(10);
   expect(await state(page)).toMatchObject({ on: true, why: '' });
+  // anti-aliasing off and on again, picked in the middle of it all: the picture takes it on once it is ready
+  const samples = () => page.evaluate(() => (window as any).__aural.gfx.gpu.picture_.count);
+  expect(await samples()).toBe(4);
+  await page.evaluate(() => { void (window as any).__aural.lookAs(1); }); await expect.poll(samples, { timeout: 60_000 }).toBe(1);
+  await page.evaluate(() => { void (window as any).__aural.lookAs(-1); }); await expect.poll(samples, { timeout: 60_000 }).toBe(4);
   await page.evaluate(() => (window as any).__gpu.takeAway());
   await expect.poll(async () => (await state(page)).drawn).toBe('WebGL2');
   expect(await state(page)).toMatchObject({ on: false, canvas: 1, picked: true });
