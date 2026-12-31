@@ -1,8 +1,8 @@
+import { esc } from './esc';
 import { BACKED, gather, readSave, restore, saveFile, sumUp, unpack, type Save, type Summary } from '../platform/save';
 import { levelOf, rankOf } from './profile';
 
 /** Backing progress up to a file and restoring it (platform/save.ts): Settings, Save data, and a new install's first screen. */
-const safe = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const day = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const standalone = () => (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -12,7 +12,7 @@ const stat = (label: string, v: string | number) => `<span><small>${label}</smal
 /** The career in a save: name, level and rank with the bar, then the figures and the last line. */
 export function careerCard(s: Summary, lastLabel: string, last: string): string {
   const l = levelOf(s.xp);
-  return `<div class="sv-who"><i class="sv-lvl"><u>${l.level}</u></i><div><b>${safe(s.name) || 'Player'}</b><small>${rankOf(l.level)} · ${s.xp.toLocaleString('en-US')} XP</small>` +
+  return `<div class="sv-who"><i class="sv-lvl"><u>${l.level}</u></i><div><b>${esc(s.name) || 'Player'}</b><small>${rankOf(l.level)} · ${s.xp.toLocaleString('en-US')} XP</small>` +
     `<div class="sv-xp"><i style="transform:scaleX(${l.frac.toFixed(3)})"></i></div></div></div>` +
     `<div class="sv-stats">${stat('Matches', s.matches)}${stat('Wins', s.wins)}${stat('Kills', s.kills)}${stat(lastLabel, last)}</div>`;
 }
@@ -75,7 +75,7 @@ export function openRestore(sfx: (kind: 'tap' | 'confirm') => void = () => {}): 
       return;
     }
     note.textContent = '';
-    card.innerHTML = `<h3>Your save</h3><div class="sv-empty">${FILE_ICON}<p class="${bad ? 'bad' : ''}">${bad ? safe(bad) : typing ? 'Hold in the box and choose Paste.' : 'Look for “Aural save” in Files or iCloud Drive.'}</p>` +
+    card.innerHTML = `<h3>Your save</h3><div class="sv-empty">${FILE_ICON}<p class="${bad ? 'bad' : ''}">${bad ? esc(bad) : typing ? 'Hold in the box and choose Paste.' : 'Look for “Aural save” in Files or iCloud Drive.'}</p>` +
       (typing ? '<input class="sv-line" type="text" placeholder="Paste here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">' : '') +
       '<button class="st-btn primary" data-a="pick">Choose save file</button></div>';
     card.querySelector('.sv-line')?.addEventListener('input', (e) => take(() => unpack((e.target as HTMLInputElement).value)));
@@ -124,7 +124,7 @@ export function welcomeBack(): void {
   try { if (!sessionStorage.getItem(DONE)) return; sessionStorage.removeItem(DONE); } catch { return; }
   const s = sumUp(gather(localStorage)), l = levelOf(s.xp).level, el = document.createElement('div');
   el.className = 'sv-toast';
-  el.innerHTML = `<i class="sv-lvl"><u>${l}</u></i><div><b>Progress restored</b><small>${s.name ? `Welcome back, ${safe(s.name)}` : `Level ${l}, ${rankOf(l)}`}</small></div>`;
+  el.innerHTML = `<i class="sv-lvl"><u>${l}</u></i><div><b>Progress restored</b><small>${s.name ? `Welcome back, ${esc(s.name)}` : `Level ${l}, ${rankOf(l)}`}</small></div>`;
   document.body.appendChild(el);
   // its time starts with the first picture that has it in, however long that takes to draw
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => el.remove(), 4200)));

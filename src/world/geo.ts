@@ -31,21 +31,20 @@ export class Geo {
   quad(a: V3, b: V3, c: V3, d: V3, n: V3, mat: number, uv: [number, number][], ao: number | number[] = 1): void {
     if (n[1] > 0.99 && a[1] > this.lid) return;
     const base = this.pos.length / 3;
-    const pts = [a, b, c, d];
     const hp = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2, hq = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / 2;
     this.quads.push(base);
     this.face.push(-hp, -hq, hp, hq, hp, -hq, hp, hq, hp, hq, hp, hq, -hp, hq, hp, hq);
     // a pane of glass carries its own random number instead of a picture: the shader builds the room behind it from that
     if ((mat & 31) === GLASS) { const h = Math.sin((a[0] + c[0]) * 12.9 + (a[1] + c[1]) * 78.2 + (a[2] + c[2]) * 37.7) * 43758.5, r = this.pane < 0 ? h - Math.floor(h) : (this.pane + 0.02 + 0.96 * (h - Math.floor(h))) / 4, s = this.pane < 0 ? 0 : 1; uv = [[r, s], [r, s], [r, s], [r, s]]; }
-    for (let i = 0; i < 4; i++) {
-      this.pos.push(pts[i][0], pts[i][1], pts[i][2]);
-      this.nor.push(n[0], n[1], n[2]);
-      this.uv.push(uv[i][0], uv[i][1]);
-      this.mat.push(mat);
-      this.light.push(typeof ao === 'number' ? ao : ao[i], 1);
-    }
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+    // (written out: a town is some 15,000 of these, all made while the game starts)
+    this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+    const nx = n[0], ny = n[1], nz = n[2], u0 = uv[0], u1 = uv[1], u2 = uv[2], u3 = uv[3];
+    this.nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    this.uv.push(u0[0], u0[1], u1[0], u1[1], u2[0], u2[1], u3[0], u3[1]);
+    this.mat.push(mat, mat, mat, mat);
+    if (typeof ao === 'number') this.light.push(ao, 1, ao, 1, ao, 1, ao, 1); else this.light.push(ao[0], 1, ao[1], 1, ao[2], 1, ao[3], 1);
+    const px = b[0] - a[0], py = b[1] - a[1], pz = b[2] - a[2], qx = c[0] - a[0], qy = c[1] - a[1], qz = c[2] - a[2];
+    const cx = py * qz - pz * qy, cy = pz * qx - px * qz, cz = px * qy - py * qx;
     if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     else this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }

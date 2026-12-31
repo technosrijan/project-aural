@@ -1,9 +1,8 @@
+import { esc } from './esc';
 import { faceNamed } from './faces';
 import { gunMark } from './gunMark';
 
 export interface ScoreRow { name: string; agent: string; kills: number; deaths: number; alive: boolean; squad: number; you: boolean; /** the gun in hand, for your own side (-1: not told) */ gun?: number }
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const face = (agent: string): string => { const u = faceNamed(agent); return u ? `<i class="sb-face" style="background-image:url(${u})"></i>` : ''; };
 

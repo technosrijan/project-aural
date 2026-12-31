@@ -39,6 +39,14 @@ const room = (x: number, y: number, w: number, h: number, round: boolean, obs: r
  * else the one with the most room. room: the clear space it got.
  */
 export function freeSpot(w: number, h: number, side: 'left' | 'right', homeInset: number, obs: readonly Spot[], gap = 12, round = false): { x: number; y: number; room: number } {
+  const s = playRect(SR), key = [w, h, side, homeInset, gap, round, vw(), vh(), s.left, s.top, s.width, s.height, ...obs.map((o) => `${o.left.toFixed(1)} ${o.top.toFixed(1)} ${o.width.toFixed(1)} ${o.height.toFixed(1)}${o.round ? 'o' : ''}`)].join();
+  // asked every couple of seconds in a match, and the buttons hardly ever move: the search itself is a few milliseconds
+  let was = found.get(key);
+  if (!was) { if (found.size > 23) found.clear(); found.set(key, was = search(w, h, side, homeInset, obs, gap, round)); }
+  return was;
+}
+const found = new Map<string, { x: number; y: number; room: number }>();
+function search(w: number, h: number, side: 'left' | 'right', homeInset: number, obs: readonly Spot[], gap: number, round: boolean): { x: number; y: number; room: number } {
   const s = playRect(SR), W = vw(), H = vh(), y0 = s.top + 4;
   const lo = side === 'left' ? s.left + 4 : Math.min(W * 0.6, s.left + s.width - 4 - w), hi = side === 'left' ? Math.max(lo, W * 0.38 - w) : s.left + s.width - 4 - w;
   const home = side === 'left' ? s.left + homeInset : s.left + s.width - homeInset - w;

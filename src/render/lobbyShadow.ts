@@ -19,10 +19,18 @@ export class LobbyShadow {
   private readonly mat: ShaderMaterial;
   private readonly sunView = new Matrix4();
   private turn = false;
+  // an outline needs no light. One for what bends and one for what doesn't: a material that goes back and forth between
+  // the two has its shader looked up again each time (three.js builds a long name for it, every frame)
+  private readonly bends = new MeshBasicMaterial(); private readonly stiff = new MeshBasicMaterial();
+  private readonly drawn: Mesh[] = []; private readonly own: Mesh['material'][] = [];
+  private readonly dress = (o: Object3D): void => {
+    const m = o as Mesh & { isSkinnedMesh?: boolean }; if (!m.isMesh) return;
+    if (!Array.isArray(m.material) && !m.material.visible) return;
+    this.drawn.push(m); this.own.push(m.material); m.material = m.isSkinnedMesh ? this.bends : this.stiff;
+  };
 
   constructor(private readonly sunDir: Vector3, town: { uShadow: { value: Texture | null }; uShadowM: { value: Matrix4 | null }; uShBias: { value: number } }) {
     this.under.up.set(0, 0, 1);
-    this.scene.overrideMaterial = new MeshBasicMaterial(); // an outline needs no light
     this.mat = new ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       uniforms: { uMask: { value: this.rt.texture }, uView: { value: this.sunView }, uSoles: { value: this.soles.texture }, uUnder: { value: this.solesView }, uShadow: town.uShadow, uShadowM: town.uShadowM, uShBias: town.uShBias },
@@ -79,9 +87,14 @@ export class LobbyShadow {
     this.mesh.position.set(x, y + 0.012, z);
     const home = squad.parent;
     this.scene.add(squad);
-    if (sun) gfx.paint(this.rt, this.scene, c);
-    if (soles) gfx.paint(this.soles, this.scene, u);
-    home?.add(squad);
+    squad.traverseVisible(this.dress);
+    try {
+      if (sun) gfx.paint(this.rt, this.scene, c);
+      if (soles) gfx.paint(this.soles, this.scene, u);
+    } finally {
+      for (let i = 0; i < this.drawn.length; i++) this.drawn[i].material = this.own[i];
+      this.drawn.length = this.own.length = 0; home?.add(squad);
+    }
     this.mesh.visible = true;
   }
 }

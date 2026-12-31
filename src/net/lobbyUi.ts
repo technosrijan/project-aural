@@ -1,3 +1,4 @@
+import { esc } from '../ui/esc';
 import { sideSize } from './sides';
 import { showing } from '../ui/screen';
 import qrcode from 'qrcode-generator';
@@ -382,8 +383,4 @@ export class FriendsScreen {
     else if (a === 'start') n.start();
     else if (a === 'stop') n.stopMatch();
   }
-}
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }

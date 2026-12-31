@@ -44,9 +44,10 @@ Settings, Controls, "Fire button aims" makes the right, the left or both fire bu
 
 Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-adjust (`src/game/graphics.ts` says what each stands for).
 
-Below them, "Drawn with" picks WebGL or WebGPU (`tuning.render.webgpu`, off by default; `?webgpu=1` for one visit). WebGL is always there underneath: everything is built for it, and `src/render/gameRenderer.ts` hands the finished picture's work to `src/gpu/drawer.ts` once that is ready. A phone without WebGPU, a start that fails and a chip that is lost mid-match all end on WebGL with a line that says so. `tests/e2e/webgpu.spec.ts` checks that with a pretend chip; whether both pictures match can only be seen on a real one, which is what the `gpu/` branches are for.
 A pick stays as it is through a match. Auto-adjust, off as the game comes, lets a phone that can't keep up lower the picture first and the
 frame rate after, and come back (`src/game/autoTune.ts`). A new phone gets its first pick by timing a few pictures in the lobby, once.
+
+Below them, "Drawn with" picks WebGL or WebGPU (`tuning.render.webgpu`, off by default; `?webgpu=1` for one visit). WebGL is always there underneath: everything is built for it, and `src/render/gameRenderer.ts` hands the finished picture's work to `src/gpu/drawer.ts` once that is ready. A phone without WebGPU, a start that fails and a chip that is lost mid-match all end on WebGL with a line that says so. `tests/e2e/webgpu.spec.ts` checks that with a pretend chip; whether both pictures match can only be seen on a real one, which is what the `gpu/` branches are for.
 
 Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
@@ -57,14 +58,14 @@ npm install
 npm run dev          # http://localhost:5173/project-aural/ (also on your LAN)
 npm test             # the rules, movement, guns, bots, maps and netcode, without a browser
 npm run build
-npx playwright install webkit && npm run test:e2e   # the game in WebKit at iPhone size, with pictures
+npx playwright install webkit && AURAL_TEST_PAGE=1 npm run build && npm run test:e2e   # the game in WebKit at iPhone size, with pictures
 ```
 
-Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`; `?bench=ask` the lost frames check (`src/game/askTest.ts`).
+Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
 
-`webgpu-test.html` (`src/webgpuTest`) asks a phone whether drawing through WebGPU would lose fewer frames than WebGL does. It is built on its own, is no part of the game and isn't saved for offline play.
+`net-test.html` links two browsers and nothing else. Only the browser tests open it, so only their build has it (`AURAL_TEST_PAGE=1 npm run build`).
 
-Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-ci-quick-<words>`; any other `ci/` branch runs them all. Neither goes live.
+Every push to `main` runs the unit tests and the build and then goes live; the WebKit tests run beside it. A push to `ci/quick-<words>` runs only the browser tests whose names match (dashes read as spaces) and leaves their pictures in the branch `ci-shots-<words>`; any other `ci/` branch runs them all. Neither goes live. A short name and a `|` in front of the words (`ci/quick-ab|glass.spec`) keeps runs apart, and the pictures of the same words still replace each other. Delete a test branch when you are done with it.
 
 A failing test on a `ci/` branch doesn't fail its run, because every failed run mails the owner. So **read the jobs, not the run**, which says success either way: `gh api repos/technosrijan/project-aural/actions/runs/<id>/jobs -q '.jobs[]|[.name,.conclusion]|@tsv'`. On `main` a failure still fails the run, blocks going live and mails. Type check, unit tests and build are quicker on your own machine: run them before pushing a test branch.
 
@@ -77,12 +78,14 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 - `src/ui`, `src/hud` lobby, settings, and everything on screen in a match (`src/ui/play.css`)
 - `src/input` touch, gyro, keyboard and mouse
 - `src/audio` every sound, made in code
-- `src/net` matches with friends: the host's phone runs the match, the others predict their own moves
+- `src/net` matches with friends: the host's phone runs the match, the others predict their own moves. Whatever another phone sends goes through `clean.ts` before the game believes it
 - `src/arsenal` the guns' numbers and looks
 - `src/platform/offline.ts` and `vite.config.ts` the copy of the game a phone keeps; `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved
 - `src/game` graphics and frame rate for the phone, even frame pacing, camera feel, aim help, the benchmark and the performance check
-- `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay
-- `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light
+- `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay. `src/platform/trouble.ts` is what a player sees when something goes wrong: nothing for one error, a card with "Start again" when the game can't go on
+- `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light; and `licences.ts`, the text behind Settings, Interface, "Credits and licences"
+
+What a player keeps is in the browser's storage under `aural.`: progress (`src/ui/profile.ts`) and settings (`src/config/tuning.ts`). Of the guns' numbers and of movement only what a player changed is saved, so a new version's numbers reach everyone else. Both are read with care: a damaged part starts again and the rest stays.
 
 Where the lobby stands on a map is one line in its look, `lobby: [x, floor height, z, yaw]`: a spot in its streets with the best sight behind, the camera half a metre up and your agent 4.2 m ahead (`tests/unit/lobby.test.ts` says if anything is in the way).
 
@@ -100,7 +103,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## How fast it runs
 
-The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. In a shader, a `flat` value has to be the same at all three corners of its triangle (`tests/unit/corners.test.ts`): the browser is told to read it off the first one, which spares Apple's chips a rewritten list of triangles. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do.
+The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. In a shader, a `flat` value has to be the same at all three corners of its triangle (`tests/unit/corners.test.ts`): the browser is told to read it off the first one, which spares Apple's chips a rewritten list of triangles. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do. What nobody can see isn't drawn: with Settings over it the lobby or the match stands still on the screen, a lobby nobody touches runs at half speed, and its sound sleeps.
 
 A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so two strict mobile networks can refuse the connection. The game says so on both phones, and a relay gets round it: `src/net/relay.txt` holds one address that answers with a relay's servers (empty: none).
 

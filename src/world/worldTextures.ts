@@ -86,6 +86,8 @@ async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnis
   // floors seen at a low angle stay sharp into the distance
   t.anisotropy = Math.min(16, maxAnisotropy);
   t.needsUpdate = true;
+  // the graphics chip has it now: this copy is only memory
+  t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null; };
   return t;
 }
 

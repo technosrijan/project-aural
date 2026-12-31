@@ -3,6 +3,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { licences } from './scripts/licences';
 
 function buildId(): string {
   const sha = process.env.GITHUB_SHA?.slice(0, 7)
@@ -33,6 +34,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    { name: 'licences', apply: 'build', generateBundle() { (this as any).emitFile({ type: 'asset', fileName: 'licences.txt', source: licences() }); } },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: null, // src/platform/offline.ts does it
@@ -59,7 +61,7 @@ export default defineConfig({
         // The whole game, every map included, is saved in one go, so with no internet all of it plays or (on a phone
         // that never finished saving) none of it does. A file missing here is a game that can't start offline:
         // tests/e2e/offline.spec.ts goes through the build and names it.
-        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2,bin}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,webmanifest,glb,agent,woff2,bin}', 'licences.txt'],
         // Beware 'maps/*/**' here: it also leaves out maps/<name>.js, and without its map the game stops while loading.
         globIgnores: ['icons/*512*'],
         // the sharp textures are asked for with their fingerprint (?v=)

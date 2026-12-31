@@ -105,7 +105,7 @@ export class Audio {
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
       comp.attack.value = 0.002; comp.release.value = 0.12;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.master.connect(comp); comp.connect(this.ctx.destination); this.out = comp;
       this.bus = this.ctx.createGain(); this.bus.connect(this.master);
       // the map's own echo, which shots and hits are sent into
       this.verb = this.ctx.createConvolver();
@@ -155,11 +155,20 @@ export class Audio {
   }
 
   /** Resume after the app comes back from the background. */
-  resume(): void { if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume(); }
+  resume(): void { this.wake(); if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume(); }
+
+  /**
+   * Nothing to hear for now (a lobby nobody touches, the app put away): what the sounds run through is unplugged, so none
+   * of it is worked out. The context itself is left on: suspending it can stop a page dead in some builds of WebKit.
+   */
+  rest(): void { if (this.resting || !this.out) return; this.resting = true; this.out.disconnect(); }
+  wake(): void { if (!this.resting) return; this.resting = false; this.out!.connect(this.ctx!.destination); }
+  private resting = false; private out: AudioNode | null = null;
 
   private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
     if (!c || !buf || !this.master || !this.bus) return;
+    this.wake();
     const to = this.over ? this.master : this.bus;
     const s = c.createBufferSource();
     s.buffer = buf;

@@ -2,7 +2,7 @@ name: Build, test and deploy
 
 on:
   push:
-    # main deploys; ci/* branches only build and run the phone tests (their screenshots go to ci-shots-<branch>)
+    # main deploys; ci/* branches only build and run the phone tests (their screenshots go to ci-shots-<words>)
     branches: [main, 'ci/**']
   workflow_dispatch:
 
@@ -91,7 +91,8 @@ jobs:
           mkdir /tmp/shots && cp test-results/screens/*.png /tmp/shots/ 2>/dev/null || true
           [ -f test-results/perf.json ] && cp test-results/perf.json /tmp/shots/
           cd /tmp/shots
-          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}"
+          N="${GITHUB_REF_NAME#ci/quick-}"; N="${N#*|}"   # the same words write over the same branch: the pictures of a thousand branches made this repository 50 GB
+          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-${N//\//-}"
           git init -q -b "$SHOTS"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

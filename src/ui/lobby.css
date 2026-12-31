@@ -314,7 +314,8 @@
 @keyframes lb-up { from { opacity: 0; transform: translateY(14px); } }
 @keyframes lb-left { from { opacity: 0; transform: translateX(-22px); } }
 @keyframes lb-right { from { opacity: 0; transform: translateX(22px); } }
-@keyframes lb-sheen { 0% { left: -50%; } 45%, 100% { left: 130%; } }
+/* (from half a button to the left of it to a third past its right end, moved by the compositor: `left` would lay the page out on every frame) */
+@keyframes lb-sheen { 0% { transform: skewX(-20deg); } 45%, 100% { transform: translateX(529.4%) skewX(-20deg); } }
 @keyframes lb-flash { from { opacity: 1; } to { opacity: 0; } }
 @keyframes lb-band { 0% { opacity: 0; transform: scaleX(0.6); } 18% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes lb-tick { to { opacity: 1; } }

@@ -316,8 +316,8 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 7;
-/** magazine and spare ammo the guns came with up to rev 6: a save holds every number, also the ones nobody touched */
+const TUNING_REV = 8;
+/** magazine and spare ammo the guns came with up to rev 6: a save held every number until rev 8, also the ones nobody touched */
 const AMMO_REV6: Record<string, [number, number]> = {
   rifle: [25, 75], pistol: [12, 36], smg: [30, 90], sniper: [5, 10], needle: [15, 45], warden: [6, 24],
   brawler: [7, 21], quill: [24, 72], verdict: [12, 36], saber: [25, 75], kestrel: [5, 15], anvil: [100, 100],
@@ -390,6 +390,7 @@ export function loadTuning(): Tuning {
       carryRender(o);
       carryAmmo(o);
       mergeKnown(t, o);
+      if (!(o.rev >= 8)) saveTuningSoon(t);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
     else {
@@ -402,10 +403,17 @@ export function loadTuning(): Tuning {
 }
 
 let saveTimer = 0;
+/** what goes into storage: of the guns and of movement only what the player changed, so a later version's new numbers reach everyone else */
+export function forSaving(t: Tuning): object {
+  const came = defaultTuning();
+  const changed = (now: any, was: any): any => Object.fromEntries(Object.keys(now).map((k) => [k, now[k] && typeof now[k] === 'object' ? changed(now[k], was?.[k]) : now[k]])
+    .filter(([k, v]) => (v && typeof v === 'object' ? Object.keys(v).length > 0 : v !== was?.[k as string])));
+  return { ...t, weapons: changed(t.weapons, came.weapons), movement: changed(t.movement, came.movement), rev: TUNING_REV };
+}
 export function saveTuningSoon(t: Tuning): void {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...t, rev: TUNING_REV })); } catch { /* storage full or blocked */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(forSaving(t))); } catch { /* storage full or blocked */ }
   }, 300);
 }
 

@@ -54,6 +54,7 @@ import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import { fullScreen } from './platform/fullscreen';
+import { watchGraphics, watchTrouble } from './platform/trouble';
 import { FrameProbe } from './debug/frameProbe';
 import { DOING } from './debug/lossCause';
 import { verdict } from './debug/shortfall';
@@ -83,20 +84,11 @@ const offline = keepOffline(() => base() === 'lobby' && !net && !!boot?.finished
 // where earlier versions kept what they had saved of each map: the whole game is saved together now (vite.config.ts)
 for (const old of ['aural-sharp', 'aural-sharp-v', 'aural-maps', 'aural-light']) void globalThis.caches?.delete(old).catch(() => false);
 
-// Any startup or frame error shows on screen, so a blank screen on a phone is never a mystery.
-function showError(msg: string): void {
-  let el = document.getElementById('fatal');
-  if (!el) {
-    el = document.createElement('pre');
-    el.id = 'fatal';
-    el.style.cssText = 'position:fixed;z-index:99;left:8px;right:8px;bottom:8px;max-height:45%;overflow:auto;margin:0;padding:8px;' +
-      'background:rgba(120,0,0,0.85);color:#fff;font:11px/1.3 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none;';
-    document.body.appendChild(el);
-  }
-  el.textContent += msg + '\n';
-}
-window.addEventListener('error', (e) => showError('Error: ' + (e.error?.stack || e.message)));
-window.addEventListener('unhandledrejection', (e) => showError('Unhandled: ' + String((e.reason as Error)?.stack || e.reason)));
+watchTrouble(() => !!(window as unknown as { __boot?: Boot }).__boot?.finished, () => {
+  // a guest finds the way back into the friend's room
+  const u = new URL(location.href); if (net?.role === 'guest') { u.searchParams.set('map', MAP.id); u.searchParams.set('join', net.code); }
+  location.replace(u.toString());
+});
 
 const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
@@ -115,7 +107,11 @@ const canvas = document.createElement('canvas');
 canvas.id = 'game';
 document.body.appendChild(canvas);
 watch(canvas);
+const graphicsGone = watchGraphics(canvas, () => !!gfx.gpu, () => base() === 'lobby' && !net);
 const gfx = new GameRenderer(canvas, tuning);
+// (the building of the town below takes a second or two of this thread: what comes from outside is on its way meanwhile)
+const agentFiles = loadAgents(profile().agent);
+for (const gun of [0, 1, lobbyGun()]) void gunLibrary.load(gun).catch(() => undefined);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
 const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4, (...a) => gfx.gpu?.array(...a) ?? null);
@@ -193,7 +189,7 @@ gfx.scene.add(enemyAgents.mesh, allyAgents.mesh, menuAgents.mesh);
 const poseRoom = (gfx.renderer.getContext().getParameter(gfx.renderer.getContext().MAX_VERTEX_UNIFORM_VECTORS) as number) >= 512;
 for (const v of [enemyAgents, allyAgents, menuAgents]) v.poses(poseRoom);
 let agentsReady = false;
-void loadAgents(menuLead).then((lib) => {
+void agentFiles.then((lib) => {
   enemyAgents.setLibrary(lib); allyAgents.setLibrary(lib); menuAgents.setLibrary(lib);
   enemyAgents.warm(() => allyAgents.warm(() => gfx.compile(gfx.scene, gfx.camera)));
   bots.mesh.visible = false; allyView.mesh.visible = false;
@@ -372,7 +368,7 @@ try { if (localStorage.getItem(GPU_KEY)) { gpuMark(false); if (tuning.render.web
 addEventListener('pagehide', () => gpuMark(false));
 /** Takes on what Settings says: through WebGPU, once everything has been made ready for it beside the game, or back to WebGL at once. */
 async function drawSystem(): Promise<void> {
-  if (!tuning.render.webgpu) { if (gfx.gpu) { gpuWhy = ''; gfx.leaveGpu(); } return; }
+  if (!tuning.render.webgpu) { if (gfx.gpu) { gpuWhy = ''; gfx.leaveGpu(); if (gfx.renderer.getContext().isContextLost()) graphicsGone(); } return; }
   if (gfx.gpu || gpuBusy || !('gpu' in navigator)) return;
   gpuBusy = true; gpuWhy = ''; gpuTries++; gpuMark(true);
   const t0 = performance.now();
@@ -388,6 +384,7 @@ async function drawSystem(): Promise<void> {
 }
 gfx.onGpuLost = (why) => {
   gpuWhy = why; panel.refresh();
+  if (gfx.renderer.getContext().isContextLost()) { graphicsGone(); return; }
   if (base() === 'play') matchHud.showBanner(performance.now(), 'BACK ON WEBGL', 'WebGPU stopped, so the game draws as it always did', 'info', 5000);
 };
 const agentsIn = new Promise<void>((done) => { const look = () => (bootGot.agents ? done() : setTimeout(look, 60)); look(); });
@@ -419,6 +416,8 @@ const panel = new SettingsScreen(tuning, {
   lastMinute: () => { if (playLog.ready) showPlayLog(); },
   connection: () => showConnection(),
   glitchReport: () => showGlitches(),
+  credits: () => void fetch(`${import.meta.env.BASE_URL}licences.txt`).then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+    .then((t) => showText('Credits and licences', '', t), () => showText('Credits and licences', '<p>They couldn’t be loaded. Connect to the internet and try again.</p>', '')),
   setOverlay: (v) => overlay.setVisible(v),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => base() === 'play',
@@ -523,8 +522,8 @@ let lobbySince = performance.now();
 /** how much of the screen's sharpness the lobby is drawn at (see lobbyPace) */
 let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
-let menuRest = false, lastTouchAt = 0;
-window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); }, { capture: true, passive: true });
+let menuRest = false, menuSkip = 0, lastTouchAt = 0;
+window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.wake(); }, { capture: true, passive: true });
 /**
  * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
  * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
@@ -536,7 +535,7 @@ function curtain(): void { if (veil) { veil.classList.add('on'); curtainFor = 6;
 
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
-  menuHidden = false;
+  menuHidden = false; audio.wake();
   dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true; dropView.setVisible(true);
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
@@ -764,16 +763,16 @@ function showGlitches(): void {
 }
 
 
-function showFigures(title: string, say: string, r: object): void {
+const showFigures = (title: string, say: string, r: object): void => showText(title, say, JSON.stringify(r, null, 1));
+function showText(title: string, say: string, text: string): void {
   const m = document.createElement('div');
   m.className = 'bench-modal';
-  const json = JSON.stringify(r, null, 1);
   m.innerHTML = `<h2>${title}</h2>` + say + '<textarea readonly></textarea>' +
     '<div><button data-a="copy">Copy</button><button data-a="close">Close</button></div>';
-  m.querySelector('textarea')!.value = json;
+  m.querySelector('textarea')!.value = text;
   m.addEventListener('click', async (e) => {
     const a = (e.target as HTMLElement).dataset.a;
-    if (a === 'copy') { try { await navigator.clipboard.writeText(json); (e.target as HTMLElement).textContent = 'Copied'; } catch { m.querySelector('textarea')!.select(); } }
+    if (a === 'copy') { try { await navigator.clipboard.writeText(text); (e.target as HTMLElement).textContent = 'Copied'; } catch { m.querySelector('textarea')!.select(); } }
     if (a === 'close') m.remove();
   });
   document.body.appendChild(m);
@@ -1158,6 +1157,7 @@ function frame(now: number): void {
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
   setPromptDelay(inMenu ? 0 : 450);
   audio.setPlaying(!inMenu && !bench.running);
+  if (inMenu && now - lastTouchAt > 20_000 && !net) audio.rest();
   if (inMenu) {
     controls.lookYaw = controls.lookPitch = controls.gyroYaw = controls.gyroPitch = 0; // turning the phone here aims nothing later
     menuFrame(now);
@@ -1460,7 +1460,8 @@ function frame(now: number): void {
   world.tick(now / 1000, gfx.camera);
   gfx.vignette = 1;
   if (!labAgents) foeView().mesh.visible = false;
-  gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
+  // (with Settings over it the match goes on, but there is nothing to see)
+  if (!panel.covers || gfx.stale) gfx.render(labGun && tuning.feel.viewmodel && you.alive && !scoped ? vmPass : null);
   if (!labAgents) foeView().mesh.visible = true;
   const cpuMs = performance.now() - cpu0;
   stats.lateMs = auto.lateMs; stats.targetMs = auto.targetMs;
@@ -1468,7 +1469,7 @@ function frame(now: number): void {
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
   // (the end screen and Settings lie over a match that goes on behind them)
   if (!bench.running && (base() !== 'play' || panel.open || hud.editing || sim.match?.phase === Phase.Over)) playLog.aside();
-  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); playProbe.drawn(false); }
+  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); if ((stats.totalFrames & 3) === 0) playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1607,7 +1608,7 @@ function matchTick(now: number): void {
 
 document.addEventListener('visibilitychange', () => {
   // a check's stretch starts again, and the record of play leaves out the moments around it
-  if (!document.hidden) playLog.back(performance.now()); else playLog.away(performance.now());
+  if (!document.hidden) playLog.back(performance.now()); else { playLog.away(performance.now()); audio.rest(); }
   // (Low Power Mode may have been switched while the player was away)
   if (!document.hidden) { lastFrame = 0; acc = 0; audio.resume(); auto.recheck(); probed = false; }
 });
@@ -1909,10 +1910,13 @@ function lobbyPace(now: number): void {
   gfx.scale = lobbyScale;
 }
 
+const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
   if (boot?.finished !== false && !gfx.stale && now - lastTouchAt > 6000 && (menuRest = !menuRest)) return;
+  // Settings hides it all, and the friends' room lets so little through that every fourth picture is plenty
+  if (!gfx.stale && !measureNext && (panel.covers || (base() === 'friends' && (menuSkip = (menuSkip + 1) & 3)))) { menuLast = now; return; }
   const squad = agentsReady;
   lobbyPace(now);
   // A still camera, like a showcase: a moving one makes thin lines, leaf edges and shadow edges shimmer.
@@ -1957,7 +1961,8 @@ function menuFrame(now: number): void {
   if (measureNext) { const time = measureNext; measureNext = null; time(); gfx.render(null); }
   lobbyFrost(gfx.view, menuFrames, wide);
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
-  const cv = gfx.view, cr = rectOf(cv);
+  // (alone, outside the Armory, nothing on the page is measured)
+  const cv = gfx.view, cr = menuFriends.length || menuGun >= 0 ? rectOf(cv) : NOWHERE;
   let lineY = -Infinity;
   for (let k = 0; k < LINEUP.length; k++) {
     const a = menuSquad[k + 1];

@@ -1,3 +1,5 @@
+import { esc } from '../ui/esc';
+import { levelOf } from '../ui/profile';
 import { faceNamed } from '../ui/faces';
 import { gunMark } from '../ui/gunMark';
 import { freeNear, taken } from '../ui/spots';
@@ -230,12 +232,12 @@ export class MatchHud {
     const art = ag ? `background-image:url(${faceNamed(ag.name)});--glow:${hex(ag.pal.glow)}` : '';
     const mvpCard = best
       ? `<div class="m-mvp${best.squad === 0 ? '' : ' foe'}"><i class="m-mvp-art" style="${art}"></i>` +
-        `<div class="m-mvp-who"><span class="m-mvp-tag">MVP</span><b>${best.name}</b><small>${best.agent}</small></div>` +
+        `<div class="m-mvp-who"><span class="m-mvp-tag">MVP</span><b>${esc(best.name)}</b><small>${esc(best.agent)}</small></div>` +
         `<div class="m-mvp-stats"><span><i>${best.kills}</i>Kills</span><span><i>${best.deaths}</i>Deaths</span></div></div>`
       : '';
     this.over.innerHTML =
       `<div class="m-over-card ${cls}${rows.length ? '' : ' solo'}"><div class="m-over-l"><div class="m-over-head"><h1>${title}</h1>` +
-      `<p class="m-over-score">${scoreLine}</p>${extra ? `<p class="m-over-extra">${extra}</p>` : ''}<p class="m-over-you">You · ${kills} kills · ${deaths} deaths</p></div>` +
+      `<p class="m-over-score">${esc(scoreLine)}</p>${extra ? `<p class="m-over-extra">${esc(extra)}</p>` : ''}<p class="m-over-you">You · ${kills} kills · ${deaths} deaths</p></div>` +
       mvpCard +
       `<div class="m-over-btns"><button data-a="menu">${this.withFriends() ? 'Room' : 'Lobby'}</button>` +
       '<button data-a="practice">Practice</button><button data-a="again" class="primary">Play again</button></div></div>' +
@@ -248,13 +250,12 @@ export class MatchHud {
   overXp(r: { gain: number; before: number; after: number; parts: [string, number][] }): void {
     const head = this.over.querySelector('.m-over-head');
     if (!head) return;
-    const lv = (xp: number) => { let n = 1, left = xp; while (left >= 800 + 120 * (n - 1)) { left -= 800 + 120 * (n - 1); n++; } return { n, f: left / (800 + 120 * (n - 1)) }; };
-    const a = lv(r.before), b = lv(r.after), up = b.n > a.n;
+    const a = levelOf(r.before), b = levelOf(r.after), up = b.level > a.level;
     const box = document.createElement('div');
     box.className = 'm-xp' + (up ? ' up' : '');
-    box.innerHTML = `<div class="m-xp-top"><b>+${r.gain} XP</b><span>${up ? `Level up · ${b.n}` : `Level ${b.n}`}</span></div>` +
-      `<div class="m-xp-bar"><i style="--a:${a.f.toFixed(3)};--b:${b.f.toFixed(3)}"></i></div>` +
-      `<div class="m-xp-parts">${r.parts.map(([k, v]) => `<span>${k} <em>+${v}</em></span>`).join('')}</div>`;
+    box.innerHTML = `<div class="m-xp-top"><b>+${r.gain} XP</b><span>${up ? `Level up · ${b.level}` : `Level ${b.level}`}</span></div>` +
+      `<div class="m-xp-bar"><i style="--a:${a.frac.toFixed(3)};--b:${b.frac.toFixed(3)}"></i></div>` +
+      `<div class="m-xp-parts">${r.parts.map(([k, v]) => `<span>${esc(k)} <em>+${v}</em></span>`).join('')}</div>`;
     head.appendChild(box);
   }
 
