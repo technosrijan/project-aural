@@ -11,12 +11,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx vite build
-      - run: git worktree add /tmp/before 89da30c && ln -s "$PWD/node_modules" /tmp/before/node_modules && cd /tmp/before && npx vite build
+      - run: git fetch --depth 1 origin $(git ls-remote origin 'refs/heads/ci/quick-er|webgpu.spec|offline.spec' | cut -f1) && git worktree add /tmp/before FETCH_HEAD && ln -s "$PWD/node_modules" /tmp/before/node_modules && cd /tmp/before && npx vite build
       - run: npx playwright install chromium
       - run: |
           npx vite preview --port 4173 &

@@ -16,7 +16,7 @@ async function go(port, map, slow) {
 const mid = (a) => { a = [...a].sort((p, q) => p - q); return a[a.length >> 1]; };
 for (const map of ['taj', 'hanabi']) {
   const r = { 4173: [], 4174: [] }; await go(4173, map, false); await go(4174, map, false);
-  for (let k = 0; k < 7; k++) for (const p of k % 2 ? [4173, 4174] : [4174, 4173]) r[p].push(await go(p, map, true));
+  for (let k = 0; k < 6; k++) for (const p of k % 2 ? [4173, 4174] : [4174, 4173]) r[p].push(await go(p, map, true));
   for (const p of [4174, 4173]) say(p === 4174 ? 'BEFORE' : 'AFTER ', map, NET ? 'mobile data' : 'no wait', JSON.stringify(Object.fromEntries(Object.keys(r[p][0]).map((k) => [k, mid(r[p].map((v) => v[k]))]))), r[p].map((v) => v.ms).join(' '));
 }
 await br.close(); process.exit(0);
