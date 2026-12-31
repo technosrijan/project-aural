@@ -523,7 +523,7 @@ let lobbySince = performance.now();
 let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, menuSkip = 0, lastTouchAt = 0;
-window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.resume(); }, { capture: true, passive: true });
+window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.wake(); }, { capture: true, passive: true });
 /**
  * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
  * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
@@ -535,7 +535,7 @@ function curtain(): void { if (veil) { veil.classList.add('on'); curtainFor = 6;
 
 function restoreAfterMenu(): void {
   if (!menuHidden) return;
-  menuHidden = false; audio.resume();
+  menuHidden = false; audio.wake();
   dummies.mesh.visible = true; shadows.mesh.visible = true; chargeView.mesh.visible = true; dropView.setVisible(true);
   bots.mesh.visible = !agentsReady; allyView.mesh.visible = !agentsReady;
   enemyAgents.mesh.visible = true; allyAgents.mesh.visible = true;
