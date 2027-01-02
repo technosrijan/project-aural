@@ -84,7 +84,7 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 - `src/world` how a town is built: facades, shopfronts, signs, cover, planting, and the baked light files
 - `src/ui`, `src/hud` lobby, settings, and everything on screen in a match (`src/ui/play.css`)
 - `src/input` touch, gyro, keyboard and mouse
-- `src/audio` every sound, made in code
+- `src/audio` every sound, made in code; `keeper.ts` starts it again when a call, another app or the phone has cut it off
 - `src/net` matches with friends: the host's phone runs the match, the others predict their own moves. Whatever another phone sends goes through `clean.ts` before the game believes it
 - `src/arsenal` the guns' numbers and looks
 - `src/platform/update.ts` the copy of the game a phone keeps, and the question before a newer one (see below); `public/sw.js` hands that copy out. `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved; `tests/e2e/update.spec.ts` updates from one version to the next, on good lines and bad ones
