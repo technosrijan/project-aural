@@ -71,7 +71,7 @@ test('aim button swipe: turns the view in every mode, a tap leaves it alone, and
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/screens/aim-swipe-setting.png' });
-  await row.locator('button, input').first().click({ force: true });
+  await row.locator('.st-switch').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.input.adsDrag)).toBe(false);
   await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); a.stepFrames(3); });
   expect(await finger('ads', -72, 30, 400)).toMatchObject({ down: true, after: false, yaw: 0, pitch: 0 });
