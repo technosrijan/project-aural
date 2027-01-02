@@ -14,20 +14,20 @@ if(P!=='match'&&L==='a'){
   const nm=CATS.find(c=>c[0]===P)[1];
   h+=`<div class="bg"></div><div class="cap gl" style="left:var(--L);width:150px;padding-left:16px;font:700 14px/1 CP"><span class="up">Settings</span></div>
   <div class="cap gl" style="right:var(--R)"><span style="padding:0 15px;font:600 12px/1 CP;color:#dbe2ec">Reset ${nm.toLowerCase()}</span><span class="x" style="width:44px;height:34px;display:grid;place-items:center;border-left:1px solid var(--line)">${X}</span></div>
-  <nav class="rail gl">${CATS.map(c=>`<a class="${c[0]===P?'on':''}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</a>`).join('')}</nav><div class="main">`;
-  if(P==='sens') h+=`<section class="sheet gl"><div class="tb"><div class="h"></div><div class="h">Swipe</div><div class="h">Gyro${sg(['Off','Always','Aiming'],1)}</div>
+  <nav class="rail gl">${CATS.map(c=>`<a class="${c[0]===P?'on':''}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</a>`).join('')}</nav><div class="main gl">`;
+  if(P==='sens') h+=`<section class="sheet"><div class="tb"><div class="h"></div><div class="h">Swipe</div><div class="h">Gyro${sg(['Off','Always','Aiming'],1)}</div>
     ${[['Camera',sl(26,'22'),sl(21,'1.00')],['Aiming',sl(43,'70%'),sl(46,'75%')],['Sniper scope',sl(22,'30%'),sl(26,'35%')],['Up and down',sl(46,'85%'),sl(44,'100%')]].map(r=>`<div class="ln"></div><div class="n">${r[0]}</div><div>${r[1]}</div><div>${r[2]}</div>`).join('')}</div></section>
-    <section class="sheet gl">${row('While firing'+inf,sl(41,'100%'),222)}${row('Acceleration'+inf,sg(['Off','Low','Medium','High'],0))}${row('Invert up and down',sg(['Off','Swipe','Gyro','Both'],0))}</section>`;
-  if(P==='xh') h+=`<div style="display:flex;gap:8px"><section class="gl" style="position:relative;width:214px;height:136px;background:url(img/jantar.jpg) 30% 62%/210% auto">${xh(2)}</section>
-    <section class="sheet gl" style="flex:1">${row('Style',sg(['Classic','T','Dot','Circle'],0))}${row('Colour',cols)}${row('Size',sl(33,'100%'),190)}</section></div>
-    <section class="sheet gl">${row('Length',sl(33,'6'),222)}${row('Thickness',sl(25,'2'),222)}${row('Gap',sl(33,'4'),222)}${row('Centre dot',sw(0))}${row('Outline',sw(1))}</section>`;
-  if(P==='gfx') h+=`<section class="sheet gl">${row('Quality',sg(FOUR,2,'four'))}${row('Frame rate',sg(FPS,1,'four',[2,3]))}${row('Anti-aliasing'+inf,sw(1))}${row('Auto-adjust',sw(0),0,'','Lowers the picture when a phone can’t keep up')}</section>
-    <section class="sheet gl">${row('Field of view'+rs,sl(70,'105°'),222)}${row('Show your gun',sw(1))}${row('Screen shake',sg(['Off','Reduced','Full'],2))}${row('Head bob',sw(1))}</section>`;
+    <section class="sheet">${row('While firing'+inf,sl(41,'100%'),222)}${row('Acceleration'+inf,sg(['Off','Low','Medium','High'],0))}${row('Invert up and down',sg(['Off','Swipe','Gyro','Both'],0))}</section>`;
+  if(P==='xh') h+=`<div class="two" style="display:flex"><section style="position:relative;width:210px;height:118px;margin:10px 0 6px 14px;clip-path:var(--cs);background:url(img/jantar.jpg) 30% 62%/210% auto">${xh(2)}</section>
+    <section class="sheet" style="flex:1">${row('Style',sg(['Classic','T','Dot','Circle'],0))}${row('Colour',cols)}${row('Size',sl(33,'100%'),190)}</section></div>
+    <section class="sheet">${row('Length',sl(33,'6'),222)}${row('Thickness',sl(25,'2'),222)}${row('Gap',sl(33,'4'),222)}${row('Centre dot',sw(0))}${row('Outline',sw(1))}</section>`;
+  if(P==='gfx') h+=`<section class="sheet">${row('Quality',sg(FOUR,2,'four'))}${row('Frame rate',sg(FPS,1,'four',[2,3]))}${row('Anti-aliasing'+inf,sw(1))}${row('Auto-adjust',sw(0),0,'','Lowers the picture when a phone can’t keep up')}</section>
+    <section class="sheet">${row('Field of view'+rs,sl(70,'105°'),222)}${row('Show your gun',sw(1))}${row('Screen shake',sg(['Off','Reduced','Full'],2))}${row('Head bob',sw(1))}</section>`;
   h+='</div>';
 }
 if(P!=='match'&&L==='b'){
   document.body.className='B';
-  const G={sens:['img/jantar.jpg','Camera','How far one centimetre of swipe turns you when you aren’t aiming. Raise it if you can’t turn round in one swipe.','As it came: 22','62%'],xh:['img/jantar.jpg','Colour','Pick one that stands out from the walls. Lime and cyan show best on sunlit maps.','As it came: Green','22%'],gfx:['img/jantar.jpg','Quality','How sharp the picture is. High is crisp and runs smoothly on this phone. Ultra is heavier and warms it faster.','As it came: High','62%']}[P];
+  const G={sens:['img/jantar.jpg','Camera','How far one centimetre of swipe turns you when you aren’t aiming. Raise it if you can’t turn round in one swipe.','As it came: 22','62%'],xh:['img/jantar.jpg','Colour','Pick one that stands out from the walls. Lime and cyan show best on sunlit maps.','As it came: Green','22%'],gfx:['img/jantar.jpg','Quality','How sharp the picture is. High is crisp. Ultra is sharper still, and the heaviest for the phone.','As it came: High','62%']}[P];
   h+=`<div class="ink"></div><div class="pic" style="--p:url(${G[0]});--px:${G[4]}"></div><nav class="tabs">${CATS.map(c=>`<a class="${c[0]===P?'on':''}">${c[1]}</a>`).join('')}</nav><div class="x">${X}</div><div class="list">`;
   if(P==='sens') h+='<div class="hd" style="height:20px">Swipe</div>'+row('Camera',sl(26,'22'),232,'sel')+row('Aiming',sl(43,'70%'),232)+row('Sniper scope',sl(22,'30%'),232)+row('While firing',sl(41,'100%'),232)+'<div class="hd">Gyro</div>'+row('Gyro aim',sg(['Off','Always','Aiming'],1))+row('Camera',sl(21,'1.00'),232)+row('Aiming',sl(46,'75%'),232)+row('Sniper scope',sl(26,'35%'),232);
   if(P==='xh') h+=row('Style',sg(['Classic','T','Dot','Circle'],0))+row('Colour',cols,0,'sel')+row('Size',sl(33,'100%'),232)+row('Gap',sl(33,'4'),232)+row('Length',sl(33,'6'),232)+row('Thickness',sl(25,'2'),232)+row('Centre dot',sw(0))+row('Outline',sw(1))+row('Spreads as you move and fire',sw(1));
