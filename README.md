@@ -48,7 +48,9 @@ Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-
 A pick stays as it is through a match. Auto-adjust, off as the game comes, lets a phone that can't keep up lower the picture first and the
 frame rate after, and come back (`src/game/autoTune.ts`). A new phone gets its first pick by timing a few pictures in the lobby, once.
 
-Below them, "Drawn with" picks WebGL or WebGPU (`tuning.render.webgpu`, off by default; `?webgpu=1` for one visit). WebGL is always there underneath: everything is built for it, and `src/render/gameRenderer.ts` hands the finished picture's work to `src/gpu/drawer.ts` once that is ready. A phone without WebGPU, a start that fails and a chip that is lost mid-match all end on WebGL with a line that says so. `tests/e2e/webgpu.spec.ts` checks that with a pretend chip; whether both pictures match can only be seen on a real one, which is what the `gpu/` branches are for.
+Below them, "Drawn with" shows which engine draws. Aural asks the phone as it opens (`src/gpu/engine.ts`) and loads only that one: WebGPU wherever it runs, WebGL everywhere else, or where the player picked it (`tuning.render.webgl`; `?webgpu=0` or `1` for one visit, `late` to start on WebGL and change over). The loading screen stays until it has drawn the lobby.
+
+On a WebGPU phone three.js still writes the shaders, so it keeps a 16 pixel WebGL canvas that makes a few small pictures while the game loads and never draws a frame; the map's paint, its shadows and the shaders themselves go to WebGPU alone (`src/gpu/listen.ts`, `rawLevels`, `GpuDrawer.sun`). If WebGPU fails as it starts, WebGL is loaded behind the same loading screen. If it stops later, `changeEngine` in `src/main.ts` covers the game with a plain screen, a match alone stands still, WebGL gets everything it needs, and both go on. With friends the match runs on underneath. What went wrong is remembered per version: a start that took the page down begins on WebGL once, and a second failure keeps the phone on WebGL until the next version or until WebGPU is picked again. `tests/e2e/webgpu.spec.ts` checks all of that with a pretend chip; whether both pictures match can only be seen on a real one, which is what the `gpu/` branches are for.
 
 Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
@@ -76,7 +78,7 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 
 - `src/sim` the game itself: a fixed 60 Hz simulation driven by input commands (maps, collision, guns, bots, modes, economy). It never touches the screen, so tests and friends' matches run the same code
 - `src/render` the WebGL2 picture: one world shader, texture arrays, light baked per vertex, agents, first-person guns, effects
-- `src/gpu` the same picture through WebGPU, off until it is picked: it draws three.js's scenes itself, with the game's own shaders turned from GLSL into WGSL (`glsl2wgsl.ts`)
+- `src/gpu` the same picture through WebGPU, on every phone that has it: it draws three.js's scenes itself, with the game's own shaders turned from GLSL into WGSL (`glsl2wgsl.ts`)
 - `src/world` how a town is built: facades, shopfronts, signs, cover, planting, and the baked light files
 - `src/ui`, `src/hud` lobby, settings, and everything on screen in a match (`src/ui/play.css`)
 - `src/input` touch, gyro, keyboard and mouse

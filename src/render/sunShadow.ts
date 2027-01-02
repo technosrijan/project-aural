@@ -46,34 +46,40 @@ export class SunShadow {
       .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   }
 
-  /** draws the depth of the given static meshes from the sun (once, or when they change) */
-  render(renderer: WebGLRenderer, meshes: readonly Object3D[], cutout?: { mesh: Mesh; depth: Material }): void {
+  private readonly flat = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  /** WebGL's two shaders for it, built beside everything else: drawing straight away would hold the page up until they are there */
+  async ready(renderer: WebGLRenderer, one: Mesh, cutout: { mesh: Mesh; depth: Material }): Promise<void> {
+    const s = new Scene(); s.add(new Mesh(one.geometry, this.flat), new Mesh(cutout.mesh.geometry, cutout.depth));
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.target); const done = renderer.compileAsync(s, this.camera); renderer.setRenderTarget(prev); await done;
+  }
+
+  /** how WebGL draws it */
+  private through(renderer: WebGLRenderer, scene: Scene, first: boolean): void {
+    const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
+    renderer.setRenderTarget(this.target);
+    if (first) renderer.clear(false, true, false); else renderer.autoClear = false;
+    renderer.render(scene, this.camera);
+    renderer.autoClear = ac;
+    renderer.setRenderTarget(prev);
+  }
+
+  /** draws the depth of the given static meshes from the sun (once, or when they change). by: WebGL, or how WebGPU does it (a scene, and whether it is the first) */
+  render(by: WebGLRenderer | ((scene: Scene, camera: OrthographicCamera, first: boolean) => void), meshes: readonly Object3D[], cutout?: { mesh: Mesh; depth: Material }): void {
+    const draw = (scene: Scene, first: boolean) => { if (typeof by === 'function') by(scene, this.camera, first); else this.through(by, scene, first); };
     const scene = new Scene();
     const parents = meshes.map((m) => m.parent);
-    const mat = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
-    scene.overrideMaterial = mat;
+    scene.overrideMaterial = this.flat;
     for (const m of meshes) scene.add(m);
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.target);
-    renderer.clear(false, true, false);
-    renderer.render(scene, this.camera);
-    meshes.forEach((m, i) => { scene.remove(m); parents[i]?.add(m); });
+    // (the meshes go back whatever happens)
+    try { draw(scene, true); } finally { meshes.forEach((m, i) => { scene.remove(m); parents[i]?.add(m); }); }
     if (cutout) {
       // alpha-cut foliage with its own depth material, so leaves cast leaf-shaped shadows
       const { mesh, depth } = cutout, parent = mesh.parent, own = mesh.material;
       scene.overrideMaterial = null;
       mesh.material = depth;
       scene.add(mesh);
-      const ac = renderer.autoClear;
-      renderer.autoClear = false;
-      renderer.render(scene, this.camera);
-      renderer.autoClear = ac;
-      scene.remove(mesh);
-      mesh.material = own;
-      parent?.add(mesh);
+      try { draw(scene, false); } finally { scene.remove(mesh); mesh.material = own; parent?.add(mesh); }
     }
-    renderer.setRenderTarget(prev);
-    mat.dispose();
   }
 }
 

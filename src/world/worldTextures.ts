@@ -9,9 +9,12 @@ import { ownSheet, putOwn, type OwnSet } from './ownTextures';
  * colour from albedo.webp, alpha (paint chips, leaf cut-outs) from mask.webp. Colour
  * and alpha come from separate opaque images so the browser never premultiplies them.
  */
-export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = null): Promise<DataArrayTexture> {
-  return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy, own);
+export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = null, raw = false): Promise<DataArrayTexture> {
+  return loadSet('', TEX_BASE, LAYER_COUNT, maxAnisotropy, own, raw);
 }
+
+/** Pictures that WebGL never gets, on a phone that draws through WebGPU: every size of them as bytes, until they are on the chip (src/gpu/drawer.ts). */
+export const rawLevels = new WeakMap<object, Uint8Array[]>();
 
 /**
  * The sharp set (HI_LAYERS at HI_TEX px): fetched after the game starts, then swapped in. It is 64 MB with
@@ -20,26 +23,27 @@ export function loadWorldTextures(maxAnisotropy: number, own: OwnSet | null = nu
  */
 /** the same pieces for another drawer, beside WebGL's own (src/gpu/drawer.ts) */
 export type Beside = (size: number, layers: number, levels: number, sharp: number) => { put(level: number, y: number, z: number, w: number, rows: number, deep: number, from: Uint8Array, at: number): void; done(t: DataArrayTexture): void } | null;
-export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number, own: OwnSet | null = null, beside?: Beside): Promise<DataArrayTexture> {
+export async function loadSharpTextures(renderer: WebGLRenderer, maxAnisotropy: number, own: OwnSet | null = null, beside?: Beside, how: { /** only for the other drawer */ alone?: boolean; /** nothing is being drawn: as fast as it goes */ rush?: boolean } = {}): Promise<DataArrayTexture> {
   const levels = await loadLevels('hi-', HI_TEX, HI_LAYERS.length, true, own);
-  return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy), beside);
+  return uploadSlowly(renderer, levels, HI_TEX, HI_LAYERS.length, Math.min(16, maxAnisotropy), beside, how);
 }
 
 const FRAME_BYTES = 1 << 20;
-async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size: number, layers: number, anisotropy: number, beside?: Beside): Promise<DataArrayTexture> {
-  const too = beside?.(size, layers, levels.length, anisotropy);
+async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size: number, layers: number, anisotropy: number, beside: Beside | undefined, how: { alone?: boolean; rush?: boolean }): Promise<DataArrayTexture> {
+  const too = beside?.(size, layers, levels.length, anisotropy), here = !how.alone, atOnce = how.rush ? FRAME_BYTES * 8 : FRAME_BYTES;
+  if (!here && !too) throw new Error('WebGPU went away');
   const gl = renderer.getContext() as WebGL2RenderingContext, kind = gl.TEXTURE_2D_ARRAY;
-  const made = gl.createTexture()!;
-  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+  const made = here ? gl.createTexture()! : null;
+  const nextFrame = () => new Promise((r) => (how.rush ? setTimeout(r, 0) : requestAnimationFrame(r)));
   const bound = (work: () => void) => {
     // three keeps its own record of what is bound, and may have left these set for a picture of its own
-    renderer.state.bindTexture(kind, made);
+    renderer.state.bindTexture(kind, made!);
     const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL), align = gl.getParameter(gl.UNPACK_ALIGNMENT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     work();
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); gl.pixelStorei(gl.UNPACK_ALIGNMENT, align);
   };
-  bound(() => {
+  if (here) bound(() => {
     gl.texStorage3D(kind, levels.length, gl.SRGB8_ALPHA8, size, size, layers);
     gl.texParameteri(kind, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(kind, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -51,16 +55,17 @@ async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size:
     // a large level goes in strips of rows, a small one several layers at a time
     const rows = Math.min(w, Math.max(1, Math.floor(FRAME_BYTES / (w * 4)))), deep = rows < w ? 1 : Math.max(1, Math.min(layers, Math.floor(FRAME_BYTES / layer)));
     for (let z = 0; z < layers; z += deep) for (let y = 0; y < w; y += rows) {
-      if (sent >= FRAME_BYTES) { await nextFrame(); sent = 0; }
+      if (sent >= atOnce) { await nextFrame(); sent = 0; }
       const d = Math.min(deep, layers - z), at = z * layer + y * w * 4, bytes = d * rows * w * 4;
-      bound(() => gl.texSubImage3D(kind, l, 0, y, z, w, rows, d, gl.RGBA, gl.UNSIGNED_BYTE, levels[l], at)); too?.put(l, y, z, w, rows, d, levels[l], at);
+      if (here) bound(() => gl.texSubImage3D(kind, l, 0, y, z, w, rows, d, gl.RGBA, gl.UNSIGNED_BYTE, levels[l], at));
+      too?.put(l, y, z, w, rows, d, levels[l], at);
       sent += bytes;
     }
   }
   await nextFrame();
   // three is handed the finished texture: with no version of its own to send, it only ever binds it
   const t = new DataArrayTexture(null, size, size, layers), p = renderer.properties.get(t) as { __webglTexture?: WebGLTexture; __webglInit?: boolean };
-  p.__webglTexture = made; p.__webglInit = true; too?.done(t);
+  if (made) { p.__webglTexture = made; p.__webglInit = true; } too?.done(t);
   return t;
 }
 
@@ -74,17 +79,18 @@ export function setTextureAnisotropy(renderer: WebGLRenderer, t: DataArrayTextur
   gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
 }
 
-async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number, own: OwnSet | null): Promise<DataArrayTexture> {
-  const [data] = await loadLevels(prefix, TEX, LAYER_COUNT, false, own);
-  const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, TEX, TEX, LAYER_COUNT);
+async function loadSet(prefix: string, TEX: number, LAYER_COUNT: number, maxAnisotropy: number, own: OwnSet | null, raw: boolean): Promise<DataArrayTexture> {
+  const levels = await loadLevels(prefix, TEX, LAYER_COUNT, raw, own);
+  const t = new DataArrayTexture(raw ? null : levels[0] as Uint8Array<ArrayBuffer>, TEX, TEX, LAYER_COUNT);
   // colour is sRGB; alpha is linear either way
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
-  t.generateMipmaps = true;
+  t.generateMipmaps = !raw;
   // floors seen at a low angle stay sharp into the distance
   t.anisotropy = Math.min(16, maxAnisotropy);
+  if (raw) { rawLevels.set(t, levels); return t; }
   t.needsUpdate = true;
   // the graphics chip has it now: this copy is only memory
   t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null; };

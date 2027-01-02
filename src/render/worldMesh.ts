@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, type Matrix4, Mesh, ShaderMaterial, Sphere, type Texture, Vector3, Vector4, type WebGLRenderer,
+  BufferAttribute, BufferGeometry, Color, DataArrayTexture, Group, type Camera, type Matrix4, Mesh, type Scene, ShaderMaterial, Sphere, type Texture, Vector3, Vector4, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 import { Mat, type Box } from '../sim/map';
 import { L, LAYER_COUNT, LAYER_METRES } from '../world/tex';
@@ -535,6 +535,10 @@ export interface WorldMesh {
   setAnisotropy(n: number): void;
   /** start loading the sharp texture set (once play starts); safe to call again */
   sharpen(): void;
+  /** WebGPU draws: the sun's shadows, which WebGL then never made (`by` draws a scene into them) */
+  shade(by: (target: WebGLRenderTarget, scene: Scene, camera: Camera, first: boolean) => void): void;
+  /** WebGL has to take over on a phone that had only WebGPU: the map's pictures and shadows, loaded for it */
+  forWebGL(): Promise<void>;
   /** wind: seconds since start; and the eye, for leaving out what's too small to see from there */
   tick(t: number, eye?: { position: { x: number; z: number }; fov: number }): void;
   /** a muzzle flash at (x, y, z) lighting the map; intensity 0 turns it off */
@@ -628,11 +632,11 @@ async function lightUp(S: ReturnType<typeof staticGeo>, g: BufferGeometry, gi: B
  * Geometry is built at once with flat light; a worker bakes ambient occlusion and
  * sun shadows per vertex, and the light fades in when it arrives.
  */
-export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?: Beside): WorldMesh {
+export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?: Beside, /** the phone draws through WebGPU: WebGL gets none of the big pictures */ alone = false): WorldMesh {
   // each step sharpens far floors a little and costs another read for every pixel of them
   let maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
   // what comes from outside is asked for first: it is on its way, and decoded in a worker, while the town is built here
-  const lightFile = askLight(MAP.id), painted = loadWorldTextures(maxAnisotropy, ownSet(MAP.id));
+  const lightFile = askLight(MAP.id), painted = loadWorldTextures(maxAnisotropy, ownSet(MAP.id), alone);
   const S = staticGeo(), w = S.world, pg = S.props, fol = S.foliage, plates = S.plates;
   const attrs = (g: BufferGeometry, src: { pos: ArrayLike<number>; nor: ArrayLike<number>; uv: ArrayLike<number>; mat: ArrayLike<number>; face: ArrayLike<number>; idx: ArrayLike<number> }) => {
     const n = src.mat.length, i8 = new Int8Array(n * 4), fc = new Int16Array(n * 4);
@@ -700,15 +704,17 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
     .catch((e) => { console.error('world textures', e); return false; });
   // the sharp set loads once play starts (never on the menu, where a map switch reloads the
   // page mid-download), a moment after so it never holds up the first frames
-  let sharpAsked = false;
+  let sharpAsked = false, turn = 0;
+  const sharpIn = (hi: DataArrayTexture) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); };
   const sharpen = () => {
     if (sharpAsked) return;
     sharpAsked = true;
     void textures.then((ok) => {
       if (!ok) return;
       setTimeout(() => {
-        loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id), beside).then((hi) => { mat.uniforms.uTexHi.value = hi; mat.uniforms.uHiOn.value = 1; mark('sharp walls in'); })
-          .catch((e) => console.warn('sharp textures', e));
+        // (the other engine may have taken over since: it asks for its own)
+        const mine = turn; loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id), beside, { alone }).then((hi) => { if (mine === turn) sharpIn(hi); })
+          .catch((e) => { if (mine === turn) console.warn('sharp textures', e); });
       }, 500);
     });
   };
@@ -755,15 +761,34 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
   u.uShTexel.value = 1 / shadow.size;
   u.uShBias.value = 0.04 / (cam.far - cam.near);
   u.uShadowOn.value = 1;
+  // everything casts one, also what tick() has left out as too small to see from where the camera happens to be, and the
+  // leaves as they hang without wind: the shadows are the same at every start, whichever engine draws them
+  const allThere = (draw: () => void) => {
+    const was = [...fine, ...coarse].map((m) => [m, m.visible, m.geometry.drawRange.count] as const), t = foliage.uTime.value;
+    for (const [m] of was) { m.visible = true; m.geometry.setDrawRange(0, Infinity); } foliage.uTime.value = 0;
+    try { draw(); } finally { for (const [m, v, n] of was) { m.visible = v; m.geometry.setDrawRange(0, n); } foliage.uTime.value = t; }
+  };
   // uniforms must be set first: the leaf depth pass reads uShadowM
   const drawShadow = () => {
-    try { shadow.render(renderer, world, foliage); }
+    if (alone) return; // (WebGPU draws them itself: shade())
+    try { allThere(() => shadow.render(renderer, world, foliage)); }
     catch (e) { console.error('sun shadow', e); u.uShadowOn.value = 0; }
   };
   drawShadow();
 
   const baked = lightUp(S, g, gi, lightFile);
-  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
+  const shade: WorldMesh['shade'] = (by) => { if (alone) allThere(() => shadow.render((scene, camera, first) => by(shadow.target, scene, camera, first), world, foliage)); };
+  const forWebGL = async () => {
+    if (!alone) return;
+    alone = false; const mine = ++turn;
+    const hi = sharpAsked ? loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id), undefined, { rush: true }).catch(() => null) : null;
+    const t = await loadWorldTextures(maxAnisotropy, ownSet(MAP.id));
+    renderer.initTexture(t); u.uTex.value = t; u.uTexHi.value = blank; u.uHiOn.value = 0;
+    await shadow.ready(renderer, world[0], foliage);
+    drawShadow();
+    const sharp = await hi; if (sharp && mine === turn) sharpIn(sharp);
+  };
+  return { mesh, sunMap: u as unknown as WorldMesh['sunMap'], baked, textures, sharpen, shade, forWebGL, setLight, setAnisotropy, skin: new Skin(pg.pos, pg.idx, pg.mat), parts: S.parts, triangles: w.triangleCount + pg.triangles + fol.geo.triangles, tick: (t, eye) => {
     foliage.uTime.value = t;
     if (!eye) return;
     // a narrower view (a scope) sees as if from nearer

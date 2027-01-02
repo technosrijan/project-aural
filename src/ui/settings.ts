@@ -28,8 +28,10 @@ export interface SettingsHooks {
   ultra(): string;
   /** what is drawn right now, and why if that isn't what was picked */
   graphicsNow(): { is: string[]; why: string };
-  /** WebGPU: why this phone can't have it, or nothing, and how it is doing */
-  webgpu(): { off: string; say: string };
+  /** WebGPU: why this phone can't have it, or nothing, whether it draws, and what to say of it */
+  webgpu(): { off: string; on: boolean; say: string };
+  /** the player picked one of the two */
+  enginePicked(): void;
   /** whether the game can start with no internet */
   offline(): { ready: boolean; say: string };
   audioChanged(): void;
@@ -360,10 +362,10 @@ export class SettingsScreen {
       get: () => { const f = t.render.fps, r = h.frameRates(); return r.find((x) => x <= f + 1) ?? r[r.length - 1]; },
     };
     const systemRow: Seg = {
-      kind: 'seg', id: 'system', label: 'Drawn with', paths: ['render.webgpu'], after: drawn,
-      get desc() { const { off, say } = h.webgpu(); return off || say || 'WebGPU is newer and draws the same picture. If it ever stops, the game goes back to WebGL by itself.'; },
+      kind: 'seg', id: 'system', label: 'Drawn with', paths: ['render.webgl'], after: () => h.enginePicked(),
+      get desc() { const { off, say } = h.webgpu(); return off || say || 'Aural picks WebGPU wherever a phone can run it, and WebGL everywhere else. Both draw the same picture.'; },
       get options() { const { off } = h.webgpu(); return [{ v: 0, label: 'WebGL' }, { v: 1, label: 'WebGPU', off }]; },
-      get: () => (t.render.webgpu && !h.webgpu().off ? 1 : 0), set: (v) => rowSet({ 'render.webgpu': v === 1 }),
+      get: () => (h.webgpu().on ? 1 : 0), set: (v) => rowSet({ 'render.webgl': v === 0 }),
     };
     const shakeRow: Seg = {
       kind: 'seg', id: 'shake', label: 'Screen shake', desc: 'How much shots, hits and landings shake the view.', paths: ['feel.shake', 'feel.landingDip'],
