@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npx vite build --outDir /tmp/new
       - run: |
-          git fetch -q --depth 1 origin aecae724c21d7dbb6d96e06dd4cd86c631190537 && rm -rf src && git checkout -q FETCH_HEAD -- src vite.config.ts
+          git fetch -q --depth 1 origin aecae724c21d7dbb6d96e06dd4cd86c631190537 && rm -rf /tmp/o && git worktree add -q /tmp/o FETCH_HEAD && cd /tmp/o && npm ci --no-audit --no-fund | tail -2
           sed -i '' 's/  sim, controls, hud, tuning, stats,/  sim, audio, controls, hud, tuning, stats,/' src/main.ts && npx vite build --outDir /tmp/old
       - run: |
           swiftc tap.swift -o /tmp/tap; mkdir -p /tmp/shots
