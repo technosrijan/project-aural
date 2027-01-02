@@ -30,6 +30,10 @@ describe('the sound is kept on', () => {
     const { p } = phone(); p.line!.state = 'suspended'; p.needsTouch = true; p.run(1); expect(p.asks).toBe(1);
     p.touch(); expect(p.line!.state).toBe('running');
   });
+  it('sounds of a silent minute aren’t saved up, however much is tapped', () => {
+    const { p, k } = phone(); p.line!.state = 'suspended'; p.refuses = true; p.touch(); expect(k.on).toBe(true); // (just asked: it may be about to start)
+    p.run(2); for (let i = 0; i < 20; i++) { p.touch(); expect(k.on).toBe(false); }
+  });
   it('asking doesn’t help: a touch gets a new output, and not one at every touch', () => {
     const { p } = phone(); p.line!.state = 'suspended'; p.refuses = true;
     for (let i = 0; i < 60; i++) { p.run(1); p.touch(); } expect(p.built).toBeGreaterThan(1); expect(p.built).toBeLessThan(7);
