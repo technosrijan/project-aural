@@ -57,7 +57,7 @@ test('a performance check started from Settings in the lobby leaves the lobby an
   await page.locator('.st-cat[data-cat=performance]').click();
   await page.locator('.st-row[data-id=lab] button').click();
   await page.waitForFunction(() => document.body.dataset.base === 'play', null, { timeout: 60_000 });
-  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; return [g.look.msaa, g.rt.samples]; })).toEqual([true, 4]);
+  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; return [g.look.msaa, g.rt.samples]; })).toEqual([false, 0]); // (WebGL: off as the game comes)
   const n = await page.evaluate(() => (window as any).__aural.stats.totalFrames);
   await page.waitForFunction((k) => (window as any).__aural.stats.totalFrames > k + 3, n, { timeout: 60_000 }); // it draws, so it counts
 });

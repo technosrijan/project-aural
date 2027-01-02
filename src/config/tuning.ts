@@ -176,6 +176,8 @@ export interface Tuning {
     minScale: number;
     maxDpr: number;
     msaa: boolean;
+    /** anti-aliasing with WebGL too: there it costs an iPhone frames, so it is off until the player switches it on (drawnAs in game/graphics.ts) */
+    msaaGl: boolean;
     /** sharpening on the final picture, 0 off to 1 strong */
     sharpen: number;
     /** the player wants WebGL, also on a phone that has WebGPU (which the game draws with by itself: src/gpu/engine.ts) */
@@ -296,7 +298,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { adjust: false, picked: false, fps: 0, dynamicResolution: false, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45, webgl: false },
+    render: { adjust: false, picked: false, fps: 0, dynamicResolution: false, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, msaaGl: false, sharpen: 0.45, webgl: false },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,
@@ -370,9 +372,12 @@ function untouched(r: any): boolean {
  */
 export function carryRender(o: any): void {
   const r = o?.render;
-  if (!r || typeof r !== 'object' || 'adjust' in r) return;
+  if (!r || typeof r !== 'object') return;
+  // (Medium and Low come without anti-aliasing: whoever has it there switched it on)
+  if (!('msaaGl' in r) && r.msaa === true && r.maxDpr < 2) r.msaaGl = true;
+  if ('adjust' in r) return;
   const byHand = typeof r.auto === 'boolean' ? !r.auto : !untouched(r);
-  if (byHand) r.picked = true; else for (const k of ['maxDpr', 'msaa', 'sharpen', 'renderScale']) delete r[k];
+  if (byHand) r.picked = true; else for (const k of ['maxDpr', 'msaa', 'msaaGl', 'sharpen', 'renderScale']) delete r[k];
   // the old Medium drew twice the pixels and let go of half of them in a fight: it is the new one now
   if (r.maxDpr === 2 && r.msaa === false && r.sharpen === 0.5) r.maxDpr = 1.75;
   delete r.dynamicResolution; delete r.minScale;

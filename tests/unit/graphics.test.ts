@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { carryRender, defaultTuning, mergeKnown } from '../../src/config/tuning';
-import { firstPick, LEVELS, levelOf, lookOf, pickFor, QUALITY, qualityOf } from '../../src/game/graphics';
+import { drawnAs, firstPick, LEVELS, levelOf, lookOf, pickFor, QUALITY, qualityOf } from '../../src/game/graphics';
 
 const R = defaultTuning().render;
 const from = (render: object) => { const o = { render: structuredClone(render) }, t = defaultTuning(); carryRender(o); mergeKnown(t, o); return t.render; };
@@ -17,6 +17,15 @@ describe('graphics picks', () => {
     for (const [k, q] of Object.entries(QUALITY)) expect(qualityOf({ ...R, ...q })).toBe(k);
     expect(qualityOf({ ...R, msaa: false })).toBe('high'); expect(qualityOf({ ...R, sharpen: 0.8 })).toBeNull();
     expect(LEVELS.map((_, l) => levelOf(pickFor(l)))).toEqual([0, 1, 2, 3]); expect(levelOf(QUALITY.ultra)).toBe(-1);
+  });
+  it('anti-aliasing: on with WebGPU, off with WebGL until the player switches it on, and off stays off', () => {
+    expect(drawnAs(R, true).msaa).toBe(true); expect(drawnAs(R, false).msaa).toBe(false); expect(R.msaa).toBe(true);
+    expect(levelOf(drawnAs(R, false))).toBe(1); expect(qualityOf(drawnAs(R, false))).toBe('high');
+    expect(drawnAs({ ...R, msaaGl: true }, false).msaa).toBe(true);
+    for (const gpu of [true, false]) expect(drawnAs({ ...R, msaa: false }, gpu).msaa).toBe(false);
+    // saves from before: High as it came says nothing; on Medium somebody switched it on
+    const had = { ...R, picked: true, msaaGl: undefined }; delete (had as { msaaGl?: boolean }).msaaGl;
+    expect(from(had)).toMatchObject({ msaa: true, msaaGl: false }); expect(from({ ...had, maxDpr: 1.75, sharpen: 0.5 })).toMatchObject({ msaa: true, msaaGl: true });
   });
   it('old saves: a pick made by hand stays, High at 60 with it', () => {
     const old = { auto: false, fps: 60, dynamicResolution: true, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45 };

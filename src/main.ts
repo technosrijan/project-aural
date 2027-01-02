@@ -52,7 +52,7 @@ import { Benchmark } from './game/bench';
 import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
-import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
+import { drawnAs, firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
 import type { GpuDrawer } from './gpu/drawer';
 import { Engine } from './gpu/engine';
 import { fullScreen } from './platform/fullscreen';
@@ -135,9 +135,14 @@ const phonePick = () => ({ ...pickFor(Math.max(0, phoneLevel)), renderScale: 1, 
 let phoneLevel = auto.first.level, phoneFps = auto.first.fps;
 if (!tuning.render.picked) { const { fps, ...g } = phonePick(); Object.assign(tuning.render, g); tuning.render.picked = auto.known; tuning.render.fps ||= fps; if (auto.known) saveTuningSoon(tuning); } // (a guess isn't saved: a phone with nothing saved is a new one, and gets the first-time setup)
 else tuning.render.fps ||= phoneFps;
-auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
+/** WebGPU draws, or is being made ready to */
+let onGpu = !!chip;
+/** the pick as this engine draws it */
+const pickNow = () => drawnAs(tuning.render, onGpu);
+const choose = () => auto.choose({ adjust: tuning.render.adjust, level: levelOf(pickNow()), fps: tuning.render.fps });
+choose();
 /** what the renderer is given: the pick itself, or as far below it as auto-adjust has gone */
-const lookNow = (): Graphics => (tuning.render.adjust && auto.level > levelOf(tuning.render) ? auto.graphics : lookOf(tuning.render, tuning.render.adjust));
+const lookNow = (): Graphics => { const r = pickNow(); return r.adjust && auto.level > levelOf(r) ? auto.graphics : lookOf(r, r.adjust); };
 // decided before anything is built, so only one set of the map's shaders is
 if (lookNow().light) world.setLight(true);
 let bakeMs = -1;
@@ -312,10 +317,15 @@ function useAuto(): void {
 }
 /** Settings, or a restored save, changed the graphics or the frame rate. */
 function renderPicked(): void {
-  auto.choose({ adjust: tuning.render.adjust, level: levelOf(tuning.render), fps: tuning.render.fps });
+  choose();
   drs.reset(1); pacer.reset();
   useAuto();
   gfx.resize();
+}
+/** The other engine is about to be made ready: what it is to draw, settled before anything is built for it. */
+function paintFor(webgpu: boolean): void {
+  if (onGpu === webgpu) return;
+  onGpu = webgpu; choose(); gfx.look = lookNow(); void world.setLight(!!gfx.look.light);
 }
 /** the performance check draws the same run as another graphics level would, then as before (-1) */
 async function lookAs(level: number): Promise<void> {
@@ -351,17 +361,18 @@ let measureNext: (() => void) | null = null, measuring = false;
  */
 async function measurePhone(): Promise<void> {
   measuring = true;
-  const pick = await firstPick(auto.rates, Math.max(0, auto.level), async (level) => {
-    gfx.look = LEVELS[level].g;
+  const lookAt = (level: number) => LEVELS[onGpu ? level : Math.max(1, level)].g; // (High with WebGL is High without anti-aliasing)
+  const pick = await firstPick(auto.rates, Math.max(0, phoneLevel), async (level) => {
+    gfx.look = lookAt(level);
     await world.setLight(!!gfx.look.light, (m) => gfx.ready(m));
     if (gfx.gpu) { // (behind the loading screen: see menuFrame)
-      holding = true; gfx.look = LEVELS[level].g; gfx.setFine(false); await gfx.takenOn();
+      holding = true; gfx.look = lookAt(level); gfx.setFine(false); await gfx.takenOn();
       const time = async (n: number) => gfx.timePicture(n); await time(2);
       const ms = Math.min(await time(4), await time(4), await time(4)); mark(`level ${level}: ${ms.toFixed(1)} ms a picture, WebGPU`);
       return ms;
     }
     return new Promise<number>((done) => { measureNext = () => {
-      const scale = gfx.scale, time = (n: number) => gfx.timePicture(n) as number; gfx.look = LEVELS[level].g; gfx.scale = 1; gfx.setFine(false); time(2);
+      const scale = gfx.scale, time = (n: number) => gfx.timePicture(n) as number; gfx.look = lookAt(level); gfx.scale = 1; gfx.setFine(false); time(2);
       const ms = Math.min(time(4), time(4), time(4));
       gfx.setFine(true); gfx.scale = scale; mark(`level ${level}: ${ms.toFixed(1)} ms a picture`); done(ms);
     }; });
@@ -393,6 +404,7 @@ async function startGpu(given: { device: any } | null): Promise<void> {
   engine.starting();
   const t0 = performance.now(), step = (k: string) => { changed[k] = Math.round(performance.now() - t0); };
   const c = given ?? await engine.ask(); if (!c) throw new Error(engine.why);
+  paintFor(true);
   let g: GpuDrawer | null = null, over = false;
   const work = async () => {
     const mod = await import('./gpu/drawer'); step('asked');
@@ -413,7 +425,7 @@ async function startGpu(given: { device: any } | null): Promise<void> {
 }
 /** WebGL takes the drawing on. Only on a phone without WebGPU is it there from the start, so it is loaded now. */
 async function startGl(): Promise<void> {
-  const t0 = performance.now();
+  const t0 = performance.now(); paintFor(false);
   await gfx.takeBack(() => world.forWebGL(), [{ ...vmPass, both: true }, shopGun]);
   changed = { webgl: Math.round(performance.now() - t0) }; mark(`WebGL ready after ${changed.webgl} ms`);
 }
@@ -485,9 +497,10 @@ const panel = new SettingsScreen(tuning, {
   topRate: () => auto.best,
   ultra: () => ((window.devicePixelRatio || 1) <= 2 ? 'Ultra looks the same as High on this screen.' : auto.guess > 0 ? 'Ultra is too heavy for this phone.' : ''),
   graphicsNow: () => {
-    const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
+    const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(pickNow()), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
     return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`, ...(gfx.gpu ? ['WebGPU'] : [])], why: auto.say() };
   },
+  antiAliased: () => pickNow().msaa,
   enginePicked: () => enginePicked(),
   webgpu: () => ({
     off: 'gpu' in navigator ? '' : isIOS ? 'WebGPU needs iOS 26 or newer.' : 'This browser doesn’t have WebGPU.',
@@ -792,7 +805,7 @@ function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { drawnWith: gfx.rendererName, startMs: { ...changed, lobby: lobbyAfter }, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(engine.why ? { webgpuStopped: engine.why } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { drawnWith: gfx.rendererName, startMs: { ...changed, lobby: lobbyAfter }, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(engine.why ? { webgpuStopped: engine.why } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(pickNow()) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {

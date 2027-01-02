@@ -78,8 +78,8 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   // what the main loop would have reported on such a phone, without drawing it all here
   const late = () => page.evaluate(() => { const t = (window as any).__aural.auto; for (let i = 0; i < 12000 && t.fps > 40; i++) { if (t.wantProbe) t.setRefresh(120); t.frame(i % 2 ? 25 : 16.67, 4, t.graphics.minScale, t.graphics.minScale, false); } return [t.fps, t.level]; });
   // as the game comes, a pick stays a pick, and the resolution with it
-  expect(await late()).toEqual([60, 0]);
-  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx.look; return [g.dynamicResolution, g.renderScale, g.msaa]; })).toEqual([false, 1, true]);
+  expect(await late()).toEqual([60, 1]); // (High without anti-aliasing: WebGL)
+  expect(await page.evaluate(() => { const g = (window as any).__aural.gfx.look; return [g.dynamicResolution, g.renderScale, g.msaa]; })).toEqual([false, 1, false]);
   await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
   await page.locator('.st-cat[data-cat=graphics]').click();
   await page.locator('.st-row[data-id=adjust] .st-switch').click();
@@ -158,16 +158,21 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   };
   await page.waitForFunction(() => (window as any).__aural.texturesReady(), null, { timeout: 60_000 });
   await page.locator('.ss-act[data-a=settings]').click();
+  // with WebGL, High comes without anti-aliasing, and says so
+  const edges = st.locator('.st-row[data-id=msaa]');
+  expect(await pick('high')).toMatch(/High[^]*Anti-aliasing off/); expect((await gpu()).samples).toBe(0);
+  await expect(edges).toContainText('it can cost frames with WebGL'); await expect(edges.locator('.st-switch')).not.toHaveClass(/on/);
+  await page.locator('.st-body').screenshot({ path: 'test-results/screens/settings-aa-webgl.png' });
   expect(await pick('medium')).toMatch(/Medium[^]*Anti-aliasing off/);
   expect((await gpu()).samples).toBe(0);
-  // anti-aliasing is a switch of its own, there for everybody
+  // it is a switch of its own, there for everybody, and a player who switched it on keeps it on High
   await st.locator('.st-row[data-id=msaa] .st-switch').click();
   expect(await st.locator('.st-now').textContent()).toMatch(/Medium[^]*Anti-aliasing on/); expect((await gpu()).samples).toBe(4);
   expect(await pick('high')).toMatch(/High[^]*Anti-aliasing on/);
   await st.locator('.st-row[data-id=msaa] .st-switch').click(); expect((await gpu()).samples).toBe(0);
   await expect(st.locator('.st-row[data-id=quality] button.on')).toHaveAttribute('data-v', 'high');
   await page.locator('.st-body').screenshot({ path: 'test-results/screens/settings-aa-off.png' });
-  expect(await pick('ultra')).toMatch(/Ultra[^]*Anti-aliasing on/);
+  expect(await pick('ultra')).toMatch(/Ultra[^]*Anti-aliasing off/); await edges.locator('.st-switch').click();
   const ultra = await gpu(); expect(ultra.samples).toBe(4); if (ultra.far > 0) expect(ultra.far).toBe(8);
   // a pick that took the page down in its first seconds is not tried again
   await page.waitForTimeout(500); // (saved)

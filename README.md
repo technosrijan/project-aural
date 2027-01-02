@@ -44,6 +44,8 @@ Settings, Controls, "Fire button aims" makes the right, the left or both fire bu
 scope in, let go to shoot. "Swipe on the aim button", on too, turns the view while a finger is down on AIM.
 
 Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-adjust (`src/game/graphics.ts` says what each stands for).
+Anti-aliasing comes with High and Ultra where WebGPU draws. With WebGL it costs an iPhone many frames, so there it is off until the player
+switches it on (`drawnAs`, `tuning.render.msaaGl`).
 
 A pick stays as it is through a match. Auto-adjust, off as the game comes, lets a phone that can't keep up lower the picture first and the
 frame rate after, and come back (`src/game/autoTune.ts`). A new phone gets its first pick by timing a few pictures in the lobby, once.

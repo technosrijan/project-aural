@@ -30,6 +30,8 @@ export interface SettingsHooks {
   graphicsNow(): { is: string[]; why: string };
   /** WebGPU: why this phone can't have it, or nothing, whether it draws, and what to say of it */
   webgpu(): { off: string; on: boolean; say: string };
+  /** anti-aliasing is on, with the engine that draws now */
+  antiAliased(): boolean;
   /** the player picked one of the two */
   enginePicked(): void;
   /** whether the game can start with no internet */
@@ -353,6 +355,11 @@ export class SettingsScreen {
       get: () => qualityOf(t.render) ?? 'custom',
       set: (v) => rowSet({ ...Object.fromEntries(Object.entries(QUALITY[v as QualityName]).map(([f, x]) => ['render.' + f, x])), 'render.renderScale': 1 }),
     };
+    const edgesRow: Toggle = {
+      kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', paths: ['render.msaa', 'render.msaaGl'], after: drawn,
+      get desc() { return t.render.msaa && !h.antiAliased() ? 'Smooth edges. Off unless you turn it on, as it can cost frames with WebGL.' : 'Smooth edges. Off gives the phone less to draw.'; },
+      get: () => h.antiAliased(), set: (v) => rowSet({ 'render.msaa': v, 'render.msaaGl': v }),
+    };
     const fpsRow: Seg = {
       kind: 'seg', id: 'fps', label: 'Frame rate', paths: ['render.fps'], after: drawn, four: true,
       // the rates this screen can't reach are there too, and say so
@@ -363,7 +370,7 @@ export class SettingsScreen {
     };
     const systemRow: Seg = {
       kind: 'seg', id: 'system', label: 'Drawn with', paths: ['render.webgl'], after: () => h.enginePicked(),
-      get desc() { const { off, say } = h.webgpu(); return off || say || 'Aural picks WebGPU wherever a phone can run it, and WebGL everywhere else. Both draw the same picture.'; },
+      get desc() { const { off, say } = h.webgpu(); return off || say || 'Aural picks WebGPU wherever a phone can run it, and WebGL everywhere else. Both draw the same picture, but with WebGL anti-aliasing starts off.'; },
       get options() { const { off } = h.webgpu(); return [{ v: 0, label: 'WebGL' }, { v: 1, label: 'WebGPU', off }]; },
       get: () => (h.webgpu().on ? 1 : 0), set: (v) => rowSet({ 'render.webgl': v === 0 }),
     };
@@ -484,7 +491,7 @@ export class SettingsScreen {
         id: 'graphics', name: 'Graphics', icon: 'graphics', blurb: '',
         rows: [
           nowRow, qualityRow, fpsRow,
-          { kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', desc: 'Smooth edges. Off gives the phone less to draw.', paths: ['render.msaa'], after: drawn },
+          edgesRow,
           { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
           systemRow,
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },

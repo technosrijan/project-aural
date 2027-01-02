@@ -42,6 +42,13 @@ export function pickFor(level: number): { maxDpr: number; msaa: boolean; sharpen
   const { maxDpr, msaa, sharpen } = LEVELS[level].g;
   return { maxDpr, msaa, sharpen };
 }
+/**
+ * A pick on the engine that draws it. With WebGL an iPhone 15 lost 61 to 91 frames a minute to anti-aliasing on High, and 2 to 10
+ * without it (30 Dec 2026), so there it is off until the player switches it on; with WebGPU it cost next to none.
+ */
+export function drawnAs<T extends Picked & { msaaGl: boolean }>(r: T, webgpu: boolean): T {
+  return r.msaa && !webgpu && !r.msaaGl ? { ...r, msaa: false } : r;
+}
 /** What the renderer draws for a pick. Without anti-aliasing the map is painted the lighter way and edges are smoothed at the end. */
 export function lookOf(r: Picked, adjust: boolean): Graphics {
   const { dynamicResolution, renderScale, minScale, maxDpr, msaa, sharpen } = r, plain = { maxDpr, msaa, sharpen, light: !msaa && maxDpr <= 2, smooth: !msaa };

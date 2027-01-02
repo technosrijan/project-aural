@@ -45,12 +45,15 @@ for (const map of ['hanabi', 'cayo', 'jantar']) test(`WebGPU: a match on ${map} 
   await page.evaluate(() => { void (window as any).__aural.lookAs(1); }); await expect.poll(samples, { timeout: 60_000 }).toBe(1);
   await page.evaluate(() => { void (window as any).__aural.lookAs(-1); }); await expect.poll(samples, { timeout: 60_000 }).toBe(4);
   // the chip goes in the middle of a match: a screen covers it, the match stands still, and WebGL goes on from there
-  await page.evaluate(() => { const a = (window as any).__aural; a.startMatch(); a.stepFrames(5); (window as any).__gpu.takeAway(); });
+  // (on Cayo a player who had switched anti-aliasing on with WebGL before)
+  const own = map === 'cayo'; await page.evaluate((on) => { const a = (window as any).__aural; a.tuning.render.msaaGl = on; a.startMatch(); a.stepFrames(5); (window as any).__gpu.takeAway(); }, own);
   await expect(page.locator('#changing')).toBeVisible();
   const tick = () => page.evaluate(() => { const a = (window as any).__aural; return a.gpuState().holding ? a.sim.tick as number : -1; });
   const held: number[] = []; for (let i = 0; i < 4; i++) { const t = await tick(); if (t >= 0) held.push(t); await page.waitForTimeout(60); } expect(new Set(held).size).toBeLessThan(2);
   await expect.poll(async () => { const s = await state(page); return !s.busy && !s.holding && s.drawn; }, { timeout: 90_000 }).toBe('WebGL2');
   expect(await state(page)).toMatchObject({ on: false, lean: false, canvas: 1, picked: true });
+  // WebGL comes without anti-aliasing unless the player wants it there; the pick itself stays as it was
+  expect(await page.evaluate(() => { const a = (window as any).__aural; return [a.gfx.look.msaa, a.gfx.rt.samples, a.tuning.render.msaa]; })).toEqual([own, own ? 4 : 0, true]);
   const drew = (await state(page)).gl; await page.evaluate(() => (window as any).__aural.stepFrames(8)); expect((await state(page)).gl).toBeGreaterThan(drew);
   expect(await page.evaluate(() => { const g = (window as any).__aural.gfx, x = g.renderer.getContext(); g.render(g.lastOverlay); const p = new Uint8Array(4 * 400); x.readPixels(g.width >> 1, g.height >> 1, 20, 20, x.RGBA, x.UNSIGNED_BYTE, p); return p.some((v: number, i: number) => i % 4 < 3 && v > 20); })).toBe(true);
   await expect(page.locator('#changing')).toBeHidden({ timeout: 60_000 });
@@ -116,8 +119,11 @@ test('WebGPU: a start that took the page down begins on WebGL, and picking WebGP
   await page.locator('.st-body button', { hasText: 'WebGPU' }).dispatchEvent('click');
   await expect.poll(async () => { const s = await state(page); return !s.busy && s.drawn; }, { timeout: 90_000 }).toBe('WebGPU');
   expect(await state(page)).toMatchObject({ on: true, why: '', canvas: 1 });
+  const edges = () => page.locator('.st-row[data-id=msaa] .st-switch').getAttribute('aria-checked');
+  expect([await edges(), await page.evaluate(() => (window as any).__aural.gfx.gpu.picture_.count)]).toEqual(['true', 4]);
   // and WebGL, picked: it stays so the next time
   await page.locator('.st-body button', { hasText: 'WebGL' }).first().dispatchEvent('click');
   await expect.poll(async () => { const s = await state(page); return !s.busy && s.drawn; }, { timeout: 90_000 }).toBe('WebGL2');
+  await expect.poll(edges, { timeout: 30_000 }).toBe('false');
   await page.waitForTimeout(800); await page.reload(); await up(); expect(await state(page)).toMatchObject({ on: false, lean: false, why: '', picked: false });
 });

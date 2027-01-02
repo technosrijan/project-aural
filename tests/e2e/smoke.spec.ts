@@ -1712,7 +1712,7 @@ test('one go: nothing comes between the world and the gun in hand, and the pictu
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 90000 });
   // drawn by hand, one moment three times over: watched, as it is, and the way it was, with the world's picture resolved by itself
-  await page.evaluate(() => { const a = (window as any).__aural; a.gfx.look = { ...a.gfx.look, maxDpr: 1 }; a.gfx.resize(); a.stepFrames(3); });
+  await page.evaluate(() => { const a = (window as any).__aural; a.tuning.render.msaaGl = true; a.tuning.render.maxDpr = 1; void a.lookAs(-1); a.gfx.resize(); a.stepFrames(3); }); // (with anti-aliasing, as it matters there)
   const log = await page.evaluate(() => {
     const g = (window as any).__aural.gfx, gl = g.renderer.getContext(), log: string[] = [], undo: (() => void)[] = [];
     const watch = (k: string, name: string) => { const own = Object.getOwnPropertyDescriptor(gl, k), was = gl[k]; gl[k] = function (...a: unknown[]) { log.push(name); return was.apply(gl, a); }; undo.push(() => { if (own) Object.defineProperty(gl, k, own); else delete gl[k]; }); };
@@ -1808,7 +1808,7 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   // all of it in sight at once, on the smallest screen this runs at
   await expect(st.locator('.st-row[data-id=adjust] .st-switch')).toBeInViewport({ ratio: 1 });
   await expect(st.locator('.st-row[data-id=fps] button[data-v="120"]')).toBeDisabled();
-  await expect(st.locator('.st-row[data-id=msaa] .st-switch')).toHaveClass(/on/);
+  await expect(st.locator('.st-row[data-id=msaa] .st-switch')).not.toHaveClass(/on/); // (WebGL draws here)
   await expect(st.locator('.st-row[data-id=adjust] .st-switch')).not.toHaveClass(/on/);
   await page.screenshot({ path: 'test-results/screens/settings-graphics.png' });
   await quality.locator('button[data-v=low]').click();
