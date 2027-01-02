@@ -1,10 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { versionOf } from '../../scripts/version';
 import { sane, sizeSaid } from '../../src/platform/update';
+
+const from = (m: string): Promise<any> => import(/* @vite-ignore */ m);
+const { createHash } = await from('node:crypto'), { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await from('node:fs'), { tmpdir } = await from('node:os'), { join } = await from('node:path');
+const { versionOf } = await from(new URL('../../scripts/version.ts', import.meta.url).pathname);
 
 describe('the list of a version', () => {
   const dir = mkdtempSync(join(tmpdir(), 'aural-version-')); afterAll(() => rmSync(dir, { recursive: true }));
