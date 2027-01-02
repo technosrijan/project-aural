@@ -8,7 +8,7 @@ import { MODE_INFO, type ModeId, type StrikeLength } from '../sim/modes';
  * touch that is stopped never becomes a tap, and never moves a slider. (Settings
  * keeps its touches to itself.) The "touch:" tests open each of them.
  */
-const LIVE = '.bench-modal, .rotate-overlay, .start-screen, .fr, .hud-editbar, .hud-card, .hud-modal, .m-shop, .m-over, .m-money, .fs, .sv';
+const LIVE = '#boot.up, .bench-modal, .rotate-overlay, .start-screen, .fr, .hud-editbar, .hud-card, .hud-modal, .m-shop, .m-over, .m-money, .fs, .sv';
 export function suppressGestures(): void {
   const exempt = (e: Event) => !!(e.target as HTMLElement)?.closest?.(LIVE);
   const block = (e: Event) => { if (!exempt(e)) e.preventDefault(); };

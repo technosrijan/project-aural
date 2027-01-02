@@ -121,7 +121,7 @@ const WAY: Record<Exclude<JoinStep, 'linked'>, { title: (code: string) => string
   linking: { title: () => 'Found the room. Connecting…', text: 'Making a direct link to the host\'s phone. This can take up to 20 seconds.' },
   noanswer: { title: () => 'The host\'s phone isn\'t answering', text: 'The room is there, but nothing came back from it. Ask the host to keep Aural open and in front. Still trying.', bad: true },
   blocked: { title: () => 'Couldn\'t connect your phones', text: `They found each other, but one of the networks won't let them link up directly. That's common on mobile data. ${TRY_WIFI} Still trying.`, bad: true },
-  version: { title: () => 'The host has another version', text: 'On both phones, close Aural and open it again while online, so both get the newest one.', bad: true },
+  version: { title: () => 'The host has another version', text: 'Close Aural on both phones and open it again while online. The one that is behind asks to update.', bad: true },
 };
 
 export class FriendsScreen {
@@ -282,7 +282,7 @@ export class FriendsScreen {
     return this.net!.atDoor.map((d) => {
       const name = esc(d.name);
       if (d.state === 'linking') return `<div class="fr-door"><b>${name}</b> is connecting…</div>`;
-      if (d.state === 'version') return `<div class="fr-door bad"><b>${name}</b> has another version of Aural<small>On both phones, close Aural and open it again while online.</small></div>`;
+      if (d.state === 'version') return `<div class="fr-door bad"><b>${name}</b> has another version of Aural<small>Close Aural on both phones and open it again while online. The one that is behind asks to update.</small></div>`;
       return `<div class="fr-door bad"><b>${name}</b> can't connect<small>One of your networks won't let the phones link up directly. ${TRY_WIFI}</small><button data-a="details">Copy details</button></div>`;
     }).join('');
   }

@@ -13,6 +13,7 @@
     <meta name="format-detection" content="telephone=no" />
     <link rel="apple-touch-icon" sizes="180x180" href="icons/riff-180.png" />
     <link rel="icon" type="image/png" href="icons/riff-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <!-- launch pictures: what iOS shows before the page has painted (scripts/make-brand.py writes these lines) -->
     <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="brand/launch-750x1334.jpg" />
     <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="brand/launch-1334x750.jpg" />
@@ -110,6 +111,29 @@
       #boot .b-tip { position: absolute; right: calc(max(var(--sa-r), 22px) + 6px); bottom: calc(var(--sa-b) + 46px); width: min(calc(42 * var(--vw)), 400px);
         text-align: right; font-weight: 600; font-size: 13px; line-height: 1.4; color: #eceaf6; text-shadow: 0 1px 8px rgba(7, 6, 18, 0.9); text-wrap: balance; transition: opacity 0.35s; }
       #boot .b-tip i { display: block; font-style: normal; font-weight: 700; font-size: 10px; letter-spacing: 0.28em; margin: 0 -0.28em 3px 0; color: #ff8fc4; }
+      /* a newer version is out (src/platform/update.ts): the question takes the tip's place, the bar waits for the download */
+      #boot .b-up { display: none; }
+      #boot.up { pointer-events: auto; }
+      #boot.up .b-up { display: block; }
+      #boot.up > .b-load, #boot.up > .b-tip { display: none; }
+      #boot .b-ask { position: absolute; right: calc(max(var(--sa-r), 22px) + 6px); bottom: calc(var(--sa-b) + 18px); width: min(calc(44 * var(--vw)), 380px); text-align: right; text-shadow: 0 1px 8px rgba(7, 6, 18, 0.9);
+        animation: b-word-r 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      @keyframes b-word-r { from { opacity: 0; transform: translateX(14px); } }
+      #boot .b-ask i { display: block; font-style: normal; font-weight: 700; font-size: 10px; letter-spacing: 0.28em; margin: 0 -0.28em 5px 0; color: #ff8fc4; text-transform: uppercase; }
+      #boot .b-ask h2 { margin: 0; font-weight: 700; font-size: 26px; line-height: 1; letter-spacing: 0.04em; color: #fff; text-transform: uppercase; }
+      #boot .b-ask p { margin: 7px 0 0; font-weight: 600; font-size: 13px; line-height: 1.4; color: #eceaf6; text-wrap: balance; }
+      #boot .b-btns { display: flex; justify-content: flex-end; gap: 10px; }
+      #boot .b-btns button { margin: 14px 0 0; padding: 0 30px; height: 50px; border: 0; border-radius: 0; font: 700 20px/1 'Chakra Petch', -apple-system, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+        color: #1b1405; background: linear-gradient(180deg, #ffe08a 0, #ffcf55 45%, #f4b02a 100%); box-shadow: inset 0 -4px 0 rgba(140, 80, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.7);
+        clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      #boot .b-btns button:active { transform: scale(0.97); filter: brightness(1.08); }
+      #boot .b-btns #up-skip { padding: 0 18px; font-size: 14px; letter-spacing: 0.05em; color: #eef2f7; background: rgba(34, 32, 52, 0.94); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+      #boot .b-btns button[hidden] { display: none; }
+      #boot .b-up .b-load { display: none; animation: none; }
+      #boot.getting .b-up .b-load { display: block; }
+      #boot.getting .b-ask { bottom: calc(var(--sa-b) + 46px); animation: none; }
+      @media (orientation: portrait) { html:not(.rot) #boot.up .b-mid { bottom: calc(var(--sa-b) + 216px); } html:not(.rot) #boot .b-ask { left: calc(max(var(--sa-l), 22px) + 6px); width: auto; text-align: left; }
+        html:not(.rot) #boot .b-btns { justify-content: flex-start; flex-wrap: wrap; } }
       @media (prefers-reduced-motion: reduce) { #boot * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; } }
     </style>
   </head>
@@ -129,6 +153,10 @@
       </div>
       <div class="b-load"><div class="b-row"><span id="boot-what">Loading</span><b id="boot-pct">0%</b></div><div class="b-track"><div class="b-fill" id="boot-fill"></div></div></div>
       <div class="b-tip" id="boot-tip"></div>
+      <div class="b-up" role="dialog" aria-labelledby="up-title">
+        <div class="b-ask"><i>New version</i><h2 id="up-title"></h2><p id="up-say" role="status"></p><div class="b-btns"><button type="button" id="up-skip" hidden>Play this version</button><button type="button" id="up-go">Update</button></div></div>
+        <div class="b-load"><div class="b-row"><span id="up-what"></span><b id="up-pct"></b></div><div class="b-track"><div class="b-fill" id="up-fill"></div></div></div>
+      </div>
     </div>
     <script>
       // The game calls __boot.set(fraction, label) as it loads and __boot.done() when the menu is ready.
@@ -146,7 +174,7 @@
         var el = document.getElementById('boot'), fill = document.getElementById('boot-fill'), pct = document.getElementById('boot-pct'),
             what = document.getElementById('boot-what'), tip = document.getElementById('boot-tip'), shown = 0.04, t0 = Date.now(), ti = Math.floor(Math.random() * tips.length);
         var q = location.search;
-        if (/[?&](autostart|bench)/.test(q)) { el.remove(); window.__boot = { set: function () {}, done: function (then) { if (then && !this.told) { this.told = true; then(); } }, finished: true }; return; }
+        if (/[?&](autostart|bench)/.test(q)) { el.remove(); window.__boot = { set: function () {}, done: function (then) { if (then && !this.told) { this.told = true; then(); } }, finished: true, el: el }; return; }
         function showTip() { tip.style.opacity = '0'; setTimeout(function () { tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length]; tip.style.opacity = '1'; }, 350); }
         tip.innerHTML = '<i>TIP</i>' + tips[ti++ % tips.length];
         var tipTimer = setInterval(showTip, 3600);
@@ -161,19 +189,25 @@
         }
         addEventListener('error', lost, true); addEventListener('unhandledrejection', lost);
         window.__boot = {
-          finished: false, begun: false,
+          finished: false, begun: false, el: el,
           set: function (f, label) { this.begun = true; clearInterval(creep); paint(f); if (label) what.textContent = label; },
           // then: called once the loading screen is off the page and the lobby can be seen
           done: function (then) {
             if (this.finished || /[?&]boot=hold/.test(q)) return; this.finished = true;
             var self = this; paint(1); what.textContent = 'Ready';
             // keep the mark on screen long enough to read (about a second from the first paint)
-            setTimeout(function () { el.classList.add('out'); clearInterval(tipTimer); clearInterval(creep);
-              setTimeout(function () { el.remove(); if (then) then(); }, 650); }, Math.max(150, 1100 - (Date.now() - t0)));
+            function out() {
+              setTimeout(function () { if (up) up.opened(); el.classList.add('out'); clearInterval(tipTimer); clearInterval(creep);
+                setTimeout(function () { el.remove(); if (then) then(); }, 650); }, Math.max(150, 1100 - (Date.now() - t0)));
+            }
+            // the word on a newer version is usually here long before this (src/platform/update.ts); if there is one, the game waits
+            var up = window.__update;
+            if (!up || up.clear) out(); else { what.textContent = 'Checking for a new version'; up.ready.then(function () { what.textContent = 'Ready'; out(); }); }
           }
         };
       })();
     </script>
+    <!-- update -->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
