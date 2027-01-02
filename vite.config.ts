@@ -19,6 +19,8 @@ export default defineConfig({
   base,
   define: {
     __BUILD_ID__: JSON.stringify(buildId()),
+    // the tests reach into the game (window.__aural); what goes live has no such handle
+    __TESTING__: JSON.stringify(!!process.env.AURAL_TEST_PAGE || !process.argv.includes('build')),
     // the sharp textures' own fingerprint goes in their address, so a phone never keeps an older set
     __SHARP_V__: JSON.stringify(createHash('sha256').update(readFileSync('public/world/hi-albedo.webp')).update(readFileSync('public/world/hi-mask.webp')).digest('hex').slice(0, 10)),
   },

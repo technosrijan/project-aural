@@ -30,6 +30,8 @@ export function targetUnderCrosshair(o: Vector3, d: Vector3, xyz: Float32Array, 
 export function aimSlowdown(o: Vector3, fwd: Vector3, xyz: Float32Array, count: number, world: CollisionWorld, t: Tuning): number {
   const a = t.aimAssist;
   if (!a.enabled || a.strength <= 0) return 1;
+  // (no stronger than Settings offers, whatever a save says)
+  const strength = Math.min(0.65, a.strength);
   let best = 1, bestDist = 0, bestI = -1;
   for (let i = 0; i < count; i++) {
     tmp.set(xyz[i * 3] - o.x, xyz[i * 3 + 1] + BODY.chestY - o.y, xyz[i * 3 + 2] - o.z);
@@ -44,7 +46,7 @@ export function aimSlowdown(o: Vector3, fwd: Vector3, xyz: Float32Array, count: 
     let k: number;
     if (ang <= inner) k = 0;
     else { const u = (ang - inner) / (outer - inner); k = u * u * (3 - 2 * u); }
-    const f = 1 - a.strength * (1 - k);
+    const f = 1 - strength * (1 - k);
     if (f < best) { best = f; bestDist = dist; bestI = i; }
   }
   if (bestI >= 0) {
