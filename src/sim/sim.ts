@@ -1850,7 +1850,8 @@ export class Sim {
         ev.target[e] = h.index;
         const t = this.actors[h.index];
         t.lastHitTick = this.tick; t.lastHitBy = a.index;
-        if (!t.godMode) {
+        // ("Can’t die in practice" is for the practice range: a match never asks)
+        if (!t.godMode && !(!this.match && t === this.actors[0] && this.tuning.game.godMode)) {
           // shields soak up part of each hit until they run out
           let toHp = dmg;
           if (t.load.shield > 0) {

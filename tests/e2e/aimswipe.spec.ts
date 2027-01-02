@@ -20,12 +20,12 @@ test('aim button swipe: turns the view in every mode, a tap leaves it alone, and
         Object.defineProperty(e, 'timeStamp', { value: t0 + ms * k });
         document.getElementById('input-layer')!.dispatchEvent(e);
       };
-      const y0 = a.viewNow().yaw, p0 = a.viewNow().pitch;
+      const n0 = a.controls.lookCount, y0 = a.viewNow().yaw, p0 = a.viewNow().pitch;
       at('pointerdown', 0); a.stepFrames(1); const down = a.controls.ads;
       for (let i = 1; i <= 6; i++) { at('pointermove', i / 6); a.stepFrames(1); }
       if (lift) at('pointerup', 1);
       a.stepFrames(1);
-      return { down, after: a.controls.ads, yaw: a.viewNow().yaw - y0, pitch: a.viewNow().pitch - p0 };
+      return { down, after: a.controls.ads, looks: a.controls.lookCount - n0, yaw: a.viewNow().yaw - y0, pitch: a.viewNow().pitch - p0 };
     };
     w.reset = (mode: string) => { a.controls.releaseAll(); a.controls.ads = false; a.tuning.input.adsMode = mode; a.setView(0, 0); a.stepFrames(3); };
   });
@@ -60,8 +60,8 @@ test('aim button swipe: turns the view in every mode, a tap leaves it alone, and
   });
   const mag = await page.evaluate(() => { const a = (window as any).__aural; return a.controls.ads ? a.sim.you.w.mag[0] : -1; });
   expect(mag).toBeGreaterThan(0);
-  const off = await finger('ads', 3, 2, 60);
-  expect(off).toMatchObject({ down: false, after: false, yaw: 0, pitch: 0 });
+  // (a scope wanders by itself a little, so here the swipes are counted)
+  expect(await finger('ads', 3, 2, 60)).toMatchObject({ down: false, after: false, looks: 0 });
   expect(await page.evaluate(() => { const a = (window as any).__aural; (window as any).fire('pointerup'); a.stepFrames(30); return a.sim.you.w.mag[0]; })).toBe(mag);
 
   // the setting, in Controls

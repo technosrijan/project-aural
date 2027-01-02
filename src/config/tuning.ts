@@ -2,8 +2,8 @@ import { PRESETS } from '../hud/presets';
 import type { WeaponDef } from '../sim/weapons';
 import { CATALOG } from '../arsenal/catalog';
 import type { Difficulty } from '../sim/bots';
-// Every feel number lives here. The tuning panel edits this object in place,
-// the game reads it every frame, and it round-trips through JSON export/import.
+// Every feel number lives here. Settings edits this object in place, the game reads it
+// every frame, and what is the player's own in it is saved (sameForAll says what isn't).
 
 export interface HudItem {
   /** centre, as a fraction of the safe-area rectangle (0..1) */
@@ -320,21 +320,18 @@ const STORAGE_KEY = 'aural.tuning.v2';
  * Bumped when defaults change in a way saved settings must not hide. Rev 3: guns
  * retuned for touch (less spread on the move).
  */
-const TUNING_REV = 8;
-/** magazine and spare ammo the guns came with up to rev 6: a save held every number until rev 8, also the ones nobody touched */
-const AMMO_REV6: Record<string, [number, number]> = {
-  rifle: [25, 75], pistol: [12, 36], smg: [30, 90], sniper: [5, 10], needle: [15, 45], warden: [6, 24],
-  brawler: [7, 21], quill: [24, 72], verdict: [12, 36], saber: [25, 75], kestrel: [5, 15], anvil: [100, 100],
-};
-/** Lets the new magazines through on a phone with older settings; a magazine someone set by hand stays. */
-export function carryAmmo(o: any): void {
-  if (o?.rev >= 7 || !o?.weapons) return;
-  for (const [k, [mag, reserve]] of Object.entries(AMMO_REV6)) {
-    const w = o.weapons[k];
-    if (!w || typeof w !== 'object') continue;
-    if (w.mag === mag) delete w.mag;
-    if (w.reserve === reserve) delete w.reserve;
-  }
+const TUNING_REV = 9;
+/**
+ * Guns and movement are the same for everyone, so none of their numbers is ever read from a phone or written to it: not
+ * from settings of before 2 Jan 2027, when a page in Settings could change them, nor from a save edited by hand.
+ * Only how far the view climbs with the recoil is the player's own (viewKick: it moves the camera, never a bullet).
+ */
+export function sameForAll(o: any): void {
+  if (!o || typeof o !== 'object') return;
+  const kick = o.weapons?.viewKick;
+  delete o.weapons; delete o.movement;
+  if (o.fire && typeof o.fire === 'object') delete o.fire.sprintToFireMs;
+  if (typeof kick === 'number') o.weapons = { viewKick: kick };
 }
 
 /**
@@ -389,10 +386,6 @@ export function loadTuning(): Tuning {
       const o = JSON.parse(raw);
       // saved before the layout editor existed: keep everything but the old button layout
       if (!o.hudOpts) delete o.hud;
-      if (!(o.rev >= 3)) {
-        delete o.weapons;
-        if (o.movement) delete o.movement.accurateBelow;
-      }
       if (!(o.rev >= 4)) {
         // the default joystick shrank from 2.8 to 2.0 cm: move layouts still on the old default
         const shrink = (items: any) => { if (items?.joystick?.size === 2.8) items.joystick.size = 2.0; };
@@ -401,28 +394,27 @@ export function loadTuning(): Tuning {
         delete o.weapons;
       }
       carryRender(o);
-      carryAmmo(o);
       carryFire(o);
+      sameForAll(o);
       mergeKnown(t, o);
-      if (!(o.rev >= 8)) saveTuningSoon(t);
+      if (!(o.rev >= 9)) saveTuningSoon(t);
       t.hudSlots = sanitizeSlots(t.hudSlots);
     }
     else {
       // carry v1 settings over (look, HUD layout, gyro...), but not movement
       const old = localStorage.getItem('aural.tuning.v1');
-      if (old) { const o = JSON.parse(old); delete o.movement; delete o.hud; carryRender(o); carryAmmo(o); mergeKnown(t, o); }
+      if (old) { const o = JSON.parse(old); delete o.hud; carryRender(o); sameForAll(o); mergeKnown(t, o); }
     }
   } catch { /* corrupt storage: keep defaults */ }
   return t;
 }
 
 let saveTimer = 0;
-/** what goes into storage: of the guns and of movement only what the player changed, so a later version's new numbers reach everyone else */
+/** what goes into storage */
 export function forSaving(t: Tuning): object {
-  const came = defaultTuning();
-  const changed = (now: any, was: any): any => Object.fromEntries(Object.keys(now).map((k) => [k, now[k] && typeof now[k] === 'object' ? changed(now[k], was?.[k]) : now[k]])
-    .filter(([k, v]) => (v && typeof v === 'object' ? Object.keys(v).length > 0 : v !== was?.[k as string])));
-  return { ...t, weapons: changed(t.weapons, came.weapons), movement: changed(t.movement, came.movement), rev: TUNING_REV };
+  const o = structuredClone(t);
+  sameForAll(o);
+  return { ...o, rev: TUNING_REV };
 }
 export function saveTuningSoon(t: Tuning): void {
   clearTimeout(saveTimer);
