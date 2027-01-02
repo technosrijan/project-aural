@@ -1782,7 +1782,7 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await page.locator('.ss-act[data-a=settings]').click();
   const st = page.locator('.settings');
   await expect(st).toBeVisible();
-  await expect(st.locator('.st-cat')).toHaveCount(7); // Developer shows only in Advanced
+  await expect(st.locator('.st-cat')).toHaveCount(7);
   await page.screenshot({ path: 'test-results/screens/settings-gameplay.png' });
   // a switch applies and saves at once, and marks the row as changed
   await st.locator('.st-row[data-id=dmg] .st-switch').click();
@@ -1825,10 +1825,10 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   const fov = st.locator('.st-row[data-id=fov] input');
   await fov.evaluate((el: HTMLInputElement) => { el.value = '110'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
   expect(await page.evaluate(() => (window as any).__aural.tuning.camera.hfov)).toBe(110);
-  // advanced: the granular rows and the Developer page appear
+  // advanced: the granular rows appear, and no page that changes the guns
   await st.locator('.st-mode button[data-m=adv]').click();
   await expect(st.locator('.st-row[data-id=dpr]')).toBeVisible();
-  await expect(st.locator('.st-cat')).toHaveCount(8);
+  await expect(st.locator('.st-cat')).toHaveCount(7); await expect(st).not.toContainText('Developer');
   await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced.png' });
   await st.locator('.st-row[data-id=dpr]').scrollIntoViewIfNeeded(); await page.locator('.st-body').evaluate((b) => { b.scrollTop = (b.querySelector('.st-advgroup') as HTMLElement).offsetTop - b.offsetTop; });
   await page.screenshot({ path: 'test-results/screens/settings-graphics-advanced-2.png' });

@@ -32,6 +32,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # what goes live must not hold the tests' way into the game
+      - run: "! grep -rl --include=*.js --include=*.html '__aural' dist"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

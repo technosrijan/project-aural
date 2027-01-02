@@ -44,6 +44,13 @@ function settle(sim: Sim) {
 }
 
 describe('weapons', () => {
+  it('"Can\'t die in practice" holds on the practice range and nowhere else', () => {
+    const { sim, t } = setup(1); t.game.godMode = true; settle(sim);
+    const b = sim.actors[1]; parkBot(sim, b, 0, 10);
+    const hurt = () => { sim.you.hp = 100; for (let i = 0; i < 90; i++) { parkBot(sim, b, 0, 10); b.cmd.yaw = Math.PI; b.cmd.pitch = 0; b.cmd.buttons = BTN_FIRE; sim.step(sim.commands.write(sim.tick + 1, 0, 0, 0, 0, 0)); } return sim.events.type.some((x, e) => x === Ev.Shot && sim.events.target[e] === 0); };
+    expect(hurt()).toBe(true); expect(sim.you.hp).toBe(100);
+    t.game.godMode = false; hurt(); expect(sim.you.hp).toBeLessThan(100);
+  });
   it('first rifle shot from rest goes where you aim: head 160, body 40, legs 34', () => {
     const { sim } = setup(1);
     const b = sim.actors[1];

@@ -61,7 +61,9 @@ npm run build
 npx playwright install webkit && AURAL_TEST_PAGE=1 npm run build && npm run test:e2e   # the game in WebKit at iPhone size, with pictures
 ```
 
-Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load and leaves the result in `window.__aural.bench`.
+Add to the address: `?autostart` skips the lobby, `?autostart=match&mode=tdm` goes straight into a match, `?map=kora` picks a map, `?bench=auto&seconds=60` runs the benchmark on load.
+
+The browser tests reach into the game through `window.__aural`. Only `npm run dev` and a build with `AURAL_TEST_PAGE=1` have it; what goes live doesn't, and the build stops if it does.
 
 `net-test.html` links two browsers and nothing else. Only the browser tests open it, so only their build has it (`AURAL_TEST_PAGE=1 npm run build`).
 
@@ -85,7 +87,7 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay. `src/platform/trouble.ts` is what a player sees when something goes wrong: nothing for one error, a card with "Start again" when the game can't go on
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light; and `licences.ts`, the text behind Settings, Interface, "Credits and licences"
 
-What a player keeps is in the browser's storage under `aural.`: progress (`src/ui/profile.ts`) and settings (`src/config/tuning.ts`). Of the guns' numbers and of movement only what a player changed is saved, so a new version's numbers reach everyone else. Both are read with care: a damaged part starts again and the rest stays.
+What a player keeps is in the browser's storage under `aural.`: progress (`src/ui/profile.ts`) and settings (`src/config/tuning.ts`). Guns and movement are the same for everyone: their numbers are in the code (`src/arsenal/catalog.ts`, `defaultTuning()`), no page changes them, and none is read from a phone or a save file (`sameForAll()`). Progress and settings are read with care: a damaged part starts again and the rest stays.
 
 Where the lobby stands on a map is one line in its look, `lobby: [x, floor height, z, yaw]`: a spot in its streets with the best sight behind, the camera half a metre up and your agent 4.2 m ahead (`tests/unit/lobby.test.ts` says if anything is in the way).
 
