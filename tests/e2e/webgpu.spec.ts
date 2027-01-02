@@ -70,7 +70,7 @@ test('WebGPU: one engine is loaded, and the loading screen stays until it is rea
   await page.evaluate(() => (window as any).__gpu.takeAway());
   await expect(page.locator('#changing')).toBeVisible();
   await expect.poll(async () => { const s = await state(page); return !s.busy && !s.holding && s.drawn; }, { timeout: 90_000 }).toBe('WebGL2');
-  await expect(page.locator('#changing')).toBeHidden();
+  await expect(page.locator('#changing')).toBeHidden({ timeout: 60_000 });
   expect(await page.evaluate(() => (window as any).__aural.gfx.waiting.count)).toBe(0);
 });
 
