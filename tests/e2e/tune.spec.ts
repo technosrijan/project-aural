@@ -67,7 +67,7 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./?autostart&map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 90_000 });
-  // the refreshes in between are left out, evenly
+  await page.evaluate(() => { for (const ev of ['pointerup', 'touchend', 'click']) window.addEventListener(ev, () => { void (window as any).__aural.audio.ctx?.resume(); }, { capture: true }); });
   const every = await page.evaluate(() => {
     const a = (window as any).__aural; a.auto.setRefresh(120);
     const n0 = a.stats.totalFrames; a.stepFrames(24, 1000 / 120);
