@@ -1,0 +1,14 @@
+name: Look pictures
+on: { push: { branches: ['look/**'] } }
+permissions: { contents: write }
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir /tmp/r && cp -r mock shoot.mjs /tmp/r && cd /tmp/r && npm init -y >/dev/null && npm i playwright@1.57 && npx playwright install --with-deps webkit && node shoot.mjs
+      - run: |
+          cd /tmp/r/out && git init -q -b look-shots && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" look-shots
