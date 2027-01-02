@@ -463,7 +463,8 @@ async function firstEngine(): Promise<void> {
 gfx.onGpuLost = (why) => {
   // (still starting: whoever starts it sees to it)
   if (gpuBusy) { engine.why ||= why; return; }
-  engine.failed(why);
+  // (taken away while the game was put aside: the phone wanted the memory, and that says nothing against WebGPU here)
+  if (document.hidden) { engine.left(); engine.why = why; } else engine.failed(why);
   void toGl(STOPPED);
 };
 document.addEventListener('visibilitychange', () => engine.put(document.hidden, performance.now(), !!gfx.gpu));
@@ -1556,7 +1557,7 @@ function frame(now: number): void {
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
   // (the end screen and Settings lie over a match that goes on behind them)
   if (!bench.running && (base() !== 'play' || panel.open || hud.editing || sim.match?.phase === Phase.Over)) playLog.aside();
-  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); if ((stats.totalFrames & 3) === 0) playProbe.drawn(false); }
+  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); if (!gfx.gpu || (stats.totalFrames & 3) === 0) playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1997,6 +1998,9 @@ function lobbyPace(now: number): void {
 }
 
 const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+/** something of it is still being made, or this new phone is being measured */
+const stillSoft = (): boolean => menuFrames <= 90 && (!!gfx.gpu?.pending || measuring || (toMeasure() && !auto.saving));
+let frosted = false;
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
@@ -2045,7 +2049,10 @@ function menuFrame(now: number): void {
   gfx.vignette = 0;
   gfx.render(null);
   if (measureNext) { const time = measureNext; measureNext = null; time(); gfx.render(null); }
-  lobbyFrost(gfx.view, menuFrames, wide);
+  // what the lobby shows is all there, not a blink later: the loading screen can go (a phone saving power, or one that never
+  // says how fast its screen is, isn't kept waiting to be measured)
+  const loading = boot?.finished === false, whole = menuFrames >= 2 && bootGot.tex && bootGot.agents && bakeMs >= 0 && !stillSoft();
+  lobbyFrost(gfx.view, !frosted && (loading ? whole : menuFrames === 4 || menuFrames === 45 || menuFrames === 160), wide); frosted ||= loading && whole;
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   // (alone, outside the Armory, nothing on the page is measured)
   const cv = gfx.view, cr = menuFriends.length || menuGun >= 0 ? rectOf(cv) : NOWHERE;
@@ -2076,6 +2083,5 @@ function menuFrame(now: number): void {
   // the walls round you up close: the sharp pictures, once the lobby is up and still
   if (boot?.finished === false) lobbySince = now;
   else if (now - lobbySince > 1500) world.sharpen();
-  // (what the lobby shows is there, not a blink later; and a phone saving power, or one that never says how fast its screen is, isn't kept waiting)
-  if (menuFrames > 2 && bootGot.tex && bootGot.agents && (menuFrames > 90 || (!gfx.gpu?.pending && !measuring && (!toMeasure() || auto.saving)))) bootDone();
+  if (whole) bootDone();
 }

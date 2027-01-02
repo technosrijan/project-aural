@@ -139,7 +139,7 @@ export class GpuDrawer {
         const p = this.plan(o, m, goal.screen, part.scene as Scene, part.camera);
         for (const side of sides(m)) {
           const [key, spec] = this.spec(p.unit, o, m, side, goal); if (this.pipes.has(key)) continue;
-          wait.push(this.beside(key, spec));
+          const made = this.beside(key, spec); made.catch(() => {}); wait.push(made); // (one may fail before all are waited for)
         }
         if (pictures) t.push({ o, m, p, goal });
         await rest();

@@ -45,7 +45,7 @@ export class Engine {
   left(): void { delete this.note.up; this.keep(); }
 
   /** The graphics chip, or null where there is none to be had (a browser can have the word and no chip behind it). */
-  async ask(nav: any = (navigator as any).gpu, patience = 3000): Promise<Chip | null> {
+  async ask(nav: any = (navigator as any).gpu, patience = 8000): Promise<Chip | null> {
     if (!nav) return null;
     const late = new Promise<null>((r) => setTimeout(() => r(null), patience));
     const go = (async () => {
@@ -56,6 +56,6 @@ export class Engine {
       const most = adapter.limits.maxTextureDimension2D; if (most < 4096) throw new Error('a WebGPU chip that is too small');
       return { device: await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: Math.min(8192, most) } }) };
     })();
-    try { const c = await Promise.race([go, late]); if (!c) { this.why = 'WebGPU didn’t answer'; void go.then((x) => x.device.destroy(), () => {}); } return c; } catch (e) { this.why = String((e as Error)?.message ?? e); return null; }
+    try { const c = await Promise.race([go, late]); if (!c) { this.failed('WebGPU didn’t answer'); void go.then((x) => x.device.destroy(), () => {}); } return c; } catch (e) { this.why = String((e as Error)?.message ?? e); return null; }
   }
 }

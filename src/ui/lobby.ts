@@ -81,12 +81,12 @@ let live: { sync: () => void; close: () => void; el: HTMLElement; plates: HTMLEl
 /**
  * Frosted glass that costs nothing to draw. A real blur (backdrop-filter) is worked out again for every frame the game
  * draws; the lobby's camera stands still, so the view is taken once, made very small and soft, and each panel shows
- * the part of it that lies behind the panel. Taken a few times as the lobby settles, and again when friends come or go.
+ * the part of it that lies behind the panel. Taken behind the loading screen, because reading the picture back holds up a
+ * frame, and again when friends come or go.
  */
 let frost = '', frostFor = -1;
-const FROST_AT = [4, 45, 160];
-export function lobbyFrost(cv: HTMLCanvasElement, frames: number, people: number): void {
-  if (!live || live.tab() !== 'play' || (people === frostFor && !FROST_AT.includes(frames))) return;
+export function lobbyFrost(cv: HTMLCanvasElement, take: boolean, people: number): void {
+  if (!live || live.tab() !== 'play' || (people === frostFor && !take)) return;
   frostFor = people;
   const step = (from: CanvasImageSource, w: number, h: number) => {
     const c = document.createElement('canvas'), g = c.getContext('2d')!;
