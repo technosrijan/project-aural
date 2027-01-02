@@ -38,6 +38,7 @@ test('offline: opened once with internet, then every map starts a match against 
   await s.stop();
   const gone = s.asked.length;
   await expect(page.evaluate(() => fetch('nothing-here').then(() => 'answered', () => 'no network'))).resolves.toBe('no network');
+  wrong.length = 0; // (that one was meant to fail)
 
   // from the home screen, as he starts it, on the map that was open; then another map from the lobby
   await page.goto(s.url);
