@@ -2619,7 +2619,8 @@ test('phone held upright: the game turns to landscape, and touches, the stick an
   console.log('UPRIGHT look', JSON.stringify(before), JSON.stringify(after));
   expect(Math.abs(after.y - before.y)).toBeGreaterThan(0.02);
   expect(Math.abs(after.p - before.p)).toBeLessThan(Math.abs(after.y - before.y) * 0.3);
-  expect(errors).toEqual([]);
+  // (going to ./?autostart cuts off the lobby's late pictures; WebKit words that as an access control error)
+  expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
 test('first time on a phone: control setup shows once, sets the layout, gyro and look speed', async ({ browser }) => {

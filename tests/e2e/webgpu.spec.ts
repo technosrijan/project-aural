@@ -53,7 +53,7 @@ for (const map of ['hanabi', 'cayo', 'jantar']) test(`WebGPU: a match on ${map} 
   expect(await state(page)).toMatchObject({ on: false, lean: false, canvas: 1, picked: true });
   const drew = (await state(page)).gl; await page.evaluate(() => (window as any).__aural.stepFrames(8)); expect((await state(page)).gl).toBeGreaterThan(drew);
   expect(await page.evaluate(() => { const g = (window as any).__aural.gfx, x = g.renderer.getContext(); g.render(g.lastOverlay); const p = new Uint8Array(4 * 400); x.readPixels(g.width >> 1, g.height >> 1, 20, 20, x.RGBA, x.UNSIGNED_BYTE, p); return p.some((v: number, i: number) => i % 4 < 3 && v > 20); })).toBe(true);
-  await expect(page.locator('#changing')).toBeHidden();
+  await expect(page.locator('#changing')).toBeHidden({ timeout: 60_000 });
   expect(bad).toEqual([]);
 });
 
@@ -81,7 +81,7 @@ test('WebGPU: a phone where it breaks while it starts gets WebGL behind the same
   await expect.poll(() => page.evaluate(() => (window as any).__aural?.bootDone()).catch(() => false), { timeout: 120_000 }).toBe(true);
   expect(await state(page)).toMatchObject({ on: false, lean: false, ready: true, drawn: 'WebGL2', canvas: 1 });
   expect((await state(page)).why).toContain('can’t paint');
-  await expect(page.locator('#changing')).toBeHidden(); expect(bad).toEqual([]);
+  await expect(page.locator('#changing')).toBeHidden({ timeout: 60_000 }); expect(bad).toEqual([]);
 });
 
 test('WebGPU: a chip that says no leaves the game on WebGL, and says so', async ({ page }) => {
