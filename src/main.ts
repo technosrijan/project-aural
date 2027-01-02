@@ -1914,7 +1914,7 @@ function begin(c: MenuChoice): void {
 /** the game's insides, for the browser tests. What goes live keeps them to itself: with them anyone could change the guns */
 const dev: any = {
   drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: engine.why, ready: engineReady, lean: gfx.lean, holding, changed }), log: () => lines(),
-  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, audio, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
