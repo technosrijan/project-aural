@@ -20,7 +20,7 @@ async function open(page: Page, map: string): Promise<(name: string) => Promise<
   });
   await page.goto(`./?map=${map}`);
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
-  await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && o.material.uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
+  await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && [o.material].flat()[0].uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
   return async (name) => {
     const n = await page.evaluate(() => (window as any).__aural.menuFrames());
     await page.waitForFunction((k) => (window as any).__aural.menuFrames() > k, n + 12, { timeout: 90000 });

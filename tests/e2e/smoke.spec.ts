@@ -1683,7 +1683,7 @@ test('sharp paint: the detailed walls go up to the GPU a bit a frame and look li
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 5, null, { timeout: 90000 });
   await page.evaluate(() => {
     const a = (window as any).__aural;
-    a.gfx.scene.traverse((o: any) => { if (o.material?.uniforms?.uHiOn) (window as any).__walls = o.material.uniforms; });
+    a.gfx.scene.traverse((o: any) => { const m = [o.material].flat()[0]; if (m?.uniforms?.uHiOn) (window as any).__walls = m.uniforms; });
   });
   await page.waitForFunction(() => (window as any).__walls.uHiOn.value === 1, null, { timeout: 240000 });
   const colour = (on: number) => page.evaluate((v) => {
@@ -2818,7 +2818,7 @@ test('staged: the lobby on every map, alone, with friends and up close (pictures
     await page.waitForFunction(() => (window as any).__aural?.bootDone?.() && (window as any).__aural.texturesReady() && (window as any).__aural.bots().agents, null, { timeout: 90000 });
     if (await page.locator('.fr-skip, .fr-later').count()) await page.locator('.fr-skip, .fr-later').first().click();
     const shot = async (name: string) => { const n = await page.evaluate(() => (window as any).__aural.menuFrames()); await page.waitForFunction((k) => (window as any).__aural.menuFrames() > k, n + 12, { timeout: 90000 }); await page.screenshot({ path: `test-results/screens/staged-${map}-${name}.png` }); };
-    await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && o.material.uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
+    await page.waitForFunction(() => { let on = false; (window as any).__aural.gfx.scene.traverse((o: any) => { if (o.name === 'world' && [o.material].flat()[0].uniforms?.uHiOn?.value) on = true; }); return on; }, null, { timeout: 120000 });
     await shot('alone');
     const d = await page.evaluate(() => (window as any).__aural.draws());
     console.log(`lobby ${map}: ${d.draws} draws, ${d.tris} triangles`);

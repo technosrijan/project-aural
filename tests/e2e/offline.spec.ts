@@ -74,7 +74,7 @@ test('offline: opened once with internet, then every map starts a match against 
     const t0 = await page.evaluate(() => (window as any).__aural.sim.tick);
     await page.waitForFunction((t) => (window as any).__aural.sim.tick > t + 30, t0, { timeout: 60000 });
     // the sharp wall pictures too, which come a moment later (minutes on a test machine, so on two maps: one has its own)
-    if (m.id === 'jantar' || m.id === 'piazza') await page.waitForFunction(() => { let on = 0; (window as any).__aural.gfx.scene.traverse((o: any) => { on ||= o.material?.uniforms?.uHiOn?.value ?? 0; }); return on === 1; }, null, { timeout: 200000 });
+    if (m.id === 'jantar' || m.id === 'piazza') await page.waitForFunction(() => { let on = 0; (window as any).__aural.gfx.scene.traverse((o: any) => { on ||= [o.material].flat()[0]?.uniforms?.uHiOn?.value ?? 0; }); return on === 1; }, null, { timeout: 200000 });
     if (m.id === 'jantar' || m.id === 'piazza') await page.screenshot({ path: `test-results/screens/offline-${m.id}.png` });
   }
   // a gun nobody has held yet, and the friends screen, which has to say what is missing and let you out again
