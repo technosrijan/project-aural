@@ -101,7 +101,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 Every build writes `version.json` (`scripts/version.ts`): when it was built, and a fingerprint of each file. The page carries its own time and the code that compares the two, `src/platform/update.ts`, which `vite.config.ts` puts straight into `index.html`. So it runs before the game's own code arrives, and a release whose code is broken can still be replaced. The later build is the newer one: to go back, push the older code again and every phone updates to it.
 
-The files that changed come down six at a time, each checked against its fingerprint, and only when the last one is in does the phone switch over. `public/sw.js` has no list of its own and should hardly ever change. Every push to `main` is a new version that players are asked to take, except one that touches nothing but this file.
+The files that changed come down six at a time, each checked against its fingerprint, and only when the last one is in does the phone switch over. `public/sw.js` has no list of its own and should hardly ever change. Every push to `main` is a new version that players are asked to take, whatever it changes, so put small things together.
 
 ## The icon and the loading screen
 
