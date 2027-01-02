@@ -2203,9 +2203,12 @@ test('duel: 1 v 1 inside the fence, and the menu fits all seven modes', async ({
   await page.locator('.mode-card[data-kind=duel]').click();
   await expect(page.locator('.size-chip[data-size="2"]')).toBeVisible();
   await expect(page.locator('.size-chip[data-size="5"]')).toBeHidden();
+  await page.waitForTimeout(700);
   await page.screenshot({ path: 'test-results/screens/start-screen-duel.png' });
   // every card's name is on screen (the list fits a phone held sideways)
   for (const k of ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder', 'practice']) await expect(page.locator(`.mode-card[data-kind=${k}] b`)).toBeInViewport();
+  // no mode's sideways name runs into its mark
+  expect(await page.evaluate(() => [...document.querySelectorAll('.lb-mode:not(.on)')].filter((m) => m.querySelector('.lb-mode-v')!.getBoundingClientRect().top < m.querySelector('.lb-emb')!.getBoundingClientRect().bottom).map((m) => m.textContent))).toEqual([]);
   // every map is in sight in every mode, whole, beside the match's options and never under them
   for (const k of ['strike', 'ffa', 'ladder', 'practice', 'duel']) {
     await page.locator(`.mode-card[data-kind=${k}]`).click(); await page.waitForTimeout(700);

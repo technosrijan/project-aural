@@ -250,8 +250,8 @@
 .lb-mode .lb-emb { position: absolute; left: 50%; top: 14px; width: 30px; height: 30px; margin-left: -15px; color: hsl(var(--h), 90%, 70%);
   filter: drop-shadow(0 0 10px hsla(var(--h), 90%, 60%, 0.5)); transition: all 0.42s var(--ease); }
 .lb-mode.on .lb-emb { left: auto; right: 14px; top: 12px; width: 54px; height: 54px; margin: 0; opacity: 0.9; }
-.lb-mode-v { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%) rotate(180deg); writing-mode: vertical-rl; white-space: nowrap;
-  font: 700 11px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; color: rgba(238, 242, 247, 0.85); transition: opacity 0.25s; }
+.lb-mode-v { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%) rotate(180deg); writing-mode: vertical-rl; max-height: calc(100% - 58px); /* clear of the mark above it: a long name goes on two lines */
+  font: 700 10.5px/1.2 var(--display); letter-spacing: 0.03em; text-transform: uppercase; color: rgba(238, 242, 247, 0.85); transition: opacity 0.25s; }
 .lb-mode.on .lb-mode-v { opacity: 0; }
 .lb-mode-txt { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; flex-direction: column; gap: 5px; opacity: 0; transform: translateY(8px);
   transition: opacity 0.25s, transform 0.35s var(--ease); pointer-events: none; min-width: 170px; }
