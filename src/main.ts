@@ -614,6 +614,9 @@ let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, menuSkip = 0, lastTouchAt = 0;
 window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.wake(); }, { capture: true, passive: true });
+// iOS lets sound begin only as a finger lifts, and a call, another app or a page opened by itself can have it off: see audio/keeper.ts
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, () => audio.check(true), { capture: true, passive: true });
+setInterval(() => audio.check(false), 1000);
 /**
  * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of
  * old memory while the new one fills. The picture waits behind the lobby's own dark for the first few frames, then fades in.
@@ -847,7 +850,7 @@ function showConnection(): void {
 function showGlitches(): void {
   const gl = gfx.renderer.getContext(), mem = gfx.renderer.info.memory;
   showFigures('Glitch report', '<p>Open this right after a glitch, copy it and send it on. It holds nothing about your friends or your room.</p>', {
-    glitch: 1, build: __BUILD_ID__, map: MAP.id, gpu: gfx.gpuName, picture: `${gfx.width}x${gfx.height}`, screen: `${screen.width}x${screen.height} at ${devicePixelRatio}`, standalone: isStandalone,
+    glitch: 1, build: __BUILD_ID__, sound: audio.report(), map: MAP.id, gpu: gfx.gpuName, picture: `${gfx.width}x${gfx.height}`, screen: `${screen.width}x${screen.height} at ${devicePixelRatio}`, standalone: isStandalone,
     ...picked(), glError: gl.getError(), contextLost: gl.isContextLost(), textures: mem.textures, geometries: mem.geometries, userAgent: navigator.userAgent, now: `${base()}${net ? `, with friends as ${net.role}` : ''}`, log: lines(),
   });
 }
@@ -1780,7 +1783,7 @@ async function openFriends(join?: string): Promise<void> {
     netReport = mod.connectionReport;
     friends = new mod.FriendsScreen({
       sim, mapId: MAP.id, mapName: MAP.name,
-      sfx: (k) => uiSound(k),
+      sfx: (k) => { audio.unlock(); uiSound(k); },
       hostStart: (cfg) => hostNetMatch(cfg),
       guestStart: (kind) => {
         enterPlay();
@@ -1901,7 +1904,7 @@ function begin(c: MenuChoice): void {
 /** the game's insides, for the browser tests. What goes live keeps them to itself: with them anyone could change the guns */
 const dev: any = {
   drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: engine.why, ready: engineReady, lean: gfx.lean, holding, changed }), log: () => lines(),
-  sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
+  sim, audio, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
   texturesReady: () => texturesReady,
