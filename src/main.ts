@@ -53,6 +53,8 @@ import { PerfLab } from './game/perfLab';
 import { Pacer } from './game/pacer';
 import { AutoTune, dueNow, RefreshMeter, type Saved } from './game/autoTune';
 import { firstPick, type Graphics, LEVELS, levelOf, lookOf, pickFor, qualityOf } from './game/graphics';
+import type { GpuDrawer } from './gpu/drawer';
+import { Engine } from './gpu/engine';
 import { fullScreen } from './platform/fullscreen';
 import { watchGraphics, watchTrouble } from './platform/trouble';
 import { FrameProbe } from './debug/frameProbe';
@@ -111,13 +113,20 @@ canvas.id = 'game';
 document.body.appendChild(canvas);
 watch(canvas);
 const graphicsGone = watchGraphics(canvas, () => !!gfx.gpu, () => base() === 'lobby' && !net);
-const gfx = new GameRenderer(canvas, tuning);
+// WebGPU where the phone can run it, unless the player picked WebGL: decided here, before anything is built, so that only one
+// of the two is loaded (src/gpu/engine.ts). ?webgpu=0 or 1 for one visit; late: start on WebGL and change over (checks)
+const engine = new Engine(__BUILD_ID__.split(' ')[0]), sayEngine = params.get('webgpu');
+if (sayEngine) tuning.render.webgl = sayEngine === '0';
+if (sayEngine === '1') engine.why = '';
+const askedAt = performance.now(), chip = !tuning.render.webgl && engine.wanted && sayEngine !== 'late' ? await engine.ask() : null;
+mark(chip ? `WebGPU it is, asked in ${Math.round(performance.now() - askedAt)} ms` : `WebGL it is${tuning.render.webgl ? ', as picked' : engine.why ? `: ${engine.why}` : ''}`);
+const gfx = new GameRenderer(canvas, tuning, !!chip);
 // (the building of the town below takes a second or two of this thread: what comes from outside is on its way meanwhile)
 const agentFiles = loadAgents(profile().agent);
 for (const gun of [0, 1, lobbyGun()]) void gunLibrary.load(gun).catch(() => undefined);
 const sky = new Sky();
 gfx.scene.add(sky.mesh);
-const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4, (...a) => gfx.gpu?.array(...a) ?? null);
+const world = buildWorldMesh(gfx.renderer, tuning.render.maxDpr >= 3 ? 8 : 4, (...a) => gfx.gpu?.array(...a) ?? null, !!chip);
 setSkin(world.skin, world.parts);
 gfx.scene.add(world.mesh);
 // what this phone was found to hold. Not under `aural.`: it belongs to the phone, not to a save file
@@ -147,7 +156,9 @@ const bootStep = () => {
 };
 bootStep();
 // the notice after a restore waits until the loading screen has gone: a slow phone would miss it behind that
-const bootDone = () => boot?.done(() => { welcomeBack(); updater?.loaded(); });
+// (and it stays until the engine is ready: nobody sees one picture go and another come)
+let engineReady = !chip, bootAsked = false, lobbyAfter = 0;
+const bootDone = () => { if (!engineReady) { bootAsked = true; return; } if (boot && !boot.finished) lobbyAfter = Math.round(performance.now()); boot?.done(() => { welcomeBack(); updater?.loaded(); }); };
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
@@ -223,8 +234,7 @@ const smokeView = new SmokeView(sim.smokes);
 gfx.scene.add(smokeView.group);
 smokeView.warm(() => gfx.compile(gfx.scene, gfx.camera));
 gfx.compile(gfx.scene, gfx.camera);
-for (const t of fx.textures) gfx.renderer.initTexture(t);
-gfx.renderer.initTexture(shadows.texture);
+if (!chip) for (const t of [...fx.textures, shadows.texture]) gfx.renderer.initTexture(t);
 const feel = new CameraFeel(tuning);
 const vm = new ViewModel(tuning, gfx.renderer);
 // the sidearm and your chosen primary come down with the game; the rest once a match is under way
@@ -233,7 +243,7 @@ vm.want(1);
 vm.onBeat = (b) => { if (b.sfx && !bench.running) audio.handle(b.sfx, b.vol); };
 vm.setArms(profile().agent);
 const vmPass = { scene: vm.scene, camera: vm.camera };
-{ const own = vm.build; vm.build = () => (gfx.gpu ? gfx.compile(vm.scene, vm.camera) : own()); }
+{ const own = vm.build; vm.build = () => (gfx.gpu || gfx.dark ? gfx.compile(vm.scene, vm.camera) : own()); }
 vm.warm(() => gfx.compile(vm.scene, vm.camera, true));
 
 // ---------------------------------------------------------------- input + UI
@@ -330,7 +340,9 @@ function renderChanged(): void {
     clearTimeout(tryFor); tryFor = window.setTimeout(tried, 6000);
     drawnWith = JSON.stringify(tuning.render);
   }
-  renderPicked(); keepAuto(); void drawSystem();
+  renderPicked(); keepAuto();
+  // (a save, an Undo or a Reset can change the engine too)
+  if (tuning.render.webgl !== webglWas) enginePicked();
 }
 
 /** set while a phone's first pick is being measured: what the next lobby frame does before it is drawn */
@@ -345,6 +357,12 @@ async function measurePhone(): Promise<void> {
   const pick = await firstPick(auto.rates, Math.max(0, auto.level), async (level) => {
     gfx.look = LEVELS[level].g;
     await world.setLight(!!gfx.look.light, (m) => gfx.ready(m));
+    if (gfx.gpu) { // (behind the loading screen: see menuFrame)
+      holding = true; gfx.look = LEVELS[level].g; gfx.setFine(false); await gfx.takenOn();
+      const time = async (n: number) => gfx.timePicture(n); await time(2);
+      const ms = Math.min(await time(4), await time(4), await time(4)); mark(`level ${level}: ${ms.toFixed(1)} ms a picture, WebGPU`);
+      return ms;
+    }
     return new Promise<number>((done) => { measureNext = () => {
       const scale = gfx.scale, time = (n: number) => gfx.timePicture(n) as number; gfx.look = LEVELS[level].g; gfx.scale = 1; gfx.setFine(false); time(2);
       const ms = Math.min(time(4), time(4), time(4));
@@ -352,44 +370,111 @@ async function measurePhone(): Promise<void> {
     }; });
   });
   measuring = false;
+  if (gfx.gpu) { gfx.setFine(true); holding = false; lastFrame = 0; }
   if (!tuning.render.picked) {
     phoneLevel = pick.level; if (pick.fps < 59) phoneFps = pick.fps; auto.first = { level: phoneLevel, fps: phoneFps };
     Object.assign(tuning.render, phonePick()); tuning.render.picked = true; saveTuningSoon(tuning); drawnWith = JSON.stringify(tuning.render);
     mark(`first pick: ${LEVELS[pick.level].name}, ${tuning.render.fps} fps`);
   }
   renderPicked(); keepAuto();
+  if (gfx.gpu) await gfx.takenOn();
 }
+/** a phone that is new here and draws through WebGPU is measured before the loading screen goes */
+const toMeasure = () => !!gfx.gpu && !tuning.render.picked && autoOn && texturesReady && agentsReady;
 
 // ---------------------------------------------------------------- WebGL or WebGPU
-/** Set while WebGPU is being started. A page that is gone before that has lasted a few seconds doesn't try it again by itself. */
-const GPU_KEY = 'aural:webgpu';
-let gpuBusy = false, gpuWhy = '', gpuTries = 0;
-const gpuMark = (on: boolean) => { try { if (on) localStorage.setItem(GPU_KEY, '1'); else localStorage.removeItem(GPU_KEY); } catch { /* private mode */ } };
-const gpuOff = (why: string) => { gpuWhy = why; tuning.render.webgpu = false; saveTuningSoon(tuning); drawnWith = JSON.stringify(tuning.render); mark(`WebGPU off: ${why}`); };
-if (params.has('webgpu')) tuning.render.webgpu = params.get('webgpu') !== '0';
-try { if (localStorage.getItem(GPU_KEY)) { gpuMark(false); if (tuning.render.webgpu) gpuOff('the page closed while it was starting'); } } catch { /* private mode */ }
-addEventListener('pagehide', () => gpuMark(false));
-/** Takes on what Settings says: through WebGPU, once everything has been made ready for it beside the game, or back to WebGL at once. */
-async function drawSystem(): Promise<void> {
-  if (!tuning.render.webgpu) { if (gfx.gpu) { gpuWhy = ''; gfx.leaveGpu(); if (gfx.renderer.getContext().isContextLost()) graphicsGone(); } return; }
-  if (gfx.gpu || gpuBusy || !('gpu' in navigator)) return;
-  gpuBusy = true; gpuWhy = ''; gpuTries++; gpuMark(true);
-  const t0 = performance.now();
+let gpuBusy = false;
+/** nothing is drawn, and a match alone stands still: an engine is being loaded behind the loading screen or the one below */
+let holding = !!chip, uncover = 0;
+/** how long the last change of engine took, step by step (ms) */
+let changed: Record<string, number> = {};
+const changing = document.createElement('div');
+changing.id = 'changing'; changing.innerHTML = '<div><i></i><b>Switching graphics</b><span></span></div>'; changing.hidden = true; document.body.appendChild(changing);
+const GAVE_UP = 35_000;
+/** WebGPU takes the drawing on: everything is made ready for it, and the first picture drawn, before anyone sees it. */
+async function startGpu(given: { device: any } | null): Promise<void> {
+  engine.starting();
+  const t0 = performance.now(), step = (k: string) => { changed[k] = Math.round(performance.now() - t0); };
+  const c = given ?? await engine.ask(); if (!c) throw new Error(engine.why);
+  let g: GpuDrawer | null = null, over = false;
+  const work = async () => {
+    const mod = await import('./gpu/drawer'); step('asked');
+    g = new mod.GpuDrawer(document.createElement('canvas'), gfx.renderer, c.device, (why) => gfx.leaveGpu(why));
+    const d = g; d.onMade = (n, of) => { if (boot && !boot.finished && !engineReady && bootGot.tex && bootGot.agents) boot.set(0.92 + 0.07 * (n / of), 'Lighting the scene'); };
+    const first = gfx.headStart(d, [shopGun]); first.catch(() => {});
+    // (on a slow line the lobby comes without all of its paint, as it always has)
+    await Promise.race([Promise.all([world.textures, world.baked, agentsIn]), new Promise((r) => setTimeout(r, boot?.finished === false ? 9000 : 0))]); step('files'); if (over) return;
+    await first; if (over) return;
+    world.shade((target, scene, camera, first) => d.sun(target, scene, camera, first)); step('shadows');
+    await gfx.handOver(d, [{ ...vmPass, both: gfx.look.dynamicResolution || gfx.look.renderScale < 1 }, shopGun]); step('ready');
+  };
   try {
-    const { GpuDrawer } = await import('./gpu/drawer');
-    await Promise.all([world.textures, world.baked, agentsIn]);
-    const g = await GpuDrawer.make(document.createElement('canvas'), gfx.renderer, (why) => gfx.leaveGpu(why));
-    try { await gfx.handOver(g, [{ ...vmPass, both: gfx.look.dynamicResolution || gfx.look.renderScale < 1 }, shopGun]); } catch (e) { g.close(); throw e; }
-    mark(`WebGPU ready after ${Math.round(performance.now() - t0)} ms, ${g.made} ways of painting (${g.took.join(' + ')} ms)`);
-    if (!tuning.render.webgpu) gfx.leaveGpu(); else if (base() === 'play') warmPlay(); // (it came in the middle of a match)
-  } catch (e) { console.warn('WebGPU', e); gpuOff(String((e as Error)?.message ?? e)); }
-  gpuBusy = false; setTimeout(() => gpuMark(false), 6000); panel.refresh();
+    await Promise.race([work(), new Promise((_, no) => setTimeout(() => no(new Error('WebGPU took too long')), GAVE_UP))]);
+  } catch (e) { over = true; gfx.leaveGpu(); (g as GpuDrawer | null)?.close(); throw e; }
+  const d = g! as GpuDrawer; mark(`WebGPU ready after ${changed.ready} ms: ${d.made} ways of painting (${d.took.join(' + ')} ms)`);
+  engine.drawing(performance.now());
+}
+/** WebGL takes the drawing on. Only on a phone without WebGPU is it there from the start, so it is loaded now. */
+async function startGl(): Promise<void> {
+  const t0 = performance.now();
+  await gfx.takeBack(() => world.forWebGL(), [{ ...vmPass, both: true }, shopGun]);
+  changed = { webgl: Math.round(performance.now() - t0) }; mark(`WebGL ready after ${changed.webgl} ms`);
+}
+/**
+ * A change of engine with the game up: a plain screen covers it, a match alone waits, and both go on once the other engine has
+ * drawn its first pictures. With friends the match can't wait for one phone: it runs on underneath, and you stand still.
+ */
+async function changeEngine(work: () => Promise<void>, say: string): Promise<void> {
+  const t0 = performance.now(), seen = engineReady && boot?.finished !== false;
+  gpuBusy = holding = true; panel.refresh(); controls.releaseAll();
+  if (seen) { uncover = 0; changing.querySelector('span')!.textContent = say; changing.hidden = false; changing.classList.remove('out'); await new Promise<void>((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); }); }
+  try { await work(); await firstPictures(seen); } catch (e) { console.warn('engine', e); }
+  gpuBusy = holding = false; lastFrame = 0; controls.releaseAll(); panel.refresh();
+  if (seen) uncover = 4;
+  mark(`engine changed in ${Math.round(performance.now() - t0)} ms`);
+  if (gfx.dark) { changing.hidden = true; graphicsGone(); } // neither of them draws: a word, and a button that starts again
+}
+/** The engine that is there now draws everything once, out of sight. If WebGPU breaks even at that, WebGL is loaded after all. */
+async function firstPictures(shown = false): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    pacer.reset(); drs.reset(1); gfx.resize(); if (base() === 'play') warmPlay();
+    if (shown && !gfx.dark) await gfx.settle();
+    if (!gfx.dark || gfx.renderer.getContext().isContextLost()) return;
+    engine.failed(engine.why || 'the first pictures failed'); await startGl();
+  }
+}
+const toGl = (say: string) => changeEngine(async () => { if (gfx.renderer.getContext().isContextLost()) return; await startGl(); }, say);
+const STOPPED = 'WebGPU stopped on this phone, so WebGL takes over.';
+let webglWas = tuning.render.webgl;
+function enginePicked(): void { const was = webglWas; webglWas = tuning.render.webgl; if (was !== webglWas) renderChanged(); void drawSystem(); }
+/** Takes on what Settings says. */
+async function drawSystem(): Promise<void> {
+  if (gpuBusy || !engineReady) return;
+  if (tuning.render.webgl) { engine.left(); if (gfx.gpu) { gfx.leaveGpu(); await toGl('Getting WebGL ready.'); } return; }
+  if (gfx.gpu || !('gpu' in navigator)) return;
+  engine.again();
+  await changeEngine(async () => { try { await startGpu(null); } catch (e) { console.warn('WebGPU', e); engine.failed(String((e as Error)?.message ?? e)); await startGl(); } }, 'Getting WebGPU ready.');
+}
+/** while the game opens: the engine this phone has */
+async function firstEngine(): Promise<void> {
+  if (chip) {
+    gpuBusy = true;
+    try { await startGpu(chip); } catch (e) { console.warn('WebGPU', e); engine.failed(String((e as Error)?.message ?? e)); await startGl().catch((x) => console.warn('WebGL', x)); }
+    await firstPictures().catch((x) => console.warn('WebGL', x));
+    gpuBusy = false; if (gfx.dark) graphicsGone();
+  }
+  engineReady = true; holding = false; lastFrame = 0; if (bootAsked) bootDone();
+  if (sayEngine === 'late') void drawSystem();
 }
 gfx.onGpuLost = (why) => {
-  gpuWhy = why; panel.refresh();
-  if (gfx.renderer.getContext().isContextLost()) { graphicsGone(); return; }
-  if (base() === 'play') matchHud.showBanner(performance.now(), 'BACK ON WEBGL', 'WebGPU stopped, so the game draws as it always did', 'info', 5000);
+  // (still starting: whoever starts it sees to it)
+  if (gpuBusy) { engine.why ||= why; return; }
+  // (taken away while the game was put aside: the phone wanted the memory, and that says nothing against WebGPU here)
+  if (document.hidden) { engine.left(); engine.why = why; } else engine.failed(why);
+  void toGl(STOPPED);
 };
+document.addEventListener('visibilitychange', () => engine.put(document.hidden, performance.now(), !!gfx.gpu));
+addEventListener('pagehide', () => engine.put(true, performance.now(), false));
 const agentsIn = new Promise<void>((done) => { const look = () => (bootGot.agents ? done() : setTimeout(look, 60)); look(); });
 
 renderPicked();
@@ -406,9 +491,11 @@ const panel = new SettingsScreen(tuning, {
     const m = gfx.matchPicture, down = tuning.render.adjust && auto.level > levelOf(tuning.render), q = down ? LEVELS[auto.level].name : qualityOf(tuning.render);
     return { is: [q ? q[0].toUpperCase() + q.slice(1) : 'Custom', `${auto.fps} fps`, `Anti-aliasing ${m.smooth ? 'on' : 'off'}`, `${m.width} × ${m.height}`, ...(gfx.gpu ? ['WebGPU'] : [])], why: auto.say() };
   },
+  enginePicked: () => enginePicked(),
   webgpu: () => ({
     off: 'gpu' in navigator ? '' : isIOS ? 'WebGPU needs iOS 26 or newer.' : 'This browser doesn’t have WebGPU.',
-    say: gpuBusy ? 'Getting WebGPU ready.' : gpuWhy ? (tuning.render.webgpu ? 'WebGPU stopped, so WebGL draws for now. The next time you’re in the lobby it tries again.' : 'WebGPU didn’t start on this phone, so the game is back on WebGL.') : '',
+    on: gfx.gpu ? true : gpuBusy && !tuning.render.webgl && !engine.why,
+    say: gpuBusy ? 'Getting ready.' : engine.why && !tuning.render.webgl && 'gpu' in navigator ? (engine.given ? 'WebGPU went wrong on this phone, so WebGL draws until the next version of Aural. Pick WebGPU to try it again.' : 'WebGPU went wrong on this phone, so WebGL draws. The next time Aural opens it tries again.') : '',
   }),
   audioChanged: () => audioSettings(),
   requestGyro: () => controls.requestGyro(),
@@ -708,7 +795,7 @@ function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { drawnWith: gfx.rendererName, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(gpuWhy ? { webgpuStopped: gpuWhy } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { drawnWith: gfx.rendererName, startMs: { ...changed, lobby: lobbyAfter }, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(engine.why ? { webgpuStopped: engine.why } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
@@ -1147,6 +1234,8 @@ function frame(now: number): void {
     if (gfx.stale) probing = 0; // nothing on the canvas: this one is needed
     if (probing > 0) { drewLast = false; if (--probing > 0) return; auto.probeDone(); }
   }
+  // an engine is being loaded: nothing is drawn, and the game waits, unless friends are in it
+  if (holding && !(engineReady && net?.inMatch)) { drewLast = false; lastFrame = 0; return; }
   // the frame rate it aims for: the refreshes in between are left out, evenly
   // (the performance check aims for 60 or as near as the screen has it, so its figures compare from phone to phone)
   if (lastFrame && !gfx.stale && !dueNow(now, lastFrame, lab.running ? labEvery() : auto.every, auto.refresh)) { drewLast = false; return; }
@@ -1155,6 +1244,7 @@ function frame(now: number): void {
   lastFrame = now;
   if (dtMs > 2.5 * auto.targetMs && dtMs > 60 && !byHand) markLate(dtMs);
   if (curtainFor > 0 && --curtainFor === 0) veil!.classList.remove('on');
+  if (uncover > 0 && --uncover === 0) { changing.classList.add('out'); setTimeout(() => { if (!holding) changing.hidden = true; }, 260); }
   // a friends' room can be open over a match that goes on
   const inMenu = base() === 'lobby' || (base() === 'friends' && !net?.inMatch);
   // in a match a quick tilt upright doesn't throw up the turn-sideways screen
@@ -1166,8 +1256,9 @@ function frame(now: number): void {
     menuFrame(now);
     auto.pause();
     // once the lobby stands: a blink of empty refreshes, to learn the screen's own speed
-    if ((!probed || (auto.wantProbe && !probing)) && boot?.finished !== false && menuFrames > 20) probeScreen(12);
+    if ((!probed || (auto.wantProbe && !probing)) && (boot?.finished !== false ? menuFrames > 20 : toMeasure() && menuFrames > 2)) probeScreen(12);
     // and on a phone that is new here, once: what a picture costs it
+    else if (toMeasure() && !measuring && auto.timed && !auto.saving && boot?.finished === false) void measurePhone().catch((e) => { console.warn('measure', e); measuring = holding = false; autoOn = false; });
     else if (!tuning.render.picked && !measuring && autoOn && !gfx.gpu && !gpuBusy && auto.timed && !auto.saving && texturesReady && agentsReady && menuFrames > 60 && !panel.open && !needsFirstRun()) void measurePhone();
     return;
   }
@@ -1472,7 +1563,7 @@ function frame(now: number): void {
   if (lab.running) lab.frame(dtMs, (1000 / auto.refresh) * labEvery(), cpuMs);
   // (the end screen and Settings lie over a match that goes on behind them)
   if (!bench.running && (base() !== 'play' || panel.open || hud.editing || sim.match?.phase === Phase.Over)) playLog.aside();
-  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); if ((stats.totalFrames & 3) === 0) playProbe.drawn(false); }
+  else if (!bench.running) { const doing = doingNow(speedH); playLog.frame(dtMs, auto.targetMs, cpuMs, pacer.behind, ticks, controls.gyroCount, controls.gyroAt < 0 ? -1 : now - controls.gyroAt, gyroTurn, controls.gyroRate, controls.lookCount, gfx.scale, enemyAgents.visibleCount + allyAgents.visibleCount, doing, Math.max(0, cpu0 - now), stepMs); if (!gfx.gpu || (stats.totalFrames & 3) === 0) playProbe.drawn(false); }
   prevCpu = cpuMs;
   prevNote = (fShots + fKills + fRespawns + fMarks) === 0 ? '-'
     : `shots ${fShots} hits ${fHits} marks ${fMarks} kills ${fKills} respawns ${fRespawns}`;
@@ -1807,10 +1898,9 @@ function begin(c: MenuChoice): void {
   warmPlay();
 }
 
-void drawSystem();
 /** the game's insides, for the browser tests. What goes live keeps them to itself: with them anyone could change the guns */
 const dev: any = {
-  drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: gpuWhy }), log: () => lines(),
+  drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: engine.why, ready: engineReady, lean: gfx.lean, holding, changed }), log: () => lines(),
   sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
   mapId: MAP.id,
@@ -1858,12 +1948,13 @@ const dev: any = {
 };
 if (__TESTING__) (window as any).__aural = dev;
 
+void firstEngine();
 requestAnimationFrame(frame);
 if (params.get('bench') === 'lab') {
   // the full performance check
   showing('match', true);
   restoreAfterMenu();
-  const go = () => { if (texturesReady && agentsReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
+  const go = () => { if (texturesReady && agentsReady && engineReady) { bootDone(); startLab(); } else setTimeout(go, 100); };
   go();
 } else if (params.get('bench') === 'auto') {
   showing('match', true);
@@ -1898,7 +1989,6 @@ if (!params.has('bench') && !params.has('autostart') && needsFirstRun()) {
 
 /** Back to the lobby (the map drifts behind it; play is paused). */
 function showMenu(): void {
-  if (tuning.render.webgpu && !gfx.gpu && gpuTries < 3) void drawSystem();
   clearPlay();
   if (hud.editing) hud.setEditing(false);
   panel.hide();
@@ -1922,6 +2012,9 @@ function lobbyPace(now: number): void {
 }
 
 const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+/** something of it is still being made, or this new phone is being measured */
+const stillSoft = (): boolean => menuFrames <= 90 && (!!gfx.gpu?.pending || measuring || (toMeasure() && !auto.saving));
+let frosted = false;
 /** The lobby's backdrop: the map, seen from its menu viewpoint with a slow drift. Nothing is simulated. */
 function menuFrame(now: number): void {
   // nobody has touched the lobby for a while: draw every other refresh, so the phone goes into a match cooler
@@ -1970,7 +2063,10 @@ function menuFrame(now: number): void {
   gfx.vignette = 0;
   gfx.render(null);
   if (measureNext) { const time = measureNext; measureNext = null; time(); gfx.render(null); }
-  lobbyFrost(gfx.view, menuFrames, wide);
+  // what the lobby shows is all there, not a blink later: the loading screen can go (a phone saving power, or one that never
+  // says how fast its screen is, isn't kept waiting to be measured)
+  const loading = boot?.finished === false, whole = menuFrames >= 2 && bootGot.tex && bootGot.agents && bakeMs >= 0 && !stillSoft();
+  lobbyFrost(gfx.view, !frosted && (loading ? whole : menuFrames === 4 || menuFrames === 45 || menuFrames === 160), wide); frosted ||= loading && whole;
   // name plates in one row at the squad's feet (on the clear floor between the party seats and the match card)
   // (alone, outside the Armory, nothing on the page is measured)
   const cv = gfx.view, cr = menuFriends.length || menuGun >= 0 ? rectOf(cv) : NOWHERE;
@@ -2001,5 +2097,5 @@ function menuFrame(now: number): void {
   // the walls round you up close: the sharp pictures, once the lobby is up and still
   if (boot?.finished === false) lobbySince = now;
   else if (now - lobbySince > 1500) world.sharpen();
-  if (menuFrames > 2 && bootGot.tex && bootGot.agents) bootDone();
+  if (whole) bootDone();
 }
