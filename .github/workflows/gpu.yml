@@ -1,0 +1,38 @@
+name: WebGPU test page in Safari on a Mac
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  gpu:
+    strategy: { fail-fast: false, matrix: { mode: [chrome] } }
+    runs-on: macos-26
+    env: { VERS: 'cd12844', SHAS: 'cd128445b520957f4d93fba71fd3162a09e0681b', WHAT: 'friends', WAYS: '' }
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: |
+          for v in $VERS; do git fetch -q --depth 1 origin $(echo $SHAS | tr ' ' '\n' | grep ^$v); git worktree add -q --detach /tmp/v/$v $(echo $SHAS | tr ' ' '\n' | grep ^$v); ln -s $PWD/node_modules /tmp/v/$v/node_modules; (cd /tmp/v/$v && npm run build 2>&1 | tail -2); done
+      - run: sudo safaridriver --enable
+      - run: |
+          P=4173; for v in $VERS; do (cd /tmp/v/$v && npx vite preview --port $P &) ; P=$((P+1)); done
+          sleep 3
+          if [ ${{ matrix.mode }} = chrome ]; then npx playwright install chromium; fi
+          if [ ${{ matrix.mode }} = sim ]; then
+            xcrun simctl list runtimes | sed 's/^/PAINT /'
+            D=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" | tail -1
+            xcrun simctl openurl "$D" http://localhost:4173/project-aural/manifest.webmanifest || true; sleep 25
+          fi
+          node tools-webgpu.mjs ${{ matrix.mode }} "$D"
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cd /tmp/shots
+          SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}-${{ matrix.mode }}"
+          git init -q -b "$SHOTS"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch none; git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
