@@ -15,7 +15,7 @@ function card(title: string, say: string): void {
   h.textContent = title; p.textContent = say;
   const button = (text: string, act: (b: HTMLButtonElement) => void, main = false) => { const b = document.createElement('button'); b.textContent = text; if (main) b.className = 'primary'; b.addEventListener('click', () => act(b)); row.appendChild(b); };
   button('Start again', () => again(), true);
-  if (whys.length) button('Copy details', (b) => { void navigator.clipboard?.writeText(`${__BUILD_ID__}\n${navigator.userAgent}\n${whys.join('\n\n')}`).then(() => { b.textContent = 'Copied'; }, () => { p.textContent = whys[0]; }); });
+  if (whys.length) button('Copy report', (b) => { void navigator.clipboard?.writeText(`${__BUILD_ID__}\n${navigator.userAgent}\n${whys.join('\n\n')}`).then(() => { b.textContent = 'Copied'; }, () => { p.textContent = whys[0]; }); });
   el.append(h, p, row); document.body.appendChild(el);
 }
 

@@ -1743,6 +1743,7 @@ test('one go: nothing comes between the world and the gun in hand, and the pictu
 test('smoothness: the gyro turns the view evenly, and the last minute of play has its figures', async ({ page }) => {
   test.setTimeout(700_000);
   await page.setViewportSize({ width: 852, height: 393 });
+  await page.addInitScript(() => localStorage.setItem('aural:tools', '1')); // the figures are among the test tools
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10, null, { timeout: 90000 });
   // the gyro turns the view evenly although the frames' own times wobble
@@ -1761,7 +1762,7 @@ test('smoothness: the gyro turns the view evenly, and the last minute of play ha
   });
   for (const s of steps) expect(Math.abs(s - 100 / 60)).toBeLessThan(0.12);
   await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
-  await page.locator('.settings .st-cat[data-cat=performance]').click();
+  await page.locator('.settings .st-cat[data-cat=tools]').click();
   await page.locator('.settings .st-row', { hasText: 'Your last minute of play' }).locator('button').click();
   const figures = JSON.parse(await page.locator('.bench-modal textarea').inputValue());
   expect(figures.play).toBe(true);
@@ -1813,7 +1814,8 @@ test('settings: categories, presets with apply and revert, advanced view, saving
   await page.screenshot({ path: 'test-results/screens/settings-graphics.png' });
   await quality.locator('button[data-v=low]').click();
   expect(await page.evaluate(() => { const r = (window as any).__aural.tuning.render; return [r.maxDpr, r.msaa, r.dynamicResolution]; })).toEqual([1.5, false, false]);
-  await expect(st.locator('.st-now')).toContainText('Low');
+  await expect(quality.locator('button.on')).toHaveAttribute('data-v', 'low');
+  await expect(st.locator('.st-now')).toHaveCount(0); // nothing to say while the picture is the one picked
   // its Reset, and back
   await quality.locator('.st-reset').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.render.maxDpr)).toBe(2);
@@ -2706,7 +2708,7 @@ test('every screen from the lobby: one at a time, no match behind, and the way b
   await see('customise-done', '.lobby', ['lobby']);
   // Settings, every section, then Customise from there: Done comes back to the same section
   await page.locator('.ss-act[data-a=settings]').dispatchEvent('click');
-  for (const cat of ['gameplay', 'graphics', 'audio', 'interface', 'performance', 'save', 'controls']) {
+  for (const cat of ['gameplay', 'graphics', 'audio', 'interface', 'help', 'save', 'controls']) {
     await page.locator(`.st-cat[data-cat=${cat}]`).click();
     await see(`settings-${cat}`, '.settings', ['lobby', 'settings']);
   }

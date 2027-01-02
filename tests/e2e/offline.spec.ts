@@ -83,7 +83,7 @@ test('offline: opened once with internet, then every map starts a match against 
   await lobbyUp(page);
   await page.evaluate(() => (window as any).__aural.menu());
   await page.locator('.ss-act[data-a=settings]').click();
-  await page.locator('.settings .st-cat', { hasText: 'Performance' }).click();
+  await page.locator('.settings .st-cat', { hasText: 'Help' }).click();
   await expect(page.locator('.st-row[data-id=offline]')).toContainText('Ready');
   await page.locator('.st-row[data-id=offline]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/screens/offline-settings.png' });

@@ -1,6 +1,7 @@
 import { backUp, hereCard, lastBackup, openRestore } from './saveUi';
 import { QUALITY, type QualityName, qualityOf } from '../game/graphics';
 import { defaultTuning, saveTuningSoon, type Tuning } from '../config/tuning';
+import { knock, setTools, toolsOn } from '../platform/tools';
 
 /**
  * The settings screen. One source of truth: every control reads and writes the shared
@@ -43,6 +44,10 @@ export interface SettingsHooks {
   /** how the link ran in the last match with friends */
   connection(): void;
   glitchReport(): void;
+  /** all of the reports in one, for a player to copy */
+  report(): void;
+  /** the test tools came or went */
+  toolsChanged(): void;
   /** who else's work is in the game, and on what terms */
   credits(): void;
   setOverlay(v: boolean): void;
@@ -78,7 +83,8 @@ interface Action extends Base { kind: 'action'; button: string; run: () => void 
 interface Head { kind: 'head'; id: string; label: string; adv?: boolean; when?: () => boolean; paths: string[] }
 interface Custom extends Base { kind: 'custom'; build: () => HTMLElement }
 type Row = Slider | Toggle | Seg | Action | Head | Custom;
-interface Category { id: string; name: string; blurb: string; icon: string; rows: Row[] }
+/** when: a page that is only there while this holds */
+interface Category { id: string; name: string; blurb: string; icon: string; rows: Row[]; when?: () => boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const PRESS_OPTS = [{ v: 'tap', label: 'Tap' }, { v: 'hold', label: 'Hold' }, { v: 'mixed', label: 'Mixed' }];
@@ -96,6 +102,7 @@ const ICON: Record<string, string> = {
   graphics: '<rect x="3" y="5" width="18" height="12" rx="1"/><path d="M8 20h8M7 13l3-3 3 3 2-2 2 2"/>',
   audio: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
   interface: '<circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>',
+  help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 114 2.3c-1 .7-1.6 1.2-1.6 2.3M12 16.6v.2"/>',
   performance: '<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/>',
   save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
 };
@@ -170,7 +177,8 @@ export class SettingsScreen {
   }
   private changed(row: Row): boolean { return row.paths.some((p) => !same(this.val(p), getP(this.def, p))); }
   private visible(row: Row): boolean { return (!row.adv || this.t.prefs.advanced) && (!row.when || row.when()); }
-  private catDef(): Category { return this.cats.find((c) => c.id === this.cat) ?? this.cats[0]; }
+  private pages(): Category[] { return this.cats.filter((c) => !c.when || c.when()); }
+  private catDef(): Category { return this.pages().find((c) => c.id === this.cat) ?? this.cats[0]; }
 
   /** Anything out of range or of the wrong kind (an old save, or one edited by hand) goes back to its default. */
   private sanitize(): void {
@@ -224,7 +232,7 @@ export class SettingsScreen {
     this.el.querySelectorAll<HTMLElement>('.st-mode button').forEach((b) => b.classList.toggle('on', (b.dataset.m === 'adv') === adv));
     (this.el.querySelector('.st-leave') as HTMLElement).style.display = this.hooks.playing() ? '' : 'none';
     this.rail.innerHTML = '';
-    for (const c of this.cats) {
+    for (const c of this.pages()) {
       const b = document.createElement('button');
       b.className = 'st-cat' + (c.id === this.cat ? ' on' : '');
       b.dataset.cat = c.id;
@@ -338,8 +346,9 @@ export class SettingsScreen {
     const rowSet = (values: Record<string, any>) => { for (const [p, v] of Object.entries(values)) this.put(p, v); };
     const drawn = () => h.renderChanged(), adjusting = () => t.render.adjust;
     const nowRow: Custom = {
-      kind: 'custom', id: 'now', label: '', paths: [], build: () => {
-        const { is, why } = h.graphicsNow(), d = document.createElement('div');
+      // (the figures are for the test tools; a player hears of it only when it isn't what they picked)
+      kind: 'custom', id: 'now', label: '', paths: [], when: () => toolsOn() || !!h.graphicsNow().why, build: () => {
+        const { is: all, why } = h.graphicsNow(), is = toolsOn() ? all : all.slice(0, 3), d = document.createElement('div');
         d.className = 'st-now';
         d.innerHTML = `<small>In use now</small><p>${is.map((x) => `<b>${x}</b>`).join('')}</p>${why ? `<em>${why}</em>` : ''}`;
         return d;
@@ -486,7 +495,6 @@ export class SettingsScreen {
           nowRow, qualityRow, fpsRow,
           { kind: 'toggle', id: 'msaa', label: 'Anti-aliasing', desc: 'Smooth edges. Off gives the phone less to draw.', paths: ['render.msaa'], after: drawn },
           { kind: 'toggle', id: 'adjust', label: 'Auto-adjust graphics', desc: 'When play isn’t smooth, lowers the picture first, then the frame rate, even in a match. Off, your picks never change.', paths: ['render.adjust'], after: drawn },
-          systemRow,
           { kind: 'head', id: 'gr-v', label: 'View', paths: [] },
           { kind: 'slider', id: 'fov', label: 'Field of view', desc: 'How wide you see. Wider shows more around you, and makes everything smaller.', paths: ['camera.hfov'], min: 70, max: 120, step: 1, fmt: (v) => `${v}°`, after: render },
           { kind: 'toggle', id: 'gun', label: 'Show your gun', desc: 'Hide it for a clearer view; you still see sights when aiming.', paths: ['feel.viewmodel'] },
@@ -528,22 +536,32 @@ export class SettingsScreen {
           { kind: 'slider', id: 'hudscale', label: 'Button size', desc: 'Every on-screen button at once. Move single buttons in Customize.', paths: ['hudOpts.scale'], min: 0.5, max: 1.8, step: 0.05, fmt: pct, after: layout },
           { kind: 'slider', id: 'hudop', label: 'Button opacity', paths: ['hudOpts.opacity'], min: 0.15, max: 1, step: 0.05, fmt: pct, after: layout },
           { kind: 'action', id: 'layout2', label: 'Button layout and crosshair', desc: 'Move and resize buttons, save layouts, and style your crosshair.', button: 'Customize', paths: [], run: () => { this.hide(); h.editHud(); } },
-          { kind: 'head', id: 'i-c', label: 'About', paths: [] },
-          { kind: 'action', id: 'credits', label: 'Credits and licences', desc: `Whose work Aural is built on. This is version ${__BUILD_ID__.split(' ')[0]}.`, button: 'Show', paths: [], run: () => { this.hide(); h.credits(); } },
           { kind: 'head', id: 'i-adv', label: 'Screen size', adv: true, paths: [] },
           { kind: 'slider', id: 'pxcm', adv: true, label: 'Screen calibration', desc: `Pixels per centimetre, so swipe speeds match across phones. 0 uses the value found for this phone (${h.pxPerCmInfo()}).`, paths: ['device.pxPerCmOverride'], min: 0, max: 120, step: 0.5, fmt: (v) => (v ? v.toFixed(1) : 'Auto'), after: layout },
         ],
       },
       {
-        id: 'performance', name: 'Performance', icon: 'performance', blurb: 'See how the game runs on this phone.',
+        id: 'help', name: 'Help', icon: 'help', blurb: '',
         rows: [
-          { kind: 'toggle', id: 'overlay', label: 'Performance overlay', desc: 'Frame rate, frame time and draw calls in the corner while you play.', paths: ['debug.overlay'], after: () => h.setOverlay(t.debug.overlay) },
+          { kind: 'custom', id: 'offline', label: 'Play without internet', get desc() { return h.offline().say; }, paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${h.offline().ready ? 'Ready' : 'Not yet'}</span>`; return d; } },
+          { kind: 'action', id: 'report', label: 'Report a problem', desc: 'Something looked or felt wrong? Copies a report of the last few minutes for you to send.', button: 'Report', paths: [], run: () => { this.hide(); h.report(); } },
+          { kind: 'action', id: 'credits', label: 'Credits and licences', desc: 'Whose work Aural is built on.', button: 'Show', paths: [], run: () => { this.hide(); h.credits(); } },
+          // (the way in to the test tools: platform/tools.ts)
+          { kind: 'custom', id: 'version', label: 'Version', paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${__BUILD_ID__.split(' ')[0]}</span>`;
+            d.addEventListener('click', () => { if (!knock()) return; h.toolsChanged(); h.sound('confirm'); this.cat = toolsOn() ? 'tools' : 'help'; this.render(); this.body.scrollTop = 0; }); return d; } },
+        ],
+      },
+      {
+        id: 'tools', name: 'Test tools', icon: 'performance', blurb: 'Hidden from players. Nothing here is sent by itself.', when: toolsOn,
+        rows: [
           { kind: 'action', id: 'minute', label: 'Your last minute of play', desc: 'How evenly the last minute of a match ran on this phone, gyro included. Play first, then open this.', button: 'Show figures', paths: [], run: () => { this.hide(); h.lastMinute(); } },
           { kind: 'action', id: 'connection', label: 'Connection report', desc: 'Ping, lost data and every drop in your last match with friends, and what caused each. Open it after the match.', button: 'Show report', paths: [], run: () => { this.hide(); h.connection(); } },
-          { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'Something looked wrong? Open this soon after: it says what the game was doing over the last few minutes. Nothing is sent by itself.', button: 'Copy glitch report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
+          { kind: 'action', id: 'glitch', label: 'Glitch report', desc: 'What the game was doing over the last few minutes.', button: 'Show report', paths: [], run: () => { this.hide(); h.glitchReport(); } },
+          { kind: 'toggle', id: 'overlay', label: 'Performance overlay', desc: 'Frame rate, frame time and draw calls in the corner while you play, with a button of its own.', paths: ['debug.overlay'], after: () => h.setOverlay(t.debug.overlay) },
           { kind: 'action', id: 'bench', label: 'Benchmark', desc: 'A 60-second scripted fight that measures how smoothly the game runs here.', button: 'Run benchmark', paths: [], run: () => { this.hide(); h.runBenchmark(); } },
           { kind: 'action', id: 'lab', label: 'Full performance check', desc: 'About a minute. Runs the same path with one part of the picture left out at a time, to find what costs the most on this phone.', button: 'Run full check', paths: [], run: () => { this.hide(); h.runCheck(); } },
-          { kind: 'custom', id: 'offline', label: 'Play without internet', get desc() { return h.offline().say; }, paths: [], build: () => { const d = document.createElement('div'); d.className = 'st-c'; d.innerHTML = `<span class="st-status">${h.offline().ready ? 'Ready' : 'Not yet'}</span>`; return d; } },
+          systemRow,
+          { kind: 'action', id: 'tools-off', label: 'Put the test tools away', desc: 'Seven taps on the version, in Help, bring them back.', button: 'Hide', paths: [], run: () => { setTools(false); h.toolsChanged(); this.cat = 'help'; } },
         ],
       },
       {

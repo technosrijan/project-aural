@@ -65,6 +65,7 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('aural:tools', '1')); // the figures are among the test tools
   await page.goto('./?autostart&map=piazza');
   await page.waitForFunction(() => (window as any).__aural?.stats.totalFrames > 5, null, { timeout: 90_000 });
   // the refreshes in between are left out, evenly
@@ -103,7 +104,7 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   await page.evaluate(() => (window as any).__aural.menu());
   await page.locator('.ss-act[data-a=settings]').click();
   // the glitch report: what happened lately, in words, and nothing typed by anyone
-  await page.locator('.st-cat[data-cat=performance]').click();
+  await page.locator('.st-cat[data-cat=tools]').click();
   await page.locator('.st-row[data-id=glitch] button').last().click();
   const report = JSON.parse(await page.locator('.bench-modal textarea').inputValue());
   expect(report.log.join('\n')).toMatch(/screen: lobby/);
@@ -136,6 +137,7 @@ test('graphics apply at once, no restart: anti-aliasing, sharpness and far floor
   test.setTimeout(420_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('aural:tools', '1')); // the figures are among the test tools
   await page.goto('./');
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60_000 });
   // read off the GPU's own objects, not off the settings

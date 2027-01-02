@@ -46,6 +46,7 @@ import { Controls } from './input/controls';
 import type { GunNow } from './input/fireAim';
 import { Hud } from './hud/hud';
 import { FrameStats } from './debug/frameStats';
+import { toolsOn } from './platform/tools';
 import { DebugOverlay, type OverlayInfo } from './debug/overlay';
 import { SettingsScreen } from './ui/settings';
 import { Benchmark } from './game/bench';
@@ -262,7 +263,7 @@ const controls = new Controls(layer, tuning, hud);
 hud.requestGyro = () => controls.requestGyro();
 const stats = new FrameStats();
 const overlay = new DebugOverlay(stats);
-overlay.setVisible(tuning.debug.overlay);
+overlay.setVisible(tuning.debug.overlay && toolsOn());
 const audio = new Audio();
 const uiSound = (k: Parameters<Audio['ui']>[0]): void => { audio.ui(k); if (tuning.audio.tapFeel) tapTick(); };
 audio.setMap(MAP.id);
@@ -505,7 +506,9 @@ const panel = new SettingsScreen(tuning, {
   glitchReport: () => showGlitches(),
   credits: () => void fetch(`${import.meta.env.BASE_URL}licences.txt`).then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
     .then((t) => showText('Credits and licences', '', t), () => showText('Credits and licences', '<p>They couldn’t be loaded. Connect to the internet and try again.</p>', '')),
-  setOverlay: (v) => overlay.setVisible(v),
+  setOverlay: (v) => overlay.setVisible(v && toolsOn()),
+  toolsChanged: () => { overlay.setVisible(tuning.debug.overlay && toolsOn()); hud.layout(); },
+  report: () => showReport(),
   pxPerCmInfo: () => `${pxPerCm(tuning).toFixed(1)}, ${pxPerCmSource(tuning)}`,
   playing: () => base() === 'play',
   inPractice: () => base() === 'play' && !sim.match && !net,
@@ -557,7 +560,7 @@ controls.onAction = (id) => {
   if (id === 'ability') pendingButtons |= BTN_ABILITY;
   if (id === 'shop' && sim.match?.phase === Phase.Buy) matchHud.setShop(!matchHud.shopShowing);
   if (id === 'settings') { controls.releaseAll(); panel.toggle(); }
-  if (id === 'debug') { tuning.debug.overlay = !tuning.debug.overlay; overlay.setVisible(tuning.debug.overlay); }
+  if (id === 'debug' && toolsOn()) { tuning.debug.overlay = !tuning.debug.overlay; overlay.setVisible(tuning.debug.overlay); }
   if (id === 'reload') pendingButtons |= BTN_RELOAD;
   if (id === 'swap') pendingButtons |= BTN_SWAP;
   if ((id === 'slot0' || id === 'slot1') && sim.you.w.slot !== (id === 'slot0' ? 0 : 1)) pendingButtons |= BTN_SWAP;
@@ -828,25 +831,41 @@ function runSummary(r: { avgFps: number; aimFps: number; frames: number; missedF
   return `<p>${verdict(r, !!r.savingPower)}</p><div class="bench-nums">${cell(r.avgFps.toFixed(1), `average, aim ${Math.round(r.aimFps)}`)}${cell(String(r.missedFrames), `missed of ${r.frames + r.missedFrames}`)}${cell(`${Math.round(r.p99Ms)} ms`, 'slowest 1%')}${cell(`${Math.round(r.sharpness * 100)}%`, 'sharpness')}</div>`;
 }
 
-function showPlayLog(): void {
-  const s = playLog.summary(auto.lateMs), r = { play: true, build: __BUILD_ID__, map: MAP.id, ...s, ...picked(), standalone: isStandalone };
-  const [, , p99Ms, maxMs] = s.frameMs['p50 p95 p99 max'];
-  showFigures('Your last minute of play', runSummary({ ...r, p99Ms, maxMs, sharpness: s.sharpness }), r);
-}
-/** How the link ran in the last match with friends: from a file that is only there once Play with friends has been open. */
-function showConnection(): void {
-  const r = netReport?.();
-  if (!r) { showFigures('Connection report', '<p>Nothing yet. Play a match with friends first, then open this.</p>', { connection: 'no match with friends since the game was opened' }); return; }
-  showFigures('Connection report', '<p>How your last match with friends ran. Copy it and send it on, from both phones if you can. It holds no names, codes or addresses.</p>',
-    { ...r, build: __BUILD_ID__, on: (navigator as { connection?: { type?: string; effectiveType?: string } }).connection?.type, userAgent: navigator.userAgent });
-}
-/** For a glitch: what happened in the last minutes, and on what phone. The GPU's error flag is only read here, because asking stalls it. */
-function showGlitches(): void {
+/** how the last minute of play ran, how the link ran in the last match with friends (from a file that is only there once Play with friends has been open), and what happened in the last minutes */
+const playFigures = () => ({ play: true, build: __BUILD_ID__, map: MAP.id, ...playLog.summary(auto.lateMs), ...picked(), standalone: isStandalone });
+const linkFigures = () => { const r = netReport?.(); return r ? { ...r, build: __BUILD_ID__, on: (navigator as { connection?: { type?: string; effectiveType?: string } }).connection?.type, userAgent: navigator.userAgent } : null; };
+/** The GPU's error flag is only read here, because asking stalls it. */
+function glitchFigures(): object {
   const gl = gfx.renderer.getContext(), mem = gfx.renderer.info.memory;
-  showFigures('Glitch report', '<p>Open this right after a glitch, copy it and send it on. It holds nothing about your friends or your room.</p>', {
+  return {
     glitch: 1, build: __BUILD_ID__, map: MAP.id, gpu: gfx.gpuName, picture: `${gfx.width}x${gfx.height}`, screen: `${screen.width}x${screen.height} at ${devicePixelRatio}`, standalone: isStandalone,
     ...picked(), glError: gl.getError(), contextLost: gl.isContextLost(), textures: mem.textures, geometries: mem.geometries, userAgent: navigator.userAgent, now: `${base()}${net ? `, with friends as ${net.role}` : ''}`, log: lines(),
+  };
+}
+function showPlayLog(): void {
+  const r = playFigures(), [, , p99Ms, maxMs] = r.frameMs['p50 p95 p99 max'];
+  showFigures('Your last minute of play', runSummary({ ...r, p99Ms, maxMs }), r);
+}
+function showConnection(): void {
+  const r = linkFigures();
+  if (!r) { showFigures('Connection report', '<p>Nothing yet. Play a match with friends first, then open this.</p>', { connection: 'no match with friends since the game was opened' }); return; }
+  showFigures('Connection report', '<p>How your last match with friends ran. Copy it and send it on, from both phones if you can. It holds no names, codes or addresses.</p>', r);
+}
+function showGlitches(): void { showFigures('Glitch report', '<p>Open this right after a glitch, copy it and send it on. It holds nothing about your friends or your room.</p>', glitchFigures()); }
+/** A player's own way to say that something is wrong: all three in one, copied with one press and never shown raw. */
+function showReport(): void {
+  const text = JSON.stringify({ problem: glitchFigures(), play: playLog.ready ? playFigures() : null, connection: linkFigures() });
+  const m = document.createElement('div');
+  m.className = 'bench-modal report';
+  m.innerHTML = '<h2>Report a problem</h2><p>Copies what the game was doing in the last few minutes, how smoothly it ran and what kind of phone this is. No names, room codes or places.</p>' +
+    '<p>Paste it in a message to whoever gave you Aural, and say what you saw. Nothing is sent by itself.</p><div><button data-a="copy" class="primary">Copy report</button><button data-a="close">Close</button></div>';
+  m.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
+    if (b?.dataset.a === 'close') m.remove();
+    if (b?.dataset.a !== 'copy') return;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { m.remove(); showText('Report a problem', '<p>This phone won’t copy it by itself. Press Copy, or hold the text and choose Copy.</p>', text); }
   });
+  document.body.appendChild(m);
 }
 
 

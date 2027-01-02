@@ -4,7 +4,7 @@ import { moments, shortfall } from '../debug/shortfall';
 /**
  * How smoothly the last minute of real play ran, a few numbers a frame in arrays made once: frame times,
  * how unevenly the frames' callbacks came, ticks that were missed or doubled, how fresh the gyro was, how
- * evenly the view turned, and when the resolution changed. Settings > Performance hands it over.
+ * evenly the view turned, and when the resolution changed. Settings, Help, Report a problem hands it over.
  */
 const N = 3600;
 export class PlayLog {

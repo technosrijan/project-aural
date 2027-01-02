@@ -274,7 +274,7 @@ export class FriendsScreen {
     const n = this.net!, step = n.step, w = WAY[step === 'linked' ? 'linking' : step];
     this.el.innerHTML = this.top(`Room ${esc(n.code)}`) + `
       <div class="fr-card fr-way${w.bad ? ' bad' : ''}" data-step="${step}" role="status"><h3>${esc(w.title(n.code))}</h3><p>${esc(w.text)}</p>
-        <div class="fr-row"><button data-a="code">${step === 'nobody' ? 'Change the code' : 'Another code'}</button>${w.bad ? '<button data-a="details">Copy details</button>' : ''}</div></div>`;
+        <div class="fr-row"><button data-a="code">${step === 'nobody' ? 'Change the code' : 'Another code'}</button>${w.bad ? '<button data-a="details">Copy report</button>' : ''}</div></div>`;
   }
 
   /** host: whoever has the code and isn't in yet */
@@ -283,7 +283,7 @@ export class FriendsScreen {
       const name = esc(d.name);
       if (d.state === 'linking') return `<div class="fr-door"><b>${name}</b> is connecting…</div>`;
       if (d.state === 'version') return `<div class="fr-door bad"><b>${name}</b> has another version of Aural<small>On both phones, close Aural and open it again while online.</small></div>`;
-      return `<div class="fr-door bad"><b>${name}</b> can't connect<small>One of your networks won't let the phones link up directly. ${TRY_WIFI}</small><button data-a="details">Copy details</button></div>`;
+      return `<div class="fr-door bad"><b>${name}</b> can't connect<small>One of your networks won't let the phones link up directly. ${TRY_WIFI}</small><button data-a="details">Copy report</button></div>`;
     }).join('');
   }
 

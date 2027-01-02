@@ -1,6 +1,6 @@
 /**
  * How a match with friends ran on this phone's link: ping, loss, every silence and what ended it. It is kept for the
- * last match, so a player can copy it from Settings (Performance, Connection report). No addresses, names or codes.
+ * last match, so a player can copy it from Settings (Help, Report a problem). No addresses, names or codes.
  */
 
 /** silences shorter than this are not worth a line */

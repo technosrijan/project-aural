@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * runs that way, and that the game goes back to WebGL when it stops. What it looks like is compared on a Mac.
  */
 async function pretend(page: Page, how: 'works' | 'none' | 'refuses' | 'breaks'): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('aural:tools', '1')); // which engine draws is among the test tools
   await page.addInitScript((mode) => {
     const w = window as any; w.__gpu = { made: 0, shaders: [] as string[], frames: 0, draws: 0, errors: [] as string[] };
     if (mode === 'none') { Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined }); delete (Navigator.prototype as any).gpu; return; }
@@ -99,7 +100,7 @@ test('WebGPU: a phone without it can’t pick it', async ({ page }) => {
   expect(await state(page)).toMatchObject({ on: false, lean: false, why: '', drawn: 'WebGL2' });
   await page.evaluate(() => (window as any).__aural.menu());
   await page.locator('.lb-gear, [aria-label="Settings"]').first().dispatchEvent('click');
-  await page.locator('.st-rail button', { hasText: 'Graphics' }).dispatchEvent('click');
+  await page.locator('.st-rail button', { hasText: 'Test tools' }).dispatchEvent('click');
   const b = page.locator('.st-body button', { hasText: 'WebGPU' });
   await expect(b).toHaveCount(1); await expect(b).toBeDisabled(); await expect(page.locator('.st-body')).toContainText('WebGPU needs iOS 26');
 });
@@ -112,7 +113,7 @@ test('WebGPU: a start that took the page down begins on WebGL, and picking WebGP
   await page.reload(); await up();
   expect(await state(page)).toMatchObject({ on: false, lean: false, why: 'the page closed while it was starting', drawn: 'WebGL2' });
   await page.locator('.lb-gear, [aria-label="Settings"]').first().dispatchEvent('click');
-  await page.locator('.st-rail button', { hasText: 'Graphics' }).dispatchEvent('click');
+  await page.locator('.st-rail button', { hasText: 'Test tools' }).dispatchEvent('click');
   await page.locator('.st-body button', { hasText: 'WebGPU' }).dispatchEvent('click');
   await expect.poll(async () => { const s = await state(page); return !s.busy && s.drawn; }, { timeout: 90_000 }).toBe('WebGPU');
   expect(await state(page)).toMatchObject({ on: true, why: '', canvas: 1 });

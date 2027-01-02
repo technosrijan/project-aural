@@ -39,7 +39,7 @@ test('Settings hide the game, so it isn’t drawn under them, and it is there ag
   await page.locator('.lb-gear, [aria-label="Settings"]').first().dispatchEvent('click'); await expect(page.locator('.settings')).toBeVisible();
   await page.waitForTimeout(1500); const a = await drawn(); await page.waitForTimeout(2000); expect(await drawn()).toBe(a);
   // who else's work is in it
-  await page.locator('.st-rail button', { hasText: 'Interface' }).dispatchEvent('click');
+  await page.locator('.st-rail button', { hasText: 'Help' }).dispatchEvent('click');
   await page.locator('.st-row, .st-body > *', { hasText: 'Credits and licences' }).last().locator('button', { hasText: 'Show' }).dispatchEvent('click');
   const text = page.locator('.bench-modal textarea'); await expect(text).toHaveValue(/three[\s\S]*MIT[\s\S]*Chakra Petch[\s\S]*Open Font License/i, { timeout: 15_000 });
   await page.screenshot({ path: 'test-results/screens/credits.png' });

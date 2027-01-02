@@ -50,11 +50,11 @@ test('full performance check: every part runs and the result comes up', async ({
 
 test('a performance check started from Settings in the lobby leaves the lobby and runs, and a trial setting left on the phone changes nothing', async ({ page }) => {
   test.setTimeout(240_000);
-  await page.addInitScript(() => localStorage.setItem('aural.edges', 'new')); // (the new edges, tried on 30 Dec 2026)
+  await page.addInitScript(() => { localStorage.setItem('aural.edges', 'new'); localStorage.setItem('aural:tools', '1'); }); // (the new edges, tried on 30 Dec 2026)
   await page.goto('./?part=0.2');
   await page.waitForFunction(() => { const a = (window as any).__aural; return a?.ready && document.body.dataset.base === 'lobby' && a.texturesReady(); }, null, { timeout: 120_000 });
   await page.evaluate(() => (window as any).__aural.controls.onAction('settings'));
-  await page.locator('.st-cat[data-cat=performance]').click();
+  await page.locator('.st-cat[data-cat=tools]').click();
   await page.locator('.st-row[data-id=lab] button').click();
   await page.waitForFunction(() => document.body.dataset.base === 'play', null, { timeout: 60_000 });
   expect(await page.evaluate(() => { const g = (window as any).__aural.gfx; return [g.look.msaa, g.rt.samples]; })).toEqual([true, 4]);

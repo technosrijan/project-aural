@@ -16,7 +16,7 @@ Live build: https://technosrijan.github.io/project-aural/
 
 1. Open the link in Safari.
 2. Share, then Add to Home Screen. Open Aural from the Home Screen icon (full screen, no browser bars).
-3. The first time, leave it open in the lobby with internet for a minute: the whole game (about 15 MB, every map) is saved on the phone, and from then on it opens and plays against bots with no internet. Settings, Performance says when it is ready. iPhones keep a Home Screen app's storage apart from Safari's, so open it from the icon.
+3. The first time, leave it open in the lobby with internet for a minute: the whole game (about 15 MB, every map) is saved on the phone, and from then on it opens and plays against bots with no internet. Settings, Help says when it is ready. iPhones keep a Home Screen app's storage apart from Safari's, so open it from the icon.
 4. Hold the phone sideways and tap Play.
 
 A new version loads by itself the next time you open the game. For a match with friends, everyone needs the same version: close and open it once on each phone first.
@@ -48,9 +48,11 @@ Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-
 A pick stays as it is through a match. Auto-adjust, off as the game comes, lets a phone that can't keep up lower the picture first and the
 frame rate after, and come back (`src/game/autoTune.ts`). A new phone gets its first pick by timing a few pictures in the lobby, once.
 
-Below them, "Drawn with" shows which engine draws. Aural asks the phone as it opens (`src/gpu/engine.ts`) and loads only that one: WebGPU wherever it runs, WebGL everywhere else, or where the player picked it (`tuning.render.webgl`; `?webgpu=0` or `1` for one visit, `late` to start on WebGL and change over). The loading screen stays until it has drawn the lobby.
+Which engine draws is under the test tools, "Drawn with". Aural asks the phone as it opens (`src/gpu/engine.ts`) and loads only that one: WebGPU wherever it runs, WebGL everywhere else, or where the player picked it (`tuning.render.webgl`; `?webgpu=0` or `1` for one visit, `late` to start on WebGL and change over). The loading screen stays until it has drawn the lobby.
 
 On a WebGPU phone three.js still writes the shaders, so it keeps a 16 pixel WebGL canvas that makes a few small pictures while the game loads and never draws a frame; the map's paint, its shadows and the shaders themselves go to WebGPU alone (`src/gpu/listen.ts`, `rawLevels`, `GpuDrawer.sun`). If WebGPU fails as it starts, WebGL is loaded behind the same loading screen. If it stops later, `changeEngine` in `src/main.ts` covers the game with a plain screen, a match alone stands still, WebGL gets everything it needs, and both go on. With friends the match runs on underneath. What went wrong is remembered per version: a start that took the page down begins on WebGL once, and a second failure keeps the phone on WebGL until the next version or until WebGPU is picked again. `tests/e2e/webgpu.spec.ts` checks all of that with a pretend chip; whether both pictures match can only be seen on a real one, which is what the `gpu/` branches are for.
+
+The test tools (figures, raw reports, the overlay, the benchmarks, the engine) are hidden from players: Settings, Help, seven taps on the version brings them, and puts them away again (`src/platform/tools.ts`). Players have "Report a problem" there, which copies all the reports in one; nothing is ever sent by itself.
 
 Settings, Interface, Customize moves and resizes every button and styles the crosshair.
 
@@ -88,7 +90,7 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 - `src/platform/offline.ts` and `vite.config.ts` the copy of the game a phone keeps; `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved
 - `src/game` graphics and frame rate for the phone, even frame pacing, camera feel, aim help, the benchmark and the performance check
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay. `src/platform/trouble.ts` is what a player sees when something goes wrong: nothing for one error, a card with "Start again" when the game can't go on
-- `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light; and `licences.ts`, the text behind Settings, Interface, "Credits and licences"
+- `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light; and `licences.ts`, the text behind Settings, Help, "Credits and licences"
 
 What a player keeps is in the browser's storage under `aural.`: progress (`src/ui/profile.ts`) and settings (`src/config/tuning.ts`). Guns and movement are the same for everyone: their numbers are in the code (`src/arsenal/catalog.ts`, `defaultTuning()`), no page changes them, and none is read from a phone or a save file (`sameForAll()`). Progress and settings are read with care: a damaged part starts again and the rest stays.
 
@@ -108,7 +110,7 @@ An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit i
 
 ## How fast it runs
 
-The target is 60 frames a second on an iPhone 15. Settings, Performance has a 60-second benchmark and a check that times each part of the picture; both give figures to copy. In a shader, a `flat` value has to be the same at all three corners of its triangle (`tests/unit/corners.test.ts`): the browser is told to read it off the first one, which spares Apple's chips a rewritten list of triangles. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do. What nobody can see isn't drawn: with Settings over it the lobby or the match stands still on the screen, a lobby nobody touches runs at half speed, and its sound sleeps.
+The target is 60 frames a second on an iPhone 15. The test tools have a 60-second benchmark and a check that times each part of the picture; both give figures to copy. In a shader, a `flat` value has to be the same at all three corners of its triangle (`tests/unit/corners.test.ts`): the browser is told to read it off the first one, which spares Apple's chips a rewritten list of triangles. When adding to the picture, look at pixel cost first: on that phone shading pixels costs more than triangles do. What nobody can see isn't drawn: with Settings over it the lobby or the match stands still on the screen, a lobby nobody touches runs at half speed, and its sound sleeps.
 
 A web app on iPhone can't go past 60 frames a second, use Metal directly, or use the Taptic Engine freely, and friends' phones connect directly, so two strict mobile networks can refuse the connection. The game says so on both phones, and a relay gets round it: `src/net/relay.txt` holds one address that answers with a relay's servers (empty: none).
 

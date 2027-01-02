@@ -6,6 +6,7 @@ import {
 import { pxPerCm, playRect, type SafeRect } from '../platform/device';
 import { vh, vw } from '../platform/viewport';
 import type { HudLike } from '../input/controls';
+import { toolsOn } from '../platform/tools';
 import { CONTROL_IDS, CONTROL_LABELS, CONTROL_NAMES, PRESETS, sizeRange } from './presets';
 import { CONTROL_ICONS } from './icons';
 
@@ -130,6 +131,8 @@ export class Hud implements HudLike {
       // a saved spot can sit nearer the edge than the button is wide (a bigger size, another phone): keep it whole
       const inside = (v: number, max: number) => (d >= max ? max / 2 : Math.max(d / 2 + 1, Math.min(max - d / 2 - 1, v)));
       const cx = inside(this.rect.left + it.x * this.rect.width, vw()), cy = inside(this.rect.top + it.y * this.rect.height, vh());
+      // (the overlay's button is one of the test tools)
+      if (id === 'debug' && !toolsOn()) { el.style.display = 'none'; continue; }
       const live = it.visible;
       el.style.width = el.style.height = d + 'px';
       el.style.fontSize = Math.max(8, Math.min(d * 0.2, 15)) + 'px';
@@ -366,7 +369,7 @@ export class Hud implements HudLike {
     const shown: Hit[] = [];
     for (const id of CONTROL_IDS) {
       const it = this.item(id);
-      if (!it.visible) continue;
+      if (!it.visible || (id === 'debug' && !toolsOn())) continue;
       shown.push({ id, x: it.x * this.rect.width, y: it.y * this.rect.height, r: it.size * o.scale * ppc / 2 });
     }
     const bad = new Set<string>();
