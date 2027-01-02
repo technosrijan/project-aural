@@ -4,6 +4,8 @@ on:
   push:
     # main deploys; ci/* branches only build and run the phone tests (their screenshots go to ci-shots-<words>)
     branches: [main, 'ci/**']
+    # (every version that goes live asks each player to update: not for this)
+    paths-ignore: [README.md]
   workflow_dispatch:
 
 permissions:

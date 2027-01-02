@@ -166,14 +166,15 @@ export function start(mine: { at: number }, boot: HTMLElement | null, held: bool
     let v = pending!; pending = null;
     if (!boot) { letGo(); return; }
     asking = true;
-    let wanted = false, got = false, failed = false, stop = new AbortController(), wantedAt = 0, movedAt = 0, share = 0, bytes = -1;
+    let wanted = false, got = false, failed = false, full = false, stop = new AbortController(), wantedAt = 0, movedAt = 0, share = 0, bytes = -1;
     const need = can ? await missing(v).catch(() => { can = false; return null; }) : null; // (a private window can refuse to keep anything)
     if (need) bytes = need.reduce((n, p) => n + v.files[p][1], 0);
     const draw = () => {
       const slow = wanted && !got && !failed && (Date.now() - wantedAt > SLOW_MS || Date.now() - movedAt > STILL_MS), bad = wanted && failed;
       boot.classList.toggle('getting', wanted && !failed);
       $('title').textContent = bad ? 'The update didn’t arrive' : wanted ? 'Updating Aural' : 'Update to play';
-      $('say').textContent = bad ? 'Check your internet and try again, or play the version you have.'
+      $('say').textContent = bad && full ? 'This phone has no room left for it. Free up some space and try again, or play the version you have.'
+        : bad ? 'Check your internet and try again, or play the version you have.'
         : slow ? 'Your internet is slow right now. You can play the version you have and update next time.'
         : wanted ? 'Aural starts again by itself.'
         : `A newer version of Aural is out.${bytes > 0 ? ` It’s ${sizeSaid(bytes)}, and your` : ' Your'} progress stays as it is.`;
@@ -197,14 +198,15 @@ export function start(mine: { at: number }, boot: HTMLElement | null, held: bool
           await there;
         }
         got = true; if (wanted) void go();
-      } catch (e) { if (!stop.signal.aborted) { console.warn('update', e); failed = true; } }
+      } catch (e) { if (!stop.signal.aborted) { console.warn('update', e); failed = true; full = (e as Error)?.name === 'QuotaExceededError'; } }
       draw();
     };
     const go = async () => {
       try { sessionStorage.setItem(TRIED, String(v.at)); } catch { /* private mode */ }
       // (the worker that hands the new version out has to be there; without one the browser's own copy of the page is renewed)
       await Promise.race([can ? sw!.ready : fetch(base, { cache: 'reload' }).catch(() => null), sleep(5000)]);
-      clearInterval(clock); me.restart();
+      clearInterval(clock);
+      try { me.restart(); } catch { location.reload(); } // (the game isn't all there yet, or never will be)
     };
     const leave = () => {
       stop.abort(); clearInterval(clock); asking = false; retry = () => {};

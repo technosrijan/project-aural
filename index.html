@@ -115,6 +115,7 @@
       #boot .b-up { display: none; }
       #boot.up { pointer-events: auto; }
       #boot.up .b-up { display: block; }
+      #boot.up .b-shade::after { content: ''; position: absolute; inset: 0; background: linear-gradient(315deg, rgba(7, 6, 18, 0.88) 8%, rgba(7, 6, 18, 0.62) 30%, rgba(7, 6, 18, 0) 56%); animation: b-fade 0.4s both; }
       #boot.up > .b-load, #boot.up > .b-tip { display: none; }
       #boot .b-ask { position: absolute; right: calc(max(var(--sa-r), 22px) + 6px); bottom: calc(var(--sa-b) + 18px); width: min(calc(44 * var(--vw)), 380px); text-align: right; text-shadow: 0 1px 8px rgba(7, 6, 18, 0.9);
         animation: b-word-r 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
