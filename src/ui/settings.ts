@@ -103,7 +103,7 @@ const ICON: Record<string, string> = {
   audio: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
   interface: '<circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 114 2.3c-1 .7-1.6 1.2-1.6 2.3M12 16.6v.2"/>',
-  performance: '<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/>',
+  tools: '<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/>',
   save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
 };
 
@@ -552,7 +552,7 @@ export class SettingsScreen {
         ],
       },
       {
-        id: 'tools', name: 'Test tools', icon: 'performance', blurb: 'Hidden from players. Nothing here is sent by itself.', when: toolsOn,
+        id: 'tools', name: 'Test tools', icon: 'tools', blurb: 'Hidden from players. Nothing here is sent by itself.', when: toolsOn,
         rows: [
           { kind: 'action', id: 'minute', label: 'Your last minute of play', desc: 'How evenly the last minute of a match ran on this phone, gyro included. Play first, then open this.', button: 'Show figures', paths: [], run: () => { this.hide(); h.lastMinute(); } },
           { kind: 'action', id: 'connection', label: 'Connection report', desc: 'Ping, lost data and every drop in your last match with friends, and what caused each. Open it after the match.', button: 'Show report', paths: [], run: () => { this.hide(); h.connection(); } },

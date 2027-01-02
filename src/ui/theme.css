@@ -254,7 +254,7 @@ body.over-open .radar, body.shop-open .radar { visibility: hidden; }
 .st-c .st-seg button.on { background: var(--text); color: #10141c; }
 .st-custom { padding: 0 8px; font: 600 10.3px/1 var(--display); letter-spacing: 0.054em; text-transform: uppercase; color: var(--gold); }
 /* a line of words in Settings, looking like the switches around it */
-.st-row[data-id=offline] { padding: 9px 12px; font: inherit; letter-spacing: 0; text-transform: none; color: inherit; }
+.st-row:is([data-id=offline], [data-id=version]) { padding: 9px 12px; font: inherit; letter-spacing: 0; text-transform: none; color: inherit; }
 /* graphics quality and frame rate: one size, one line, so both and the switches under them are in sight at once */
 .st-c .st-four { display: grid; grid-template-columns: repeat(4, 74px); gap: 4px; background: none; padding: 0; clip-path: none; }
 .st-c .st-four button { padding: 11px 4px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); text-align: center; }
