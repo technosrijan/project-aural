@@ -614,8 +614,9 @@ let lobbyScale = 1, lobbySlow = 0, lobbyAt = 0;
 let stageShadow: LobbyShadow | null = null;
 let menuRest = false, menuSkip = 0, lastTouchAt = 0;
 window.addEventListener('pointerdown', () => { lastTouchAt = performance.now(); audio.wake(); }, { capture: true, passive: true });
-// iOS lets sound begin only as a finger lifts, and a call, another app or a page opened by itself can have it off: see audio/keeper.ts
-for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, () => audio.check(true), { capture: true, passive: true });
+// iOS lets sound begin only as a finger lifts from a tap, and a call, another app or a page opened by itself can have it off: see
+// audio/keeper.ts. A swipe or a long press doesn't count as a tap; where the browser says which it was, go by that
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, () => audio.check(navigator.userActivation?.isActive ?? true), { capture: true, passive: true });
 setInterval(() => audio.check(false), 1000);
 /**
  * Android only: going between the lobby and a match changes the size of the picture, and some phones' GPUs show bits of

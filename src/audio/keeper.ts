@@ -1,13 +1,13 @@
 /**
  * Keeps the sound on. A phone can stop a page's sound while the game goes on: a call or Siri, another app's sound, a trip
  * to the background, or a page that opened without a touch (a friend's link, or the switch to the host's map), where iOS
- * lets nothing play until a finger has been down. Nothing tells the game to start it again, so this looks once a second
+ * lets nothing play until a finger has tapped (a swipe or a long press isn't enough). Nothing tells the game to start it again, so this looks once a second
  * and at every touch, and asks; when asking doesn't help, a touch gets a whole new sound output.
  * It never asks while the page is hidden.
  */
 export interface Line { readonly state: string; readonly currentTime: number }
 
-/** at least this long between two asks at a touch; on its own it asks after 1 s, 2 s, 4 s and so on, up to 10 */
+/** at least this long between two asks at a touch, whenever it last asked on its own; that is after 1 s, 2 s, 4 s and so on, up to 10 */
 const TOUCH_GAP = 700, LONGEST = 10_000;
 /** how long an ask may take before sounds are dropped instead of waiting: else all of them come at once when it is back */
 const GRACE = 800;
@@ -15,7 +15,7 @@ const GRACE = 800;
 export class Keeper {
   /** when the sound went off (ms), 0 while it is on */
   private offAt = 0;
-  private askedAt = -1e9; private asks = 0;
+  private askedAt = -1e9; private touchAskedAt = -1e9; private asks = 0;
   /** asks made at a touch since it went off, and the first of them */
   private touched = 0; private touchedAt = 0;
   private builtAt = -1e9; private builds = 0;
@@ -63,8 +63,8 @@ export class Keeper {
       this.askedAt = t; this.rebuild();
       return;
     }
-    if (stuck || l.state === 'closed' || t - this.askedAt < (touch ? TOUCH_GAP : Math.min(LONGEST, 1000 * 2 ** Math.max(0, this.asks - 1)))) return;
-    this.askedAt = t; this.asks++;
+    if (stuck || l.state === 'closed' || (touch ? t - this.touchAskedAt < TOUCH_GAP : t - this.askedAt < Math.min(LONGEST, 1000 * 2 ** Math.max(0, this.asks - 1)))) return;
+    this.askedAt = t; this.asks++; if (touch) this.touchAskedAt = t;
     if (touch && !this.touched++) this.touchedAt = t;
     this.ask(touch);
   }

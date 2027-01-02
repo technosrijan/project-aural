@@ -26,6 +26,10 @@ describe('the sound is kept on', () => {
     const { p, k } = phone(); p.line!.state = 'suspended'; p.needsTouch = true; p.run(30); expect(k.on).toBe(false);
     p.touch(); expect(p.line!.state).toBe('running'); expect(p.built).toBe(0);
   });
+  it('a tap counts even right after it asked on its own', () => {
+    const { p } = phone(); p.line!.state = 'suspended'; p.needsTouch = true; p.run(1); expect(p.asks).toBe(1);
+    p.touch(); expect(p.line!.state).toBe('running');
+  });
   it('asking doesn’t help: a touch gets a new output, and not one at every touch', () => {
     const { p } = phone(); p.line!.state = 'suspended'; p.refuses = true;
     for (let i = 0; i < 60; i++) { p.run(1); p.touch(); } expect(p.built).toBeGreaterThan(1); expect(p.built).toBeLessThan(7);
