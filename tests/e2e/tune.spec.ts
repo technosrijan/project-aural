@@ -117,6 +117,7 @@ test('auto-adjust: off, nothing moves; on, a 120 Hz phone that is late every fra
   await expect(row.locator('.st-seg button')).toHaveText(['30', '40', '60', '120']);
   await expect(row.locator('button.on')).toHaveText('60'); // the pick stays the pick
   const now = page.locator('.st-now');
+  console.log('AUDIO', JSON.stringify(await page.evaluate(() => { const a = (window as any).__aural.audio; return [a.ctx?.state, a.ctx?.currentTime, a.resting, a.report ? a.report() : '']; })));
   await expect(now).toContainText('40 fps'); await expect(now).toContainText('Auto-adjust lowered this');
   await page.screenshot({ path: 'test-results/screens/settings-adjusted.png' });
   // your own pick, with nothing else touching it, at once, and still there after a restart
