@@ -29,7 +29,7 @@ Each time the game opens it asks whether there is a newer version, and if there 
 | Sprint | Push the joystick past its edge | F |
 | Look | Drag anywhere else, or tilt with gyro on | Click to lock the mouse, then move it |
 | Fire | Right fire button (keep dragging it to aim), or the left one | Left mouse |
-| Aim | AIM | Right mouse or Z |
+| Aim | AIM (keep swiping on it to look) | Right mouse or Z |
 | Jump, crouch | Their buttons | Space, left Ctrl |
 | Peek left, right | Their buttons | Q, E |
 | Walk quietly | WALK | C, or hold left Shift |
@@ -40,7 +40,8 @@ Each time the game opens it asks whether there is a newer version, and if there 
 | Settings | ⚙ | P |
 
 Settings, Controls, "Fire button aims" makes the right, the left or both fire buttons aim down sights as they fire
-(`src/input/fireAim.ts`): off by default.
+(`src/input/fireAim.ts`): off by default. Snipers have their own, "Fire button scopes in", on for both as the game comes: hold to
+scope in, let go to shoot. "Swipe on the aim button", on too, turns the view while a finger is down on AIM.
 
 Settings, Graphics is four choices: quality, frame rate, anti-aliasing and auto-adjust (`src/game/graphics.ts` says what each stands for).
 

@@ -83,6 +83,8 @@ export interface Tuning {
     leftDrag: boolean;
     /** the fire buttons that also aim down sights as they fire (input/fireAim.ts) */
     aims: 'off' | 'right' | 'left' | 'both';
+    /** the same for snipers, by itself: the fire buttons that scope in, and shoot */
+    scopes: 'off' | 'right' | 'left' | 'both';
     /** ms after a sprint ends before you can fire */
     sprintToFireMs: number;
   };
@@ -244,6 +246,8 @@ export interface Tuning {
     peekMode: PressMode;
     /** mixed: ms a finger stays down before the press counts as a hold, which ends when it lifts; anything shorter is a tap */
     mixedMs: number;
+    /** swiping on the aim button while it is down turns the view */
+    adsDrag: boolean;
   };
   /** how the settings screen was left: which view, so it opens the way the player likes it */
   prefs: {
@@ -272,7 +276,7 @@ export function defaultTuning(): Tuning {
       invertY: false,
       mouseSens: 0.12,
     },
-    fire: { dragMult: 1, leftDrag: false, aims: 'off', sprintToFireMs: 120 },
+    fire: { dragMult: 1, leftDrag: false, aims: 'off', scopes: 'both', sprintToFireMs: 120 },
     joystick: { deadzone: 0.08, follow: true, zoneWidth: 0.4, sprintPull: 0.55 },
     gyro: { mode: 'off', sensitivity: 1, adsMult: 0.75, scopeMult: 0.35, verticalMult: 1, deadzone: 1.5, invertX: false, invertY: false },
     aimAssist: { enabled: true, strength: 0.45, innerScale: 1.0, outerScale: 2.5, maxDistance: 45 },
@@ -305,7 +309,7 @@ export function defaultTuning(): Tuning {
     hudSlots: [null, null, null],
     debug: { overlay: false },
     audio: { master: 1, ui: 1, heartbeat: true, ambient: true, tapFeel: true, around: false },
-    input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed', mixedMs: 180 },
+    input: { adsMode: 'tap', crouchMode: 'tap', peekMode: 'mixed', mixedMs: 180, adsDrag: true },
     prefs: { advanced: false },
   };
 }
@@ -328,6 +332,15 @@ export function sameForAll(o: any): void {
   delete o.weapons; delete o.movement;
   if (o.fire && typeof o.fire === 'object') delete o.fire.sprintToFireMs;
   if (typeof kick === 'number') o.weapons = { viewKick: kick };
+}
+
+/**
+ * 2 Jan: snipers got a fire button setting of their own, on as the game comes. Until then one setting was for every gun,
+ * so a button someone picked there stays the one that scopes in. Off was how the game came: nobody chose it.
+ */
+export function carryFire(o: any): void {
+  const f = o?.fire;
+  if (f && typeof f === 'object' && !('scopes' in f) && (f.aims === 'right' || f.aims === 'left')) f.scopes = f.aims;
 }
 
 /** Copy values from src into dst, only for keys dst already has, with matching types. */
@@ -381,6 +394,7 @@ export function loadTuning(): Tuning {
         delete o.weapons;
       }
       carryRender(o);
+      carryFire(o);
       sameForAll(o);
       mergeKnown(t, o);
       if (!(o.rev >= 9)) saveTuningSoon(t);

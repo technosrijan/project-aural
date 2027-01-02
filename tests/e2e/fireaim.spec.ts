@@ -28,22 +28,55 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   });
   const gun = (key: string, mag?: number) => page.evaluate(([k, m]) => (window as any).gun(k, m), [key, mag] as const);
   const play = (...does: (string | number)[]) => page.evaluate((d) => (window as any).play(...d), does);
-  const set = (aims: string, mode = 'tap') => page.evaluate(([a, m]) => { const t = (window as any).__aural.tuning; t.fire.aims = a; t.input.adsMode = m; }, [aims, mode] as const);
+  const set = (aims: string, mode = 'tap', scopes = 'both') => page.evaluate(([a, m, s]) => { const t = (window as any).__aural.tuning; t.fire.aims = a; t.fire.scopes = s; t.input.adsMode = m; }, [aims, mode, scopes] as const);
+  const picked = () => page.evaluate(() => { const f = (window as any).__aural.tuning.fire; return [f.aims, f.scopes]; });
 
-  // as it always was: off by default, and fire is only fire
-  expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('off');
+  // as it comes: snipers scope in, and for every other gun fire is only fire
+  expect(await picked()).toEqual(['off', 'both']);
   await gun('Tempest');
   expect(await play('+ fire', 2)).toMatchObject({ mag: TEMPEST - 1, ads: false });
   await play('- fire', 20);
 
-  // the setting is in Controls
+  // a sniper as it comes, from either button: a quick tap scopes in and the shot goes once the scope has settled
+  for (const b of ['fire', 'fireLeft']) {
+    await gun('Longshot');
+    expect(await play(`+ ${b}`, 2, `- ${b}`, 3)).toMatchObject({ mag: LONGSHOT, ads: true });
+    expect(await page.evaluate(() => (window as any).__aural.sim.you.w.spread)).toBeGreaterThan(0.1);
+    await play(6);
+    expect(await page.evaluate(() => (window as any).__aural.sim.you.w.spread)).toBeLessThan(0.1);
+    expect(await play(40)).toMatchObject({ mag: LONGSHOT - 1, ads: false });
+  }
+  // and it can be called off on its way
+  await gun('Longshot');
+  expect(await play('+ fire', 2, '- fire', 2, '+ ads', '- ads', 40)).toMatchObject({ mag: LONGSHOT, ads: false });
+
+  // the settings are in Controls
   await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); });
   await page.locator('.st-cat[data-cat=controls]').click();
   await page.locator('.settings .st-row[data-id=fire-aims]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/screens/fire-aims-setting.png' });
   await page.locator('.settings .st-row[data-id=fire-aims] button', { hasText: 'Right' }).click();
-  expect(await page.evaluate(() => (window as any).__aural.tuning.fire.aims)).toBe('right');
+  expect(await picked()).toEqual(['right', 'both']);
+  // neither moves the other
+  await page.locator('.settings .st-row[data-id=fire-scopes]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/screens/fire-scopes-setting.png' });
+  await page.locator('.settings .st-row[data-id=fire-scopes] button', { hasText: 'Off' }).click();
+  expect(await picked()).toEqual(['right', 'off']);
+  await page.locator('.settings .st-row[data-id=fire-aims] button', { hasText: 'Left' }).click();
+  expect(await picked()).toEqual(['left', 'off']);
+  await page.locator('.settings .st-row[data-id=fire-aims] button', { hasText: 'Right' }).click();
   await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); a.stepFrames(2); });
+
+  // rifles aim and snipers don't: the press fires a sniper from the hip, and a rifle still aims
+  await gun('Longshot');
+  expect(await play('+ fire', 2)).toMatchObject({ mag: LONGSHOT - 1, ads: false });
+  await play('- fire', 5);
+  // snipers on the left button only
+  await set('off', 'tap', 'left'); await gun('Longshot');
+  expect(await play('+ fireLeft', 20)).toMatchObject({ mag: LONGSHOT, ads: true });
+  await play('+ reload', '- reload', '- fireLeft', 10); await gun('Longshot');
+  expect(await play('+ fire', 2)).toMatchObject({ mag: LONGSHOT - 1, ads: false });
+  await play('- fire', 5); await set('right', 'tap', 'off');
 
   // a rifle: the sights first, then the shots; let go, and they are on their way down in the very next frame
   await gun('Tempest');
@@ -93,6 +126,7 @@ test('fire button aims: the setting, a rifle, a sniper, a shotgun, and the butto
   expect((await play(130)).ads).toBe(true);
   await play('- fire', 40);
 
+  await set('off');
   // a sniper: hold to scope in, let go to shoot; the aim button calls it off, and so does a reload
   await gun('Longshot');
   expect(await play('+ fire', 40)).toMatchObject({ mag: LONGSHOT, ads: true });
