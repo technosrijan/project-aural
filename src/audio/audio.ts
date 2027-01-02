@@ -1,5 +1,7 @@
 import { CATALOG, type ReloadSfx } from '../arsenal/catalog';
 import { EVENT_SFX, type EventSfx } from './eventVoice';
+import { mark } from '../debug/glitchLog';
+import { Keeper } from './keeper';
 import { makeCrack, makeHandling, makeShot, type HandlingSfx } from './gunVoice';
 import { AMBIENCE_HZ, makeImpact, makeRoom, makeStep, makeWhiz, roomLevel, type SurfaceKind } from './worldVoice';
 
@@ -88,31 +90,77 @@ export class Audio {
   }
   sessionType = 'unset';
 
-  unlock(): void {
+  /** keeps it on through whatever cuts it (keeper.ts) */
+  private readonly keeper = new Keeper(() => performance.now(), () => this.ctx, () => document.hidden, (touch) => this.ask(touch), () => this.renew(), mark);
+  /** Once a second, and at every touch (the only time iOS lets sound begin): is it still on? */
+  check(touch: boolean): void { if (touch || !this.resting) this.keeper.check(touch); }
+  /** for the glitch report */
+  report(): object {
+    const c = this.ctx, s = (navigator as any).audioSession;
+    return { state: c?.state ?? 'none', clock: c ? +c.currentTime.toFixed(1) : 0, rate: c?.sampleRate, session: this.sessionType, sessionState: s?.state, resting: this.resting, volume: this.vol, log: this.keeper.lines() };
+  }
+
+  private ask(touch: boolean): void {
+    const c = this.ctx; if (!c) return;
+    try {
+      if (touch) {
+        this.session();
+        // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
+        const src = c.createBufferSource();
+        src.buffer = c.createBuffer(1, 1, c.sampleRate); src.connect(c.destination); src.start();
+      }
+      c.resume().catch(() => undefined);
+    } catch { /* closed: a new one is made at the next touch */ }
+  }
+  private session(): void {
     const nav = navigator as any;
     try {
       if (nav.audioSession) { nav.audioSession.type = 'playback'; this.sessionType = nav.audioSession.type; }
       else this.sessionType = 'not supported';
     } catch { this.sessionType = 'failed'; }
+  }
+
+  /** The old output is beyond waking: a new one, with everything already made for it (buffers belong to no output). */
+  private renew(): void {
+    const old = this.ctx;
+    if (old) { old.onstatechange = null; try { old.close().catch(() => undefined); } catch { /* closed already */ } }
+    this.pending.clear(); this.ambient = null; this.resting = false; this.over = false;
+    this.session();
+    try { if (!this.plug()) return; } catch { return; } // (the phone has none to give just now: the keeper tries again)
+    this.startAmbient(); this.ask(true);
+  }
+
+  private room: AudioBuffer | null = null;
+  /** The output and what every sound runs through on its way there. False: this browser has none. */
+  private plug(): boolean {
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AC) return false;
+    const ctx: AudioContext = this.ctx = new AC({ latencyHint: 'interactive' });
+    ctx.onstatechange = () => { this.keeper.note(ctx.state); this.check(false); };
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.5 * this.vol;
+    // a fast compressor on everything: a spray's shots duck each other instead of piling into
+    // clipping, which keeps every shot punchy
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
+    comp.attack.value = 0.002; comp.release.value = 0.12;
+    this.master.connect(comp); comp.connect(this.ctx.destination); this.out = comp;
+    this.bus = this.ctx.createGain(); this.bus.connect(this.master);
+    // the map's own echo, which shots and hits are sent into
+    this.verb = this.ctx.createConvolver();
+    // (an echo only fits an output of its own rate, and headphones can change that)
+    if (this.room?.sampleRate !== this.ctx.sampleRate) this.room = makeRoom(this.ctx, this.map);
+    this.verb.buffer = this.room;
+    this.verbSend = this.ctx.createGain();
+    this.verbSend.gain.value = 0.34 * roomLevel(this.map);
+    this.verbSend.connect(this.verb); this.verb.connect(this.master);
+    return true;
+  }
+
+  unlock(): void {
+    this.session();
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC({ latencyHint: 'interactive' });
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5 * this.vol;
-      // a fast compressor on everything: a spray's shots duck each other instead of piling into
-      // clipping, which keeps every shot punchy
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
-      comp.attack.value = 0.002; comp.release.value = 0.12;
-      this.master.connect(comp); comp.connect(this.ctx.destination); this.out = comp;
-      this.bus = this.ctx.createGain(); this.bus.connect(this.master);
-      // the map's own echo, which shots and hits are sent into
-      this.verb = this.ctx.createConvolver();
-      this.verb.buffer = makeRoom(this.ctx, this.map);
-      this.verbSend = this.ctx.createGain();
-      this.verbSend.gain.value = 0.34 * roomLevel(this.map);
-      this.verbSend.connect(this.verb); this.verb.connect(this.master);
+      if (!this.plug() || !this.ctx) return;
       // the guns you start with now; the rest a gun at a time in the background
       this.prepareGun(0); this.prepareGun(1);
       this.crackBuf = makeCrack(this.ctx, 77);
@@ -147,15 +195,11 @@ export class Audio {
       this.uiWhoosh = this.makeNoise(this.ctx, 0.45, 0.12, 0.3, 0.2, 13);
       this.heartBuf = this.makeHeart(this.ctx);
     }
-    // a silent one-sample buffer, started inside the gesture, unlocks output on older iOS
-    const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
-    const src = this.ctx.createBufferSource();
-    src.buffer = b; src.connect(this.ctx.destination); src.start();
-    void this.ctx.resume();
+    this.wake(); this.ask(true); this.keeper.asked();
   }
 
   /** Resume after the app comes back from the background. */
-  resume(): void { this.wake(); if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume(); }
+  resume(): void { this.wake(); this.keeper.fresh(); }
 
   /**
    * Nothing to hear for now (a lobby nobody touches, the app put away): what the sounds run through is unplugged, so none
@@ -167,7 +211,8 @@ export class Audio {
 
   private play(buf: AudioBuffer | null, gain: number, pan = 0, rate = 1, at = 0, verb = 0, cut = 0, front = 2): void {
     const c = this.ctx;
-    if (!c || !buf || !this.master || !this.bus) return;
+    // (with the sound cut off nothing is kept for later: all of it would come at once when it is back)
+    if (!c || !buf || !this.master || !this.bus || !this.keeper.on) return;
     this.wake();
     const to = this.over ? this.master : this.bus;
     const s = c.createBufferSource();
@@ -235,15 +280,16 @@ export class Audio {
     try {
       this.worker ??= new Worker(new URL('./gunVoiceWorker.ts', import.meta.url), { type: 'module', name: 'gun-sounds' });
     } catch { this.eventsHere(); setTimeout(() => { if (id >= 0) this.prepareGun(id); this.prepNext(); }, 150); return; }
+    const rate = c.sampleRate;
     const toBuf = (chans: Float32Array[]): AudioBuffer => {
-      const b = c.createBuffer(chans.length, chans[0].length, c.sampleRate);
+      const b = (this.ctx ?? c).createBuffer(chans.length, chans[0].length, rate);
       chans.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
       return b;
     };
     this.worker.onmessage = (e: MessageEvent<{ id: number; near: Float32Array[][]; far: Float32Array[] } | { loop: Float32Array[] } | { event: EventSfx; d: Float32Array[] }>) => {
       if ('event' in e.data) { this.events.set(e.data.event, toBuf(e.data.d)); return; }
       if ('loop' in e.data) {
-        const l = e.data.loop, b = c.createBuffer(2, l[0].length, AMBIENCE_HZ);
+        const l = e.data.loop, b = (this.ctx ?? c).createBuffer(2, l[0].length, AMBIENCE_HZ);
         l.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i));
         this.loop = b; this.startAmbient();
       } else if (!this.gunTakes[e.data.id]) {
@@ -340,7 +386,7 @@ export class Audio {
   /** Footstep at loudness 0..1 (walk is quiet, sprint is loud) on this kind of ground. Four takes, rotated. */
   step(loud: number, kind: SurfaceKind = 0): void {
     const c = this.ctx;
-    if (!c || !this.master || this.stepBufs.length === 0 || loud <= 0) return;
+    if (!c || !this.master || this.stepBufs.length === 0 || loud <= 0 || !this.keeper.on) return;
     const s = c.createBufferSource();
     s.buffer = (this.stepBufs[kind] ?? this.stepBufs[0])[this.stepIdx];
     this.stepIdx = (this.stepIdx + 1) % 4;
