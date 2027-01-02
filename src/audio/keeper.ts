@@ -7,9 +7,9 @@
  */
 export interface Line { readonly state: string; readonly currentTime: number }
 
-/** at least this long between two asks at a touch, whenever it last asked on its own; that is after 1 s, 2 s, 4 s and so on, up to 10 */
-const TOUCH_GAP = 700, LONGEST = 10_000;
-/** how long an ask may take before sounds are dropped instead of waiting: else all of them come at once when it is back */
+/** events closer together than this are one tap, and each of them asks, since browsers differ in which one may start sound. On its own it asks after 1 s, 2 s, 4 s and so on, up to 10 */
+const ONE_TAP = 700, LONGEST = 10_000;
+/** how long sounds may wait for it to start before they are dropped: else all of them come at once when it is back */
 const GRACE = 800;
 
 export class Keeper {
@@ -34,7 +34,7 @@ export class Keeper {
   lines(): string[] { const n = this.now(); return this.story.map((s) => `-${((n - s.at) / 1000).toFixed(1)} s  ${s.what}`); }
 
   /** whether a sound played now would be heard now */
-  get on(): boolean { const l = this.line(); return !!l && this.still < 3 && (l.state === 'running' || (l.state !== 'closed' && this.now() - this.askedAt < GRACE)); }
+  get on(): boolean { const l = this.line(); return !!l && this.still < 3 && (l.state === 'running' || (l.state !== 'closed' && this.now() - (this.offAt || this.askedAt) < GRACE)); }
 
   /** somebody else asked just now (the first tap of all) */
   asked(): void { this.askedAt = this.now(); }
@@ -63,9 +63,12 @@ export class Keeper {
       this.askedAt = t; this.rebuild();
       return;
     }
-    if (stuck || l.state === 'closed' || (touch ? t - this.touchAskedAt < TOUCH_GAP : t - this.askedAt < Math.min(LONGEST, 1000 * 2 ** Math.max(0, this.asks - 1)))) return;
-    this.askedAt = t; this.asks++; if (touch) this.touchAskedAt = t;
-    if (touch && !this.touched++) this.touchedAt = t;
+    if (stuck || l.state === 'closed') return;
+    if (touch) {
+      if (t - this.touchAskedAt >= ONE_TAP) { this.touchAskedAt = t; this.asks++; if (!this.touched++) this.touchedAt = t; }
+    } else if (t - this.askedAt < Math.min(LONGEST, 1000 * 2 ** Math.max(0, this.asks - 1))) return;
+    else this.asks++;
+    this.askedAt = t;
     this.ask(touch);
   }
 }

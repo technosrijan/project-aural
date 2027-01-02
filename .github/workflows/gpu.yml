@@ -7,6 +7,7 @@ permissions:
 jobs:
   gpu:
     runs-on: macos-15
+    strategy: { fail-fast: false, matrix: { v: [OLD, NEW] } }
     timeout-minutes: 35
     env: { AURAL_TEST_PAGE: '1' }
     steps:
@@ -22,8 +23,8 @@ jobs:
           swiftc tap.swift -o /tmp/tap; mkdir -p /tmp/shots
           D=$(xcrun simctl list devices available | grep -E "iPhone 1[56]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" | tail -1
           open -a Simulator --args -CurrentDeviceUDID "$D"; sleep 20; xcrun simctl openurl "$D" https://example.com/ || true; sleep 25
-          node tools-sim.mjs "$D"
+          node tools-sim.mjs "$D" ${{ matrix.v }}
       - if: always()
         run: |
-          cd /tmp/shots; git init -q -b ci-shots-gpu-sound; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm shots && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-shots-gpu-sound
+          cd /tmp/shots; git init -q -b ci-shots-gpu-sound-${{ matrix.v }}; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm shots && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-shots-gpu-sound-${{ matrix.v }}
