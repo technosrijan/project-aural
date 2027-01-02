@@ -74,6 +74,6 @@ test('aim button swipe: turns the view in every mode, a tap leaves it alone, and
   await row.locator('.st-switch').click();
   expect(await page.evaluate(() => (window as any).__aural.tuning.input.adsDrag)).toBe(false);
   await page.evaluate(() => { const a = (window as any).__aural; a.controls.onAction('settings'); a.stepFrames(3); });
-  expect(await finger('ads', -72, 30, 400)).toMatchObject({ down: true, after: false, yaw: 0, pitch: 0 });
+  expect(await finger('ads', -72, 30, 400)).toMatchObject({ down: true, after: false, looks: 0 });
   expect(errors).toEqual([]);
 });
