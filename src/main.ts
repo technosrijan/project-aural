@@ -11,7 +11,7 @@ import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
   BTN_CROUCH, BTN_LEAN_L, BTN_LEAN_R, CROUCH_DROP,
   Ev, EVF_HEAD, EVF_KILL, EVF_WORLD, EVF_SHIELD, EVF_SELL, EVF_PELLET, EVF_CONFIRM, DUMMY_BASE, PICK_AMMO, PICK_SWAP, Team, Actor, SQUAD_PLAN } from './sim/sim';
-import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, type Item, type MatchKind, type MatchRules } from './sim/match';
+import { ChargeState, EndReason, ITEM_OF_GUN, Phase, READY, gunOf, hasCharge, isFfaKind, isRoundMode, type Item, RULES_DEFAULTS, type MatchKind, type MatchRules } from './sim/match';
 import { MODE_INFO, DUEL_CARDS, LOADOUT_CARDS, matchName, setupMode, type ModeId } from './sim/modes';
 import { ArenaFence } from './render/arenaFence';
 import { ModeUi } from './ui/modeUi';
@@ -72,7 +72,7 @@ import { clearIntro, showIntro } from './ui/intro';
 import type { ScoreRow } from './ui/scoreboard';
 import { AGENTS } from './render/agentDefs';
 import { base, showing } from './ui/screen';
-import { loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
+import { GUNS, loadChoice, rotateOverlay, suppressGestures, type MenuChoice, type MenuHooks, type ModeKind } from './platform/shell';
 import { acrossFor, AHEAD, backFor, EYE, LINEUP, STAGE_LENS, TILT } from './render/lineup';
 import { LobbyShadow } from './render/lobbyShadow';
 import { closeLobby, lobbyFrost, lobbyGun, lobbyGunRect, lobbyPlates, lobbyTab, setParty, startScreen } from './ui/lobby';
@@ -781,7 +781,7 @@ async function startLab(): Promise<void> {
     bench.restore(sim);
     const r = { check: 1, build: __BUILD_ID__, map: MAP.id, backing: `${gfx.width}x${gfx.height}`, gpu: gfx.gpuName, ...picked(Math.round(auto.refresh / labEvery())), standalone: isStandalone,
       msInRange: '<15.5 | 15.5-18.5 | 18.5-21.5 | 21.5-25.5 | 25.5-34.5 | over', parts };
-    (window as any).__aural.lab = r;
+    if (__TESTING__) dev.lab = r;
     const n = parts[0] as { avgFps: number; missed: number; frames: number };
     showFigures('Full performance check', `<p>With everything drawn: ${n.avgFps.toFixed(1)} frames a second on average, aiming for ${r.aimFps}, and ${n.missed} of ${n.frames + n.missed} never came. Copy the figures and send them on.</p>`, r);
   });
@@ -818,7 +818,7 @@ function finishBench(): void {
     dynamicResolution: gfx.look.dynamicResolution,
     warmMs: Math.round(lastWarmMs),
   };
-  (window as any).__aural.bench = result;
+  if (__TESTING__) dev.bench = result;
   showFigures('Benchmark result', runSummary({ ...result, sharpness: result.avgRenderScale }), result);
 }
 
@@ -1866,8 +1866,8 @@ function hostNetMatch(cfg: HostStartConfig): void {
   enterPlay();
   clearPlay();
   enemyAgents.seed = allyAgents.seed = Math.floor(Math.random() * AGENTS.length);
-  const m = tuning.match;
-  const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: m.buyS, roundS: m.roundS });
+  // (with friends the clock is the game's own, not one host's)
+  const setup = setupMode(cfg.mode, { size: cfg.size, length: cfg.length, primary: choice.primary, buyS: RULES_DEFAULTS.buyS, roundS: RULES_DEFAULTS.roundS });
   const mine = cfg.humans.filter((h) => h.squad === 0).length, theirs = cfg.humans.length - mine;
   let allies = setup.allies, bots = setup.bots;
   if (isFfaKind(setup.kind)) bots = Math.max(0, bots - cfg.humans.length);
@@ -1892,7 +1892,8 @@ function begin(c: MenuChoice): void {
   warmPlay();
 }
 
-(window as any).__aural = {
+/** the game's insides, for the browser tests. What goes live keeps them to itself: with them anyone could change the guns */
+const dev: any = {
   drawSystem, gpuState: () => ({ on: !!gfx.gpu, busy: gpuBusy, why: engine.why, ready: engineReady, lean: gfx.lean, holding, changed }), log: () => lines(),
   sim, controls, hud, tuning, stats, gfx, auto, lookAs, autoRuns: (v: boolean) => { autoOn = v; }, bench: null, ready: true, startBench, pxPerCm: () => pxPerCm(tuning),
   bakeMs: () => bakeMs, lightOk: () => lightState.ok,
@@ -1939,6 +1940,7 @@ function begin(c: MenuChoice): void {
     return { enemies: foeView().visibleCount, allies: allyViewNow().visibleCount, agents: agentsReady };
   },
 };
+if (__TESTING__) (window as any).__aural = dev;
 
 void firstEngine();
 requestAnimationFrame(frame);
@@ -1959,7 +1961,7 @@ if (params.get('bench') === 'lab') {
   c.kind = params.get('autostart') === 'match' ? (mode && ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder'].includes(mode) ? mode : 'strike') : 'practice';
   if (params.has('size')) c.size = Math.max(1, Math.min(5, Number(params.get('size')) || 5));
   if (c.kind === 'duel') c.duelSize = c.size <= 1 ? 1 : 2;
-  if (params.has('gun')) c.primary = Number(params.get('gun')) || 0;
+  if (GUNS.some((g) => g.id === Number(params.get('gun')))) c.primary = Number(params.get('gun'));
   if (params.get('len') === 'full' || params.get('len') === 'quick') c.length = params.get('len') as 'quick' | 'full';
   begin(c);
 } else if (params.get('join')) {

@@ -1,7 +1,6 @@
-import { CATALOG } from '../arsenal/catalog';
 import { backUp, hereCard, lastBackup, openRestore } from './saveUi';
 import { QUALITY, type QualityName, qualityOf } from '../game/graphics';
-import { carryAmmo, carryRender, defaultTuning, mergeKnown, saveTuningSoon, type Tuning } from '../config/tuning';
+import { defaultTuning, saveTuningSoon, type Tuning } from '../config/tuning';
 
 /**
  * The settings screen. One source of truth: every control reads and writes the shared
@@ -9,8 +8,8 @@ import { carryAmmo, carryRender, defaultTuning, mergeKnown, saveTuningSoon, type
  * to this phone. What it adds is the player-facing layer on top:
  *
  *  - Standard view: plain words, presets and a handful of controls per category.
- *  - Advanced view: the same categories plus the granular numbers under them, and a
- *    Developer page (gun and movement tuning, data export) that players never need.
+ *  - Advanced view: the same categories plus the granular numbers under them. All of them are about how the game feels
+ *    to you: guns and movement are the same for everyone, and nothing here may change them.
  *  - Everything applies at once, graphics too. Graphics that take the page down within
  *    seconds are not tried again at the next start (main.ts).
  *  - A mark on every changed setting and a count per category, a reset per category and
@@ -79,7 +78,7 @@ interface Action extends Base { kind: 'action'; button: string; run: () => void 
 interface Head { kind: 'head'; id: string; label: string; adv?: boolean; when?: () => boolean; paths: string[] }
 interface Custom extends Base { kind: 'custom'; build: () => HTMLElement }
 type Row = Slider | Toggle | Seg | Action | Head | Custom;
-interface Category { id: string; name: string; blurb: string; icon: string; rows: Row[]; adv?: boolean }
+interface Category { id: string; name: string; blurb: string; icon: string; rows: Row[] }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const PRESS_OPTS = [{ v: 'tap', label: 'Tap' }, { v: 'hold', label: 'Hold' }, { v: 'mixed', label: 'Mixed' }];
@@ -98,7 +97,6 @@ const ICON: Record<string, string> = {
   interface: '<circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>',
   performance: '<path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/>',
   save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
-  developer: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
 };
 
 export class SettingsScreen {
@@ -132,7 +130,6 @@ export class SettingsScreen {
     el.querySelectorAll<HTMLButtonElement>('.st-mode button').forEach((b) => b.addEventListener('click', () => {
       this.t.prefs.advanced = b.dataset.m === 'adv';
       saveTuningSoon(this.t);
-      if (!this.t.prefs.advanced && this.catDef().adv) this.cat = 'gameplay';
       this.hooks.sound('select');
       this.render();
     }));
@@ -174,14 +171,13 @@ export class SettingsScreen {
   private visible(row: Row): boolean { return (!row.adv || this.t.prefs.advanced) && (!row.when || row.when()); }
   private catDef(): Category { return this.cats.find((c) => c.id === this.cat) ?? this.cats[0]; }
 
-  /** Anything out of range or of the wrong kind (old saves, a bad import) goes back to its default. */
+  /** Anything out of range or of the wrong kind (an old save, or one edited by hand) goes back to its default. */
   private sanitize(): void {
     for (const c of this.cats) for (const r of c.rows) {
       if (r.kind === 'slider') {
         const p = r.paths[0], v = getP(this.t, p);
         if (typeof v !== 'number' || !Number.isFinite(v)) setP(this.t, p, getP(this.def, p));
-        // gun and movement numbers can lawfully sit outside the sliders' ranges: never clamp those
-        else if (!c.adv) setP(this.t, p, Math.min(r.max, Math.max(r.min, v)));
+        else setP(this.t, p, Math.min(r.max, Math.max(r.min, v)));
       } else if (r.kind === 'seg' && !r.get && r.paths.length === 1) {
         const p = r.paths[0];
         if (!r.options.some((o) => o.v === getP(this.t, p))) setP(this.t, p, getP(this.def, p));
@@ -228,7 +224,6 @@ export class SettingsScreen {
     (this.el.querySelector('.st-leave') as HTMLElement).style.display = this.hooks.playing() ? '' : 'none';
     this.rail.innerHTML = '';
     for (const c of this.cats) {
-      if (c.adv && !adv) continue;
       const b = document.createElement('button');
       b.className = 'st-cat' + (c.id === this.cat ? ' on' : '');
       b.dataset.cat = c.id;
@@ -412,10 +407,6 @@ export class SettingsScreen {
     const render = () => h.renderChanged();
     const audio = () => h.audioChanged();
     const sens = (v: number) => v.toFixed(v < 10 ? 1 : 0);
-    const io = document.createElement('textarea');
-    io.className = 'st-io';
-    io.placeholder = 'Exported settings appear here. Paste settings here and press Import.';
-
     const cats: Category[] = [
       {
         id: 'gameplay', name: 'Gameplay', icon: 'gameplay', blurb: 'Bots, practice and what the game tells you about your shots.',
@@ -429,10 +420,10 @@ export class SettingsScreen {
           { kind: 'toggle', id: 'dmg', label: 'Damage numbers', desc: 'Show how much damage each hit did, next to the target.', paths: ['game.damageNumbers'] },
           { kind: 'toggle', id: 'spread', label: 'Spread circle', desc: 'A ring around the crosshair showing where your next shot can land.', paths: ['game.spreadCircle'] },
           { kind: 'head', id: 'g-adv', label: 'Match rules and recoil', adv: true, paths: [] },
-          { kind: 'slider', id: 'buy', adv: true, label: 'Buy phase', desc: 'Seconds to shop at the start of each round in round-based modes.', paths: ['match.buyS'], min: 5, max: 40, step: 1, fmt: (v) => `${v} s` },
-          { kind: 'slider', id: 'round', adv: true, label: 'Round time', desc: 'The round clock in round-based modes.', paths: ['match.roundS'], min: 30, max: 180, step: 5, fmt: (v) => `${v} s` },
-          { kind: 'slider', id: 'respawn-you', adv: true, label: 'Your respawn time', desc: 'In practice and deathmatch.', paths: ['game.respawnS'], min: 1, max: 10, step: 1, fmt: (v) => `${v} s` },
-          { kind: 'slider', id: 'respawn-bots', adv: true, label: 'Bot respawn time', desc: 'In practice and deathmatch.', paths: ['bots.respawnS'], min: 1, max: 20, step: 1, fmt: (v) => `${v} s` },
+          { kind: 'slider', id: 'buy', adv: true, label: 'Buy phase', desc: 'Seconds to shop at the start of each round of Strike. With friends it is always 20.', paths: ['match.buyS'], min: 5, max: 40, step: 1, fmt: (v) => `${v} s` },
+          { kind: 'slider', id: 'round', adv: true, label: 'Round time', desc: 'The round clock in Strike. With friends it is always 100 seconds.', paths: ['match.roundS'], min: 30, max: 180, step: 5, fmt: (v) => `${v} s` },
+          { kind: 'slider', id: 'respawn-you', adv: true, label: 'Your respawn time', desc: 'On the practice range.', paths: ['game.respawnS'], min: 1, max: 10, step: 1, fmt: (v) => `${v} s` },
+          { kind: 'slider', id: 'respawn-bots', adv: true, label: 'Bot respawn time', desc: 'On the practice range.', paths: ['bots.respawnS'], min: 1, max: 20, step: 1, fmt: (v) => `${v} s` },
           { kind: 'slider', id: 'viewkick', adv: true, label: 'View follows recoil', desc: 'At 100% the view climbs with the bullets, so the crosshair shows where they go. Lower keeps the view steadier, and the bullets climb away from the crosshair.', paths: ['weapons.viewKick'], min: 0, max: 1.5, step: 0.05, fmt: pct },
         ],
       },
@@ -558,54 +549,6 @@ export class SettingsScreen {
           { kind: 'custom', id: 'save-now', label: '', paths: [], build: () => { const d = document.createElement('div'); d.className = 'sv-card sv-now'; d.innerHTML = hereCard(); return d; } },
           { kind: 'action', id: 'back-up', label: 'Back up', desc: 'Puts your level, challenges, settings, buttons, guns and finishes in one save file. Choose Save to Files to keep it in iCloud Drive or on this phone.', button: 'Back up', paths: [], status: () => this.backedUp || lastBackup(), run: async () => { this.backedUp = await backUp(); } },
           { kind: 'action', id: 'restore', label: 'Restore', desc: 'Opens a save file and shows what’s in it before anything changes.', button: 'Restore', paths: [], run: () => openRestore((k) => h.sound(k)) },
-        ],
-      },
-      {
-        id: 'developer', name: 'Developer', icon: 'developer', adv: true, blurb: 'Gun and movement tuning, and moving settings between devices. These change how the game plays, not just how it feels to you.',
-        rows: [
-          { kind: 'head', id: 'd-data', label: 'Settings data', paths: [] },
-          { kind: 'custom', id: 'io', label: 'Export or import', desc: 'Copy every setting as text, or paste text from another device.', paths: [], build: () => {
-            const box = document.createElement('div');
-            box.className = 'st-c st-iobox';
-            box.appendChild(io);
-            const btns = document.createElement('div');
-            btns.className = 'st-iobtns';
-            btns.innerHTML = '<button class="st-btn" data-a="exp">Export and copy</button><button class="st-btn" data-a="imp">Import</button>';
-            btns.querySelector('[data-a=exp]')!.addEventListener('click', async () => {
-              io.value = JSON.stringify(t, null, 1);
-              try { await navigator.clipboard.writeText(io.value); io.placeholder = 'Copied.'; } catch { /* the text is in the box */ }
-              io.select();
-            });
-            btns.querySelector('[data-a=imp]')!.addEventListener('click', () => {
-              try {
-                const o = JSON.parse(io.value); carryRender(o); carryAmmo(o); mergeKnown(t, o); this.sanitize(); saveTuningSoon(t);
-                h.layoutChanged(); h.renderChanged(); h.audioChanged(); h.setOverlay(t.debug.overlay);
-                io.value = 'Imported.'; this.render();
-              } catch (e) { io.value = 'Could not read that: ' + (e as Error).message; }
-            });
-            box.appendChild(btns);
-            return box;
-          } },
-          { kind: 'head', id: 'd-move', label: 'Movement', paths: [] },
-          ...([
-            ['walkSpeed', 'Walk speed', 1, 6, 0.05, 'm/s'], ['runSpeed', 'Run speed', 2, 9, 0.05, 'm/s'], ['sprintSpeed', 'Sprint speed', 3, 10, 0.05, 'm/s'],
-            ['walkZone', 'Walk below stick push', 0.1, 0.9, 0.01, ''], ['groundAccel', 'Acceleration', 5, 120, 1, 'm/s²'], ['groundDecel', 'Stopping', 5, 120, 1, 'm/s²'],
-            ['airAccel', 'Air control', 0, 10, 0.1, ''], ['gravity', 'Gravity', 5, 40, 0.5, 'm/s²'], ['jumpSpeed', 'Jump speed', 2, 10, 0.05, 'm/s'],
-            ['stepHeight', 'Step height', 0, 0.5, 0.01, 'm'], ['maxSlopeDeg', 'Steepest walkable slope', 20, 60, 1, '°'], ['accurateBelow', 'Accurate below', 0, 3, 0.05, 'm/s'],
-          ] as [string, string, number, number, number, string][]).map(([k, label, min, max, step, u]): Slider => ({ kind: 'slider', id: 'mv-' + k, label, paths: ['movement.' + k], min, max, step, fmt: (v) => `${+v.toFixed(2)}${u ? ' ' + u : ''}` })),
-          { kind: 'slider', id: 'stf', label: 'Sprint to fire delay', desc: 'How long after a sprint before the gun can fire.', paths: ['fire.sprintToFireMs'], min: 0, max: 500, step: 5, fmt: (v) => `${v} ms` },
-          ...CATALOG.flatMap((spec): Row[] => [
-            { kind: 'head', id: 'w-' + spec.key, label: spec.name, paths: [] },
-            ...([
-              ['rpm', 'Fire rate', 60, 1200, 10, 'rpm'], ['damage', 'Body damage', 5, 150, 1, ''], ['headMult', 'Head multiplier', 1, 6, 0.1, '×'], ['legMult', 'Legs multiplier', 0.3, 1, 0.05, '×'],
-              ['mag', 'Magazine', 1, 60, 1, ''], ['reloadMs', 'Reload', 300, 4000, 50, 'ms'], ['equipMs', 'Draw', 100, 1500, 25, 'ms'],
-              ['baseSpread', 'First-shot spread', 0, 2, 0.01, '°'], ['moveSpread', 'Running spread', 0, 12, 0.1, '°'], ['airSpread', 'Jumping spread', 0, 20, 0.1, '°'],
-              ['bloomPerShot', 'Spread per shot', 0, 2, 0.01, '°'], ['bloomMax', 'Most added spread', 0, 8, 0.1, '°'], ['recoilScale', 'Recoil size', 0, 2, 0.05, '×'],
-              ['recoilRecovery', 'Recoil recovery', 1, 20, 0.5, ''], ['adsSpreadMult', 'Aimed spread', 0.2, 1, 0.05, '×'], ['adsRecoilMult', 'Aimed recoil', 0.2, 1, 0.05, '×'],
-            ] as [string, string, number, number, number, string][])
-              .filter(([k]) => typeof (t.weapons as any)[spec.key]?.[k] === 'number' && !(k === 'reloadMs' && spec.shells))
-              .map(([k, label, min, max, step, u]): Slider => ({ kind: 'slider', id: `w-${spec.key}-${k}`, label, paths: [`weapons.${spec.key}.${k}`], min, max: Math.max(max, Math.ceil((t.weapons as any)[spec.key][k] * 1.25)), step, fmt: (v) => `${+v.toFixed(2)}${u ? ' ' + u : ''}` })),
-          ]),
         ],
       },
     ];

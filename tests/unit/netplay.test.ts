@@ -55,6 +55,11 @@ function pair(delayTicks: number, loss = 0, kind: 'tdm' | 'ffa' | 'strike' = 'td
 }
 
 describe('multiplayer netcode', () => {
+  it('plays with the game\'s own guns and movement on both phones, whatever one of them holds', () => {
+    const { host, guest } = pair(3), came = new Sim(defaultTuning(), undefined, 1, MAPS[0]);
+    for (const s of [host, guest]) { s.tuning.weapons.rifle.rpm = 1200; s.tuning.movement.runSpeed = 12; }
+    for (const s of [host, guest]) { expect(s.gunDef(0)).toEqual(came.gunDef(0)); expect(s.move).toEqual(came.move); }
+  });
   it('turns the roster so the guest is actor 0 and on squad 0', () => {
     const { guest } = pair(3);
     expect(guest.actors.length).toBe(2);

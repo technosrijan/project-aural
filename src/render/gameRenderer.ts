@@ -502,10 +502,10 @@ export class GameRenderer {
     for (let i = undo.length - 1; i >= 0; i--) undo[i]();
   }
 
-  /** Draws what was last drawn until it comes evenly, with nothing left for the chip to catch up on. The player doesn't see these. */
+  /** Draws what was last drawn until it comes evenly, with nothing left for the chip to catch up on, or for two seconds on a phone that never gets there. The player doesn't see these. */
   async settle(): Promise<void> {
-    await this.timePicture(2);
-    for (let i = 0, good = 0, was = performance.now(); i < 90 && good < 8 && !this.dark; i++) {
+    await this.timePicture(1);
+    for (let good = 0, was = performance.now(), end = was + 2000; was < end && good < 8 && !this.dark;) {
       await new Promise<void>((r) => { const late = setTimeout(r, 200); requestAnimationFrame(() => { clearTimeout(late); r(); }); });
       const now = performance.now(); good = now - was < 30 ? good + 1 : 0; was = now; this.render(this.lastOverlay);
     }

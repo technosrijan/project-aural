@@ -32,7 +32,7 @@ for (const map of ['hanabi', 'cayo', 'jantar']) test(`WebGPU: a match on ${map} 
   const bad: string[] = []; page.on('pageerror', (e) => bad.push(e.message));
   await pretend(page, 'works');
   await page.goto(`./?map=${map}&autostart=match&mode=strike`);
-  await expect.poll(async () => { const s = await state(page).catch(() => null); return s && (s.on || s.why); }, { timeout: 120_000 }).toBe(true);
+  await expect.poll(async () => { const s = await state(page).catch(() => null); return s && s.ready && (s.on || s.why); }, { timeout: 120_000 }).toBe(true);
   expect(await state(page)).toMatchObject({ on: true, lean: true, why: '', drawn: 'WebGPU', canvas: 1 });
   // a fight, a smoke, the lobby and back
   await page.evaluate(() => { const a = (window as any).__aural, p = a.sim.you.s; a.controls.fireHeld = true; a.sim.smokes.cast(1, a.sim.tick, p.pos.x, p.pos.y + 1.5, p.pos.z, p.pos.x, p.pos.y, p.pos.z - 5); a.stepFrames(30); a.controls.fireHeld = false; a.gfx.forceScale = 0.7; a.stepFrames(2); a.gfx.forceScale = 0; a.menu(); a.stepFrames(3); });
