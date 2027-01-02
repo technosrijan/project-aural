@@ -3,7 +3,7 @@ import { isAndroid, safeRect } from './device';
 /**
  * Android shows its status bar over a game unless the page asks for the whole screen. It is asked for here, on a tap,
  * because the browser only allows it then. An installed Aural already gets it from its manifest (display_override in
- * vite.config.ts), and that is the better one: it comes back by itself after another app. But the bar can also stay there,
+ * public/manifest.webmanifest), and that is the better one: it comes back by itself after another app. But the bar can also stay there,
  * a pale strip until someone swipes it away, while the page is still told that it has the whole screen (seen on a phone,
  * 28 Dec). So an installed game measures, and asks only when something is really taking room. Leaving full screen (the
  * back gesture does) just means the next tap asks again. iPhones never come here: Safari has no such call there, and their

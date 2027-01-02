@@ -5,7 +5,7 @@ import { MAP } from './sim/map';
 import './style.css';
 import './ui/theme.css';
 import { Color, Vector3 } from 'three';
-import { keepOffline, offlineState } from './platform/offline';
+import { offlineState, updater } from './platform/offline';
 import { loadTuning, mergeKnown, saveTuningSoon } from './config/tuning';
 import {
   Sim, TICK_DT, BTN_ACT, BTN_ADS, BTN_FIRE, BTN_JUMP, BTN_SPRINT, BTN_WALK, BTN_RELOAD, BTN_SWAP, BTN_ABILITY, EYE_HEIGHT, TICK_RATE,
@@ -81,16 +81,19 @@ import { profile, recordMatch } from './ui/profile';
 import type { Held, HostStartConfig, NetController } from './net/controller';
 import type { FriendsScreen } from './net/lobbyUi';
 
-// a newer version waits for the lobby: it never starts the page again under a match or a friend's room
-const offline = keepOffline(() => base() === 'lobby' && !net && !!boot?.finished && !hud.editing && !panel.open);
+// A newer version is asked about before the game begins (src/platform/update.ts). One that comes up later waits for the lobby:
+// never under a match or in a friend's room, unless it is the very thing that keeps you out of that room
+const offDoor = () => net?.role === 'guest' && !net.admitted && net.step === 'version';
+if (updater) { updater.free = () => !hud.editing && !panel.open && !needsFirstRun() && (offDoor() || (base() === 'lobby' && !net)); updater.restart = () => startAgain(); }
 // where earlier versions kept what they had saved of each map: the whole game is saved together now (vite.config.ts)
 for (const old of ['aural-sharp', 'aural-sharp-v', 'aural-maps', 'aural-light']) void globalThis.caches?.delete(old).catch(() => false);
 
-watchTrouble(() => !!(window as unknown as { __boot?: Boot }).__boot?.finished, () => {
-  // a guest finds the way back into the friend's room
+/** a guest finds the way back into the friend's room */
+function startAgain(): void {
   const u = new URL(location.href); if (net?.role === 'guest') { u.searchParams.set('map', MAP.id); u.searchParams.set('join', net.code); }
   location.replace(u.toString());
-});
+}
+watchTrouble(() => !!(window as unknown as { __boot?: Boot }).__boot?.finished, startAgain);
 
 const params = new URLSearchParams(location.search);
 const tuning = loadTuning();
@@ -160,7 +163,7 @@ bootStep();
 // the notice after a restore waits until the loading screen has gone: a slow phone would miss it behind that
 // (and it stays until the engine is ready: nobody sees one picture go and another come)
 let engineReady = !chip, bootAsked = false, lobbyAfter = 0;
-const bootDone = () => { if (!engineReady) { bootAsked = true; return; } if (boot && !boot.finished) lobbyAfter = Math.round(performance.now()); boot?.done(() => { welcomeBack(); offline.loaded(); }); };
+const bootDone = () => { if (!engineReady) { bootAsked = true; return; } if (boot && !boot.finished) lobbyAfter = Math.round(performance.now()); boot?.done(() => { welcomeBack(); updater?.loaded(); }); };
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
@@ -1778,6 +1781,7 @@ const platePts: ({ x: number; y: number } | null)[] = LINEUP.map(() => null);
 let net: NetController | null = null;
 let friends: FriendsScreen | null = null;
 let netReport: (() => object | null) | null = null;
+let lookedFor: NetController | null = null;
 
 async function openFriends(join?: string): Promise<void> {
   audio.unlock();
@@ -1807,6 +1811,8 @@ async function openFriends(join?: string): Promise<void> {
       agent: () => profile().agent,
       held: heldNow,
       party: (n) => {
+        // the host has another version: if this phone is the one behind, it gets to update here and comes back to the room
+        if (n?.role === 'guest' && n.step === 'version' && lookedFor !== n) { lookedFor = n; updater?.look(); }
         const others = n && n.linked ? n.state.players.filter((q) => q.id !== n.myId) : [];
         menuFriends.length = menuFriendGuns.length = 0;
         // your own side stands with you; in a match of everyone for themselves, whoever came first
@@ -1979,7 +1985,10 @@ if (params.get('bench') === 'lab') {
   begin(c);
 } else if (params.get('join')) {
   // a friend's link or QR: straight to their room
-  void openFriends(params.get('join')!);
+  // (after the word on a newer version: with an older one the host would only turn them away)
+  showing('friends', true);
+  const enter = () => void openFriends(params.get('join')!);
+  if (!updater || updater.clear) enter(); else void updater.ready.then(enter);
 } else {
   startScreen(begin, menuHooks);
 }

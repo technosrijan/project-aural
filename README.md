@@ -19,7 +19,7 @@ Live build: https://technosrijan.github.io/project-aural/
 3. The first time, leave it open in the lobby with internet for a minute: the whole game (about 15 MB, every map) is saved on the phone, and from then on it opens and plays against bots with no internet. Settings, Performance says when it is ready. iPhones keep a Home Screen app's storage apart from Safari's, so open it from the icon.
 4. Hold the phone sideways and tap Play.
 
-A new version loads by itself the next time you open the game. For a match with friends, everyone needs the same version: close and open it once on each phone first.
+Each time the game opens it asks whether there is a newer version, and if there is, it asks you to update before you play. With no internet, or no answer within three seconds, you play the version you have. An app you come back to asks again in the lobby, never under a match or in a friend's room.
 
 ## Controls
 
@@ -87,7 +87,7 @@ A failing test on a `ci/` branch doesn't fail its run, because every failed run 
 - `src/audio` every sound, made in code
 - `src/net` matches with friends: the host's phone runs the match, the others predict their own moves. Whatever another phone sends goes through `clean.ts` before the game believes it
 - `src/arsenal` the guns' numbers and looks
-- `src/platform/offline.ts` and `vite.config.ts` the copy of the game a phone keeps; `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved
+- `src/platform/update.ts` the copy of the game a phone keeps, and the question before a newer one (see below); `public/sw.js` hands that copy out. `tests/e2e/offline.spec.ts` starts every map with the server gone, and fails if a file of the build isn't saved; `tests/e2e/update.spec.ts` updates from one version to the next, on good lines and bad ones
 - `src/game` graphics and frame rate for the phone, even frame pacing, camera feel, aim help, the benchmark and the performance check
 - `src/platform`, `src/debug` iPhone specifics, frame timing, performance overlay. `src/platform/trouble.ts` is what a player sees when something goes wrong: nothing for one error, a card with "Start again" when the game can't go on
 - `scripts` what is made ahead of time: guns (Blender), agents, textures, skies, light; and `licences.ts`, the text behind Settings, Interface, "Credits and licences"
@@ -101,6 +101,12 @@ After changing a map or anything that builds one, bake its light again: `node sc
 How each gun reloads is told in `src/arsenal/reloads.ts`: where the gun, both hands and each moving part are at each moment, and which sound belongs to which movement. `src/render/reloadPlay.ts` plays it, with a glove whose fingers close on whatever they hold (`src/render/handPose.ts`) and a forearm that follows the hand, so no wrist bends further than one can (`src/render/forearm.ts`); `tests/unit/reloadArms.test.ts` measures that in every frame of every reload, and `tests/unit/reloadTouch.test.ts` that nothing opens, drops or slams shut without a cause and that no arm runs through a magazine or the other arm. Its pieces come from `scripts/guns/reload.py`. A reload always takes as long as the gun's numbers say. The Bulwark takes its shells one at a time (`src/arsenal/shells.ts`): each counts as it goes in, and the trigger ends the reload with what is loaded.
 
 An agent is sculpted in code (`scripts/agents/<name>.cpp`, from the shared kit in `street.hpp` and `hard.hpp`): `suit.sh <name>` builds it at three levels of detail, `suitview.py` shows it holding any gun, and `ship.py <name>` puts it in the game. The lobby's full figure is a file of its own, fetched only for whoever stands there. Arms and head are bent round whatever gun an agent holds while the game runs (`hold` in `src/render/agents.ts`); the hands are closed on each gun ahead of time (`grasps.sh`, then `grips.py`), once per build, slim and broad, so a new gun needs that run and no new animation. The four agents before these (Vesper, Kite, Bramble and Lumen) are in the history up to commit 9b09ce4.
+
+## A new version
+
+Every build writes `version.json` (`scripts/version.ts`): when it was built, and a fingerprint of each file. The page carries its own time and the code that compares the two, `src/platform/update.ts`, which `vite.config.ts` puts straight into `index.html`. So it runs before the game's own code arrives, and a release whose code is broken can still be replaced. The later build is the newer one: to go back, push the older code again and every phone updates to it.
+
+The files that changed come down six at a time, each checked against its fingerprint, and only when the last one is in does the phone switch over. `public/sw.js` has no list of its own and should hardly ever change. Every push to `main` is a new version that players are asked to take, whatever it changes, so put small things together.
 
 ## The icon and the loading screen
 

@@ -1917,7 +1917,8 @@ test('the start screen switches maps', async ({ page }) => {
   await page.locator('.lb-done').click();
   await page.locator('.start-screen .play').click();
   await page.waitForFunction(() => (window as any).__aural.sim.match !== null);
-  expect(errors).toEqual([]);
+  // (each map opens the page again, which cuts off what was being saved for offline play; WebKit words that as an access control error)
+  expect(errors.filter((e) => !/access control checks/.test(e))).toEqual([]);
 });
 
 test('strike 5 v 5: plant the charge, it shows and the clock turns into the fuse', async ({ page }) => {
