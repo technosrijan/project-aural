@@ -37,7 +37,7 @@ async function uploadSlowly(renderer: WebGLRenderer, levels: Uint8Array[], size:
   const nextFrame = () => new Promise((r) => (how.rush ? setTimeout(r, 0) : requestAnimationFrame(r)));
   const bound = (work: () => void) => {
     // three keeps its own record of what is bound, and may have left these set for a picture of its own
-    renderer.state.bindTexture(kind, made);
+    renderer.state.bindTexture(kind, made!);
     const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL), align = gl.getParameter(gl.UNPACK_ALIGNMENT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     work();
