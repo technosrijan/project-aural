@@ -761,22 +761,30 @@ export function buildWorldMesh(renderer: WebGLRenderer, anisotropy = 4, beside?:
   u.uShTexel.value = 1 / shadow.size;
   u.uShBias.value = 0.04 / (cam.far - cam.near);
   u.uShadowOn.value = 1;
+  // everything casts one, also what tick() has left out as too small to see from where the camera happens to be, and the
+  // leaves as they hang without wind: the shadows are the same at every start, whichever engine draws them
+  const allThere = (draw: () => void) => {
+    const was = [...fine, ...coarse].map((m) => [m, m.visible, m.geometry.drawRange.count] as const), t = foliage.uTime.value;
+    for (const [m] of was) { m.visible = true; m.geometry.setDrawRange(0, Infinity); } foliage.uTime.value = 0;
+    try { draw(); } finally { for (const [m, v, n] of was) { m.visible = v; m.geometry.setDrawRange(0, n); } foliage.uTime.value = t; }
+  };
   // uniforms must be set first: the leaf depth pass reads uShadowM
   const drawShadow = () => {
     if (alone) return; // (WebGPU draws them itself: shade())
-    try { shadow.render(renderer, world, foliage); }
+    try { allThere(() => shadow.render(renderer, world, foliage)); }
     catch (e) { console.error('sun shadow', e); u.uShadowOn.value = 0; }
   };
   drawShadow();
 
   const baked = lightUp(S, g, gi, lightFile);
-  const shade: WorldMesh['shade'] = (by) => { if (alone) shadow.render((scene, camera, first) => by(shadow.target, scene, camera, first), world, foliage); };
+  const shade: WorldMesh['shade'] = (by) => { if (alone) allThere(() => shadow.render((scene, camera, first) => by(shadow.target, scene, camera, first), world, foliage)); };
   const forWebGL = async () => {
     if (!alone) return;
     alone = false; const mine = ++turn;
     const hi = sharpAsked ? loadSharpTextures(renderer, maxAnisotropy, ownSharp(MAP.id), undefined, { rush: true }).catch(() => null) : null;
     const t = await loadWorldTextures(maxAnisotropy, ownSet(MAP.id));
     renderer.initTexture(t); u.uTex.value = t; u.uTexHi.value = blank; u.uHiOn.value = 0;
+    await shadow.ready(renderer, world[0], foliage);
     drawShadow();
     const sharp = await hi; if (sharp && mine === turn) sharpIn(sharp);
   };

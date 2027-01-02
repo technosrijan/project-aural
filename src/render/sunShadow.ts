@@ -46,6 +46,13 @@ export class SunShadow {
       .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   }
 
+  private readonly flat = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  /** WebGL's two shaders for it, built beside everything else: drawing straight away would hold the page up until they are there */
+  async ready(renderer: WebGLRenderer, one: Mesh, cutout: { mesh: Mesh; depth: Material }): Promise<void> {
+    const s = new Scene(); s.add(new Mesh(one.geometry, this.flat), new Mesh(cutout.mesh.geometry, cutout.depth));
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.target); const done = renderer.compileAsync(s, this.camera); renderer.setRenderTarget(prev); await done;
+  }
+
   /** how WebGL draws it */
   private through(renderer: WebGLRenderer, scene: Scene, first: boolean): void {
     const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
@@ -61,8 +68,7 @@ export class SunShadow {
     const draw = (scene: Scene, first: boolean) => { if (typeof by === 'function') by(scene, this.camera, first); else this.through(by, scene, first); };
     const scene = new Scene();
     const parents = meshes.map((m) => m.parent);
-    const mat = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
-    scene.overrideMaterial = mat;
+    scene.overrideMaterial = this.flat;
     for (const m of meshes) scene.add(m);
     // (the meshes go back whatever happens)
     try { draw(scene, true); } finally { meshes.forEach((m, i) => { scene.remove(m); parents[i]?.add(m); }); }
@@ -74,7 +80,6 @@ export class SunShadow {
       scene.add(mesh);
       try { draw(scene, false); } finally { scene.remove(mesh); mesh.material = own; parent?.add(mesh); }
     }
-    mat.dispose();
   }
 }
 

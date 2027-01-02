@@ -502,6 +502,16 @@ export class GameRenderer {
     for (let i = undo.length - 1; i >= 0; i--) undo[i]();
   }
 
+  /** Draws what was last drawn until it comes evenly, with nothing left for the chip to catch up on. The player doesn't see these. */
+  async settle(): Promise<void> {
+    await this.timePicture(2);
+    for (let i = 0, good = 0, was = performance.now(); i < 90 && good < 8 && !this.dark; i++) {
+      await new Promise<void>((r) => { const late = setTimeout(r, 200); requestAnimationFrame(() => { clearTimeout(late); r(); }); });
+      const now = performance.now(); good = now - was < 30 ? good + 1 : 0; was = now; this.render(this.lastOverlay);
+    }
+    this.stale = true;
+  }
+
   private lastOverlay: { scene: Object3D; camera: Camera } | null = null;
   /** The performance check: what the last picture costs (ms) when the chip draws it n times over and nothing waits for the screen. */
   timePicture(n: number): number | Promise<number> {

@@ -425,16 +425,17 @@ async function changeEngine(work: () => Promise<void>, say: string): Promise<voi
   const t0 = performance.now(), seen = engineReady && boot?.finished !== false;
   gpuBusy = holding = true; panel.refresh(); controls.releaseAll();
   if (seen) { uncover = 0; changing.querySelector('span')!.textContent = say; changing.hidden = false; changing.classList.remove('out'); await new Promise<void>((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); }); }
-  try { await work(); await firstPictures(); } catch (e) { console.warn('engine', e); }
+  try { await work(); await firstPictures(seen); } catch (e) { console.warn('engine', e); }
   gpuBusy = holding = false; lastFrame = 0; controls.releaseAll(); panel.refresh();
   if (seen) uncover = 4;
   mark(`engine changed in ${Math.round(performance.now() - t0)} ms`);
   if (gfx.dark) { changing.hidden = true; graphicsGone(); } // neither of them draws: a word, and a button that starts again
 }
 /** The engine that is there now draws everything once, out of sight. If WebGPU breaks even at that, WebGL is loaded after all. */
-async function firstPictures(): Promise<void> {
+async function firstPictures(shown = false): Promise<void> {
   for (let i = 0; i < 2; i++) {
     pacer.reset(); drs.reset(1); gfx.resize(); if (base() === 'play') warmPlay();
+    if (shown && !gfx.dark) await gfx.settle();
     if (!gfx.dark || gfx.renderer.getContext().isContextLost()) return;
     engine.failed(engine.why || 'the first pictures failed'); await startGl();
   }
