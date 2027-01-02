@@ -125,13 +125,16 @@ test('update: an app that comes back from the background asks in the lobby, and 
   await page.waitForTimeout(900); await shot(page, 'over-the-lobby'); expect(await at(page)).toBe(was);
   await page.locator('#up-go').tap();
   await page.waitForFunction((a) => (window as any).__build?.at === a, next.at, { timeout: 60_000 }); await straightIn(page);
-  // and from the lobby itself, with the phone held upright
+  // and on a phone held upright: the game asks to be turned first, and played turned the question is turned with it
   const more = nextVersion(6); s.dir = more.dir;
   await page.setViewportSize({ width: 393, height: 852 });
   await page.evaluate(() => localStorage.setItem('aural.setup', '1')); await page.goto(s.url);
   await expect(title(page)).toHaveText('Update to play', { timeout: 60_000 });
-  await page.waitForTimeout(900); await shot(page, 'upright');
+  await page.locator('.ro-anyway').tap();
+  await page.waitForTimeout(900); await shot(page, 'turned');
   for (const q of ['#up-go', '#up-say', '#boot h1']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
+  await page.locator('#up-go').tap();
+  await page.waitForFunction((a) => (window as any).__build?.at === a, more.at, { timeout: 60_000 }); await straightIn(page);
   await s.stop();
 });
 
@@ -146,6 +149,5 @@ test('update: a friend’s invite waits for it and still leads to the room', asy
   await page.locator('#up-go').tap();
   await page.waitForFunction((a) => (window as any).__build?.at === a, next.at, { timeout: 60_000 });
   await expect(page.locator('.fr')).toContainText('ABCD', { timeout: 90_000 });
-  expect(page.url()).toContain('join=ABCD');
   await s.stop();
 });

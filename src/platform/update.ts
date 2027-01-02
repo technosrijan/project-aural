@@ -113,8 +113,9 @@ export function start(mine: { at: number }, boot: HTMLElement | null, held: bool
     await Promise.all(Array.from({ length: justLoaded ? QUIET : FAST }, line));
     await store.put(CURRENT, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } }));
   }
-  /** This page runs the saved version, so nobody needs the one before it any more. */
+  /** This page runs the saved version, so nobody needs the one before it any more. (Half of a newer one is worth keeping.) */
   async function tidy(v: Version): Promise<void> {
+    if (seen && seen.at > v.at) return;
     const store = await caches.open(STORE), keep = new Set([CURRENT, ...Object.keys(v.files).map((p) => key(p, v.files[p][0]))]);
     for (const r of await store.keys()) if (!keep.has(r.url)) await store.delete(r);
     for (const n of await caches.keys()) if (/^workbox-/.test(n)) await caches.delete(n);
@@ -180,7 +181,7 @@ export function start(mine: { at: number }, boot: HTMLElement | null, held: bool
         : `A newer version of Aural is out.${bytes > 0 ? ` It’s ${sizeSaid(bytes)}, and your` : ' Your'} progress stays as it is.`;
       $('go').textContent = bad ? 'Try again' : 'Update';
       $('go').hidden = wanted && !bad; $('skip').hidden = !(bad || slow);
-      $('pct').textContent = `${Math.round(share * 100)}%`; $('fill').style.transform = `scaleX(${Math.max(0.03, share)})`;
+      $('pct').textContent = `${got ? 100 : Math.min(99, Math.round(share * 100))}%`; $('fill').style.transform = `scaleX(${Math.max(0.03, share)})`;
       $('what').textContent = got ? 'Starting' : 'Downloading';
     };
     const clock = window.setInterval(draw, 500);
