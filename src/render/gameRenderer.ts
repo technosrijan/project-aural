@@ -319,12 +319,16 @@ export class GameRenderer {
   private changing = -1;
   private atOnce = false;
 
+  private meet(g: GpuDrawer): void { g.small ??= new WebGLRenderTarget(16, 16); g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture); }
+  /** What is there already is made ready while the rest is still on its way: the map's own shaders take the longest. */
+  headStart(g: GpuDrawer, more: { scene: Object3D; camera: Camera }[]): Promise<void> { this.meet(g); return g.prepare([{ scene: this.scene, camera: this.camera }, ...more]); }
+
   /**
    * Hands the drawing to WebGPU: everything there is gets ready first, then the canvases change places. Nothing is drawn
    * meanwhile (the loading screen, or the one that says the graphics are changing, is up).
    */
   async handOver(g: GpuDrawer, more: { scene: Object3D; camera: Camera; both?: boolean }[]): Promise<void> {
-    g.small = new WebGLRenderTarget(16, 16); g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture);
+    this.meet(g);
     const copies = [this.blitMat, this.lobbyMat, this.insetMat].map((m) => { const s = new Scene(), q = new Mesh(this.blitQuad.geometry, m); q.frustumCulled = false; s.add(q); return { scene: s, camera: this.blitCamera as Camera, screen: true }; });
     this.gpuParts = [{ scene: this.scene, camera: this.camera }, ...more]; this.changing = -1;
     await g.prepare([...this.gpuParts, ...copies], true);

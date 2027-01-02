@@ -387,7 +387,7 @@ let holding = !!chip, uncover = 0;
 let changed: Record<string, number> = {};
 const changing = document.createElement('div');
 changing.id = 'changing'; changing.innerHTML = '<div><i></i><b>Switching graphics</b><span></span></div>'; changing.hidden = true; document.body.appendChild(changing);
-const GAVE_UP = 25_000;
+const GAVE_UP = 35_000;
 /** WebGPU takes the drawing on: everything is made ready for it, and the first picture drawn, before anyone sees it. */
 async function startGpu(given: { device: any } | null): Promise<void> {
   engine.starting();
@@ -396,10 +396,12 @@ async function startGpu(given: { device: any } | null): Promise<void> {
   let g: GpuDrawer | null = null, over = false;
   const work = async () => {
     const mod = await import('./gpu/drawer'); step('asked');
+    g = new mod.GpuDrawer(document.createElement('canvas'), gfx.renderer, c.device, (why) => gfx.leaveGpu(why));
+    const d = g; d.onMade = (n, of) => { if (boot && !boot.finished && !engineReady && bootGot.tex && bootGot.agents) boot.set(0.92 + 0.07 * (n / of), 'Lighting the scene'); };
+    const first = gfx.headStart(d, [shopGun]); first.catch(() => {});
     // (on a slow line the lobby comes without all of its paint, as it always has)
     await Promise.race([Promise.all([world.textures, world.baked, agentsIn]), new Promise((r) => setTimeout(r, boot?.finished === false ? 9000 : 0))]); step('files'); if (over) return;
-    g = new mod.GpuDrawer(document.createElement('canvas'), gfx.renderer, c.device, (why) => gfx.leaveGpu(why));
-    const d = g; d.onMade = (n, of) => { if (boot && !boot.finished && !engineReady) boot.set(0.92 + 0.07 * (n / of), 'Lighting the scene'); };
+    await first; if (over) return;
     world.shade((target, scene, camera, first) => d.sun(target, scene, camera, first)); step('shadows');
     await gfx.handOver(d, [{ ...vmPass, both: gfx.look.dynamicResolution || gfx.look.renderScale < 1 }, shopGun]); step('ready');
   };
