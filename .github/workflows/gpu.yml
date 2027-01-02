@@ -1,0 +1,46 @@
+name: Updating from the live version
+on:
+  push:
+    branches: ['gpu/**']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npx vite build && mv dist dist-new
+      - run: |
+          git fetch -q --depth 1 origin 83e9f5625741f26dd45a50431ef9aff3ec525cab
+          git worktree add -q /tmp/old 83e9f5625741f26dd45a50431ef9aff3ec525cab && cd /tmp/old && npm ci && npx vite build && mv dist "$GITHUB_WORKSPACE/dist-old"
+      - run: node --experimental-strip-types lab/prep.mjs
+      - run: tar czf d.tgz dist-old dist-new dist-next
+      - uses: actions/upload-artifact@v4
+        with: { name: dists, path: d.tgz, retention-days: 3 }
+  run:
+    needs: build
+    strategy: { fail-fast: false, matrix: { include: [{ m: webkit, o: ubuntu-24.04 }, { m: chromium, o: ubuntu-24.04 }, { m: sim, o: macos-15 }] } }
+    runs-on: ${{ matrix.o }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: dists }
+      - run: tar xzf d.tgz
+      - if: matrix.m != 'sim'
+        run: npm ci && npx playwright install --with-deps ${{ matrix.m }} && node lab/lab.mjs ${{ matrix.m }}
+      - if: matrix.m == 'sim'
+        run: |
+          D=$(xcrun simctl list devices available | grep -E "iPhone 1[56]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" | tail -1; sleep 15
+          node lab/lab.mjs sim "$D"
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cd /tmp/shots
+          SHOTS="ci-shots-${GITHUB_REF_NAME//\//-}-${{ matrix.m }}"
+          git init -q -b "$SHOTS"; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch none; git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
