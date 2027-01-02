@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FireAim, RAISE_MS, type AimKind, type GunNow } from '../../src/input/fireAim';
+import { FireAim, RAISE_MS, SETTLE_MS, type AimKind, type GunNow } from '../../src/input/fireAim';
+import { SCOPE_SETTLE_TICKS } from '../../src/sim/weapons';
 
 const F = 1000 / 60;
 /** a hand on such a button: frames at 60 a second, and what the trigger and the sights did in each */
@@ -76,6 +77,32 @@ describe('a fire button that aims', () => {
     expect(h.run(100)).toMatchObject({ pulls: 0, up: false });
     h.g.able = true; // the bolt is home and the finger is still there: back on the scope
     expect(h.run(100)).toMatchObject({ pulls: 0, up: true });
+  });
+  it('a sniper tapped quickly scopes in by itself and shoots once the scope has settled, once', () => {
+    expect(SETTLE_MS).toBeGreaterThanOrEqual(SCOPE_SETTLE_TICKS * F - 1);
+    for (const held of [0, F, 4 * F, 8 * F]) {
+      const h = hand('scope');
+      h.press(); if (held) expect(h.run(held)).toMatchObject({ pulls: 0, up: true });
+      h.lift();
+      const r = h.run(300);
+      expect(r.pulls).toBe(1);
+      expect(held + r.first).toBeGreaterThanOrEqual(SCOPE_SETTLE_TICKS * F - 1);
+      expect(held + r.first).toBeLessThan(SETTLE_MS + 3 * F);
+      h.a.drop(); // (what the shot itself does)
+      expect(h.run(600)).toMatchObject({ pulls: 0, up: false });
+    }
+  });
+  it('a tapped shot still on its way can be called off too', () => {
+    for (const off of [(h: ReturnType<typeof hand>) => { expect(h.a.cancel()).toBe(true); }, (h: ReturnType<typeof hand>) => { h.g.able = false; },
+      (h: ReturnType<typeof hand>) => { h.g.gun = 3; h.g.kind = 'aim'; }, (h: ReturnType<typeof hand>) => { h.g.kind = 'hip'; }, (h: ReturnType<typeof hand>) => { h.a.reset(); }]) {
+      const h = hand('scope');
+      h.press(); h.run(3 * F); h.lift(); expect(h.run(2 * F)).toMatchObject({ pulls: 0, up: true });
+      off(h);
+      expect(h.run(600)).toMatchObject({ pulls: 0, up: false });
+      h.g.able = true; h.g.gun = 0; h.g.kind = 'scope';
+      expect(h.run(600)).toMatchObject({ pulls: 0, up: false });
+      h.press(); h.run(300); h.lift(); expect(h.run(F).pulls).toBe(1); // and the next one is as ever
+    }
   });
   it('a sniper\'s shot can be called off: the aim button, a reload, a swap, or the system taking the finger', () => {
     for (const off of [(h: ReturnType<typeof hand>) => { expect(h.a.cancel()).toBe(true); }, (h: ReturnType<typeof hand>) => { h.g.able = false; },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryAmmo, defaultTuning, forSaving, mergeKnown } from '../../src/config/tuning';
+import { carryAmmo, carryFire, defaultTuning, forSaving, mergeKnown } from '../../src/config/tuning';
 
 describe('tuning JSON', () => {
   it('round-trips through JSON', () => {
@@ -29,6 +29,18 @@ describe('tuning JSON', () => {
     const now = { rev: 7, weapons: { rifle: { mag: 25 } } };
     carryAmmo(now); mergeKnown(t, now);
     expect(w.rifle.mag).toBe(25);
+  });
+  it('snipers scope in from the fire button as the game comes, on phones with older settings too, and the other guns keep what was picked', () => {
+    const load = (fire: any) => { const t = defaultTuning(), o = { rev: 8, fire }; carryFire(o); mergeKnown(t, o); return [t.fire.aims, t.fire.scopes]; };
+    expect(load(undefined)).toEqual(['off', 'both']);
+    expect(load({ dragMult: 1, aims: 'off' })).toEqual(['off', 'both']);
+    expect(load({ aims: 'both' })).toEqual(['both', 'both']);
+    // picked for every gun, snipers too: that button stays the one
+    expect(load({ aims: 'right' })).toEqual(['right', 'right']);
+    expect(load({ aims: 'left' })).toEqual(['left', 'left']);
+    // once both are saved, each is its own
+    expect(load({ aims: 'right', scopes: 'off' })).toEqual(['right', 'off']);
+    expect(load({ aims: 'off', scopes: 'left' })).toEqual(['off', 'left']);
   });
   it('saves of the guns and of movement only what was changed, so new numbers reach everyone who left them alone', () => {
     const t = defaultTuning(); t.weapons.rifle.damage = 44; t.movement.runSpeed = 5; t.look.sensitivity = 33;

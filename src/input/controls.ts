@@ -20,7 +20,12 @@ interface Slot {
   lastT: number;
   /** a fire button that also aims, decided when it was pressed */
   aims: boolean;
+  /** the aim button: the finger has moved far enough to be turning the view, and not only pressing */
+  swiping: boolean;
 }
+
+/** cm a finger on the aim button may wander before it turns the view, so a tap or a resting finger leaves the crosshair alone */
+const SWIPE_FROM = 0.12;
 
 const MAX_SLOTS = 10;
 
@@ -64,8 +69,8 @@ export class Controls {
   private aimOn = false;
   private readonly fireAim = new FireAim();
   private readonly aimPress = { down: false, pressed: false, lifted: false };
-  /** does this fire button aim as it fires (Settings) */
-  private aims(button: string): boolean { const a = this.tuning.fire.aims; return a === 'both' || a === (button === 'fireLeft' ? 'left' : 'right'); }
+  /** does this fire button aim as it fires (Settings): snipers have a setting of their own */
+  private aims(button: string): boolean { const f = this.tuning.fire, a = this.zoom > 2 ? f.scopes : f.aims; return a === 'both' || a === (button === 'fireLeft' ? 'left' : 'right'); }
   /** how far the gun in hand zooms when aiming (look speed scales down with it) */
   zoom = 1.25;
   walk = false;
@@ -172,7 +177,7 @@ export class Controls {
   }
 
   constructor(private readonly layer: HTMLElement, private readonly tuning: Tuning, private readonly hud: HudLike) {
-    for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0, aims: false });
+    for (let i = 0; i < MAX_SLOTS; i++) this.slots.push({ id: -1, role: Role.None, button: '', lastX: 0, lastY: 0, lastT: 0, aims: false, swiping: false });
 
     this.joyBase = document.createElement('div');
     this.joyBase.className = 'joy-base';
@@ -270,7 +275,7 @@ export class Controls {
       if (s.aims) this.aimPress.pressed = true; else this.fireTapped = true;
       this.cancelSprint();
     } else if (hit) {
-      s.role = Role.Button; s.button = hit;
+      s.role = Role.Button; s.button = hit; s.swiping = false;
       this.hud.setPressed(hit, true);
       if (hit === 'ads' || hit === 'crouch' || hit === 'leanL' || hit === 'leanR') this.pressMode(hit, e.timeStamp);
       else if (hit === 'walk') { this.walk = !this.walk; this.hud.setToggled('walk', this.walk); if (this.walk) this.cancelSprint(); }
@@ -305,11 +310,22 @@ export class Controls {
     this.pointerEvents++;
     const gp = toGame(e.clientX, e.clientY, GP), x = gp.x, y = gp.y;
     const dx = x - s.lastX, dy = y - s.lastY, dt = e.timeStamp - s.lastT;
+    if (s.role === Role.Button) {
+      if (s.button !== 'ads' || !this.tuning.input.adsDrag) return;
+      if (!s.swiping) {
+        // (measured from where it landed; the view starts from here, so nothing jumps)
+        if (Math.hypot(dx, dy) < SWIPE_FROM * pxPerCm(this.tuning)) return;
+        s.swiping = true; s.lastX = x; s.lastY = y; s.lastT = e.timeStamp;
+        return;
+      }
+    }
     s.lastX = x; s.lastY = y; s.lastT = e.timeStamp;
     switch (s.role) {
       case Role.Look: this.addLook(dx, dy, dt, 1); break;
       // the right fire button aims as you drag it; the left one only fires unless the player asks
       case Role.Fire: if (s.button !== 'fireLeft' || this.tuning.fire.leftDrag) this.addLook(dx, dy, dt, this.tuning.fire.dragMult); break;
+      // swiping on the aim button turns the view too, if the player has that on
+      case Role.Button: this.addLook(dx, dy, dt, 1); break;
       case Role.Joystick: this.moveJoystick(x, y); break;
       case Role.Edit: this.hud.editMove(e.pointerId, x, y); break;
       default: break;

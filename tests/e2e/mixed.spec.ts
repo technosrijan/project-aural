@@ -9,7 +9,7 @@ test('mixed: a tap toggles, anything longer lets go when the finger does, for pe
   await page.addInitScript(() => { if (!localStorage.getItem('aural.tuning.v2')) localStorage.setItem('aural.tuning.v2', JSON.stringify({ rev: 99, hudOpts: {}, input: { adsMode: 'mixed', crouchMode: 'mixed', peekMode: 'mixed' } })); });
   await page.goto('./?autostart');
   await page.waitForFunction(() => (window as any).__aural?.stats?.totalFrames > 5, null, { timeout: 60000 });
-  expect(await page.evaluate(() => (window as any).__aural.tuning.input)).toEqual({ adsMode: 'mixed', crouchMode: 'mixed', peekMode: 'mixed', mixedMs: 180 });
+  expect(await page.evaluate(() => (window as any).__aural.tuning.input)).toEqual({ adsMode: 'mixed', crouchMode: 'mixed', peekMode: 'mixed', mixedMs: 180, adsDrag: true });
   const press = (id: string, ms: number) => page.evaluate(([id, ms]) => {
     const a = (window as any).__aural, r = document.querySelector(`.hud-${id}`)!.getBoundingClientRect(), t0 = performance.now();
     const at = (type: string, t: number) => {
