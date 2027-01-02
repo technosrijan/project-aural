@@ -266,9 +266,9 @@
 .lb-mode:active { filter: brightness(1.15); }
 .lb-sheet-row { display: flex; gap: 16px; margin-top: 10px; flex: none; align-items: flex-end; min-height: 0; }
 .lb-sheet-maps { flex: 1; min-width: 0; }
-.lb-sheet .maps { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
-.lb-sheet .maps::-webkit-scrollbar { display: none; }
-.lb-map { position: relative; flex: 1 0 128px; min-width: 128px; height: 72px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 7px 9px;
+/* every map in sight at once, two rows of four: a row to swipe hid half of them, the picked one too */
+.lb-sheet .maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.lb-map { position: relative; min-width: 0; height: 50px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 7px 9px;
   text-align: left; overflow: hidden; clip-path: var(--cut); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); color: #fff;
   animation: lb-up 0.4s var(--ease) both; animation-delay: calc(0.15s + 0.04s * var(--i)); transition: transform 0.18s var(--ease); }
 .lb-thumb { background-size: cover !important; background-position: center 45% !important; transition: transform 0.4s var(--ease); }
@@ -279,6 +279,9 @@
 .lb-map.on::before { content: 'On'; position: absolute; right: 6px; top: 6px; z-index: 1; font: 700 8.5px/1 var(--display); letter-spacing: 0.059em; text-transform: uppercase;
   color: #1a1406; background: var(--gold); padding: 3px 5px; }
 .lb-map:active { transform: scale(0.96); }
+/* (beside the match's options there is no room for the line under a map's name) */
+.lobby:is(.show-size, .show-len, .show-gun) .lb-map:not(.failed) small { display: none; }
+.lobby:not(.show-size, .show-len, .show-gun) .lb-opts { display: none; }
 .lb-opts { flex: none; width: 260px; display: flex; flex-direction: column; gap: 5px; }
 .lb-opts .opt { display: none; align-items: center; gap: 8px; }
 .lobby.show-size .opt-size, .lobby.show-len .opt-len, .lobby.show-gun .opt-gun { display: flex; }

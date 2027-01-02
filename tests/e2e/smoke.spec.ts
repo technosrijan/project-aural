@@ -2204,6 +2204,12 @@ test('duel: 1 v 1 inside the fence, and the menu fits all seven modes', async ({
   await page.screenshot({ path: 'test-results/screens/start-screen-duel.png' });
   // every card's name is on screen (the list fits a phone held sideways)
   for (const k of ['strike', 'retake', 'duel', 'tdm', 'ffa', 'ladder', 'practice']) await expect(page.locator(`.mode-card[data-kind=${k}] b`)).toBeInViewport();
+  // every map is in sight in every mode, whole, beside the match's options and never under them
+  for (const k of ['strike', 'ffa', 'ladder', 'practice', 'duel']) {
+    await page.locator(`.mode-card[data-kind=${k}]`).click(); await page.waitForTimeout(700);
+    await page.screenshot({ path: `test-results/screens/maps-${k}.png` });
+    expect(await page.evaluate(() => { const o = document.querySelector('.lb-opts')!.getBoundingClientRect(), side = o.width ? o.left : innerWidth; return [...document.querySelectorAll('.lb-map')].filter((m) => { const r = m.getBoundingClientRect(); return r.width > 90 && r.left >= 0 && r.right <= side && r.top >= 0 && r.bottom <= innerHeight && m.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length; }), k).toBe(8);
+  }
 
   await page.goto('./?autostart=match&mode=duel&size=1');
   await page.waitForFunction(() => (window as any).__aural.stats.totalFrames > 10);
