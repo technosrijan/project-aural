@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { type Field, translate, type Way, type Wgsl } from './glsl2wgsl';
 import { shaderText } from './listen';
+import { rawLevels } from '../world/worldTextures';
 
 /**
  * Draws the game through WebGPU (Settings, Graphics). three.js still builds everything for WebGL, and this borrows it: the
@@ -40,6 +41,10 @@ export class GpuDrawer {
   /** what went wrong, if anything did */
   trouble = '';
   draws = 0; triangles = 0;
+  /** ways of painting that are being made right now */
+  pending = 0;
+  /** tells how far prepare() is */
+  onMade: (done: number, of: number) => void = () => {};
   /** ways of painting that had to be made in the middle of a frame */
   late = 0;
   /** the first of them, by name */
@@ -80,14 +85,7 @@ export class GpuDrawer {
   /** what a thing's own onBeforeRender may ask of the renderer */
   private readonly face: Any;
 
-  static async make(canvas: HTMLCanvasElement, renderer: WebGLRenderer, onLost: (why: string) => void): Promise<GpuDrawer> {
-    const nav = (navigator as Any).gpu; if (!nav) throw new Error('no WebGPU');
-    const adapter = await nav.requestAdapter({ powerPreference: 'high-performance' }); if (!adapter) throw new Error('no WebGPU chip');
-    const device = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: Math.min(8192, adapter.limits.maxTextureDimension2D) } });
-    return new GpuDrawer(canvas, renderer, device, onLost);
-  }
-
-  private constructor(readonly canvas: HTMLCanvasElement, private readonly renderer: WebGLRenderer, readonly device: Any, private readonly onLost: (why: string) => void) {
+  constructor(readonly canvas: HTMLCanvasElement, private readonly renderer: WebGLRenderer, readonly device: Any, private readonly onLost: (why: string) => void) {
     device.addEventListener('uncapturederror', (e: Any) => { this.trouble ||= String(e.error.message).slice(0, 300); });
     void device.lost.then((i: Any) => { if (!this.closed) { this.trouble ||= `the chip was taken away: ${i.message || i.reason}`; this.onLost(this.trouble); } });
     this.ctx = canvas.getContext('webgpu' as Any); if (!this.ctx) throw new Error('no WebGPU canvas');
@@ -141,8 +139,7 @@ export class GpuDrawer {
         const p = this.plan(o, m, goal.screen, part.scene as Scene, part.camera);
         for (const side of sides(m)) {
           const [key, spec] = this.spec(p.unit, o, m, side, goal); if (this.pipes.has(key)) continue;
-          this.pipes.set(key, null);
-          wait.push(this.device.createRenderPipelineAsync(spec).then((x: Any) => { if (!this.pipes.get(key)) this.pipes.set(key, x); }, (e: Any) => { this.pipes.delete(key); throw e; }));
+          wait.push(this.beside(key, spec));
         }
         if (pictures) t.push({ o, m, p, goal });
         await rest();
@@ -152,6 +149,10 @@ export class GpuDrawer {
     const b = performance.now(); try { await Promise.all(wait); } catch (e) { await this.words(); throw e; }
     const c = performance.now(); for (const { p, m } of t) for (const x of p.unit.w.pictures) { if (this.closed) return; const tex = this.textureOf(x.name, p, m); if (tex && !drawnHere(tex)) { this.picture(tex, x.type); await rest(); } }
     if (pictures) this.took = [b - a, c - b, performance.now() - c].map(Math.round);
+  }
+  private beside(key: string, spec: Any): Promise<void> {
+    this.pipes.set(key, null); this.pending++;
+    return this.device.createRenderPipelineAsync(spec).then((x: Any) => { this.pending--; this.onMade(this.pipes.size - this.pending, this.pipes.size); if (!this.pipes.get(key)) this.pipes.set(key, x); }, (e: Any) => { this.pending--; this.pipes.delete(key); throw e; });
   }
   private async words(): Promise<void> {
     for (const u of this.units.values()) for (const m of [u.vs, u.fs]) for (const x of (await m.getCompilationInfo?.())?.messages ?? []) if (x.type === 'error') throw new Error(`${x.message} (line ${x.lineNum} of ${m === u.vs ? 'vertex' : 'fragment'} ${u.id}: ${(m === u.vs ? u.w.vertex : u.w.fragment).split('\n')[x.lineNum - 1]?.slice(0, 160)})`);
@@ -245,7 +246,7 @@ export class GpuDrawer {
     // a thing that comes a blink later beats a frame that does; what was there already never goes missing
     if (pipe === null && !this.now && !p.drawn) return null;
     // (in the lobby and its shadows whatever is new comes a blink later, and nothing waits for it)
-    if ((this.calm || goal > 2) && !this.now && !p.drawn) { this.pipes.set(key, null); void this.device.createRenderPipelineAsync(this.spec(p.unit, o, m, side, this.goal)[1]).then((x: Any) => { this.pipes.set(key, x); }, () => { this.pipes.delete(key); }); return null; }
+    if ((this.calm || goal > 2) && !this.now && !p.drawn) { void this.beside(key, this.spec(p.unit, o, m, side, this.goal)[1]).catch(() => {}); return null; }
     const made = this.device.createRenderPipeline(this.spec(p.unit, o, m, side, this.goal)[1]); this.pipes.set(key, made); if (!this.now) { this.late++; if (this.lateOnes.length < 40) this.lateOnes.push(`${o.name || o.type} ${m.type}${m.defines?.PART !== undefined ? m.defines.PART : ''} ${goal}, ${((performance.now() - this.playFrom) / 1000).toFixed(1)}s`); } return made;
   }
 
@@ -336,6 +337,13 @@ export class GpuDrawer {
       if (had.sharp !== t.anisotropy && had.desc) { had.sharp = t.anisotropy; had.sampler = this.device.createSampler({ ...had.desc, ...(had.desc.maxAnisotropy !== undefined ? { maxAnisotropy: Math.min(16, t.anisotropy) } : {}) }); }
       return had;
     }
+    // one that never was WebGL's: it comes as it was read from its file, every size of it
+    const raw = rawLevels.get(t);
+    if (raw) {
+      const { width: size, depth: layers } = t.image as Any, to = this.array(size, layers, raw.length, t.anisotropy);
+      raw.forEach((from, l) => { const w = size >> l; for (let z = 0; z < layers; z += 4) { const n = Math.min(4, layers - z); to.put(l, 0, z, w, w, n, from, z * w * w * 4); } });
+      to.done(t); rawLevels.delete(t); return this.pictures.get(t)!;
+    }
     const gl = this.renderer.getContext() as WebGL2RenderingContext, d = this.device, p = (this.renderer as Any).properties.get(t);
     if (!t.isRenderTargetTexture && !(t as Any).isDepthTexture) this.renderer.initTexture(t);
     if (!p.__webglTexture) throw new Error(`a picture WebGL never had (${t.name || type})`);
@@ -368,6 +376,27 @@ export class GpuDrawer {
     }
     const made = { view: tex.createView({ dimension: type === 'sampler2DArray' ? '2d-array' : type === 'samplerCube' ? 'cube' : '2d' }), sampler, version: t.version, sharp: t.anisotropy, desc }; this.pictures.set(t, made); return made;
   }
+  /**
+   * The sun's shadows, drawn here, on a phone where WebGL never had them: what `scene` holds, as the sun sees it, over what is
+   * there unless it is the first. Upside down, as WebGL keeps its pictures, because that is how the shaders read them.
+   */
+  sun(target: WebGLRenderTarget, scene: Scene, camera: Camera, first: boolean): void {
+    const t = target.depthTexture! as Any, d = this.device, w = target.width, h = target.height, cam = camera.clone(), e = cam.projectionMatrix.elements;
+    for (let i = 1; i < 16; i += 4) e[i] = -e[i]; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    if (first || !this.sunMap) this.sunMap = d.createTexture({ size: [w, h], format: 'depth16unorm', usage: IMG.READ | IMG.DRAW });
+    // (the colour goes nowhere: a way of painting has to have one on every phone)
+    const view = this.sunMap.createView(), spare = d.createTexture({ size: [w, h], format: 'r8unorm', usage: IMG.DRAW });
+    this.whole(() => {
+      this.begin(true); this.goal = { id: 5, color: null, resolve: undefined, depth: view, count: 1, format: 'r8unorm', depthFormat: 'depth16unorm', w, h, screen: false }; this.pass_++;
+      const on = this.on; on.pipe = on.group = on.index = null; on.at = -1; on.rows.length = 0;
+      const q = this.enc.beginRenderPass({ colorAttachments: [{ view: spare.createView(), clearValue: [0, 0, 0, 0], loadOp: 'clear', storeOp: 'discard' }], depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store' } });
+      this.gather(scene, cam); this.items(q, this.opaque, scene, cam); this.items(q, this.clear, scene, cam); q.end();
+    });
+    spare.destroy(); this.now = false;
+    this.pictures.set(t, { view, sampler: d.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' }), version: t.version, sharp: t.anisotropy, desc: null });
+  }
+  private sunMap: Any = null;
+
   /** The sun's shadows: 16 bits deep, which can't be read back as they are, so WebGL paints them as two colours first. */
   private depthOver(gl: WebGL2RenderingContext, from: WebGLTexture, w: number, h: number, to: Any): void {
     const prog = gl.createProgram()!; for (const [k, s] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'], [gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform highp sampler2D d;uniform int y0;out vec4 o;void main(){float v=floor(texelFetch(d,ivec2(gl_FragCoord.xy)+ivec2(0,y0),0).r*65535.+.5);o=vec4(floor(v/256.),mod(v,256.),0.,255.)/255.;}']] as const) { const x = gl.createShader(k)!; gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(prog, x); }

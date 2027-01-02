@@ -176,8 +176,8 @@ export interface Tuning {
     msaa: boolean;
     /** sharpening on the final picture, 0 off to 1 strong */
     sharpen: number;
-    /** drawn through WebGPU where the browser has it (src/gpu/drawer.ts), instead of WebGL */
-    webgpu: boolean;
+    /** the player wants WebGL, also on a phone that has WebGPU (which the game draws with by itself: src/gpu/engine.ts) */
+    webgl: boolean;
   };
   device: {
     /** 0 = auto-detect from the iPhone model table */
@@ -292,7 +292,7 @@ export function defaultTuning(): Tuning {
       accurateBelow: 1.6,
     },
     feel: { headBob: 1, landingDip: 1, shake: 1, sprintFov: 8, viewmodel: true, viewmodelFov: 54, viewmodelSway: 1, footsteps: true },
-    render: { adjust: false, picked: false, fps: 0, dynamicResolution: false, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45, webgpu: false },
+    render: { adjust: false, picked: false, fps: 0, dynamicResolution: false, renderScale: 1, minScale: 0.85, maxDpr: 2, msaa: true, sharpen: 0.45, webgl: false },
     device: { pxPerCmOverride: 0 },
     weapons: {
       ...Object.fromEntries(CATALOG.map((g) => [g.key, { ...g.stats }])), rifle: { ...CATALOG[0].stats }, viewKick: 1,

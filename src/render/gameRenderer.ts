@@ -11,7 +11,7 @@ import { mark } from '../debug/glitchLog';
 export { ResolutionController } from './resolution';
 import type { Camera, Object3D } from 'three';
 import type { GpuDrawer } from '../gpu/drawer';
-import { listen } from '../gpu/listen';
+import { listen, putOff, type Waiting } from '../gpu/listen';
 
 /** small steps along slanted edges, smoothed (after FXAA): a few readings along the edge, only where there is one at least this strong */
 const SMOOTH = (edge: string, also: string): string => `
@@ -113,12 +113,24 @@ export class GameRenderer {
 
   /** draws in WebGL's place while it is there (Settings, Graphics; src/gpu/drawer.ts) */
   gpu: GpuDrawer | null = null;
-  /** WebGPU stopped, and WebGL has taken over again */
+  /** WebGPU stopped: nothing is drawn until takeBack() has WebGL ready */
   onGpuLost: (why: string) => void = () => {};
+  /**
+   * The phone draws through WebGPU, so WebGL isn't loaded: three.js keeps a tiny one to write shaders and to make a few small
+   * pictures with while the game loads, and no frame is ever drawn with it.
+   */
+  lean: boolean;
+  private readonly waiting: Waiting;
+  /** what came in before WebGPU was there to get it ready */
+  private readonly early: { scene: Object3D; camera: Camera; both?: boolean }[] = [];
+  /** neither engine can draw just now: WebGPU is still coming, or has stopped */
+  get dark(): boolean { return (this.lean || this.loading) && !this.gpu; }
+  private loading = false;
   /** the canvas the picture is on */
   get view(): HTMLCanvasElement { return this.gpu ? this.gpu.canvas : this.canvas; }
 
-  constructor(canvas: HTMLCanvasElement, tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, tuning: Tuning, lean = false) {
+    this.lean = lean;
     // (a phone that may draw through WebGPU: it needs three.js's shaders)
     if ('gpu' in navigator) listen();
     this.canvas = canvas;
@@ -137,6 +149,7 @@ export class GameRenderer {
     this.renderer.setPixelRatio(1); // we size the backing store ourselves
 
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    this.waiting = putOff(gl); this.waiting.on = lean;
     // three resolves the multisampled picture after every render() into it, and then
     // throws the samples away. The world and the gun are two render() calls into the
     // same target, so the world's resolve is wasted work (and its discard can lose the
@@ -267,6 +280,11 @@ export class GameRenderer {
       this.stale = true; g.size(this.width, this.height, samples || 1, this.rt!.texture); g.canvas.style.width = cssW + 'px'; g.canvas.style.height = cssH + 'px';
       this.texelU.value.set(1 / this.width, 1 / this.height); this.resU.value.set(this.width, this.height); this.updateProjection(false); return;
     }
+    if (this.lean) { // WebGPU is on its way: WebGL gets no picture of its own
+      this.cssHeight = cssH; this.stale = true;
+      if (!this.rt) { this.renderer.setSize(16, 16, false); this.rt = new WebGLRenderTarget(16, 16, { colorSpace: SRGBColorSpace }); for (const m of [this.blitMat, this.lobbyMat, this.insetMat]) { m.map = this.rt.texture; m.needsUpdate = true; } }
+      this.texelU.value.set(1 / this.width, 1 / this.height); this.resU.value.set(this.width, this.height); this.updateProjection(false); return;
+    }
     if (this.rt && this.rt.width === this.width && this.rt.height === this.height && this.rt.samples === samples && css === this.css) { this.updateProjection(false); return; }
     this.css = css; this.cssHeight = cssH; this.stale = true;
     mark(`picture ${this.width}x${this.height}${samples ? ', anti-aliased' : ''}${this.fine ? ', lobby' : ''}`);
@@ -302,12 +320,11 @@ export class GameRenderer {
   private atOnce = false;
 
   /**
-   * Hands the drawing to WebGPU: everything there is gets ready beside the game first, then the two canvases change places.
-   * WebGL keeps all it has but the memory of its own big picture, and takes over again the moment WebGPU stops.
+   * Hands the drawing to WebGPU: everything there is gets ready first, then the canvases change places. Nothing is drawn
+   * meanwhile (the loading screen, or the one that says the graphics are changing, is up).
    */
   async handOver(g: GpuDrawer, more: { scene: Object3D; camera: Camera; both?: boolean }[]): Promise<void> {
-    const small = new WebGLRenderTarget(16, 16), sizeFor = () => g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture); g.small = small;
-    sizeFor();
+    g.small = new WebGLRenderTarget(16, 16); g.size(this.width, this.height, this.look.msaa ? 4 : 1, this.rt!.texture);
     const copies = [this.blitMat, this.lobbyMat, this.insetMat].map((m) => { const s = new Scene(), q = new Mesh(this.blitQuad.geometry, m); q.frustumCulled = false; s.add(q); return { scene: s, camera: this.blitCamera as Camera, screen: true }; });
     this.gpuParts = [{ scene: this.scene, camera: this.camera }, ...more]; this.changing = -1;
     await g.prepare([...this.gpuParts, ...copies], true);
@@ -318,18 +335,39 @@ export class GameRenderer {
     this.canvas.id = 'game-gl'; g.canvas.id = 'game'; this.render(this.lastOverlay);
     if (!this.gpu) throw new Error(g.trouble || 'the first picture failed');
     g.canvas.style.visibility = ''; this.canvas.style.display = 'none'; this.stale = true;
-    this.rt?.dispose(); this.renderer.setSize(16, 16, false); mark('drawing through WebGPU');
+    if (!this.lean) { this.rt?.dispose(); this.renderer.setSize(16, 16, false); }
+    // what came in while the rest was made ready
+    await Promise.all(this.early.splice(0).map((p) => this.prepareNew(g, p)));
+    mark('drawing through WebGPU');
   }
   /** something new to draw: with or without anti-aliasing, as is picked, and as it still is while that changes */
   private async prepareNew(g: GpuDrawer, part: { scene: Object3D; camera: Camera; both?: boolean }): Promise<void> {
     const want = this.look.msaa ? 4 : 1; await Promise.all([...new Set([want, g.picture_.count])].map((n) => g.prepare([part], false, n)));
   }
-  /** Back to WebGL, from this frame on. */
+  /** the canvas WebGPU has left, until WebGL's own takes its place */
+  private left: HTMLCanvasElement | null = null;
+  /** WebGPU: the anti-aliasing that is picked, made ready and taken on */
+  async takenOn(): Promise<void> {
+    const g = this.gpu; if (!g) return;
+    await g.prepare(this.gpuParts, false, this.look.msaa ? 4 : 1); if (this.gpu !== g) return;
+    this.changing = -1; this.atOnce = true; this.resize(); this.atOnce = false;
+  }
+  /** WebGPU draws no more: it broke (why), or the player picked WebGL. Until takeBack() is done nothing is drawn. */
   leaveGpu(why = ''): void {
     const g = this.gpu; if (!g) return;
-    this.gpu = null; g.close(); g.canvas.remove(); this.canvas.id = 'game'; this.canvas.style.display = '';
-    this.rt = null; this.css = ''; this.resize(); mark(`back to WebGL${why ? `: ${why}` : ''}`);
+    this.gpu = null; this.lean = true; this.stale = true; this.left = g.canvas; g.close(); mark(`WebGPU ${why ? `stopped: ${why}` : 'put away'}`);
     if (why) this.onGpuLost(why);
+  }
+  /** WebGL takes the drawing on, with all it needs built first. `pictures`: what it has to have of the map before that. */
+  async takeBack(pictures: () => Promise<unknown>, more: { scene: Object3D; camera: Camera; both?: boolean }[]): Promise<void> {
+    const r = this.renderer;
+    this.lean = false; this.loading = true; this.early.length = 0; this.left?.remove(); this.left = null;
+    this.canvas.id = 'game'; this.canvas.style.display = ''; this.rt?.dispose(); this.rt = null; this.css = ''; this.resize();
+    await this.waiting.all();
+    await pictures();
+    for (const p of [{ scene: this.scene, camera: this.camera }, ...more]) { r.setRenderTarget(this.rt); await r.compileAsync(p.scene as Scene, p.camera); r.setRenderTarget(null); if (p.both) await r.compileAsync(p.scene as Scene, p.camera); }
+    for (const m of [this.blitMat, this.lobbyMat, this.insetMat]) { const q = new Mesh(this.blitQuad.geometry, m), t = new Scene(); t.add(q); await r.compileAsync(t, this.blitCamera); }
+    this.loading = false; mark('drawing through WebGL');
   }
   /** draws through WebGPU, or, if that fails, goes back to WebGL and says so (false) */
   private through(draw: (g: GpuDrawer) => void): boolean {
@@ -348,6 +386,7 @@ export class GameRenderer {
   /** Draws `scene` into a small picture of its own, on nothing (the lobby's shadows). */
   paint(rt: WebGLRenderTarget, scene: Scene, camera: Camera): void {
     if (this.gpu) { const g = this.gpu; try { g.paint(rt, scene, camera); return; } catch (e) { this.leaveGpu(String((e as Error)?.message ?? e)); } }
+    if (this.dark) return;
     const r = this.renderer, was = r.getRenderTarget(), alpha = r.getClearAlpha(); r.getClearColor(this.insetClear);
     r.setClearColor(0, 0); r.setRenderTarget(rt); r.render(scene, camera); r.setRenderTarget(was); r.setClearColor(this.insetClear, alpha);
   }
@@ -387,6 +426,7 @@ export class GameRenderer {
   /** Compiles a scene's shaders for where it is drawn: into the picture (its colours stay linear there), and for the gun onto the canvas too. */
   compile(scene: Scene, camera: Camera, canvasToo = false): void {
     const r = this.renderer;
+    if (this.dark) { this.early.push({ scene, camera, both: canvasToo }); return; }
     if (this.gpu) { const g = this.gpu; void this.prepareNew(g, { scene, camera, both: canvasToo }).catch((e) => { if (this.gpu === g) this.leaveGpu(String(e?.message ?? e)); }); return; }
     r.setRenderTarget(this.rt);
     r.compile(scene, camera);
@@ -398,6 +438,7 @@ export class GameRenderer {
   ready(mesh: Object3D): Promise<unknown> {
     const s = new Scene(), r = this.renderer;
     s.add(mesh);
+    if (this.dark) { this.early.push({ scene: s, camera: this.camera }); return Promise.resolve(); }
     if (this.gpu) return this.prepareNew(this.gpu, { scene: s, camera: this.camera });
     r.setRenderTarget(this.rt);
     const p = r.compileAsync(s, this.camera);
@@ -413,6 +454,7 @@ export class GameRenderer {
    * when a match starts, behind the start transition.
    */
   warmDraw(overlay: { scene: Object3D; camera: Camera } | null): void {
+    if (this.dark) return;
     const r = this.renderer;
     const undo: (() => void)[] = [];
     const touch = (root: Object3D) => root.traverse((o: any) => {
@@ -486,6 +528,7 @@ export class GameRenderer {
     this.smoothU.value = this.look.smooth ? 1 : 0;
     this.sharpU.value = sharpen * 1.6;
     if (this.gpu && this.through((g) => this.gpuFrame(g, overlay))) { this.stale = false; return; }
+    if (this.dark) return;
     const rt = this.rt!;
     const w = Math.max(1, Math.floor(this.width * s)), h = Math.max(1, Math.floor(this.height * s));
     rt.viewport.set(0, 0, w, h);
@@ -532,6 +575,7 @@ export class GameRenderer {
       const ok = this.through((d) => { d.begin(); d.pass(d.picture_, [c.r, c.g, c.b, 1], [what], to); d.pass(d.screen, null, [{ scene: this.blitScene, camera: this.blitCamera }], undefined, to); });
       q.material = copy; if (ok) return;
     }
+    if (this.dark) return;
     // the whole picture is emptied, not only the rectangle: a phone's GPU then has nothing to load back first
     rt.viewport.set(0, 0, this.width, this.height); rt.scissor.set(0, 0, this.width, this.height);
     g.setRenderTarget(rt);
