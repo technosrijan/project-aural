@@ -154,8 +154,8 @@ const bootStep = () => {
 bootStep();
 // the notice after a restore waits until the loading screen has gone: a slow phone would miss it behind that
 // (and it stays until the engine is ready: nobody sees one picture go and another come)
-let engineReady = !chip, bootAsked = false;
-const bootDone = () => { if (!engineReady) { bootAsked = true; return; } boot?.done(() => { welcomeBack(); offline.loaded(); }); };
+let engineReady = !chip, bootAsked = false, lobbyAfter = 0;
+const bootDone = () => { if (!engineReady) { bootAsked = true; return; } if (boot && !boot.finished) lobbyAfter = Math.round(performance.now()); boot?.done(() => { welcomeBack(); offline.loaded(); }); };
 setTimeout(bootDone, 9000);
 void world.textures.then((ok) => { texturesReady = ok; }).finally(() => { bootGot.tex = true; bootStep(); });
 const sim = new Sim(tuning);
@@ -789,7 +789,7 @@ function fromLobby(): void { if (base() === 'lobby') enterPlay(); }
 
 /** what the game was set to and after, for every set of figures: nothing here is measured but the screen's own speed. (aimFps was called lockedFps) */
 function picked(aimFps = auto.fps) {
-  return { drawnWith: gfx.rendererName, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(engine.why ? { webgpuStopped: engine.why } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
+  return { drawnWith: gfx.rendererName, startMs: { ...changed, lobby: lobbyAfter }, ...(gfx.gpu?.late ? { madeLate: gfx.gpu.late, lateOnes: gfx.gpu.lateOnes.slice(0, 12) } : {}), ...(engine.why ? { webgpuStopped: engine.why } : {}), aimFps, screenHz: auto.refresh, ...(auto.saving ? { savingPower: true } : {}), graphics: qualityOf(tuning.render) ?? 'custom', antiAliasing: gfx.look.msaa, autoAdjust: tuning.render.adjust ? (auto.level > levelOf(tuning.render) ? `on, now ${LEVELS[auto.level].name}` : 'on') : 'off', fpsPicked: tuning.render.fps };
 }
 
 function finishBench(): void {
