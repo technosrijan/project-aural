@@ -24,7 +24,7 @@ test('scripted benchmark run', async ({ page }) => {
   await expect(card).toContainText(`average, aim ${result.aimFps}`);
   mkdirSync('test-results/screens', { recursive: true });
   await page.screenshot({ path: 'test-results/screens/perf-run.png' });
-  expect(result.drawCalls).toBeLessThanOrEqual(100);
+  expect(result.drawCalls).toBeLessThanOrEqual(140); // (the map's paint in three parts: WebGL without anti-aliasing)
   // the number used to be whatever the last frame drew; now it's the whole run: its average, and its heaviest frame (the same limit as any view)
   expect(result.trianglesMean).toBeGreaterThan(10_000);
   expect(result.trianglesMean).toBeLessThanOrEqual(250_000);

@@ -19,6 +19,9 @@ test.beforeEach(async ({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 });
 
+/** The most draw calls a frame may take. Without anti-aliasing (WebGL as it comes) the map's paint comes in three parts: more calls, cheaper pixels (setLight in worldMesh.ts). In one part it stays under 100. */
+const DRAWS = 140;
+
 test('loads, shows the start screen, starts on tap', async ({ page }) => {
   test.setTimeout(240_000); // the lobby's four tabs and the match picker on CI's software GPU
   await page.goto('./');
@@ -67,7 +70,7 @@ test('loads, shows the start screen, starts on tap', async ({ page }) => {
   expect(info.ready).toBe(true);
   expect(info.frames).toBeGreaterThan(5);
   expect(info.draws).toBeGreaterThan(0);
-  expect(info.draws).toBeLessThanOrEqual(100);
+  expect(info.draws).toBeLessThanOrEqual(DRAWS);
   expect(info.tris).toBeLessThanOrEqual(320_000);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'test-results/screens/after-start.png' });
@@ -268,7 +271,9 @@ test('gun poses: hip, firing, aiming (screenshots for review)', async ({ page })
   await page.waitForTimeout(700);
   await page.screenshot({ path: 'test-results/screens/gun-ads.png' });
   const draws = await page.evaluate(() => (window as any).__aural.gfx.drawCalls);
-  expect(draws).toBeLessThanOrEqual(100);
+  expect(draws).toBeLessThanOrEqual(DRAWS);
+  // with anti-aliasing, in one part
+  expect(await page.evaluate(() => { const a = (window as any).__aural; a.tuning.render.msaaGl = true; void a.lookAs(-1); a.stepFrames(3); const n = a.gfx.drawCalls; a.stepFrames(0); return n; })).toBeLessThanOrEqual(100);
   expect(errors).toEqual([]);
 });
 
@@ -505,7 +510,7 @@ test('agents: four at a time, up close, standing, moving and aiming (screenshots
   }
   const info = await page.evaluate(() => { const a = (window as any).__aural; return { draws: a.gfx.drawCalls, tris: a.gfx.triangles }; });
   console.log('agents view', JSON.stringify(info));
-  expect(info.draws).toBeLessThanOrEqual(100);
+  expect(info.draws).toBeLessThanOrEqual(DRAWS);
   expect(errors).toEqual([]);
 });
 
@@ -607,6 +612,7 @@ test('armory gun: whichever gun was up before, the next one is whole and in the 
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('./');
   await page.waitForFunction(() => (window as any).__aural?.bootDone?.(), null, { timeout: 60000 });
+  await page.evaluate(() => { const a = (window as any).__aural; a.tuning.render.msaaGl = true; void a.lookAs(-1); });
   await page.locator('.lb-tabs button[data-tab=armory]').dispatchEvent('click');
   await page.waitForFunction(() => (window as any).__aural.shopGun.gun >= 0, null, { timeout: 30000 });
   // it goes through the antialiased picture: one more resolve than the lobby's own
@@ -847,7 +853,7 @@ test('fight: 5 bots in view stay in budget, and you can kill one', async ({ page
   });
   await page.screenshot({ path: 'test-results/screens/fight-5-bots.png' });
   expect(view.botsInView).toBe(5);
-  expect(view.draws).toBeLessThanOrEqual(100);
+  expect(view.draws).toBeLessThanOrEqual(DRAWS);
   expect(view.tris).toBeLessThanOrEqual(320_000);
 
   // aim at the middle bot's head and fire until it drops
@@ -1233,7 +1239,7 @@ for (const [mapId, { prefix, views }] of Object.entries(SCENERY)) {
     }
     const s = await page.evaluate(() => ({ draws: (window as any).__aural.gfx.drawCalls, tris: (window as any).__aural.gfx.triangles }));
     console.log(`${mapId}: last view: ${s.draws} draws, ${s.tris} triangles`);
-    expect(s.draws).toBeLessThanOrEqual(100);
+    expect(s.draws).toBeLessThanOrEqual(DRAWS);
     expect(s.tris).toBeLessThanOrEqual(320_000);
     expect(errors).toEqual([]);
   });
@@ -1946,7 +1952,7 @@ test('strike 5 v 5: plant the charge, it shows and the clock turns into the fuse
   await page.screenshot({ path: 'test-results/screens/strike-planted.png' });
   const d = await page.evaluate(() => (window as any).__aural.draws());
   console.log('strike draws', JSON.stringify(d));
-  expect(d.draws).toBeLessThanOrEqual(100);
+  expect(d.draws).toBeLessThanOrEqual(DRAWS);
   expect(errors).toEqual([]);
 });
 
@@ -1975,7 +1981,7 @@ test('team deathmatch and free-for-all start live, with teammates drawn apart fr
   await page.screenshot({ path: 'test-results/screens/ffa-live.png' });
   const d = await page.evaluate(() => (window as any).__aural.draws());
   console.log('ffa draws', JSON.stringify(d));
-  expect(d.draws).toBeLessThanOrEqual(100);
+  expect(d.draws).toBeLessThanOrEqual(DRAWS);
   expect(errors).toEqual([]);
 });
 
